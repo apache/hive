@@ -298,6 +298,70 @@ public class TestHiveMetaStoreAuthorizer {
   }
 
   @Test
+  public void testD2_CreateView_SuperUserNotRestrictedToDeferredView() throws Exception {
+    UserGroupInformation.setLoginUser(UserGroupInformation.createRemoteUser(superUser));
+    HiveMetaStoreAuthorizer authorizer = new HiveMetaStoreAuthorizer(conf);
+    Table viewObj = buildView("name");
+
+    authorizer.buildAuthzContext(new PreCreateTableEvent(viewObj, buildDefaultDatabase(), hmsHandler));
+
+    assertFalse(viewObj.getParameters().containsKey("Authorized"));
+  }
+
+  @Test
+  public void testD3_CreateView_SuperUserRestrictedToDeferredView() throws Exception {
+    UserGroupInformation.setLoginUser(UserGroupInformation.createRemoteUser(superUser));
+    HiveMetaStoreAuthorizer authorizer = new HiveMetaStoreAuthorizer(restrictToDeferredView(superUser));
+    Table viewObj = buildView("name");
+
+    authorizer.buildAuthzContext(new PreCreateTableEvent(viewObj, buildDefaultDatabase(), hmsHandler));
+
+    assertEquals("false", viewObj.getParameters().get("Authorized"));
+  }
+
+  @Test
+  public void testD4_AlterView_SuperUserRestrictedToDeferredView() throws Exception {
+    UserGroupInformation.setLoginUser(UserGroupInformation.createRemoteUser(superUser));
+    HiveMetaStoreAuthorizer authorizer = new HiveMetaStoreAuthorizer(restrictToDeferredView(superUser));
+    Table oldViewObj = buildView("name");
+    Table newViewObj = buildView("dep");
+
+    authorizer.buildAuthzContext(new PreAlterTableEvent(oldViewObj, newViewObj, hmsHandler));
+
+    assertEquals("false", newViewObj.getParameters().get("Authorized"));
+  }
+
+  @Test
+  public void testD5_CreateView_OtherSuperUserNotRestrictedToDeferredView() throws Exception {
+    UserGroupInformation.setLoginUser(UserGroupInformation.createRemoteUser(superUser));
+    HiveMetaStoreAuthorizer authorizer = new HiveMetaStoreAuthorizer(restrictToDeferredView("impala"));
+    Table viewObj = buildView("name");
+
+    authorizer.buildAuthzContext(new PreCreateTableEvent(viewObj, buildDefaultDatabase(), hmsHandler));
+
+    assertFalse(viewObj.getParameters().containsKey("Authorized"));
+  }
+
+  private Configuration restrictToDeferredView(String user) {
+    Configuration restrictedConf = new Configuration(conf);
+    // surrounding spaces are expected to be trimmed
+    MetastoreConf.setVar(restrictedConf, ConfVars.METASTORE_USERS_RESTRICTED_TO_DEFERRED_VIEW, "alice, " + user + " ");
+    return restrictedConf;
+  }
+
+  private Table buildView(String colName) throws MetaException {
+    return new TableBuilder()
+        .setTableName(viewName)
+        .setType(TableType.VIRTUAL_VIEW.name())
+        .addCol(colName, ColumnType.STRING_TYPE_NAME)
+        .build(conf);
+  }
+
+  private Database buildDefaultDatabase() throws MetaException {
+    return new DatabaseBuilder().setName(default_db).build(conf);
+  }
+
+  @Test
   public void testE_CreateRole__anyUser() throws Exception {
     UserGroupInformation.setLoginUser(UserGroupInformation.createRemoteUser(authorizedUser));
     try {
