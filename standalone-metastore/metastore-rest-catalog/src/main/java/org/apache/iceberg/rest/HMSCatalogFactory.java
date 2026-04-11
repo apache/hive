@@ -108,6 +108,7 @@ public class HMSCatalogFactory {
     if (!StringUtils.isEmpty(configUri)) {
       properties.put(CatalogProperties.URI, configUri);
     }
+    // TODO catalog. Consider adding new created native catalog warehouse(MetastoreConf.ConfVars.WAREHOUSE_CATALOG) later.
     final String configWarehouse = MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.WAREHOUSE);
     if (!StringUtils.isEmpty(configWarehouse)) {
       properties.put(CatalogProperties.WAREHOUSE_LOCATION, configWarehouse);
