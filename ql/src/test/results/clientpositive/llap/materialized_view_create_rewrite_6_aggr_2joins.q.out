@@ -136,11 +136,11 @@ HiveProject(cmv_basetable_n6.a=[$5], cmv_basetable_2_n3.c=[$6], cmv_basetable_2_
       HiveProject(a=[$0], c0=[$1], b0=[$2], $f3=[$3])
         HiveAggregate(group=[{0, 1, 2}], agg#0=[SUM($3)])
           HiveProject(a=[$0], c0=[$6], b0=[$5], $f5=[CASE(OR($2, $8), -1, 1)])
-            HiveJoin(condition=[AND(=($0, $4), OR(AND(NOT($2), NOT($8)), AND(NOT($3), NOT($9))), OR(<(1, $7.writeid), <(1, $1.writeid)))], joinType=[inner], algorithm=[none], cost=[not available])
-              HiveProject(a=[$0], ROW__ID=[$6], _deleted=[AND($7, <(1, $6.writeid))], _inserted=[AND(<(1, $6.writeid), NOT($7))])
+            HiveJoin(condition=[AND(=($0, $4), OR(AND(NOT($2), NOT($8)), AND(NOT($3), NOT($9))), IS NOT TRUE(AND(>=(1, $7.writeid), >=(1, $1.writeid))))], joinType=[inner], algorithm=[none], cost=[not available])
+              HiveProject(a=[$0], ROW__ID=[$6], _deleted=[AND($7, IS NOT TRUE(>=(1, $6.writeid)))], _inserted=[AND(IS NOT TRUE(>=(1, $6.writeid)), NOT($7))])
                 HiveFilter(condition=[IS NOT NULL($0)])
                   HiveTableScan(table=[[default, cmv_basetable_n6]], table:alias=[cmv_basetable_n6])
-              HiveProject(a=[$0], b=[$1], c=[$2], ROW__ID=[$6], _deleted=[AND($7, <(1, $6.writeid))], _inserted=[AND(<(1, $6.writeid), NOT($7))])
+              HiveProject(a=[$0], b=[$1], c=[$2], ROW__ID=[$6], _deleted=[AND($7, IS NOT TRUE(>=(1, $6.writeid)))], _inserted=[AND(IS NOT TRUE(>=(1, $6.writeid)), NOT($7))])
                 HiveFilter(condition=[IS NOT NULL($0)])
                   HiveTableScan(table=[[default, cmv_basetable_2_n3]], table:alias=[cmv_basetable_2_n3])
 
@@ -202,7 +202,7 @@ STAGE PLANS:
                       value expressions: _col3 (type: bigint), _col4 (type: boolean), _col5 (type: struct<writeid:bigint,bucketid:int,rowid:bigint>)
             Execution mode: vectorized, llap
             LLAP IO: may be used (ACID table)
-        Map 6 
+        Map 6
             Map Operator Tree:
                 TableScan
                   alias: cmv_basetable_n6
@@ -226,7 +226,7 @@ STAGE PLANS:
                         value expressions: _col1 (type: struct<writeid:bigint,bucketid:int,rowid:bigint>), _col2 (type: boolean), _col3 (type: boolean)
             Execution mode: vectorized, llap
             LLAP IO: may be used (ACID table)
-        Map 9 
+        Map 9
             Map Operator Tree:
                 TableScan
                   alias: cmv_basetable_2_n3
@@ -353,7 +353,7 @@ STAGE PLANS:
                       serde: org.apache.hadoop.hive.ql.io.orc.OrcSerde
                       name: default.cmv_mat_view_n6
                   Write Type: DELETE
-        Reducer 4 
+        Reducer 4
             Execution mode: vectorized, llap
             Reduce Operator Tree:
               Group By Operator
@@ -372,7 +372,7 @@ STAGE PLANS:
                         input format: org.apache.hadoop.mapred.SequenceFileInputFormat
                         output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
                         serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
-        Reducer 5 
+        Reducer 5
             Execution mode: vectorized, llap
             Reduce Operator Tree:
               Group By Operator
@@ -391,7 +391,7 @@ STAGE PLANS:
                         input format: org.apache.hadoop.mapred.SequenceFileInputFormat
                         output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
                         serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
-        Reducer 7 
+        Reducer 7
             Execution mode: llap
             Reduce Operator Tree:
               Merge Join Operator
@@ -401,7 +401,7 @@ STAGE PLANS:
                   0 _col0 (type: int)
                   1 _col0 (type: int)
                 outputColumnNames: _col0, _col1, _col2, _col3, _col5, _col6, _col7, _col8, _col9
-                residual filter predicates: {(((not _col2) and (not _col8)) or ((not _col3) and (not _col9)))} {((_col7.writeid > 1L) or (_col1.writeid > 1L))}
+                residual filter predicates: {(((not _col2) and (not _col8)) or ((not _col3) and (not _col9)))} {((_col7.writeid <= 1L) and (_col1.writeid <= 1L)) is not true}
                 Statistics: Num rows: 1 Data size: 372 Basic stats: COMPLETE Column stats: COMPLETE
                 Select Operator
                   expressions: _col0 (type: int), _col6 (type: decimal(10,2)), _col5 (type: varchar(256)), if((_col2 or _col8), -1, 1) (type: int)
@@ -421,7 +421,7 @@ STAGE PLANS:
                       Map-reduce partition columns: _col0 (type: int), _col1 (type: decimal(10,2)), _col2 (type: varchar(256))
                       Statistics: Num rows: 1 Data size: 212 Basic stats: COMPLETE Column stats: COMPLETE
                       value expressions: _col3 (type: bigint)
-        Reducer 8 
+        Reducer 8
             Execution mode: vectorized, llap
             Reduce Operator Tree:
               Group By Operator
