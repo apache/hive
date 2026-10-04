@@ -31,11 +31,15 @@ import org.apache.parquet.column.ColumnDescriptor;
 import org.apache.parquet.column.page.DictionaryPage;
 import org.apache.parquet.schema.LogicalTypeAnnotation.DecimalLogicalTypeAnnotation;
 import org.apache.parquet.schema.LogicalTypeAnnotation.StringLogicalTypeAnnotation;
+import org.apache.parquet.schema.LogicalTypeAnnotation.TimestampLogicalTypeAnnotation;
 import org.apache.parquet.schema.PrimitiveType;
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
 
 import java.io.IOException;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Objects;
+import java.util.TimeZone;
 
 /**
  * Picks the updater of a column chunk from its Parquet type, its Hive type and the class of the vector it fills. A
@@ -43,7 +47,7 @@ import java.time.ZoneId;
  *
  * <h2>Which pairings read PLAIN pages in bulk</h2>
  *
- * <p>Only pairings whose values need no conversion, or one that can't fail, get a bulk updater. The rest read PLAIN
+ * <p>Only pairings whose values need no conversion, or one done in arithmetic, get a bulk updater. The rest read PLAIN
  * pages one value at a time through {@link PerValueUpdater}, mostly because each value has to be checked against the
  * Hive type:
  *
@@ -58,13 +62,18 @@ import java.time.ZoneId;
  *   INT32 or INT64 decimal, or FIXED_LEN_  decimal64 vector                bulk: Decimal64Updater (range check)
  *     BYTE_ARRAY of <= 18 digits; at the
  *     Hive scale
+ *   INT64 TIMESTAMP (MILLIS, MICROS,       TIMESTAMP                       bulk: Int64TimestampUpdater (zone offset)
+ *     NANOS)
+ *   INT96                                  TIMESTAMP                       bulk: Int96TimestampUpdater (zone offset;
+ *                                                                            outside 1582..9999 per value)
  *
  *   INT32 (incl. INT_8, INT_16)            TINYINT, SMALLINT               per value: range check
  *   INT64                                  INT, SMALLINT, TINYINT          per value: range check
  *   unsigned INT32 / INT64                 any                             per value: unsigned range check
  *   DOUBLE                                 FLOAT, integer types            per value: range check
  *   other decimals                         DECIMAL                         per value: HiveDecimal, rescale
- *   INT96, INT64 timestamps                TIMESTAMP                       per value: time zone and calendar
+ *   INT96 with legacy conversion into a    TIMESTAMP                       per value: java.util zone rules
+ *     zone other than UTC
  *   any other pairing                      -                               per value: conversion
  * }</pre>
  *
@@ -138,6 +147,9 @@ final class ParquetVectorUpdaterFactory {
    */
   private ParquetVectorUpdater bulkUpdater(ColumnVector column) {
     PrimitiveCategory category = ((PrimitiveTypeInfo) hiveType).getPrimitiveCategory();
+    if (category == PrimitiveCategory.TIMESTAMP) {
+      return timestampUpdater();
+    }
     boolean integer = !(type.getLogicalTypeAnnotation() instanceof DecimalLogicalTypeAnnotation)
         && !ETypeConverter.isUnsignedInteger(type);
     boolean bulk = switch (type.getPrimitiveTypeName()) {
@@ -168,6 +180,27 @@ final class ParquetVectorUpdaterFactory {
     return category == PrimitiveCategory.FLOAT || category == PrimitiveCategory.DOUBLE
         ? new ParquetVectorUpdaters.DoubleUpdater(dictionary, type, hiveType)
         : new ParquetVectorUpdaters.LongUpdater(dictionary, type, hiveType, skipProlepticConversion);
+  }
+
+  /**
+   * INT64 timestamps, and INT96 unless its legacy conversion shifts into a zone other than UTC, which formats through
+   * java.util calendars.
+   */
+  private ParquetVectorUpdater timestampUpdater() {
+    switch (type.getPrimitiveTypeName()) {
+      case INT64:
+        return type.getLogicalTypeAnnotation() instanceof TimestampLogicalTypeAnnotation
+            ? new ParquetVectorUpdaters.Int64TimestampUpdater(dictionary, type, hiveType) : null;
+      case INT96:
+        // The zone ParquetDataColumnReaderFactory converts INT96 into.
+        ZoneId zone = skipTimestampConversion ? ZoneOffset.UTC
+            : Objects.requireNonNullElse(writerTimezone, TimeZone.getDefault().toZoneId());
+        return legacyConversionEnabled && !zone.normalized().equals(ZoneOffset.UTC) ? null
+            : new ParquetVectorUpdaters.Int96TimestampUpdater(dictionary, type, hiveType, zone,
+                legacyConversionEnabled);
+      default:
+        return null;
+    }
   }
 
   /**

@@ -187,6 +187,12 @@ public class TestVectorizedColumnReader extends VectorizedColumnReaderTestBase {
   }
 
   @Test
+  public void testTimestampConversions() throws Exception {
+    assertTimestampConversionsRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertTimestampConversionsRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+  }
+
+  @Test
   public void testRejectedTimestamp() throws Exception {
     assertRejectedTimestampRead(isDictionaryEncoding);
   }
