@@ -52,7 +52,7 @@ public class TestDictionaryValues {
     BytesColumnVector column = new BytesColumnVector(2);
     DictionaryValues values = DictionaryValues.create(dictionary,
         Types.required(PrimitiveTypeName.INT96).named("ts"), TypeInfoFactory.stringTypeInfo,
-        new TimestampConversionOptions(false, ZoneOffset.UTC, false, false), column);
+        new TimestampConversionOptions(false, ZoneOffset.UTC, false, false), column, null);
 
     values.decodeDictionaryIds(2, 2, 0, column, new int[] {0, 2});
     assertEquals("2020-06-01 00:00:00", column.toString(0));
