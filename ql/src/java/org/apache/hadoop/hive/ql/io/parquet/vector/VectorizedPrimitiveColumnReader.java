@@ -191,8 +191,7 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
   private void beginBatch(int total, ColumnVector column) throws IOException {
     if (dictionaryValues == null) {
       dictionaryValues = DictionaryValues.create(dictionary, parquetType, hiveType, conversionOptions, column);
-      plainUpdater = ParquetVectorUpdaterFactory.create(parquetType, hiveType,
-          conversionOptions.skipProlepticConversion(), column);
+      plainUpdater = ParquetVectorUpdaterFactory.create(parquetType, hiveType, conversionOptions, column);
     }
     if (dictionaryIds.length < total) {
       dictionaryIds = new int[total];

@@ -23,6 +23,7 @@ import static org.apache.parquet.schema.LogicalTypeAnnotation.dateType;
 import static org.apache.parquet.schema.LogicalTypeAnnotation.decimalType;
 import static org.apache.parquet.schema.LogicalTypeAnnotation.intType;
 import static org.apache.parquet.schema.LogicalTypeAnnotation.stringType;
+import static org.apache.parquet.schema.LogicalTypeAnnotation.timestampType;
 import static org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName.BINARY;
 import static org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName.BOOLEAN;
 import static org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName.DOUBLE;
@@ -35,6 +36,7 @@ import static org.apache.parquet.schema.Types.optional;
 import static org.apache.parquet.schema.Types.required;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -43,7 +45,7 @@ import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -53,8 +55,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.SplittableRandom;
+import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.stream.Stream;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.Path;
@@ -71,6 +76,7 @@ import org.apache.hadoop.hive.ql.exec.vector.TimestampColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.io.parquet.timestamp.NanoTime;
 import org.apache.hadoop.hive.ql.io.parquet.timestamp.NanoTimeUtils;
+import org.apache.hadoop.hive.ql.io.parquet.timestamp.ParquetTimestampUtils;
 import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetRowGroupDecoder.TimestampConversionOptions;
 import org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedPrimitiveColumnReader;
 import org.apache.hadoop.hive.serde2.typeinfo.DecimalTypeInfo;
@@ -88,8 +94,11 @@ import org.apache.parquet.hadoop.ParquetWriter;
 import org.apache.parquet.hadoop.example.ExampleParquetWriter;
 import org.apache.parquet.hadoop.util.HadoopInputFile;
 import org.apache.parquet.io.api.Binary;
+import org.apache.parquet.schema.LogicalTypeAnnotation;
+import org.apache.parquet.schema.LogicalTypeAnnotation.TimestampLogicalTypeAnnotation;
 import org.apache.parquet.schema.MessageType;
 import org.apache.parquet.schema.PrimitiveType;
+import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -118,6 +127,29 @@ public class TestVectorizedPrimitiveColumnReader {
   private static final String MULTI_BYTE_CHARACTERS = "é中😀";
 
   private static final int JULIAN_DAY_OF_EPOCH = 2_440_588;
+  private static final long NANOS_PER_SECOND = TimeUnit.SECONDS.toNanos(1);
+  private static final long SECONDS_PER_DAY = TimeUnit.DAYS.toSeconds(1);
+
+  private static final int TIMESTAMP_ROWS = LOW_CARDINALITY_ROWS + 3_000;
+  /** With and without daylight saving. */
+  private static final List<ZoneId> SYSTEM_ZONES = List.of(ZoneId.of("America/Los_Angeles"), ZoneId.of("UTC"));
+  /**
+   * Either side of the switch to the Gregorian calendar, before standard time zones, just below the epoch, across
+   * daylight saving changes in Los Angeles and Amsterdam, past the last change in the zone rules, the last one that
+   * nanoseconds hold, and either side of the end of year 9999.
+   */
+  private static final Instant[] EDGE_INSTANTS = Stream.of(
+      "0001-01-01T00:00:00Z", "1000-06-15T12:34:56.123456789Z",
+      "1582-10-04T23:59:59.999999999Z", "1582-10-14T23:00:00.000000001Z", "1582-10-15T00:00:00Z",
+      "1883-11-18T12:00:00.500Z", "1900-01-01T00:00:00Z",
+      "1969-12-31T23:59:59.999999999Z", "1969-12-31T23:59:59.000001Z", "1970-01-01T00:00:00Z",
+      "2021-03-14T09:59:59.999Z", "2021-03-14T10:00:00Z", "2021-03-14T10:30:00.000123Z",
+      "2021-03-28T00:59:59.000000005Z", "2021-03-28T01:00:00Z",
+      "2021-10-31T00:30:00Z", "2021-10-31T01:00:00Z", "2021-10-31T01:30:00.000000007Z",
+      "2021-11-07T08:30:00Z", "2021-11-07T09:00:00.001Z", "2021-11-07T09:30:00.000000999Z",
+      "2038-06-01T12:00:00.000000042Z", "2262-04-11T23:47:16.854775807Z",
+      "9999-12-31T23:59:59.999999999Z", "+10000-01-01T00:00:00Z")
+      .map(Instant::parse).toArray(Instant[]::new);
 
   private static final TimestampConversionOptions DEFAULT_CONVERSION_OPTIONS =
       new TimestampConversionOptions(false, null, false, true);
@@ -135,12 +167,18 @@ public class TestVectorizedPrimitiveColumnReader {
   @Rule
   public TemporaryFolder folder = new TemporaryFolder();
   private final Configuration conf = new Configuration();
+  private final TimeZone systemZone = TimeZone.getDefault();
   private final boolean dictionaryEncoding;
   private final WriterVersion version;
 
   public TestVectorizedPrimitiveColumnReader(boolean dictionaryEncoding, WriterVersion version) {
     this.dictionaryEncoding = dictionaryEncoding;
     this.version = version;
+  }
+
+  @After
+  public void restoreSystemZone() {
+    TimeZone.setDefault(systemZone);
   }
 
   /**
@@ -357,21 +395,63 @@ public class TestVectorizedPrimitiveColumnReader {
     return row -> row % 2 == 0 ? values.apply(row) : null;
   }
 
-  /** INT96 with each setting of the reader, against the conversion of each value on its own. */
+  /** The edge instants while the dictionary fills, then also random ones from 1900 to 2100. */
+  private static Instant instant(int row) {
+    if (row < LOW_CARDINALITY_ROWS || row % 101 == 0) {
+      return EDGE_INSTANTS[row % EDGE_INSTANTS.length];
+    }
+    SplittableRandom random = new SplittableRandom(row);
+    long from = Instant.parse("1900-01-01T00:00:00Z").getEpochSecond();
+    long to = Instant.parse("2100-01-01T00:00:00Z").getEpochSecond();
+    return Instant.ofEpochSecond(random.nextLong(from, to), random.nextLong(NANOS_PER_SECOND));
+  }
+
+  private static NanoTime int96(Instant instant) {
+    long seconds = instant.getEpochSecond();
+    return new NanoTime(JULIAN_DAY_OF_EPOCH + (int) Math.floorDiv(seconds, SECONDS_PER_DAY),
+        Math.floorMod(seconds, SECONDS_PER_DAY) * NANOS_PER_SECOND + instant.getNano());
+  }
+
+  /** Some values a day early with more than a day of nanos, and some a day late with negative nanos. */
+  private static NanoTime int96(int row) {
+    NanoTime value = int96(instant(row));
+    int days = row % 97 == 0 ? -1 : row % 89 == 0 ? 1 : 0;
+    return new NanoTime(value.getJulianDay() + days,
+        value.getTimeOfDayNanos() - days * SECONDS_PER_DAY * NANOS_PER_SECOND);
+  }
+
+  /** An instant that nanoseconds can't hold, before 1677 or after 2262, keeps only its nanos of the second. */
+  private static long int64(Instant instant, LogicalTypeAnnotation.TimeUnit unit) {
+    long seconds = instant.getEpochSecond();
+    return switch (unit) {
+      case MILLIS -> instant.toEpochMilli();
+      case MICROS -> seconds * 1_000_000 + instant.getNano() / 1_000;
+      case NANOS -> (Math.abs(seconds) <= Long.MAX_VALUE / NANOS_PER_SECOND ? seconds * NANOS_PER_SECOND : 0)
+          + instant.getNano();
+    };
+  }
+
+  /** INT96 in every zone and setting of the reader, against the conversion of each value on its own. */
   @Test
   public void testInt96Timestamps() throws IOException {
-    ZoneId zone = ZoneId.of("America/Los_Angeles");
-    // the last one is a day of the Julian calendar
-    Column ts = new Column(optional(INT96).named("ts"), withNulls(cycle(int96("2021-03-14T09:59:59", 999_000_000),
-        int96("2021-03-14T10:00:00", 0), int96("1969-12-31T23:59:59", 999_999_999), int96("1000-06-15T12:34:56", 7))));
-    Column sameMillisecond = new Column(required(INT96).named("same_millisecond"),
-        cycle(int96("2021-03-14T10:30:00", 123_000), int96("2021-03-14T10:30:00", 124_000)));
-    Path file = write(2 * VectorizedRowBatch.DEFAULT_SIZE, ts, sameMillisecond);
+    NanoTime repeated = int96(Instant.parse("2021-03-14T10:30:00.000123Z"));
+    List<Column> columns = List.of(
+        new Column(optional(INT96).named("ts"), withNulls(TestVectorizedPrimitiveColumnReader::int96)),
+        new Column(required(INT96).named("ts_constant"), row -> repeated));
+    Path file = write(TIMESTAMP_ROWS, columns.toArray(Column[]::new));
 
-    for (Column column : List.of(ts, sameMillisecond)) {
-      assertReadsInt96(file, column, new TimestampConversionOptions(false, zone, false, false), zone);
-      assertReadsInt96(file, column, new TimestampConversionOptions(false, zone, false, true), zone);
-      assertReadsInt96(file, column, new TimestampConversionOptions(true, zone, false, false), ZoneOffset.UTC);
+    for (ZoneId zone : SYSTEM_ZONES) {
+      TimeZone.setDefault(TimeZone.getTimeZone(zone));
+      for (boolean legacy : List.of(false, true)) {
+        for (Column column : columns) {
+          assertReadsInt96(file, column, new TimestampConversionOptions(false, null, false, legacy), zone);
+          assertReadsInt96(file, column, new TimestampConversionOptions(true, null, false, legacy), ZoneOffset.UTC);
+          for (ZoneId writerZone : List.of(ZoneId.of("Europe/Amsterdam"), ZoneId.of("UTC"))) {
+            assertReadsInt96(file, column, new TimestampConversionOptions(false, writerZone, false, legacy),
+                writerZone);
+          }
+        }
+      }
     }
   }
 
@@ -384,11 +464,71 @@ public class TestVectorizedPrimitiveColumnReader {
         conversionOptions);
   }
 
-  private static NanoTime int96(String utc, int nanos) {
-    long seconds = LocalDateTime.parse(utc).toEpochSecond(ZoneOffset.UTC);
-    long secondsPerDay = TimeUnit.DAYS.toSeconds(1);
-    return new NanoTime(JULIAN_DAY_OF_EPOCH + (int) Math.floorDiv(seconds, secondsPerDay),
-        TimeUnit.SECONDS.toNanos(Math.floorMod(seconds, secondsPerDay)) + nanos);
+  /** INT64 in every unit, adjusted to UTC and not, against the conversion of each value on its own. */
+  @Test
+  public void testInt64Timestamps() throws IOException {
+    List<Column> columns = new ArrayList<>();
+    for (LogicalTypeAnnotation.TimeUnit unit : LogicalTypeAnnotation.TimeUnit.values()) {
+      for (boolean adjustedToUtc : List.of(false, true)) {
+        columns.add(new Column(
+            optional(INT64).as(timestampType(adjustedToUtc, unit)).named("ts_" + unit + "_" + adjustedToUtc),
+            withNulls(row -> int64(instant(row), unit))));
+      }
+    }
+    LogicalTypeAnnotation micros = timestampType(false, LogicalTypeAnnotation.TimeUnit.MICROS);
+    columns.add(new Column(required(INT64).as(micros).named("ts_constant"), row -> 1_600_000_000_123_456L));
+    columns.add(new Column(required(INT64).as(micros).named("ts_same_millisecond"),
+        row -> 1_600_000_000_123_000L + row % 2));
+    Path file = write(TIMESTAMP_ROWS, columns.toArray(Column[]::new));
+
+    for (ZoneId zone : SYSTEM_ZONES) {
+      TimeZone.setDefault(TimeZone.getTimeZone(zone));
+      for (Column column : columns) {
+        TimestampLogicalTypeAnnotation type =
+            (TimestampLogicalTypeAnnotation) column.type().getLogicalTypeAnnotation();
+        assertReads(file, column, TypeInfoFactory.timestampTypeInfo,
+            row -> column.values().apply(row) instanceof Long value
+                ? ParquetTimestampUtils.getTimestamp(value, type.getUnit(), type.isAdjustedToUTC()).toSqlTimestamp()
+                : null);
+      }
+    }
+  }
+
+  /** A timestamp that the conversion rejects fails the batch that reads it, not the ones before. */
+  @Test
+  public void testRejectedTimestamp() throws IOException {
+    Instant accepted = Instant.parse("2020-06-01T00:00:00Z");
+    PrimitiveType int96 = required(INT96).named("ts");
+    Function<Object, java.sql.Timestamp> convertInt96 =
+        value -> NanoTimeUtils.getTimestamp((NanoTime) value, ZoneOffset.UTC, false).toSqlTimestamp();
+    // the Julian February 29, 1500, which the proleptic Gregorian calendar doesn't have
+    assertRejected(int96, int96(accepted), new NanoTime(2_268_992, 0), convertInt96);
+    assertRejected(int96, int96(accepted), new NanoTime(Integer.MAX_VALUE, 0), convertInt96);
+
+    // east of UTC, the largest number of milliseconds overflows
+    TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
+    LogicalTypeAnnotation.TimeUnit millis = LogicalTypeAnnotation.TimeUnit.MILLIS;
+    assertRejected(required(INT64).as(timestampType(true, millis)).named("ts"), int64(accepted, millis),
+        Long.MAX_VALUE, value -> ParquetTimestampUtils.getTimestamp((Long) value, millis, true).toSqlTimestamp());
+  }
+
+  private void assertRejected(PrimitiveType type, Object accepted, Object rejected,
+      Function<Object, java.sql.Timestamp> conversion) throws IOException {
+    int batchSize = 100;
+    Column ts = new Column(type, row -> row == batchSize + 50 ? rejected : accepted);
+    Path file = write(2 * batchSize, ts);
+    RuntimeException expected = assertThrows(RuntimeException.class, () -> conversion.apply(rejected));
+
+    TypeInfo timestamp = TypeInfoFactory.timestampTypeInfo;
+    try (ParquetFileReader fileReader = open(file)) {
+      VectorizedPrimitiveColumnReader reader = columnReader(fileReader.readNextRowGroup(), ts, timestamp,
+          new TimestampConversionOptions(false, ZoneOffset.UTC, false, false));
+      TimestampColumnVector vector = new TimestampColumnVector(batchSize);
+      reader.readBatch(batchSize, vector, timestamp);
+      assertEquals(conversion.apply(accepted), valueAt(vector, batchSize - 1));
+      RuntimeException e = assertThrows(RuntimeException.class, () -> reader.readBatch(batchSize, vector, timestamp));
+      assertEquals(expected.toString(), e.toString());
+    }
   }
 
   /** A column chunk whose dictionary grows too large goes on with PLAIN pages; batches read across the switch. */
@@ -485,6 +625,7 @@ public class TestVectorizedPrimitiveColumnReader {
       case TimestampColumnVector v -> {
         java.sql.Timestamp timestamp = new java.sql.Timestamp(v.time[row]);
         timestamp.setNanos(v.nanos[row]);
+        assertEquals("the millisecond in time[] and in nanos[]", timestamp.getTime(), v.time[row]);
         yield timestamp;
       }
       default -> throw new IllegalArgumentException(vector.getClass().getName());

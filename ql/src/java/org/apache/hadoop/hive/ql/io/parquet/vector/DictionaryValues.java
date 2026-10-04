@@ -61,7 +61,7 @@ import java.util.BitSet;
  */
 abstract class DictionaryValues {
 
-  private final Dictionary dictionary;
+  final Dictionary dictionary;
   private final PerValueReader entryReader;
   private boolean isConverted;
   /** The converted entries, unless {@link #setEntries} keeps them in another form. */
@@ -86,7 +86,8 @@ abstract class DictionaryValues {
       case DECIMAL -> column instanceof Decimal64ColumnVector
           ? new Decimal64s(dictionary, entryReader, (DecimalTypeInfo) hiveType)
           : new Decimals(dictionary, entryReader, PerValueReader.parquetDecimalType(parquetType, hiveType));
-      case TIMESTAMP -> new Timestamps(dictionary, entryReader);
+      case TIMESTAMP -> new Timestamps(dictionary, entryReader,
+          ParquetVectorUpdaterFactory.timestampUpdater(parquetType, conversionOptions));
       default -> throw new IOException("Unsupported type: " + parquetType);
     };
   }
@@ -129,7 +130,8 @@ abstract class DictionaryValues {
     setEntries(convertedEntries);
   }
 
-  private void convertEntries(int count, int from, ColumnVector target) throws IOException {
+  /** Converts {@code count} entries from id {@code from} on into the same rows of {@code target}. */
+  void convertEntries(int count, int from, ColumnVector target) throws IOException {
     entryReader.setSource(new DictionaryEntriesReader(dictionary, from));
     entryReader.readValues(count, from, target);
   }
@@ -450,9 +452,21 @@ abstract class DictionaryValues {
 
   /** Timestamp vectors, in the proleptic Gregorian calendar. */
   static final class Timestamps extends DictionaryValues {
+    /** Converts the entries as it converts the PLAIN pages, or null if both are converted per value. */
+    private final ParquetVectorUpdaters.TimestampUpdater updater;
 
-    Timestamps(Dictionary dictionary, PerValueReader entryReader) {
+    Timestamps(Dictionary dictionary, PerValueReader entryReader, ParquetVectorUpdaters.TimestampUpdater updater) {
       super(dictionary, entryReader);
+      this.updater = updater;
+    }
+
+    @Override
+    void convertEntries(int count, int from, ColumnVector target) throws IOException {
+      if (updater == null) {
+        super.convertEntries(count, from, target);
+      } else {
+        updater.convertEntries(dictionary, count, from, (TimestampColumnVector) target);
+      }
     }
 
     @Override

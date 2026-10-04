@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.ql.io.parquet.vector;
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.Decimal64ColumnVector;
 import org.apache.hadoop.hive.ql.io.parquet.convert.ETypeConverter;
+import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetRowGroupDecoder.TimestampConversionOptions;
 import org.apache.hadoop.hive.serde2.io.HiveDecimalWritable;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
 import org.apache.hadoop.hive.serde2.typeinfo.BaseCharTypeInfo;
@@ -29,15 +30,21 @@ import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.parquet.schema.LogicalTypeAnnotation.DecimalLogicalTypeAnnotation;
 import org.apache.parquet.schema.LogicalTypeAnnotation.StringLogicalTypeAnnotation;
+import org.apache.parquet.schema.LogicalTypeAnnotation.TimestampLogicalTypeAnnotation;
 import org.apache.parquet.schema.PrimitiveType;
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
+
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Objects;
+import java.util.TimeZone;
 
 /**
  * Picks the updater that reads the PLAIN pages of a column in bulk, from the Parquet type, the Hive type and the class
  * of the vector.
  *
- * <p>A pairing has an updater if its values are read as they are, after a range check, or through a conversion that
- * can't fail. The PLAIN pages of the others are read by {@link PerValueReader} (IYM is INTERVAL_YEAR_MONTH):
+ * <p>A pairing has an updater if its values are read as they are, after a range check, or through a conversion done in
+ * arithmetic. The PLAIN pages of the others are read by {@link PerValueReader} (IYM is INTERVAL_YEAR_MONTH):
  *
  * <pre>{@code
  *   Parquet column                         Hive type                       PLAIN pages
@@ -52,11 +59,16 @@ import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
  *   INT32 or INT64 decimal, or FIXED_LEN_  decimal64 vector                bulk: RangeCheckedUpdater
  *     BYTE_ARRAY of <= 18 digits; at the
  *     Hive scale
+ *   INT64 TIMESTAMP (MILLIS, MICROS,       TIMESTAMP                       bulk: Int64TimestampUpdater (zone offset)
+ *     NANOS)
+ *   INT96                                  TIMESTAMP                       bulk: Int96TimestampUpdater (zone offset;
+ *                                                                            outside 1582..9999 per value)
  *
  *   unsigned INT32 / INT64                 any                             per value: unsigned range check
  *   DOUBLE                                 FLOAT, integer types            per value: range check
  *   other decimals                         DECIMAL                         per value: HiveDecimal, rescale
- *   INT96, INT64 timestamps                TIMESTAMP                       per value: time zone and calendar
+ *   INT96 with legacy conversion into a    TIMESTAMP                       per value: java.util zone rules
+ *     zone other than UTC
  *   any other pairing                      -                               per value: conversion
  * }</pre>
  */
@@ -66,8 +78,8 @@ final class ParquetVectorUpdaterFactory {
   }
 
   /** The updater of the pairing, or null if its PLAIN pages are read per value. */
-  static ParquetVectorUpdater create(PrimitiveType parquetType, TypeInfo hiveType, boolean skipProlepticConversion,
-      ColumnVector column) {
+  static ParquetVectorUpdater create(PrimitiveType parquetType, TypeInfo hiveType,
+      TimestampConversionOptions conversionOptions, ColumnVector column) {
     if (column instanceof Decimal64ColumnVector) {
       DecimalTypeInfo hiveDecimalType = (DecimalTypeInfo) hiveType;
       long absMax = HiveDecimalWritable.getDecimal64AbsMax(hiveDecimalType.getPrecision());
@@ -89,7 +101,7 @@ final class ParquetVectorUpdaterFactory {
           ? new ParquetVectorUpdaters.LongUpdater(physicalType)
           : null;
       case DATE -> isSignedInteger(parquetType) && physicalType == PrimitiveTypeName.INT32
-          ? new ParquetVectorUpdaters.DateUpdater(skipProlepticConversion)
+          ? new ParquetVectorUpdaters.DateUpdater(conversionOptions.skipProlepticConversion())
           : null;
       case BOOLEAN -> physicalType == PrimitiveTypeName.BOOLEAN
           ? new ParquetVectorUpdaters.LongUpdater(physicalType)
@@ -103,6 +115,7 @@ final class ParquetVectorUpdaterFactory {
       case STRING, CHAR, VARCHAR, BINARY -> physicalType == PrimitiveTypeName.BINARY && !isDecimal(parquetType)
           ? new ParquetVectorUpdaters.BinaryUpdater(maxLength(parquetType, hiveType))
           : null;
+      case TIMESTAMP -> timestampUpdater(parquetType, conversionOptions);
       default -> null;
     };
   }
@@ -111,6 +124,29 @@ final class ParquetVectorUpdaterFactory {
     return parquetType.getPrimitiveTypeName() == PrimitiveTypeName.INT32
         ? new ParquetVectorUpdaters.LongUpdater(PrimitiveTypeName.INT32)
         : new ParquetVectorUpdaters.RangeCheckedUpdater(parquetType, Integer.MIN_VALUE, Integer.MAX_VALUE);
+  }
+
+  /**
+   * The updater of an INT64 or INT96 timestamp, or null if it is converted per value: INT96 whose legacy conversion
+   * shifts into a zone other than UTC goes through java.util calendars.
+   */
+  static ParquetVectorUpdaters.TimestampUpdater timestampUpdater(PrimitiveType parquetType,
+      TimestampConversionOptions conversionOptions) {
+    return switch (parquetType.getPrimitiveTypeName()) {
+      case INT64 -> parquetType.getLogicalTypeAnnotation() instanceof TimestampLogicalTypeAnnotation timestamp
+          ? new ParquetVectorUpdaters.Int64TimestampUpdater(timestamp)
+          : null;
+      case INT96 -> {
+        // The zone ParquetDataColumnReaderFactory converts INT96 into.
+        ZoneId zone = conversionOptions.skipTimestampConversion() ? ZoneOffset.UTC
+            : Objects.requireNonNullElse(conversionOptions.writerTimezone(), TimeZone.getDefault().toZoneId());
+        boolean legacy = conversionOptions.legacyConversionEnabled();
+        yield legacy && !zone.normalized().equals(ZoneOffset.UTC)
+            ? null
+            : new ParquetVectorUpdaters.Int96TimestampUpdater(zone, legacy);
+      }
+      default -> null;
+    };
   }
 
   private static boolean isDecimal(PrimitiveType parquetType) {
