@@ -1135,6 +1135,7 @@ STAGE PLANS:
                         projectedOutputColumnNums: [0, 1]
                     Statistics: Num rows: 6 Data size: 32 Basic stats: COMPLETE Column stats: COMPLETE
                     Map Join Operator
+                      cache key: HASH_MAP_MAPJOIN_9_container
                       condition map:
                            Right Outer Join 0 to 1
                       keyContext: [types [int], serde=org.apache.hadoop.hive.serde2.binarysortable.BinarySortableSerDe, hasFilter=false]
@@ -2358,6 +2359,7 @@ STAGE PLANS:
                         projectedOutputColumnNums: [0, 1]
                     Statistics: Num rows: 6 Data size: 32 Basic stats: COMPLETE Column stats: COMPLETE
                     Map Join Operator
+                      cache key: HASH_MAP_MAPJOIN_9_container
                       condition map:
                            Right Outer Join 0 to 1
                       keyContext: [types [int], serde=org.apache.hadoop.hive.serde2.binarysortable.BinarySortableSerDe, hasFilter=false]
