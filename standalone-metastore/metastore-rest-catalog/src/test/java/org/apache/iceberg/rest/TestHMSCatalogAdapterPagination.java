@@ -77,12 +77,16 @@ class TestHMSCatalogAdapterPagination {
     }
   }
 
+  private ListNamespacesResponse executeListNamespaces(Map<String, String> vars) throws Exception {
+    return adapter.execute(
+        HTTPMethod.GET, "v1/namespaces", Set.of(), Map.of(), vars, null, response);
+  }
+
   @Test
   void testUnpaginatedRequest() throws Exception {
     // Missing pageSize (should call unpaginated and succeed without NumberFormatException)
     Map<String, String> vars = ImmutableMap.of("pageToken", "0");
-    ListNamespacesResponse res =
-        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), vars, null, response);
+    ListNamespacesResponse res = executeListNamespaces(vars);
 
     if (res == null) {
       System.err.println("Error output: " + stringWriter);
@@ -95,8 +99,7 @@ class TestHMSCatalogAdapterPagination {
   void testPaginatedRequest() throws Exception {
     // Both pageToken and pageSize (should call paginated and slice without errors)
     Map<String, String> vars = ImmutableMap.of("pageToken", "0", "pageSize", "2");
-    ListNamespacesResponse res =
-        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), vars, null, response);
+    ListNamespacesResponse res = executeListNamespaces(vars);
 
     Assertions.assertNotNull(res, "Response should not be null");
     Assertions.assertEquals(2, res.namespaces().size(), "Should return exactly 2 paginated items");
@@ -106,8 +109,7 @@ class TestHMSCatalogAdapterPagination {
   void testPaginatedRequestWithoutToken() throws Exception {
     // pageSize without pageToken
     Map<String, String> vars = ImmutableMap.of("pageSize", "2");
-    ListNamespacesResponse res =
-        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), vars, null, response);
+    ListNamespacesResponse res = executeListNamespaces(vars);
 
     Assertions.assertNotNull(res, "Response should not be null");
     Assertions.assertEquals(2, res.namespaces().size(), "Should return exactly 2 paginated items");
@@ -117,8 +119,7 @@ class TestHMSCatalogAdapterPagination {
   void testInvalidPageSize() throws Exception {
     // Invalid pageSize (should return null and write error to response)
     Map<String, String> vars = ImmutableMap.of("pageSize", "invalid");
-    ListNamespacesResponse res =
-        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), vars, null, response);
+    ListNamespacesResponse res = executeListNamespaces(vars);
 
     Assertions.assertNull(res, "Response should be null because it encountered an error");
     Assertions.assertTrue(
