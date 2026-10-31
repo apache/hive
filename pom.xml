@@ -118,7 +118,9 @@
     <avro.version>1.12.0</avro.version>
     <awaitility.version>4.2.1</awaitility.version>
     <azure-storage-file-datalake.version>12.22.0</azure-storage-file-datalake.version>
-    <bcprov-jdk18on.version>1.84</bcprov-jdk18on.version>
+    <!-- Covers bcprov/bcpkix/bcutil-jdk18on, which must stay on the same version.
+         Kept in sync with the version pac4j-saml builds against. -->
+    <bouncycastle.version>1.86</bouncycastle.version>
     <calcite.version>1.42.0</calcite.version>
     <datanucleus-api-jdo.version>6.0.5</datanucleus-api-jdo.version>
     <datanucleus-core.version>6.0.11</datanucleus-core.version>
@@ -202,7 +204,7 @@
     <mockito-inline.version>5.2.0</mockito-inline.version>
     <mina.version>2.0.0-M5</mina.version>
     <netty.version>4.1.137.Final</netty.version>
-    <pac4j-saml.version>4.5.8</pac4j-saml.version>
+    <pac4j.version>6.6.0</pac4j.version>
     <paranamer.version>2.8</paranamer.version>
     <parquet.version>1.18.1</parquet.version>
     <pig.version>0.16.0</pig.version>
@@ -225,7 +227,8 @@
     <jaxb-runtime.version>4.0.0-M2</jaxb-runtime.version>
     <velocity.version>2.3</velocity.version>
     <xerces.version>2.12.2</xerces.version>
-    <xmlsec.version>2.3.4</xmlsec.version>
+    <!-- 4.x is required by OpenSAML 5, pulled in via pac4j-saml. -->
+    <xmlsec.version>4.0.4</xmlsec.version>
     <zookeeper.version>3.9.6</zookeeper.version>
     <jpam.version>1.1</jpam.version>
     <felix.version>2.4.0</felix.version>
@@ -879,32 +882,16 @@
       </dependency>
       <dependency>
         <groupId>org.pac4j</groupId>
-        <artifactId>pac4j-saml-opensamlv3</artifactId>
-        <version>${pac4j-saml.version}</version>
+        <artifactId>pac4j-saml</artifactId>
+        <version>${pac4j.version}</version>
         <exclusions>
           <exclusion>
-            <groupId>com.google.code.findbugs</groupId>
-            <artifactId>jsr305</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>ch.qos.logback</groupId>
-            <artifactId>logback-classic</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>xalan</groupId>
-            <artifactId>xalan</artifactId>
-          </exclusion>
-          <exclusion>
+            <!-- pac4j builds against Spring 7; Hive stays on the spring.version
+            property, declared explicitly by the modules that need it. pac4j-saml
+            only uses the org.springframework.core.io.Resource API, which is stable
+            across both. -->
             <groupId>org.springframework</groupId>
-            <artifactId>spring-core</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>dom4j</groupId>
-            <artifactId>dom4j</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>commons-collections</groupId>
-            <artifactId>commons-collections</artifactId>
+            <artifactId>*</artifactId>
           </exclusion>
           <exclusion>
             <groupId>org.slf4j</groupId>
@@ -915,41 +902,35 @@
             <artifactId>*</artifactId>
           </exclusion>
           <exclusion>
-            <groupId>org.hibernate</groupId>
-            <artifactId>*</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>org.hibernate.javax.persistence</groupId>
-            <artifactId>*</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>org.springframework</groupId>
-            <artifactId>*</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>org.javassist</groupId>
-            <artifactId>javassist</artifactId>
-          </exclusion>
-          <exclusion>
-            <groupId>org.glassfish</groupId>
-            <artifactId>javax.json</artifactId>
-          </exclusion>
-          <exclusion>
-            <!-- The dependency included in pac4j is old and has known CVEs.
-            We exclude it from here and add a separate dependency down below.-->
-            <groupId>org.bouncycastle</groupId>
-            <artifactId>org.bouncycastle</artifactId>
-          </exclusion>
-          <exclusion>
+            <!-- Hive manages its own xmlsec version, declared separately below. -->
             <groupId>org.apache.santuario</groupId>
             <artifactId>xmlsec</artifactId>
           </exclusion>
         </exclusions>
       </dependency>
       <dependency>
+        <!-- javax.servlet flavour of pac4j's JEEContext/JEESessionStore. pac4j-saml
+        is an optional dependency here, so it has to be declared separately. -->
+        <groupId>org.pac4j</groupId>
+        <artifactId>pac4j-javaee</artifactId>
+        <version>${pac4j.version}</version>
+      </dependency>
+      <dependency>
         <groupId>org.bouncycastle</groupId>
         <artifactId>bcprov-jdk18on</artifactId>
-        <version>${bcprov-jdk18on.version}</version>
+        <version>${bouncycastle.version}</version>
+      </dependency>
+      <dependency>
+        <!-- bcpkix/bcutil arrive transitively via pac4j-saml; BouncyCastle requires
+        all three artifacts to be on the same version. -->
+        <groupId>org.bouncycastle</groupId>
+        <artifactId>bcpkix-jdk18on</artifactId>
+        <version>${bouncycastle.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.bouncycastle</groupId>
+        <artifactId>bcutil-jdk18on</artifactId>
+        <version>${bouncycastle.version}</version>
       </dependency>
       <dependency>
         <groupId>org.apache.santuario</groupId>
