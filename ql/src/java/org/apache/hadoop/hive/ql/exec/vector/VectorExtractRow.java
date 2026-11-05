@@ -255,7 +255,8 @@ public class VectorExtractRow {
             ((DoubleWritable) primitiveWritable).set(
                 ((DoubleColumnVector) colVector).vector[adjustedIndex]);
             return primitiveWritable;
-          case BINARY: {
+          case BINARY:
+          case GEOMETRY: {
             final BytesColumnVector bytesColVector =
                 ((BytesColumnVector) colVector);
             final byte[] bytes = bytesColVector.vector[adjustedIndex];
