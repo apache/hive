@@ -45,6 +45,8 @@ final class TProtocolVersion
 
     public const HIVE_CLI_SERVICE_PROTOCOL_V12 = 11;
 
+    public const HIVE_CLI_SERVICE_PROTOCOL_V13 = 12;
+
     public static $names = [
         0 => 'HIVE_CLI_SERVICE_PROTOCOL_V1',
         1 => 'HIVE_CLI_SERVICE_PROTOCOL_V2',
@@ -58,5 +60,6 @@ final class TProtocolVersion
         9 => 'HIVE_CLI_SERVICE_PROTOCOL_V10',
         10 => 'HIVE_CLI_SERVICE_PROTOCOL_V11',
         11 => 'HIVE_CLI_SERVICE_PROTOCOL_V12',
+        12 => 'HIVE_CLI_SERVICE_PROTOCOL_V13',
     ];
 }

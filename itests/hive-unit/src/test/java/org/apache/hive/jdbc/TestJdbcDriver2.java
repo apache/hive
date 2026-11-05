@@ -76,6 +76,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,6 +89,7 @@ import static java.sql.ResultSet.CONCUR_READ_ONLY;
 import static java.sql.ResultSet.TYPE_SCROLL_INSENSITIVE;
 import static org.apache.hadoop.hive.conf.SystemVariables.SET_COLUMN_NAME;
 import static org.apache.hadoop.hive.ql.exec.ExplainTask.EXPL_COLUMN_NAME;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -1136,6 +1138,50 @@ public class TestJdbcDriver2 {
         assertFalse(res.next());
       }
       stmt.execute("drop table variant_table");
+    }
+  }
+
+  @Test
+  public void testGeometryType() throws Exception {
+    String pointHex = "0101000000000000000000F03F0000000000000040";
+    byte[] point = HexFormat.of().parseHex(pointHex);
+    try (Statement stmt = con.createStatement()) {
+      stmt.execute("drop table if exists geometry_table");
+      stmt.execute("create table geometry_table (id int, g geometry, g_3857 geometry('EPSG:3857')) " +
+          "stored by iceberg tblproperties ('format-version'='3')");
+      stmt.execute("insert into geometry_table values " +
+          "(1, cast(unhex('" + pointHex + "') as geometry), cast(unhex('" + pointHex + "') as geometry('EPSG:3857')))," +
+          "(2, null, null)");
+
+      try (ResultSet res = stmt.executeQuery("select g, g_3857 from geometry_table order by id")) {
+        ResultSetMetaData meta = res.getMetaData();
+        for (int i = 1; i <= 2; i++) {
+          assertEquals(Types.BINARY, meta.getColumnType(i));
+          assertEquals("geometry", meta.getColumnTypeName(i));
+          assertEquals(byte[].class.getName(), meta.getColumnClassName(i));
+        }
+
+        assertTrue(res.next());
+        assertArrayEquals(point, (byte[]) res.getObject(1));
+        assertArrayEquals(point, (byte[]) res.getObject(2));
+
+        assertTrue(res.next());
+        assertNull(res.getObject(1));
+        assertTrue(res.wasNull());
+        assertNull(res.getObject(2));
+        assertFalse(res.next());
+      }
+
+      try (ResultSet columns = con.getMetaData().getColumns(null, testDbName, "geometry_table", "g%")) {
+        for (String column : new String[] {"g", "g_3857"}) {
+          assertTrue(columns.next());
+          assertEquals(column, columns.getString("COLUMN_NAME"));
+          assertEquals(Types.BINARY, columns.getInt("DATA_TYPE"));
+          assertEquals("GEOMETRY", columns.getString("TYPE_NAME"));
+        }
+        assertFalse(columns.next());
+      }
+      stmt.execute("drop table geometry_table");
     }
   }
 

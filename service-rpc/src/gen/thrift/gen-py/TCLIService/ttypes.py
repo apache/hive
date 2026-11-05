@@ -30,6 +30,7 @@ class TProtocolVersion(object):
     HIVE_CLI_SERVICE_PROTOCOL_V10 = 9
     HIVE_CLI_SERVICE_PROTOCOL_V11 = 10
     HIVE_CLI_SERVICE_PROTOCOL_V12 = 11
+    HIVE_CLI_SERVICE_PROTOCOL_V13 = 12
 
     _VALUES_TO_NAMES = {
         0: "HIVE_CLI_SERVICE_PROTOCOL_V1",
@@ -44,6 +45,7 @@ class TProtocolVersion(object):
         9: "HIVE_CLI_SERVICE_PROTOCOL_V10",
         10: "HIVE_CLI_SERVICE_PROTOCOL_V11",
         11: "HIVE_CLI_SERVICE_PROTOCOL_V12",
+        12: "HIVE_CLI_SERVICE_PROTOCOL_V13",
     }
 
     _NAMES_TO_VALUES = {
@@ -59,6 +61,7 @@ class TProtocolVersion(object):
         "HIVE_CLI_SERVICE_PROTOCOL_V10": 9,
         "HIVE_CLI_SERVICE_PROTOCOL_V11": 10,
         "HIVE_CLI_SERVICE_PROTOCOL_V12": 11,
+        "HIVE_CLI_SERVICE_PROTOCOL_V13": 12,
     }
 
 
@@ -88,6 +91,7 @@ class TTypeId(object):
     TIMESTAMPLOCALTZ_TYPE = 22
     UNKNOWN_TYPE = 23
     VARIANT_TYPE = 24
+    GEOMETRY_TYPE = 25
 
     _VALUES_TO_NAMES = {
         0: "BOOLEAN_TYPE",
@@ -115,6 +119,7 @@ class TTypeId(object):
         22: "TIMESTAMPLOCALTZ_TYPE",
         23: "UNKNOWN_TYPE",
         24: "VARIANT_TYPE",
+        25: "GEOMETRY_TYPE",
     }
 
     _NAMES_TO_VALUES = {
@@ -143,6 +148,7 @@ class TTypeId(object):
         "TIMESTAMPLOCALTZ_TYPE": 22,
         "UNKNOWN_TYPE": 23,
         "VARIANT_TYPE": 24,
+        "GEOMETRY_TYPE": 25,
     }
 
 

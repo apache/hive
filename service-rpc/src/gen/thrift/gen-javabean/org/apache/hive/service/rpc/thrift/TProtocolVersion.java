@@ -20,7 +20,8 @@ public enum TProtocolVersion implements org.apache.thrift.TEnum {
   HIVE_CLI_SERVICE_PROTOCOL_V9(8),
   HIVE_CLI_SERVICE_PROTOCOL_V10(9),
   HIVE_CLI_SERVICE_PROTOCOL_V11(10),
-  HIVE_CLI_SERVICE_PROTOCOL_V12(11);
+  HIVE_CLI_SERVICE_PROTOCOL_V12(11),
+  HIVE_CLI_SERVICE_PROTOCOL_V13(12);
 
   private final int value;
 
@@ -67,6 +68,8 @@ public enum TProtocolVersion implements org.apache.thrift.TEnum {
         return HIVE_CLI_SERVICE_PROTOCOL_V11;
       case 11:
         return HIVE_CLI_SERVICE_PROTOCOL_V12;
+      case 12:
+        return HIVE_CLI_SERVICE_PROTOCOL_V13;
       default:
         return null;
     }
