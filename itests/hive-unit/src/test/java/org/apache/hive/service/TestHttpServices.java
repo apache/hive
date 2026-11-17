@@ -42,7 +42,9 @@ public class TestHttpServices {
   @BeforeClass
   public static void startServices() throws Exception {
     HiveConf hiveConf = new HiveConf();
-    hiveConf.set(MetastoreConf.ConfVars.THRIFT_TRANSPORT_MODE.toString(), "http"); // HS2 -> HMS thrift on http
+    hiveConf.set(MetastoreConf.ConfVars.THRIFT_TRANSPORT_MODE.toString(), "http"); // HMS thrift server on http
+    // HS2 -> HMS thrift on http
+    hiveConf.set(MetastoreConf.ConfVars.METASTORE_CLIENT_THRIFT_TRANSPORT_MODE.toString(), "http");
 
     miniHS2 = new MiniHS2.Builder()
             .withConf(hiveConf)
