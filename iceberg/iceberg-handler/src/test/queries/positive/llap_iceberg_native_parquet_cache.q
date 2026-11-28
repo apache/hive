@@ -2,6 +2,8 @@
 set hive.llap.io.enabled=true;
 set hive.vectorized.execution.enabled=true;
 set hive.llap.io.parquet.native.enabled=true;
+--one split group wherever the test runs: Tez keeps small splits apart when all of them are on localhost
+set tez.grouping.split-count=1;
 
 DROP TABLE IF EXISTS llap_native_orders PURGE;
 
