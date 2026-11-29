@@ -21,7 +21,9 @@ package org.apache.hadoop.hive.ql.io.sarg;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.beans.XMLDecoder;
@@ -39,10 +41,14 @@ import org.apache.hadoop.hive.ql.io.parquet.read.ParquetFilterPredicateConverter
 import org.apache.hadoop.hive.ql.io.sarg.SearchArgument.TruthValue;
 import org.apache.hadoop.hive.ql.plan.ExprNodeColumnDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeConstantDesc;
+import org.apache.hadoop.hive.ql.plan.DynamicValue;
 import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeDynamicValueDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
+import org.apache.hadoop.hive.ql.plan.TableScanDesc;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPAnd;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPEqual;
+import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPEqualOrGreaterThan;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.parquet.filter2.predicate.FilterPredicate;
@@ -2919,6 +2925,23 @@ public class TestConvertAstToSearchArg {
     PredicateLeaf leaf = sarg.getLeaves().get(0);
     assertEquals(PredicateLeaf.Type.FLOAT, leaf.getType());
     assertEquals("(EQUALS dbl 2.2)", leaf.toString());
+  }
+
+  @Test
+  public void testSargCacheSkipsRuntimeValues() throws Exception {
+    Configuration jobConf = new Configuration();
+    // a filter of constants is shared by the readers
+    jobConf.set(TableScanDesc.FILTER_EXPR_CONF_STR, SerializationUtilities.serializeExpression(
+        getColumnEqualsConstantExpression(TypeInfoFactory.intTypeInfo, "k", 1)));
+    assertSame(ConvertAstToSearchArg.createFromConf(jobConf), ConvertAstToSearchArg.createFromConf(jobConf));
+
+    // a semijoin's runtime value belongs to one query: every reader builds its own SearchArgument
+    ExprNodeDesc column = new ExprNodeColumnDesc(TypeInfoFactory.intTypeInfo, "k", null, false);
+    ExprNodeDesc min = new ExprNodeDynamicValueDesc(new DynamicValue("RS_7_d_dk_min", TypeInfoFactory.intTypeInfo));
+    ExprNodeGenericFuncDesc runtime = new ExprNodeGenericFuncDesc(TypeInfoFactory.booleanTypeInfo,
+        new GenericUDFOPEqualOrGreaterThan(), Lists.newArrayList(column, min));
+    jobConf.set(TableScanDesc.FILTER_EXPR_CONF_STR, SerializationUtilities.serializeExpression(runtime));
+    assertNotSame(ConvertAstToSearchArg.createFromConf(jobConf), ConvertAstToSearchArg.createFromConf(jobConf));
   }
 
   private ExprNodeGenericFuncDesc getColumnEqualsConstantExpression(TypeInfo typeInfo,
