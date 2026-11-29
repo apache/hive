@@ -39,8 +39,10 @@ spec:
     replicas: 2
     serviceType: ClusterIP
     resources:
-      requestsMemory: "1Gi"
-      limitsMemory: "2Gi"
+      requests:
+        memory: "1Gi"
+      limits:
+        memory: "2Gi"
     configOverrides:
       hive.server2.enable.doAs: "false"
 
@@ -51,8 +53,10 @@ spec:
     executors: 1
     memoryMb: 1024
     resources:
-      requestsMemory: "2Gi"
-      limitsMemory: "3Gi"
+      requests:
+        memory: "2Gi"
+      limits:
+        memory: "3Gi"
 
   tezAm:
     enabled: true

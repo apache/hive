@@ -1537,13 +1537,13 @@ kubectl exec statefulset/ozone-om -- ozone sh bucket create /s3v/hive
 Full-HA (Metastore x2, HS2 x2, LLAP x2, TezAM x2):
 
 ```bash
-envsubst < config/samples/hivecluster-full-ha.yaml | kubectl apply -f -
+envsubst < config/samples/hivecluster-full-ha.yaml | kubectl apply -n hive-operator -f -
 ```
 
 Or minimal (Metastore x1, HS2 x1, no LLAP/TezAM):
 
 ```bash
-envsubst < config/samples/hivecluster-minimal.yaml | kubectl apply -f -
+envsubst < config/samples/hivecluster-minimal.yaml | kubectl apply -n hive-operator -f -
 ```
 
 ### 5. Cleanup
