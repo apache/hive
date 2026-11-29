@@ -554,16 +554,26 @@ public class ConvertAstToSearchArg {
   }
 
   private static SearchArgument getSearchArgumentFromExpression(Configuration conf, String sargString) {
+    if (!isSargsCacheEnabled(conf)) {
+      return create(conf, SerializationUtilities.deserializeExpression(sargString));
+    }
+    Cache<String, SearchArgument> cache = getSargsCache(conf);
+    SearchArgument sarg = cache.getIfPresent(sargString);
+    if (sarg == null) {
+      ExprNodeGenericFuncDesc expression = SerializationUtilities.deserializeExpression(sargString);
+      sarg = create(conf, expression);
+      // A runtime value (a semijoin's min/max) belongs to one query: its DynamicValue keeps that query's conf and,
+      // once resolved, its value. Cached, it would filter a later query with the same filter text by those values.
+      if (!hasRuntimeValues(expression)) {
+        cache.put(sargString, sarg);
+      }
+    }
+    return sarg;
+  }
 
-    try {
-      return isSargsCacheEnabled(conf)?
-              getSargsCache(conf).get(sargString,
-                                      () -> create(conf, SerializationUtilities.deserializeExpression(sargString)))
-              : create(conf, SerializationUtilities.deserializeExpression(sargString));
-    }
-    catch (ExecutionException exception) {
-      throw new RuntimeException(exception);
-    }
+  private static boolean hasRuntimeValues(ExprNodeDesc expr) {
+    return expr instanceof ExprNodeDynamicValueDesc ||
+        expr.getChildren() != null && expr.getChildren().stream().anyMatch(ConvertAstToSearchArg::hasRuntimeValues);
   }
 
   public static SearchArgument create(Configuration conf, ExprNodeGenericFuncDesc expression) {

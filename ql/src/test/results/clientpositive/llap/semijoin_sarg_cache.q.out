@@ -1,0 +1,210 @@
+PREHOOK: query: create table sj_dim (dk int, grp int) stored as orc
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_dim
+POSTHOOK: query: create table sj_dim (dk int, grp int) stored as orc
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_dim
+PREHOOK: query: insert into sj_dim select pos, cast(floor(pos / 100) as int) from (select posexplode(split(space(3999), ' ')) as (pos, val)) t
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@sj_dim
+POSTHOOK: query: insert into sj_dim select pos, cast(floor(pos / 100) as int) from (select posexplode(split(space(3999), ' ')) as (pos, val)) t
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@sj_dim
+POSTHOOK: Lineage: sj_dim.dk SCRIPT []
+POSTHOOK: Lineage: sj_dim.grp SCRIPT []
+PREHOOK: query: create external table sj_parquet (k int, v string) stored as parquet
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_parquet
+POSTHOOK: query: create external table sj_parquet (k int, v string) stored as parquet
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_parquet
+PREHOOK: query: insert into sj_parquet select pos, concat('v', pos) from (select posexplode(split(space(999), ' ')) as (pos, val)) t
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@sj_parquet
+POSTHOOK: query: insert into sj_parquet select pos, concat('v', pos) from (select posexplode(split(space(999), ' ')) as (pos, val)) t
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@sj_parquet
+POSTHOOK: Lineage: sj_parquet.k SCRIPT []
+POSTHOOK: Lineage: sj_parquet.v SCRIPT []
+PREHOOK: query: insert into sj_parquet select pos + 1000, concat('v', pos) from (select posexplode(split(space(999), ' ')) as (pos, val)) t
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@sj_parquet
+POSTHOOK: query: insert into sj_parquet select pos + 1000, concat('v', pos) from (select posexplode(split(space(999), ' ')) as (pos, val)) t
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@sj_parquet
+POSTHOOK: Lineage: sj_parquet.k SCRIPT []
+POSTHOOK: Lineage: sj_parquet.v SCRIPT []
+PREHOOK: query: insert into sj_parquet select pos + 2000, concat('v', pos) from (select posexplode(split(space(999), ' ')) as (pos, val)) t
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@sj_parquet
+POSTHOOK: query: insert into sj_parquet select pos + 2000, concat('v', pos) from (select posexplode(split(space(999), ' ')) as (pos, val)) t
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@sj_parquet
+POSTHOOK: Lineage: sj_parquet.k SCRIPT []
+POSTHOOK: Lineage: sj_parquet.v SCRIPT []
+PREHOOK: query: insert into sj_parquet select pos + 3000, concat('v', pos) from (select posexplode(split(space(999), ' ')) as (pos, val)) t
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@sj_parquet
+POSTHOOK: query: insert into sj_parquet select pos + 3000, concat('v', pos) from (select posexplode(split(space(999), ' ')) as (pos, val)) t
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@sj_parquet
+POSTHOOK: Lineage: sj_parquet.k SCRIPT []
+POSTHOOK: Lineage: sj_parquet.v SCRIPT []
+PREHOOK: query: create external table sj_orc (k int, v string) stored as orc
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_orc
+POSTHOOK: query: create external table sj_orc (k int, v string) stored as orc
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_orc
+PREHOOK: query: insert into sj_orc select * from sj_parquet where k < 1000
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_parquet
+PREHOOK: Output: default@sj_orc
+POSTHOOK: query: insert into sj_orc select * from sj_parquet where k < 1000
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_parquet
+POSTHOOK: Output: default@sj_orc
+POSTHOOK: Lineage: sj_orc.k SIMPLE [(sj_parquet)sj_parquet.FieldSchema(name:k, type:int, comment:null), ]
+POSTHOOK: Lineage: sj_orc.v SIMPLE [(sj_parquet)sj_parquet.FieldSchema(name:v, type:string, comment:null), ]
+PREHOOK: query: insert into sj_orc select * from sj_parquet where k >= 1000 and k < 2000
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_parquet
+PREHOOK: Output: default@sj_orc
+POSTHOOK: query: insert into sj_orc select * from sj_parquet where k >= 1000 and k < 2000
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_parquet
+POSTHOOK: Output: default@sj_orc
+POSTHOOK: Lineage: sj_orc.k SIMPLE [(sj_parquet)sj_parquet.FieldSchema(name:k, type:int, comment:null), ]
+POSTHOOK: Lineage: sj_orc.v SIMPLE [(sj_parquet)sj_parquet.FieldSchema(name:v, type:string, comment:null), ]
+PREHOOK: query: insert into sj_orc select * from sj_parquet where k >= 2000 and k < 3000
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_parquet
+PREHOOK: Output: default@sj_orc
+POSTHOOK: query: insert into sj_orc select * from sj_parquet where k >= 2000 and k < 3000
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_parquet
+POSTHOOK: Output: default@sj_orc
+POSTHOOK: Lineage: sj_orc.k SIMPLE [(sj_parquet)sj_parquet.FieldSchema(name:k, type:int, comment:null), ]
+POSTHOOK: Lineage: sj_orc.v SIMPLE [(sj_parquet)sj_parquet.FieldSchema(name:v, type:string, comment:null), ]
+PREHOOK: query: insert into sj_orc select * from sj_parquet where k >= 3000
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_parquet
+PREHOOK: Output: default@sj_orc
+POSTHOOK: query: insert into sj_orc select * from sj_parquet where k >= 3000
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_parquet
+POSTHOOK: Output: default@sj_orc
+POSTHOOK: Lineage: sj_orc.k SIMPLE [(sj_parquet)sj_parquet.FieldSchema(name:k, type:int, comment:null), ]
+POSTHOOK: Lineage: sj_orc.v SIMPLE [(sj_parquet)sj_parquet.FieldSchema(name:v, type:string, comment:null), ]
+PREHOOK: query: select count(*), sum(length(f.v)) from sj_parquet f join sj_dim d on f.k = d.dk where d.grp = 10
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_dim
+PREHOOK: Input: default@sj_parquet
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*), sum(length(f.v)) from sj_parquet f join sj_dim d on f.k = d.dk where d.grp = 10
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_dim
+POSTHOOK: Input: default@sj_parquet
+#### A masked pattern was here ####
+100	290
+PREHOOK: query: select count(*), sum(length(f.v)) from sj_parquet f join sj_dim d on f.k = d.dk where d.grp in (19, 20)
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_dim
+PREHOOK: Input: default@sj_parquet
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*), sum(length(f.v)) from sj_parquet f join sj_dim d on f.k = d.dk where d.grp in (19, 20)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_dim
+POSTHOOK: Input: default@sj_parquet
+#### A masked pattern was here ####
+200	690
+PREHOOK: query: select count(*), sum(length(f.v)) from sj_parquet f join sj_dim d on f.k = d.dk where d.grp = 30
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_dim
+PREHOOK: Input: default@sj_parquet
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*), sum(length(f.v)) from sj_parquet f join sj_dim d on f.k = d.dk where d.grp = 30
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_dim
+POSTHOOK: Input: default@sj_parquet
+#### A masked pattern was here ####
+100	290
+PREHOOK: query: select count(*), sum(length(f.v)) from sj_orc f join sj_dim d on f.k = d.dk where d.grp = 10
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_dim
+PREHOOK: Input: default@sj_orc
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*), sum(length(f.v)) from sj_orc f join sj_dim d on f.k = d.dk where d.grp = 10
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_dim
+POSTHOOK: Input: default@sj_orc
+#### A masked pattern was here ####
+100	290
+PREHOOK: query: select count(*), sum(length(f.v)) from sj_orc f join sj_dim d on f.k = d.dk where d.grp in (19, 20)
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_dim
+PREHOOK: Input: default@sj_orc
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*), sum(length(f.v)) from sj_orc f join sj_dim d on f.k = d.dk where d.grp in (19, 20)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_dim
+POSTHOOK: Input: default@sj_orc
+#### A masked pattern was here ####
+200	690
+PREHOOK: query: select count(*), sum(length(f.v)) from sj_orc f join sj_dim d on f.k = d.dk where d.grp = 30
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_dim
+PREHOOK: Input: default@sj_orc
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*), sum(length(f.v)) from sj_orc f join sj_dim d on f.k = d.dk where d.grp = 30
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_dim
+POSTHOOK: Input: default@sj_orc
+#### A masked pattern was here ####
+100	290
+PREHOOK: query: drop table sj_parquet
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@sj_parquet
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_parquet
+POSTHOOK: query: drop table sj_parquet
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@sj_parquet
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_parquet
+PREHOOK: query: drop table sj_orc
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@sj_orc
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_orc
+POSTHOOK: query: drop table sj_orc
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@sj_orc
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_orc
+PREHOOK: query: drop table sj_dim
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@sj_dim
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_dim
+POSTHOOK: query: drop table sj_dim
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@sj_dim
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_dim
