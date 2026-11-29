@@ -22,6 +22,7 @@ package org.apache.hive.kubernetes.operator;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import io.javaoperatorsdk.operator.Operator;
@@ -39,6 +40,7 @@ public final class HiveOperatorMain {
 
   private static final Logger LOG =
       LoggerFactory.getLogger(HiveOperatorMain.class);
+  private static final Pattern DNS_1123_PATTERN = Pattern.compile("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$");
   private static final String WATCH_NAMESPACES_ENV_KEY = "HIVE_OPERATOR_WATCH_NAMESPACES";
   private static final String WATCH_ALL_NAMESPACES_VALUE = "*";
 
@@ -77,6 +79,14 @@ public final class HiveOperatorMain {
             + watchNamespaces + "': expected a comma-separated list of namespaces, or '"
             + WATCH_ALL_NAMESPACES_VALUE + "' for all namespaces");
       }
+      namespaces.stream()
+          .filter(ns -> !DNS_1123_PATTERN.matcher(ns).matches())
+          .findFirst()
+          .ifPresent(ns -> {
+            throw new IllegalArgumentException("Invalid namespace '" + ns + "' in "
+                + WATCH_NAMESPACES_ENV_KEY + "='" + watchNamespaces
+                + "': must be a valid DNS-1123 label");
+          });
       overrider.settingNamespaces(namespaces);
       LOG.info("Watching namespaces: {}", namespaces);
     }
