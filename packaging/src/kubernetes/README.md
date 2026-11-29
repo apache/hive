@@ -1313,7 +1313,7 @@ setup is needed — simply connect to HS2 and the operator wakes LLAP/TezAM as n
 | `operator.image.tag` | `operator-4.3.0-SNAPSHOT` | Operator image tag |
 | `operator.image.pullPolicy` | `IfNotPresent` | Image pull policy |
 | `operator.resources` | `{requests: {cpu: 200m, memory: 256Mi}, limits: {memory: 512Mi}}` | Operator pod resources |
-| `operator.watchNamespaces` | `[]` | Namespaces watched for HiveCluster resources. Defaults to the release namespace when empty or unset. Specify a list of namespaces (e.g., ["ns1", "ns2"]) or ["*"] to watch all namespaces |
+| `operator.watchNamespaces` | `[]` | Namespaces watched for HiveCluster resources. Defaults to the release namespace when empty or unset. Specify a list of namespaces (e.g., ["ns1", "ns2"]) or only ["*"] to watch all namespaces |
 
 ### Cluster (HiveCluster CR)
 
@@ -1516,6 +1516,9 @@ kubectl apply -f helm/hive-operator/crds/hiveclusters.hive.apache.org-v1.yml
 kubectl create namespace hive-operator
 kubectl apply -f config/rbac/
 export HIVE_VERSION=4.3.0-SNAPSHOT
+# HIVE_OPERATOR_WATCH_NAMESPACES can be configured with a comma-separated list of namespaces to watch
+# or only "*" for all namespaces. Leaving it unset or empty makes the operator watch only its own namespace.
+# export HIVE_OPERATOR_WATCH_NAMESPACES="ns1,ns2"
 envsubst < config/operator/deployment.yaml | kubectl apply -f -
 ```
 

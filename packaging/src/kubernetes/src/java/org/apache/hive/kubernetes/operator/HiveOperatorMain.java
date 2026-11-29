@@ -54,10 +54,10 @@ public final class HiveOperatorMain {
     ControllerConfiguration<HiveCluster> baseConfig =
         operator.getConfigurationService().getConfigurationFor(reconciler);
 
-    // By Default watch only our own namespace: cluster-wide, a HiveCluster elsewhere using a field this
-    // build does not know fails to deserialise in the informer, which stops the process.
-    // Watching other namespaces is configurable via HIVE_OPERATOR_WATCH_NAMESPACES: a comma-separated
-    // list of namespaces, or "*" for all namespaces.
+    // By default, watch only our own namespace. Watching other namespaces is configurable via
+    // HIVE_OPERATOR_WATCH_NAMESPACES: a comma-separated list of namespaces, or "*" for all
+    // namespaces. Ensure that HiveCluster CRs in watched namespaces do not contain fields
+    // unknown to this build, as deserialization failures in the informer stop the process.
     String watchNamespaces = System.getenv(WATCH_NAMESPACES_ENV_KEY);
     String watchNsValue = watchNamespaces == null ? "" : watchNamespaces.trim();
     ControllerConfigurationOverrider<HiveCluster> overrider = ControllerConfigurationOverrider.override(baseConfig);
