@@ -534,10 +534,12 @@ public class RexNodeConverter {
           // Bail out
           return null;
         }
-        disjuncts.add(rexBuilder.makeCall(
-            SqlStdOperatorTable.EQUALS,
-            columnExpression,
-            valueExpression));
+        disjuncts.add(
+            RexLiteral.isNullLiteral(valueExpression)
+                ? rexBuilder.makeNullLiteral(
+                    rexBuilder.getTypeFactory().createTypeWithNullability(
+                        rexBuilder.getTypeFactory().createSqlType(SqlTypeName.BOOLEAN), true))
+                : rexBuilder.makeCall(SqlStdOperatorTable.EQUALS, columnExpression, valueExpression));
       }
     } else {
       final RexCall columnExpressions = (RexCall) operands.get(0);
@@ -561,10 +563,14 @@ public class RexNodeConverter {
           return null;
         }
         for (int j = 0; j < columnExpressions.getOperands().size(); j++) {
-          conjuncts.add(rexBuilder.makeCall(
-              SqlStdOperatorTable.EQUALS,
-              columnExpressions.getOperands().get(j),
-              (RexNode) valueExpressions.get(j)));
+          final RexNode columnExpression = columnExpressions.getOperands().get(j);
+          final RexNode valueExpression = (RexNode) valueExpressions.get(j);
+          conjuncts.add(
+              RexLiteral.isNullLiteral(valueExpression)
+                  ? rexBuilder.makeNullLiteral(
+                      rexBuilder.getTypeFactory().createTypeWithNullability(
+                          rexBuilder.getTypeFactory().createSqlType(SqlTypeName.BOOLEAN), true))
+                  : rexBuilder.makeCall(SqlStdOperatorTable.EQUALS, columnExpression, valueExpression));
         }
         if (conjuncts.size() > 1) {
           disjuncts.add(rexBuilder.makeCall(
