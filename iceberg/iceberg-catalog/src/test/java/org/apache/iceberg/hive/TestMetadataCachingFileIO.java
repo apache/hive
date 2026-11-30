@@ -65,6 +65,16 @@ public class TestMetadataCachingFileIO {
   }
 
   @Test
+  public void aCachedFileIsServedWithoutAskingTheFileSystemForItsLength() throws Exception {
+    // opened without its length, as Iceberg opens the metadata JSON, manifest lists and partition statistics
+    String location = write("tbl/metadata/00001-6e1f.metadata.json");
+    assertThat(read(cachingFileIO().newInputFile(location))).isEqualTo(FIRST);
+    // a length request would now fail the read
+    Files.delete(Paths.get(location));
+    assertThat(read(cachingFileIO().newInputFile(location))).isEqualTo(FIRST);
+  }
+
+  @Test
   public void dataAndDeleteFilesAreReadAsTheyAre() throws Exception {
     assertNotCached("tbl/data/00000-0-6e1f-00001.parquet", "tbl/data/00000-0-6e1f-00002.avro",
         "tbl/data/00000-0-6e1f-00003.puffin", "metadata/data/00000-0-6e1f-00001.parquet");

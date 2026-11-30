@@ -35,6 +35,7 @@ import org.apache.iceberg.CatalogProperties;
 import org.apache.iceberg.hadoop.HadoopFileIO;
 import org.apache.iceberg.io.ContentCache;
 import org.apache.iceberg.io.InputFile;
+import org.apache.iceberg.io.SeekableInputStream;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.util.PropertyUtil;
 import org.slf4j.Logger;
@@ -65,7 +66,7 @@ public class MetadataCachingFileIO extends HadoopFileIO {
    * again, so an idle user's cache would otherwise keep its bytes. The scheduler drops it on time even when no one
    * opens a metadata file afterwards.
    */
-  private static final Cache<CacheKey, ContentCache> CACHES = Caffeine.newBuilder()
+  private static final Cache<CacheKey, ContentCache> CONTENT_CACHES = Caffeine.newBuilder()
       .expireAfter(Expiry.<CacheKey, ContentCache>accessing((key, cache) -> key.expiry()))
       .scheduler(Scheduler.systemScheduler())
       .build();
@@ -92,16 +93,26 @@ public class MetadataCachingFileIO extends HadoopFileIO {
     super.initialize(Maps.filterKeys(properties, key -> !CatalogProperties.IO_MANIFEST_CACHE_ENABLED.equals(key)));
   }
 
+  /**
+   * ContentCache asks a file for its length before it looks in the cache, so a file opened without its length would
+   * cost a length request even when it is cached. A cached file is therefore opened with the length the cache holds.
+   */
   @Override
   public InputFile newInputFile(String path) {
     InputFile file = super.newInputFile(path);
-    return isTableMetadata(path) ? tryCache(file) : file;
+    ContentCache cache = isTableMetadata(path) ? contentCache(file) : null;
+    if (cache == null) {
+      return file;
+    }
+    long cachedLength = cache.tryCache(new LengthLookup(file.location())).getLength();
+    return cache.tryCache(cachedLength > 0 ? super.newInputFile(path, cachedLength) : file);
   }
 
   @Override
   public InputFile newInputFile(String path, long length) {
     InputFile file = super.newInputFile(path, length);
-    return isTableMetadata(path) ? tryCache(file) : file;
+    ContentCache cache = isTableMetadata(path) ? contentCache(file) : null;
+    return cache != null ? cache.tryCache(file) : file;
   }
 
   /** Every file a data file is opened through passes here, so the check is a few comparisons until it matches. */
@@ -117,25 +128,47 @@ public class MetadataCachingFileIO extends HadoopFileIO {
   }
 
   /**
-   * Serves the file through the cache of the user reading it. The user is looked up on every open rather than kept
-   * with the FileIO, because one FileIO instance can serve several users; the file system the file was opened with
-   * was resolved for the same user, in the same call. A file whose reader cannot be determined is read uncached.
+   * The cache of the user reading the file. The user is looked up on every open rather than kept with the FileIO,
+   * because one FileIO instance can serve several users; the file system the file was opened with was resolved for
+   * the same user, in the same call. Returns null when the user cannot be determined, and the file is read uncached.
    */
-  private InputFile tryCache(InputFile file) {
+  private ContentCache contentCache(InputFile file) {
     String user;
     try {
       user = UserGroupInformation.getCurrentUser().getShortUserName();
     } catch (IOException e) {
       LOG.warn("Unable to determine the current user, reading {} uncached", file.location(), e);
-      return file;
+      return null;
     }
-    ContentCache cache = CACHES.get(new CacheKey(user, bounds(properties())), key -> {
+    return CONTENT_CACHES.get(new CacheKey(user, bounds(properties())), key -> {
       List<Long> bounds = key.bounds();
       LOG.info("Table metadata cache for {}: entries expire {} ms after access, {} bytes in total, " +
           "files up to {} bytes", key.user(), bounds.get(0), bounds.get(1), bounds.get(2));
       return new ContentCache(bounds.get(0), bounds.get(1), bounds.get(2));
     });
-    return cache.tryCache(file);
+  }
+
+  /**
+   * Looks a file up in a ContentCache without a storage request. Its length is 0, so tryCache accepts it without
+   * asking the file system, and the file tryCache returns reports the cached length, or 0 when the file is not cached.
+   * Iceberg does not promise that the file tryCache returns looks in the cache first. If that changes, a cached file
+   * costs a length request again, and TestMetadataCachingFileIO fails.
+   */
+  private record LengthLookup(String location) implements InputFile {
+    @Override
+    public long getLength() {
+      return 0;
+    }
+
+    @Override
+    public SeekableInputStream newStream() {
+      throw new UnsupportedOperationException("Only looks up the cached length of " + location);
+    }
+
+    @Override
+    public boolean exists() {
+      throw new UnsupportedOperationException("Only looks up the cached length of " + location);
+    }
   }
 
   /**
