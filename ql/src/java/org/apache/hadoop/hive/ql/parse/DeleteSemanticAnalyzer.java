@@ -171,7 +171,7 @@ public class DeleteSemanticAnalyzer extends RewriteSemanticAnalyzer<DeleteStatem
     return tableScan.getChildOperators().stream()
         .filter(FilterOperator.class::isInstance)
         .map(op -> ((FilterOperator) op).getConf().getPredicate())
-        .anyMatch(VirtualColumn::readsVirtualColumn);
+        .anyMatch(VirtualColumn::containsVirtualColumn);
   }
 
   private DDLWork createDDLWorkOfMetadataUpdate(TableName tableName, SearchArgument sarg) throws SemanticException {

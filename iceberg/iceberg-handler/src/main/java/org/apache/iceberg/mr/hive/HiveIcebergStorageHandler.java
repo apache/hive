@@ -449,7 +449,7 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
       // Leaving out a conjunct only widens the pushed predicate; Hive still applies it through the residual predicate
       pushedPredicate = exprNodeDesc.clone();
       List<ExprNodeDesc> subExprNodes = pushedPredicate.getChildren();
-      if (subExprNodes.removeIf(VirtualColumn::readsVirtualColumn)) {
+      if (subExprNodes.removeIf(VirtualColumn::containsVirtualColumn)) {
         if (subExprNodes.size() == 1) {
           pushedPredicate = (subExprNodes.getFirst() instanceof ExprNodeGenericFuncDesc) ?
               subExprNodes.getFirst() : null;
@@ -457,7 +457,7 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
           pushedPredicate = null;
         }
       }
-    } else if (!VirtualColumn.readsVirtualColumn(exprNodeDesc)) {
+    } else if (!VirtualColumn.containsVirtualColumn(exprNodeDesc)) {
       // Leaving out a disjunct narrows the predicate and loses rows, and leaving out an operand makes it malformed,
       // so push all of it or nothing
       pushedPredicate = exprNodeDesc.clone();

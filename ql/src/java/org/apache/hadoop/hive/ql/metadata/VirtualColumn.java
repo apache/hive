@@ -190,7 +190,7 @@ public enum VirtualColumn {
    * Whether the expression reads a virtual column. No virtual column is a column of the table's data, so a storage
    * handler cannot evaluate a predicate that reads one.
    */
-  public static boolean readsVirtualColumn(ExprNodeDesc expr) {
+  public static boolean containsVirtualColumn(ExprNodeDesc expr) {
     List<String> cols = expr.getCols();
     return cols != null && cols.stream().anyMatch(VIRTUAL_COLUMN_NAME_MAP::containsKey);
   }
