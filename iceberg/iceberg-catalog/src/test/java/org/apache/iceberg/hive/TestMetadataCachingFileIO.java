@@ -19,6 +19,7 @@
 
 package org.apache.iceberg.hive;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -32,10 +33,14 @@ import java.security.PrivilegedExceptionAction;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.CatalogProperties;
+import org.apache.iceberg.SystemConfigs;
 import org.apache.iceberg.hive.MetadataCachingFileIO.CacheConfig;
+import org.apache.iceberg.hive.MetadataCachingFileIO.CacheKey;
+import org.apache.iceberg.io.ContentCache;
 import org.apache.iceberg.io.FileIO;
 import org.apache.iceberg.io.InputFile;
 import org.apache.iceberg.io.SeekableInputStream;
@@ -110,6 +115,40 @@ public class TestMetadataCachingFileIO {
     assertThat(readAs("bob", io, location)).isEqualTo(AGAIN);
     // alice is still served from her cache
     assertThat(readAs("alice", io, location)).isEqualTo(FIRST);
+  }
+
+  @Test
+  public void anIdleUsersCacheIsDroppedOnceItsEntriesHaveExpired() {
+    AtomicLong nanos = new AtomicLong();
+    Cache<CacheKey, ContentCache> caches = MetadataCachingFileIO.newContentCachesBuilder().ticker(nanos::get).build();
+    CacheKey expiring = new CacheKey("alice", CacheConfig.of(Map.of()));
+    // an expiry interval of 0 keeps the entries until they are evicted for space, and the cache with them
+    CacheKey kept = new CacheKey("bob",
+        CacheConfig.of(Map.of(CatalogProperties.IO_MANIFEST_CACHE_EXPIRATION_INTERVAL_MS, "0")));
+    caches.put(expiring, expiring.config().newContentCache());
+    caches.put(kept, kept.config().newContentCache());
+
+    nanos.addAndGet(TimeUnit.MINUTES.toNanos(59));
+    caches.cleanUp();
+    assertThat(caches.estimatedSize()).isEqualTo(2);
+
+    nanos.addAndGet(TimeUnit.MINUTES.toNanos(10));
+    caches.cleanUp();
+    assertThat(caches.estimatedSize()).isEqualTo(1);
+    assertThat(caches.asMap()).containsOnlyKeys(kept);
+  }
+
+  @Test
+  public void theProcessKeepsAtMostAsManyCachesAsIcebergAllows() {
+    Cache<CacheKey, ContentCache> caches =
+        MetadataCachingFileIO.newContentCachesBuilder().executor(Runnable::run).build();
+    int maxCaches = SystemConfigs.IO_MANIFEST_CACHE_MAX_FILEIO.value();
+    for (int i = 0; i <= maxCaches; i++) {
+      CacheKey key = new CacheKey("user" + i, CacheConfig.of(Map.of()));
+      caches.put(key, key.config().newContentCache());
+    }
+    caches.cleanUp();
+    assertThat(caches.estimatedSize()).isEqualTo(maxCaches);
   }
 
   @Test

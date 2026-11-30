@@ -22,7 +22,6 @@ package org.apache.iceberg.hive;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
-import com.github.benmanes.caffeine.cache.Scheduler;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
@@ -32,10 +31,12 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.CatalogProperties;
 import org.apache.iceberg.FileFormat;
+import org.apache.iceberg.SystemConfigs;
 import org.apache.iceberg.hadoop.HadoopFileIO;
 import org.apache.iceberg.io.ContentCache;
 import org.apache.iceberg.io.InputFile;
 import org.apache.iceberg.io.SeekableInputStream;
+import org.apache.iceberg.relocated.com.google.common.annotations.VisibleForTesting;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.util.PropertyUtil;
 import org.slf4j.Logger;
@@ -63,13 +64,12 @@ public class MetadataCachingFileIO extends HadoopFileIO {
   /**
    * The cache of each user and cache configuration. A user's cache is dropped once it has gone unused for as long as
    * its entries live, since by then every entry has expired: ContentCache removes expired entries only when it is used
-   * again, so an idle user's cache would otherwise keep its bytes. The scheduler drops it on time even when no one
-   * opens a metadata file afterwards.
+   * again, so an idle user's cache would otherwise keep its bytes. An idle user's cache is dropped once metadata files
+   * are opened again, by any user. The process keeps at most iceberg.io.manifest.cache.fileio-max caches (8 by
+   * default), the limit Iceberg sets on its own manifest caches, so the bytes held stay within that many times
+   * maxTotalBytes however many users read.
    */
-  private static final Cache<CacheKey, ContentCache> CONTENT_CACHES = Caffeine.newBuilder()
-      .expireAfter(Expiry.<CacheKey, ContentCache>accessing((key, cache) -> key.expiry()))
-      .scheduler(Scheduler.systemScheduler())
-      .build();
+  private static final Cache<CacheKey, ContentCache> CONTENT_CACHES = newContentCachesBuilder().build();
 
   private static final String METADATA_DIR = "/metadata/";
   // a Hadoop catalog names its versions v1, v2, ... and starts over when a table is created again at the location
@@ -80,7 +80,7 @@ public class MetadataCachingFileIO extends HadoopFileIO {
   private static final String STATS_EXTENSION = ".stats";
   private static final String PARTITION_STATS_PREFIX = "partition-stats-";
 
-  private record CacheKey(String user, CacheConfig config) {
+  record CacheKey(String user, CacheConfig config) {
     /**
      * How long a user's cache lives unused: as long as its entries. An expiry interval of 0 keeps entries until they
      * are evicted for space, and the cache with them.
@@ -89,6 +89,13 @@ public class MetadataCachingFileIO extends HadoopFileIO {
       long expireAfterAccessMs = config.expireAfterAccessMs();
       return expireAfterAccessMs > 0 ? Duration.ofMillis(expireAfterAccessMs) : Duration.ofNanos(Long.MAX_VALUE);
     }
+  }
+
+  @VisibleForTesting
+  static Caffeine<CacheKey, ContentCache> newContentCachesBuilder() {
+    return Caffeine.newBuilder()
+        .maximumSize(SystemConfigs.IO_MANIFEST_CACHE_MAX_FILEIO.value())
+        .expireAfter(Expiry.<CacheKey, ContentCache>accessing((key, cache) -> key.expiry()));
   }
 
   MetadataCachingFileIO(Configuration conf) {
@@ -152,7 +159,7 @@ public class MetadataCachingFileIO extends HadoopFileIO {
     }
     return CONTENT_CACHES.get(new CacheKey(user, CacheConfig.of(properties())), key -> {
       CacheConfig config = key.config();
-      LOG.info("Table metadata cache for {}: entries expire {} ms after access, {} bytes in total, " +
+      LOG.debug("Table metadata cache for {}: entries expire {} ms after access, {} bytes in total, " +
           "files up to {} bytes", key.user(), config.expireAfterAccessMs(), config.maxTotalBytes(),
           config.maxContentLength());
       return config.newContentCache();
@@ -184,7 +191,7 @@ public class MetadataCachingFileIO extends HadoopFileIO {
 
   /**
    * The configuration a catalog sets for its caches, with the names ContentCache gives it. It applies to each user's
-   * cache separately: with impersonation, the bytes held can reach the number of active users times maxTotalBytes.
+   * cache separately.
    */
   record CacheConfig(long expireAfterAccessMs, long maxTotalBytes, long maxContentLength) {
 
