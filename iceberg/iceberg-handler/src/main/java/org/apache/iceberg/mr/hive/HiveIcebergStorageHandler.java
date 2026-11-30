@@ -41,7 +41,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -207,11 +206,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.FILE_PATH;
-import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.LAST_UPDATED_SEQUENCE_NUMBER;
 import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.PARTITION_HASH;
-import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.PARTITION_NAME;
 import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.PARTITION_SPEC_ID;
-import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.ROW_LINEAGE_ID;
 import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.ROW_POSITION;
 import static org.apache.iceberg.SnapshotSummary.ADDED_RECORDS_PROP;
 import static org.apache.iceberg.SnapshotSummary.DELETED_RECORDS_PROP;
@@ -247,11 +243,6 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
   private static final List<FieldSchema> EMPTY_ORDERING = ImmutableList.of();
 
   private static final List<FieldSchema> DV_DISTRIBUTION = schema(ImmutableList.of(FILE_PATH));
-
-  // Iceberg cannot evaluate these virtual columns, so a predicate that reads one of them is not pushed down
-  private static final Set<String> NON_PUSHABLE_VIRTUAL_COLS = Stream.of(
-          FILE_PATH, PARTITION_SPEC_ID, PARTITION_HASH, PARTITION_NAME, ROW_LINEAGE_ID, LAST_UPDATED_SEQUENCE_NUMBER)
-      .map(VirtualColumn::getName).collect(Collectors.toUnmodifiableSet());
 
   @Override
   public Class<? extends InputFormat> getInputFormatClass() {
@@ -445,7 +436,8 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
    * @param jobConf Job configuration for InputFormat to access
    * @param deserializer Deserializer
    * @param exprNodeDesc Filter expression extracted by Hive
-   * @return Entire filter to take advantage of Hive's pruning as well as Iceberg's pruning.
+   * @return The residual predicate is always the entire filter. The pushed predicate, which Iceberg prunes with, is
+   *     the entire filter, its conjuncts that don't read a virtual column, or nothing.
    */
   @Override
   public DecomposedPredicate decomposePredicate(JobConf jobConf, Deserializer deserializer, ExprNodeDesc exprNodeDesc) {
@@ -457,7 +449,7 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
       // Leaving out a conjunct only widens the pushed predicate; Hive still applies it through the residual predicate
       pushedPredicate = exprNodeDesc.clone();
       List<ExprNodeDesc> subExprNodes = pushedPredicate.getChildren();
-      if (subExprNodes.removeIf(HiveIcebergStorageHandler::readsNonPushableVirtualCol)) {
+      if (subExprNodes.removeIf(VirtualColumn::readsVirtualColumn)) {
         if (subExprNodes.size() == 1) {
           pushedPredicate = (subExprNodes.getFirst() instanceof ExprNodeGenericFuncDesc) ?
               subExprNodes.getFirst() : null;
@@ -465,8 +457,9 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
           pushedPredicate = null;
         }
       }
-    } else if (!readsNonPushableVirtualCol(exprNodeDesc)) {
-      // Leaving out a disjunct or an operand would narrow the predicate and lose rows, so push all of it or nothing
+    } else if (!VirtualColumn.readsVirtualColumn(exprNodeDesc)) {
+      // Leaving out a disjunct narrows the predicate and loses rows, and leaving out an operand makes it malformed,
+      // so push all of it or nothing
       pushedPredicate = exprNodeDesc.clone();
     }
     predicate.pushedPredicate = (ExprNodeGenericFuncDesc) pushedPredicate;
@@ -475,11 +468,6 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
       SessionStateUtil.setConflictDetectionFilter(conf, jobConf.get(Catalogs.NAME), pushedPredicate);
     }
     return predicate;
-  }
-
-  private static boolean readsNonPushableVirtualCol(ExprNodeDesc exprNodeDesc) {
-    List<String> cols = exprNodeDesc.getCols();
-    return cols != null && !Collections.disjoint(cols, NON_PUSHABLE_VIRTUAL_COLS);
   }
 
   @Override

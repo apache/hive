@@ -167,6 +167,58 @@ Stage-1 INPUT COUNTERS:
 11
 20
 21
+PREHOOK: query: select a from ice_vc where a = 1 or partition__spec__id = 1 order by a
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_vc
+#### A masked pattern was here ####
+Stage-1 FILE SYSTEM COUNTERS:
+Stage-1 HIVE COUNTERS:
+   CREATED_FILES: 1
+   DESERIALIZE_ERRORS: 0
+   RECORDS_IN_Map_1: 6
+   RECORDS_OUT_0: 1
+   RECORDS_OUT_INTERMEDIATE_Map_1: 1
+   RECORDS_OUT_INTERMEDIATE_Reducer_2: 0
+   RECORDS_OUT_OPERATOR_FIL_7: 1
+   RECORDS_OUT_OPERATOR_FS_11: 1
+   RECORDS_OUT_OPERATOR_MAP_0: 0
+   RECORDS_OUT_OPERATOR_RS_9: 1
+   RECORDS_OUT_OPERATOR_SEL_10: 1
+   RECORDS_OUT_OPERATOR_SEL_8: 1
+   RECORDS_OUT_OPERATOR_TS_0: 6
+   TOTAL_TABLE_ROWS_WRITTEN: 0
+Stage-1 INPUT COUNTERS:
+   GROUPED_INPUT_SPLITS_Map_1: 1
+   INPUT_DIRECTORIES_Map_1: 1
+   INPUT_FILES_Map_1: 1
+   RAW_INPUT_SPLITS_Map_1: 3
+1
+PREHOOK: query: select a from ice_vc where a = 1 or snapshot__id is not null order by a
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_vc
+#### A masked pattern was here ####
+Stage-1 FILE SYSTEM COUNTERS:
+Stage-1 HIVE COUNTERS:
+   CREATED_FILES: 1
+   DESERIALIZE_ERRORS: 0
+   RECORDS_IN_Map_1: 6
+   RECORDS_OUT_0: 1
+   RECORDS_OUT_INTERMEDIATE_Map_1: 1
+   RECORDS_OUT_INTERMEDIATE_Reducer_2: 0
+   RECORDS_OUT_OPERATOR_FIL_6: 1
+   RECORDS_OUT_OPERATOR_FS_8: 1
+   RECORDS_OUT_OPERATOR_MAP_0: 0
+   RECORDS_OUT_OPERATOR_RS_3: 1
+   RECORDS_OUT_OPERATOR_SEL_2: 1
+   RECORDS_OUT_OPERATOR_SEL_7: 1
+   RECORDS_OUT_OPERATOR_TS_0: 6
+   TOTAL_TABLE_ROWS_WRITTEN: 0
+Stage-1 INPUT COUNTERS:
+   GROUPED_INPUT_SPLITS_Map_1: 1
+   INPUT_DIRECTORIES_Map_1: 1
+   INPUT_FILES_Map_1: 1
+   RAW_INPUT_SPLITS_Map_1: 1
+1
 PREHOOK: query: select a from ice_vc where partition__spec__id between 0 and 1 order by a
 PREHOOK: type: QUERY
 PREHOOK: Input: default@ice_vc
@@ -252,6 +304,27 @@ Stage-1 INPUT COUNTERS:
    INPUT_FILES_Map_1: 1
    RAW_INPUT_SPLITS_Map_1: 1
 1
+PREHOOK: query: select a from ice_vc where a = 1 and snapshot__id is not null order by a
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_vc
+#### A masked pattern was here ####
+Stage-1 FILE SYSTEM COUNTERS:
+Stage-1 HIVE COUNTERS:
+   DESERIALIZE_ERRORS: 0
+   RECORDS_IN_Map_1: 1
+   RECORDS_OUT_0: 0
+   RECORDS_OUT_INTERMEDIATE_Map_1: 0
+   RECORDS_OUT_OPERATOR_FIL_4: 0
+   RECORDS_OUT_OPERATOR_FS_3: 0
+   RECORDS_OUT_OPERATOR_MAP_0: 0
+   RECORDS_OUT_OPERATOR_SEL_2: 0
+   RECORDS_OUT_OPERATOR_TS_0: 1
+   TOTAL_TABLE_ROWS_WRITTEN: 0
+Stage-1 INPUT COUNTERS:
+   GROUPED_INPUT_SPLITS_Map_1: 1
+   INPUT_DIRECTORIES_Map_1: 1
+   INPUT_FILES_Map_1: 1
+   RAW_INPUT_SPLITS_Map_1: 1
 PREHOOK: query: create table ice_vc_del (a int) stored by iceberg stored as parquet tblproperties ('format-version'='2')
 PREHOOK: type: CREATETABLE
 PREHOOK: Output: database:default
@@ -281,6 +354,24 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@ice_vc_del
 PREHOOK: Output: default@ice_vc_del
 POSTHOOK: query: delete from ice_vc_del where a = 1 and partition__spec__id = 1
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_vc_del
+POSTHOOK: Output: default@ice_vc_del
+PREHOOK: query: select a from ice_vc_del order by a
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_vc_del
+#### A masked pattern was here ####
+POSTHOOK: query: select a from ice_vc_del order by a
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_vc_del
+#### A masked pattern was here ####
+1
+2
+PREHOOK: query: delete from ice_vc_del where a = 1 and snapshot__id = 0
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_vc_del
+PREHOOK: Output: default@ice_vc_del
+POSTHOOK: query: delete from ice_vc_del where a = 1 and snapshot__id = 0
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@ice_vc_del
 POSTHOOK: Output: default@ice_vc_del

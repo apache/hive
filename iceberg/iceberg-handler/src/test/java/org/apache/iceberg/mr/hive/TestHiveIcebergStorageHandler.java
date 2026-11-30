@@ -81,6 +81,8 @@ public class TestHiveIcebergStorageHandler {
       new ExprNodeColumnDesc(TypeInfoFactory.intTypeInfo, VirtualColumn.PARTITION_SPEC_ID.getName(), "t", true);
   private static final ExprNodeDesc FILE_PATH_COL =
       new ExprNodeColumnDesc(TypeInfoFactory.stringTypeInfo, VirtualColumn.FILE_PATH.getName(), "t", true);
+  private static final ExprNodeDesc SNAPSHOT_ID_COL =
+      new ExprNodeColumnDesc(TypeInfoFactory.longTypeInfo, VirtualColumn.SNAPSHOT_ID.getName(), "t", true);
 
   @Rule
   public TemporaryFolder temp = new TemporaryFolder();
@@ -256,8 +258,9 @@ public class TestHiveIcebergStorageHandler {
   @Test
   public void testDecomposePredicateLeavesOutConjunctsReadingVirtualColumns() throws UDFArgumentException {
     ExprNodeGenericFuncDesc dataFilter = func(new GenericUDFOPEqual(), DATA_COL, constant(1));
-    ExprNodeGenericFuncDesc filter = func(new GenericUDFOPAnd(), dataFilter, func(new GenericUDFOPEqual(), SPEC_ID_COL,
-        constant(0)), func(new GenericUDFOPNotNull(), FILE_PATH_COL));
+    ExprNodeGenericFuncDesc filter = func(new GenericUDFOPAnd(), dataFilter,
+        func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0)), func(new GenericUDFOPNotNull(), FILE_PATH_COL),
+        func(new GenericUDFOPNotNull(), SNAPSHOT_ID_COL));
 
     DecomposedPredicate decomposed = decompose(filter);
     assertThat(decomposed.pushedPredicate.isSame(dataFilter), is(true));
@@ -269,10 +272,12 @@ public class TestHiveIcebergStorageHandler {
   }
 
   @Test
-  public void testDecomposePredicatePushesNothingWhenOtherOperatorReadsVirtualColumn() throws UDFArgumentException {
+  public void testDecomposePredicatePushesNothingForNonConjunctionReadingVirtualColumn() throws UDFArgumentException {
     List<ExprNodeGenericFuncDesc> filters = asList(
         func(new GenericUDFOPOr(), func(new GenericUDFOPEqual(), DATA_COL, constant(1)),
             func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0))),
+        func(new GenericUDFOPOr(), func(new GenericUDFOPEqual(), DATA_COL, constant(1)),
+            func(new GenericUDFOPNotNull(), SNAPSHOT_ID_COL)),
         func(new GenericUDFBetween(), constant(false), SPEC_ID_COL, constant(0), constant(1)),
         func(new GenericUDFIn(), SPEC_ID_COL, constant(0), constant(1)),
         func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0)));

@@ -170,8 +170,8 @@ public class DeleteSemanticAnalyzer extends RewriteSemanticAnalyzer<DeleteStatem
   private static boolean filtersOnVirtualColumn(TableScanOperator tableScan) {
     return tableScan.getChildOperators().stream()
         .filter(FilterOperator.class::isInstance)
-        .map(op -> ((FilterOperator) op).getConf().getPredicate().getCols())
-        .anyMatch(cols -> cols != null && !Collections.disjoint(cols, VirtualColumn.VIRTUAL_COLUMN_NAMES));
+        .map(op -> ((FilterOperator) op).getConf().getPredicate())
+        .anyMatch(VirtualColumn::readsVirtualColumn);
   }
 
   private DDLWork createDDLWorkOfMetadataUpdate(TableName tableName, SearchArgument sarg) throws SemanticException {

@@ -21,12 +21,18 @@ select a from ice_vc where a = 1 or a = 10 or partition__spec__id = 0 order by a
 -- NOT of an AND, which Hive turns into an OR
 select a from ice_vc where not (a < 10 and partition__spec__id = 1) order by a;
 
+-- under OR whose virtual column branch holds for no row (SNAPSHOT__ID reads as NULL in a scan): every file is read,
+-- and the residual filter keeps only row 1
+select a from ice_vc where a = 1 or partition__spec__id = 1 order by a;
+select a from ice_vc where a = 1 or snapshot__id is not null order by a;
+
 -- under BETWEEN or IN: leaving out the column operand used to fail the query or push a malformed filter
 select a from ice_vc where partition__spec__id between 0 and 1 order by a;
 select a from ice_vc where partition__spec__id in (0, 1) order by a;
 
 -- under AND: the rest still prunes
 select a from ice_vc where a = 1 and file__path is not null order by a;
+select a from ice_vc where a = 1 and snapshot__id is not null order by a;
 
 set hive.exec.post.hooks=org.apache.hadoop.hive.ql.hooks.PostExecutePrinter;
 
@@ -37,6 +43,10 @@ insert into ice_vc_del values (2);
 
 -- under AND: no row has spec id 1, so both rows remain
 delete from ice_vc_del where a = 1 and partition__spec__id = 1;
+select a from ice_vc_del order by a;
+
+-- under AND: no row has snapshot id 0, so both rows remain
+delete from ice_vc_del where a = 1 and snapshot__id = 0;
 select a from ice_vc_del order by a;
 
 -- under OR: every row qualifies, so no row remains
