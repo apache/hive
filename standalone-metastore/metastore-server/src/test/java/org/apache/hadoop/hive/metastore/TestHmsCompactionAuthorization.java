@@ -340,13 +340,14 @@ public class TestHmsCompactionAuthorization {
   }
 
   @Test
+  @Test
   public void testRequestIsQueuedWithCanonicalNames() throws Exception {
-    client.compact2(compactionRequest(DB.toUpperCase(), TAB.toUpperCase()));
+    client.compact2(
+        compactionRequest(DB.toUpperCase(), TAB.toUpperCase()));
     List<ShowCompactResponseElement> compactions = compactions();
     assertEquals(1, compactions.size());
     assertEquals(DB, compactions.get(0).getDbname());
-    // db name is lower-cased from parseDbName; table name is left as the client sent it
-    assertEquals(TAB.toUpperCase(), compactions.get(0).getTablename());
+    assertEquals(TAB, compactions.get(0).getTablename());
   }
 
   @Test

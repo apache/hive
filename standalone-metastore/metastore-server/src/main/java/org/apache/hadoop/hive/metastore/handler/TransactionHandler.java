@@ -539,7 +539,7 @@ public abstract class TransactionHandler extends DeprecatedHandler {
     rqst.validate();
     String[] parsedDbName = parseDbName(rqst.getDbname(), conf);
     String catName = parsedDbName[CAT_NAME];
-    String dbName = parsedDbName[DB_NAME];
+    String dbName = normalizeIdentifier(parsedDbName[DB_NAME]);
     if (!getDefaultCatalog(conf).equalsIgnoreCase(catName)) {
       // the compaction queue has no notion of catalogs, so the request would end up on the default catalog
       throw new MetaException("Compaction and cleanup requests are only supported for the default catalog, got "
@@ -598,6 +598,7 @@ public abstract class TransactionHandler extends DeprecatedHandler {
     String requestedLocation = rqst.getProperties() == null ? null : rqst.getProperties().get(META_TABLE_LOCATION);
     boolean hasPartitionName = rqst.isSetPartitionname() && rqst.getPartitionname() != null;
     Table table = getTable(rqst, cleanup);
+    rqst.setTablename(normalizeIdentifier(table.getTableName()));
 
     String location = table.getSd() == null ? null : table.getSd().getLocation();
     // The partitions of non-native tables (e.g. Iceberg) are not stored in HMS: they are resolved by the storage
