@@ -573,7 +573,7 @@ STAGE PLANS:
                       outputColumns: [5, 0, 3, 4, 1, 2]
                       outputTypes: [float, tinyint, smallint, float, boolean, string]
                       partitionExpressions: [col 0:tinyint]
-                      streamingColumns: []
+                      streamingColumns: [5]
                   Statistics: Num rows: 1 Data size: 200 Basic stats: COMPLETE Column stats: NONE
                   Limit
                     Number of rows: 100
@@ -837,7 +837,7 @@ STAGE PLANS:
                       outputColumns: [3, 0, 1, 2]
                       outputTypes: [int, smallint, int, string]
                       partitionExpressions: [col 0:smallint]
-                      streamingColumns: []
+                      streamingColumns: [3]
                   Statistics: Num rows: 1 Data size: 192 Basic stats: COMPLETE Column stats: NONE
                   Limit
                     Number of rows: 100
@@ -1089,7 +1089,7 @@ STAGE PLANS:
                               window frame: ROWS PRECEDING(MAX)~FOLLOWING(MAX)
                               isPivotResult: true
                   PTF Vectorization:
-                      allEvaluatorsAreStreaming: false
+                      allEvaluatorsAreStreaming: true
                       className: VectorPTFOperator
                       evaluatorClasses: [VectorPTFEvaluatorLag]
                       functionInputExpressions: [col 3:double]
@@ -1101,7 +1101,7 @@ STAGE PLANS:
                       outputColumns: [4, 1, 0, 3, 2]
                       outputTypes: [double, smallint, bigint, double, string]
                       partitionExpressions: [col 0:bigint]
-                      streamingColumns: []
+                      streamingColumns: [4]
                   Statistics: Num rows: 1 Data size: 204 Basic stats: COMPLETE Column stats: NONE
                   Limit
                     Number of rows: 100
