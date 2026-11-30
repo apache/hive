@@ -19,12 +19,18 @@
 
 package org.apache.iceberg.hive;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
+import com.github.benmanes.caffeine.cache.Scheduler;
+import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.CatalogProperties;
 import org.apache.iceberg.hadoop.HadoopFileIO;
 import org.apache.iceberg.io.ContentCache;
@@ -36,23 +42,45 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The FileIO of a Hive catalog that caches the table metadata it reads ({@code io.manifest.cache-enabled}): metadata
- * JSON, manifest lists, manifests and statistics files, once per process and by location, since none of them is ever
- * rewritten in place. Iceberg keeps its manifest cache per FileIO instance, while Hive builds a catalog, and with it a
- * FileIO, for every table it loads, and deserializes a table, its FileIO included, for every query it plans: what one
- * query read was gone for the next. Only files in a table's metadata directory are cached; data and delete files
+ * JSON, manifest lists, manifests and statistics files, once per process and user, by location, since none of them is
+ * ever rewritten in place. Iceberg keeps its manifest cache per FileIO instance, while Hive builds a catalog, and with
+ * it a FileIO, for every table it loads, and deserializes a table, its FileIO included, for every query it plans: what
+ * one query read was gone for the next. Only files in a table's metadata directory are cached; data and delete files
  * never are.
+ *
+ * <p>A cache hit never reaches the file system, so no permission is checked on it. Each user therefore has a cache of
+ * their own, keyed by the short user name that HDFS authorizes on: a user is served a cached file only after reading it
+ * once with their own permissions, and a revoked permission takes effect when the entry expires. With impersonation
+ * off, every read is made as the same user, and there is one cache. Storage credentials that differ between two
+ * configurations of the same user are not told apart, as Hadoop's own FileSystem cache does not tell them apart.
  */
 public class MetadataCachingFileIO extends HadoopFileIO {
 
   private static final Logger LOG = LoggerFactory.getLogger(MetadataCachingFileIO.class);
-  private static final Map<List<Long>, ContentCache> CACHES = new ConcurrentHashMap<>();
   static final long DEFAULT_EXPIRATION_MS = TimeUnit.HOURS.toMillis(1);
+
+  /**
+   * The cache of each user and set of bounds. A user's cache is dropped once it has gone unused for as long as its
+   * entries live, since by then every entry has expired: ContentCache removes expired entries only when it is used
+   * again, so an idle user's cache would otherwise keep its bytes. The scheduler drops it on time even when no one
+   * opens a metadata file afterwards.
+   */
+  private static final Cache<CacheKey, ContentCache> CACHES = Caffeine.newBuilder()
+      .expireAfter(Expiry.<CacheKey, ContentCache>accessing((key, cache) -> key.expiry()))
+      .scheduler(Scheduler.systemScheduler())
+      .build();
 
   private static final String METADATA_DIR = "/metadata/";
   // a Hadoop catalog names its versions v1, v2, ... and starts over when a table is created again at the location
   private static final Pattern HADOOP_CATALOG_VERSION = Pattern.compile("v\\d+(\\.gz)?\\.metadata\\.json");
 
-  private transient volatile ContentCache cache;
+  private record CacheKey(String user, List<Long> bounds) {
+    /** An expiry interval of 0 keeps entries until they are evicted for space, and the cache with them. */
+    Duration expiry() {
+      long expirationMs = bounds.get(0);
+      return expirationMs > 0 ? Duration.ofMillis(expirationMs) : Duration.ofNanos(Long.MAX_VALUE);
+    }
+  }
 
   MetadataCachingFileIO(Configuration conf) {
     super(conf);
@@ -67,13 +95,13 @@ public class MetadataCachingFileIO extends HadoopFileIO {
   @Override
   public InputFile newInputFile(String path) {
     InputFile file = super.newInputFile(path);
-    return isTableMetadata(path) ? cache().tryCache(file) : file;
+    return isTableMetadata(path) ? tryCache(file) : file;
   }
 
   @Override
   public InputFile newInputFile(String path, long length) {
     InputFile file = super.newInputFile(path, length);
-    return isTableMetadata(path) ? cache().tryCache(file) : file;
+    return isTableMetadata(path) ? tryCache(file) : file;
   }
 
   /** Every file a data file is opened through passes here, so the check is a few comparisons until it matches. */
@@ -88,22 +116,33 @@ public class MetadataCachingFileIO extends HadoopFileIO {
             !HADOOP_CATALOG_VERSION.matcher(location).region(name, location.length()).matches();
   }
 
-  private ContentCache cache() {
-    ContentCache current = cache;
-    if (current == null) {
-      current = CACHES.computeIfAbsent(bounds(properties()), bounds -> {
-        LOG.info("Table metadata cache: entries expire {} ms after access, {} bytes in total, files up to {} bytes",
-            bounds.get(0), bounds.get(1), bounds.get(2));
-        return new ContentCache(bounds.get(0), bounds.get(1), bounds.get(2));
-      });
-      cache = current;
+  /**
+   * Serves the file through the cache of the user reading it. The user is looked up on every open rather than kept
+   * with the FileIO, because one FileIO instance can serve several users; the file system the file was opened with
+   * was resolved for the same user, in the same call. A file whose reader cannot be determined is read uncached.
+   */
+  private InputFile tryCache(InputFile file) {
+    String user;
+    try {
+      user = UserGroupInformation.getCurrentUser().getShortUserName();
+    } catch (IOException e) {
+      LOG.warn("Unable to determine the current user, reading {} uncached", file.location(), e);
+      return file;
     }
-    return current;
+    ContentCache cache = CACHES.get(new CacheKey(user, bounds(properties())), key -> {
+      List<Long> bounds = key.bounds();
+      LOG.info("Table metadata cache for {}: entries expire {} ms after access, {} bytes in total, " +
+          "files up to {} bytes", key.user(), bounds.get(0), bounds.get(1), bounds.get(2));
+      return new ContentCache(bounds.get(0), bounds.get(1), bounds.get(2));
+    });
+    return cache.tryCache(file);
   }
 
   /**
-   * Expiry, total and per-file bounds of the cache. Entries expire an hour after their last access unless the catalog
-   * says otherwise: Iceberg's 60 s default drops them between the queries of a session, so nothing is reused.
+   * Expiry, total and per-file bounds of the cache, applied to each user's cache separately: with impersonation, the
+   * bytes held can reach the number of active users times the total bound. Entries expire an hour after their last
+   * access unless the catalog says otherwise: Iceberg's 60 s default drops them between the queries of a session, so
+   * nothing is reused.
    */
   static List<Long> bounds(Map<String, String> properties) {
     return List.of(

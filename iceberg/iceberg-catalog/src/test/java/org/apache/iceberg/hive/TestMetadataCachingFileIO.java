@@ -28,10 +28,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.PrivilegedExceptionAction;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.CatalogProperties;
 import org.apache.iceberg.io.FileIO;
 import org.apache.iceberg.io.InputFile;
@@ -84,6 +86,19 @@ public class TestMetadataCachingFileIO {
     FileIO copy = roundTrip(io);
     assertThat(copy).isInstanceOf(MetadataCachingFileIO.class);
     assertThat(read(copy.newInputFile(location))).isEqualTo(FIRST);
+  }
+
+  @Test
+  public void aUserIsNeverServedWhatAnotherUserRead() throws Exception {
+    // one FileIO serves both users, as a table's FileIO serves every session that reads the table
+    MetadataCachingFileIO io = cachingFileIO();
+    String location = write("tbl/metadata/00001-6e1f.metadata.json");
+    assertThat(readAs("alice", io, location)).isEqualTo(FIRST);
+    rewrite(location);
+    // bob's first read reaches the file system, with bob's permissions
+    assertThat(readAs("bob", io, location)).isEqualTo(AGAIN);
+    // alice is still served from her cache
+    assertThat(readAs("alice", io, location)).isEqualTo(FIRST);
   }
 
   @Test
@@ -146,6 +161,11 @@ public class TestMetadataCachingFileIO {
   /** The same length as before: only the bytes tell a read of the file from a read of the cache. */
   private static void rewrite(String location) throws IOException {
     Files.writeString(Paths.get(location), AGAIN);
+  }
+
+  private static String readAs(String user, FileIO io, String location) throws Exception {
+    return UserGroupInformation.createRemoteUser(user)
+        .doAs((PrivilegedExceptionAction<String>) () -> read(io.newInputFile(location)));
   }
 
   private static String read(InputFile file) throws IOException {
