@@ -82,10 +82,10 @@ import org.apache.hadoop.hive.ql.optimizer.calcite.HiveRelFactories;
  *          WHEN mv.s IS NULL THEN source.s
  *          WHEN source.s IS NULL THEN mv.s
  *          ELSE mv.s + source.s END,
- *     CASE WHEN mv.s IS NULL AND source.s IS NULL THEN NULL
- *          WHEN mv.s IS NULL THEN source.s
- *          WHEN source.s IS NULL THEN mv.s
- *          ELSE mv.s + source.s END countStar,
+ *     CASE WHEN mv.c IS NULL AND source.c IS NULL THEN NULL
+ *          WHEN mv.c IS NULL THEN source.c
+ *          WHEN source.c IS NULL THEN mv.c
+ *          ELSE mv.c + source.c END countStar,
  *   WHERE mv.flag AND countStar &lt;&gt; 0
  * INSERT INTO TABLE mv                                       &lt;- (delete the old version of the updated rows
  *   SELECT mv.ROW__ID                                              and the rows of the groups which became empty)
