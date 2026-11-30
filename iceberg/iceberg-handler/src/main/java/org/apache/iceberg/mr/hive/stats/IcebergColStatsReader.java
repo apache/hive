@@ -44,7 +44,6 @@ import org.apache.iceberg.io.InputFile;
 import org.apache.iceberg.io.SeekableInputStream;
 import org.apache.iceberg.mr.hive.SchemaUtils;
 import org.apache.iceberg.puffin.BlobMetadata;
-import org.apache.iceberg.puffin.Puffin;
 import org.apache.iceberg.puffin.PuffinReader;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
@@ -118,10 +117,7 @@ public final class IcebergColStatsReader {
     List<ColumnStatisticsObj> entries = Lists.newArrayList();
     String statsPath = statsFile.path();
 
-    try (PuffinReader reader = Puffin.read(table.io().newInputFile(statsPath, statsFile.fileSizeInBytes()))
-        .withFileSize(statsFile.fileSizeInBytes())
-        .withFooterSize(statsFile.fileFooterSizeInBytes())
-        .build()) {
+    try (PuffinReader reader = IcebergStoredStats.openPuffin(table, statsFile)) {
 
       List<BlobMetadata> blobMetadata = reader.fileMetadata().blobs().stream()
           .filter(IcebergColStatsReader::holdsColStats)
@@ -234,10 +230,7 @@ public final class IcebergColStatsReader {
     Set<String> columns = Sets.newHashSet(colNames);
     List<ColumnStatisticsObj> aggregated = Lists.newArrayList();
 
-    try (PuffinReader reader = Puffin.read(table.io().newInputFile(statsFile.path(), statsFile.fileSizeInBytes()))
-        .withFileSize(statsFile.fileSizeInBytes())
-        .withFooterSize(statsFile.fileFooterSizeInBytes())
-        .build()) {
+    try (PuffinReader reader = IcebergStoredStats.openPuffin(table, statsFile)) {
       // the partitions the file holds are in its footer: the table's metadata registers only
       // what answers without opening the file, and this read is opening it anyway
       Set<String> described = Sets.newHashSet();
@@ -284,10 +277,7 @@ public final class IcebergColStatsReader {
       Predicate<String> partitionFilter, Set<String> columns, boolean withVectors) {
     Map<String, List<ColumnStatisticsObj>> result = Maps.newLinkedHashMap();
 
-    try (PuffinReader reader = Puffin.read(table.io().newInputFile(statsFile.path(), statsFile.fileSizeInBytes()))
-        .withFileSize(statsFile.fileSizeInBytes())
-        .withFooterSize(statsFile.fileFooterSizeInBytes())
-        .build()) {
+    try (PuffinReader reader = IcebergStoredStats.openPuffin(table, statsFile)) {
 
       List<BlobMetadata> blobs = reader.fileMetadata().blobs().stream()
           .filter(metadata -> {

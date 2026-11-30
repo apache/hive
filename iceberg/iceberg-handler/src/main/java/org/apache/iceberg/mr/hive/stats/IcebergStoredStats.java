@@ -41,6 +41,8 @@ import org.apache.iceberg.SnapshotChanges;
 import org.apache.iceberg.StatisticsFile;
 import org.apache.iceberg.Table;
 import org.apache.iceberg.mr.hive.IcebergTableUtil;
+import org.apache.iceberg.puffin.Puffin;
+import org.apache.iceberg.puffin.PuffinReader;
 import org.apache.iceberg.relocated.com.google.common.collect.Iterables;
 import org.apache.iceberg.types.Types;
 import org.slf4j.Logger;
@@ -347,5 +349,16 @@ public final class IcebergStoredStats {
     return table.partitionStatisticsFiles().stream()
       .filter(stats -> stats.snapshotId() == snapshotId)
       .findAny().orElse(null);
+  }
+
+  /**
+   * Opens a Puffin statistics file with the file and footer sizes the table metadata records. The FileIO gets the
+   * size as well, so it never asks the file system for it, and a cached file is served without a storage request.
+   */
+  static PuffinReader openPuffin(Table table, StatisticsFile statsFile) {
+    return Puffin.read(table.io().newInputFile(statsFile.path(), statsFile.fileSizeInBytes()))
+        .withFileSize(statsFile.fileSizeInBytes())
+        .withFooterSize(statsFile.fileFooterSizeInBytes())
+        .build();
   }
 }
