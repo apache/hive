@@ -25,13 +25,13 @@ import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.Scheduler;
 import java.io.IOException;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.CatalogProperties;
+import org.apache.iceberg.FileFormat;
 import org.apache.iceberg.hadoop.HadoopFileIO;
 import org.apache.iceberg.io.ContentCache;
 import org.apache.iceberg.io.InputFile;
@@ -61,8 +61,8 @@ public class MetadataCachingFileIO extends HadoopFileIO {
   static final long DEFAULT_EXPIRATION_MS = TimeUnit.HOURS.toMillis(1);
 
   /**
-   * The cache of each user and set of bounds. A user's cache is dropped once it has gone unused for as long as its
-   * entries live, since by then every entry has expired: ContentCache removes expired entries only when it is used
+   * The cache of each user and cache configuration. A user's cache is dropped once it has gone unused for as long as
+   * its entries live, since by then every entry has expired: ContentCache removes expired entries only when it is used
    * again, so an idle user's cache would otherwise keep its bytes. The scheduler drops it on time even when no one
    * opens a metadata file afterwards.
    */
@@ -74,12 +74,20 @@ public class MetadataCachingFileIO extends HadoopFileIO {
   private static final String METADATA_DIR = "/metadata/";
   // a Hadoop catalog names its versions v1, v2, ... and starts over when a table is created again at the location
   private static final Pattern HADOOP_CATALOG_VERSION = Pattern.compile("v\\d+(\\.gz)?\\.metadata\\.json");
+  // Iceberg has no constants for these names, only format strings: Spark's ComputeTableStatsSparkAction writes Puffin
+  // files named <snapshot>-<uuid>.stats, and PartitionStatsHandler writes partition-stats-<snapshot>-<uuid> with the
+  // extension of the table's file format.
+  private static final String STATS_EXTENSION = ".stats";
+  private static final String PARTITION_STATS_PREFIX = "partition-stats-";
 
-  private record CacheKey(String user, List<Long> bounds) {
-    /** An expiry interval of 0 keeps entries until they are evicted for space, and the cache with them. */
+  private record CacheKey(String user, CacheConfig config) {
+    /**
+     * How long a user's cache lives unused: as long as its entries. An expiry interval of 0 keeps entries until they
+     * are evicted for space, and the cache with them.
+     */
     Duration expiry() {
-      long expirationMs = bounds.get(0);
-      return expirationMs > 0 ? Duration.ofMillis(expirationMs) : Duration.ofNanos(Long.MAX_VALUE);
+      long expireAfterAccessMs = config.expireAfterAccessMs();
+      return expireAfterAccessMs > 0 ? Duration.ofMillis(expireAfterAccessMs) : Duration.ofNanos(Long.MAX_VALUE);
     }
   }
 
@@ -90,7 +98,8 @@ public class MetadataCachingFileIO extends HadoopFileIO {
   /** Without the cache flag, which would have Iceberg cache the manifests again, per instance of this class. */
   @Override
   public void initialize(Map<String, String> properties) {
-    super.initialize(Maps.filterKeys(properties, key -> !CatalogProperties.IO_MANIFEST_CACHE_ENABLED.equals(key)));
+    super.initialize(
+        Maps.filterKeys(properties, key -> !CatalogProperties.IO_MANIFEST_CACHE_ENABLED.equals(key)));
   }
 
   /**
@@ -121,10 +130,11 @@ public class MetadataCachingFileIO extends HadoopFileIO {
     if (!location.startsWith(METADATA_DIR, name - METADATA_DIR.length())) {
       return false;
     }
-    return location.endsWith(".avro") || location.endsWith(".puffin") || location.endsWith(".stats") ||
-        location.startsWith("partition-stats-", name) ||
-        location.endsWith(".metadata.json") &&
-            !HADOOP_CATALOG_VERSION.matcher(location).region(name, location.length()).matches();
+    FileFormat format = FileFormat.fromFileName(location);
+    return format == FileFormat.AVRO || format == FileFormat.PUFFIN ||
+        format == FileFormat.METADATA &&
+            !HADOOP_CATALOG_VERSION.matcher(location).region(name, location.length()).matches() ||
+        location.endsWith(STATS_EXTENSION) || location.startsWith(PARTITION_STATS_PREFIX, name);
   }
 
   /**
@@ -140,11 +150,12 @@ public class MetadataCachingFileIO extends HadoopFileIO {
       LOG.warn("Unable to determine the current user, reading {} uncached", file.location(), e);
       return null;
     }
-    return CONTENT_CACHES.get(new CacheKey(user, bounds(properties())), key -> {
-      List<Long> bounds = key.bounds();
+    return CONTENT_CACHES.get(new CacheKey(user, CacheConfig.of(properties())), key -> {
+      CacheConfig config = key.config();
       LOG.info("Table metadata cache for {}: entries expire {} ms after access, {} bytes in total, " +
-          "files up to {} bytes", key.user(), bounds.get(0), bounds.get(1), bounds.get(2));
-      return new ContentCache(bounds.get(0), bounds.get(1), bounds.get(2));
+          "files up to {} bytes", key.user(), config.expireAfterAccessMs(), config.maxTotalBytes(),
+          config.maxContentLength());
+      return config.newContentCache();
     });
   }
 
@@ -172,18 +183,27 @@ public class MetadataCachingFileIO extends HadoopFileIO {
   }
 
   /**
-   * Expiry, total and per-file bounds of the cache, applied to each user's cache separately: with impersonation, the
-   * bytes held can reach the number of active users times the total bound. Entries expire an hour after their last
-   * access unless the catalog says otherwise: Iceberg's 60 s default drops them between the queries of a session, so
-   * nothing is reused.
+   * The configuration a catalog sets for its caches, with the names ContentCache gives it. It applies to each user's
+   * cache separately: with impersonation, the bytes held can reach the number of active users times maxTotalBytes.
    */
-  static List<Long> bounds(Map<String, String> properties) {
-    return List.of(
-        PropertyUtil.propertyAsLong(properties, CatalogProperties.IO_MANIFEST_CACHE_EXPIRATION_INTERVAL_MS,
-            DEFAULT_EXPIRATION_MS),
-        PropertyUtil.propertyAsLong(properties, CatalogProperties.IO_MANIFEST_CACHE_MAX_TOTAL_BYTES,
-            CatalogProperties.IO_MANIFEST_CACHE_MAX_TOTAL_BYTES_DEFAULT),
-        PropertyUtil.propertyAsLong(properties, CatalogProperties.IO_MANIFEST_CACHE_MAX_CONTENT_LENGTH,
-            CatalogProperties.IO_MANIFEST_CACHE_MAX_CONTENT_LENGTH_DEFAULT));
+  record CacheConfig(long expireAfterAccessMs, long maxTotalBytes, long maxContentLength) {
+
+    /**
+     * Entries expire an hour after their last access unless the catalog says otherwise: Iceberg's 60 s default drops
+     * them between the queries of a session, so nothing is reused.
+     */
+    static CacheConfig of(Map<String, String> properties) {
+      return new CacheConfig(
+          PropertyUtil.propertyAsLong(properties, CatalogProperties.IO_MANIFEST_CACHE_EXPIRATION_INTERVAL_MS,
+              DEFAULT_EXPIRATION_MS),
+          PropertyUtil.propertyAsLong(properties, CatalogProperties.IO_MANIFEST_CACHE_MAX_TOTAL_BYTES,
+              CatalogProperties.IO_MANIFEST_CACHE_MAX_TOTAL_BYTES_DEFAULT),
+          PropertyUtil.propertyAsLong(properties, CatalogProperties.IO_MANIFEST_CACHE_MAX_CONTENT_LENGTH,
+              CatalogProperties.IO_MANIFEST_CACHE_MAX_CONTENT_LENGTH_DEFAULT));
+    }
+
+    ContentCache newContentCache() {
+      return new ContentCache(expireAfterAccessMs, maxTotalBytes, maxContentLength);
+    }
   }
 }

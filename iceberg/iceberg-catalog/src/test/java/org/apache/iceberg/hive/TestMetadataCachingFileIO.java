@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.CatalogProperties;
+import org.apache.iceberg.hive.MetadataCachingFileIO.CacheConfig;
 import org.apache.iceberg.io.FileIO;
 import org.apache.iceberg.io.InputFile;
 import org.apache.iceberg.io.SeekableInputStream;
@@ -113,8 +114,7 @@ public class TestMetadataCachingFileIO {
 
   @Test
   public void icebergDoesNotCacheTheSameFilesAgain() {
-    MetadataCachingFileIO io = new MetadataCachingFileIO(new Configuration());
-    io.initialize(Map.of(CatalogProperties.IO_MANIFEST_CACHE_ENABLED, "true",
+    MetadataCachingFileIO io = cachingFileIO(Map.of(CatalogProperties.IO_MANIFEST_CACHE_ENABLED, "true",
         CatalogProperties.IO_MANIFEST_CACHE_MAX_TOTAL_BYTES, "1000"));
     assertThat(io.properties()).doesNotContainKey(CatalogProperties.IO_MANIFEST_CACHE_ENABLED)
         .containsEntry(CatalogProperties.IO_MANIFEST_CACHE_MAX_TOTAL_BYTES, "1000");
@@ -122,13 +122,13 @@ public class TestMetadataCachingFileIO {
 
   @Test
   public void entriesOutliveTheGapBetweenQueriesUnlessTheCatalogSaysOtherwise() {
-    assertThat(MetadataCachingFileIO.bounds(Map.of())).containsExactly(TimeUnit.HOURS.toMillis(1),
+    assertThat(CacheConfig.of(Map.of())).isEqualTo(new CacheConfig(TimeUnit.HOURS.toMillis(1),
         CatalogProperties.IO_MANIFEST_CACHE_MAX_TOTAL_BYTES_DEFAULT,
-        CatalogProperties.IO_MANIFEST_CACHE_MAX_CONTENT_LENGTH_DEFAULT);
-    assertThat(MetadataCachingFileIO.bounds(Map.of(
+        CatalogProperties.IO_MANIFEST_CACHE_MAX_CONTENT_LENGTH_DEFAULT));
+    assertThat(CacheConfig.of(Map.of(
         CatalogProperties.IO_MANIFEST_CACHE_EXPIRATION_INTERVAL_MS, "60000",
         CatalogProperties.IO_MANIFEST_CACHE_MAX_TOTAL_BYTES, "1000",
-        CatalogProperties.IO_MANIFEST_CACHE_MAX_CONTENT_LENGTH, "10"))).containsExactly(60000L, 1000L, 10L);
+        CatalogProperties.IO_MANIFEST_CACHE_MAX_CONTENT_LENGTH, "10"))).isEqualTo(new CacheConfig(60000, 1000, 10));
   }
 
   @Test
