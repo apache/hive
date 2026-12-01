@@ -812,9 +812,11 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
       return Lists.newArrayList();
     }
 
-    // this returns the whole-table statistics, so judge the whole-table file: a write since it was
-    // written leaves them stale, and the metastore withholds its own on the same terms
-    if (!IcebergStoredStats.colStatsAccurate(table, snapshot, false)) {
+    // this returns the whole-table statistics, so judge the whole-table file: a write that may have
+    // added rows since leaves them stale, and the metastore withholds its own on the same terms. A
+    // delete leaves them as bounds, which serve an estimate; what answers a query from them asks
+    // areColumnStatsUptoDate first, and that a delete ends
+    if (IcebergStoredStats.getColStatsBoundsFile(table, snapshot.snapshotId()) == null) {
       return Lists.newArrayList();
     }
     return IcebergColStatsReader.read(table, snapshot.snapshotId(), colNames, conf);

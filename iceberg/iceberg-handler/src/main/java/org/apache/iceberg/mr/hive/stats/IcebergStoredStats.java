@@ -111,6 +111,17 @@ public final class IcebergStoredStats {
   }
 
   /**
+   * The table-level statistics the planner may estimate from: the snapshot's own, or a file separated
+   * from it only by commits that add no rows - rewrites, and deletes, after which every stored value
+   * still bounds what is left. Not a statement of what the table holds: that is
+   * {@link #colStatsAccurate}, which a delete ends.
+   */
+  public static StatisticsFile getColStatsBoundsFile(Table table, long snapshotId) {
+    return colStatsFileOf(table, snapshotId, false,
+        snapshot -> addsRows(snapshot) || IcebergTableUtil.isEmptySnapshot(snapshot));
+  }
+
+  /**
    * The newest column statistics file of the asked granularity, at the snapshot or at an ancestor
    * of it, up to the one {@code last} names.
    */
@@ -303,6 +314,16 @@ public final class IcebergStoredStats {
    */
   private static boolean changesPartitions(Snapshot snapshot, boolean rewritesKeepPartitions) {
     return !rewritesKeepPartitions || !DataOperations.REPLACE.equals(snapshot.operation());
+  }
+
+  /**
+   * A rewrite keeps the rows a table-level file describes, and a delete only removes some of them.
+   * Anything else may add rows - an overwrite may or may not - and so does a snapshot that states no
+   * operation.
+   */
+  private static boolean addsRows(Snapshot snapshot) {
+    return !DataOperations.REPLACE.equals(snapshot.operation()) &&
+        !DataOperations.DELETE.equals(snapshot.operation());
   }
 
   /**
