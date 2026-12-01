@@ -98,7 +98,7 @@ public class TestLlapRecordReader {
 
   private LlapRecordReader reader(JobConf job) throws Exception {
     LlapRecordReader reader = LlapRecordReader.create(job, new FileSplit(new Path("/data"), 0, 1, (String[]) null),
-        List.of(0, 1), "host", new ScriptedProducer(), executor, null, null, Reporter.NULL, new HiveConf());
+        List.of(0, 1), Map.of(), "host", new ScriptedProducer(), executor, null, null, Reporter.NULL, new HiveConf());
     assertNotNull(reader);
     return reader;
   }

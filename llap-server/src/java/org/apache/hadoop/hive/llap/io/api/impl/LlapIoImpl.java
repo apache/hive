@@ -82,7 +82,6 @@ import org.apache.hadoop.hive.llap.io.decode.ColumnVectorProducer;
 import org.apache.hadoop.hive.llap.io.decode.GenericColumnVectorProducer;
 import org.apache.hadoop.hive.llap.io.decode.OrcColumnVectorProducer;
 import org.apache.hadoop.hive.llap.io.decode.ParquetColumnVectorProducer;
-import org.apache.hadoop.hive.llap.io.decode.ParquetEncodedDataConsumer;
 import org.apache.hadoop.hive.llap.io.encoded.OrcEncodedDataReader;
 import org.apache.hadoop.hive.llap.io.metadata.MetadataCache;
 import org.apache.hadoop.hive.llap.metrics.LlapDaemonCacheMetrics;
@@ -529,8 +528,8 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
       OrcSplit split = new OrcSplit(path, fileKey, offset, length, (String[]) null, tail, false, false,
           Lists.newArrayList(), 0, length, path.getParent(), null);
       try {
-        LlapRecordReader rr = LlapRecordReader.create(conf, split, tableIncludedCols, HiveStringUtils.getHostname(),
-            cvp, executor, null, null, reporter, daemonConf);
+        LlapRecordReader rr = LlapRecordReader.create(conf, split, tableIncludedCols, Map.of(),
+            HiveStringUtils.getHostname(), cvp, executor, null, null, reporter, daemonConf);
 
         // May happen when attempting with unsupported schema evolution between reader and file schemas
         if (rr == null) {
@@ -577,13 +576,12 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
       }
       FileSplit split = new FileSplit(path, offset, length, (String[]) null);
       try {
-        LlapRecordReader rr = LlapRecordReader.create(conf, split, tableIncludedCols, HiveStringUtils.getHostname(),
-            cvp, executor, null, null, reporter, daemonConf);
+        LlapRecordReader rr = LlapRecordReader.create(conf, split, tableIncludedCols, initialDefaults,
+            HiveStringUtils.getHostname(), cvp, executor, null, null, reporter, daemonConf);
         // null when the native pipeline declines the split
         if (rr == null) {
           return null;
         }
-        ((ParquetEncodedDataConsumer) rr.readPipeline()).setInitialDefaults(initialDefaults);
         // no partition values are added to the result batches as constants
         rr.setPartitionValues(null);
         rr.start();

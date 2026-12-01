@@ -58,6 +58,8 @@ public interface ColumnVectorProducer {
     String getProbeColName();
     int getProbeColIdx();
     List<Integer> getLogicalOrderedColumnIds();
+    /** Initial default values, by column name, for the columns missing from files written before they were added. */
+    Map<String, Object> getInitialDefaults();
   }
 
   ReadPipeline createReadPipeline(Consumer<ColumnVectorBatch> consumer, FileSplit split,

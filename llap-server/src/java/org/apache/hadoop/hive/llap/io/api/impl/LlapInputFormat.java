@@ -127,7 +127,7 @@ public class LlapInputFormat implements InputFormat<NullWritable, VectorizedRowB
       // will start with this single assumption and maintain clear semantics from here.
       List<Integer> tableIncludedCols = ColumnProjectionUtils.isReadAllColumns(job)
           ? null : ColumnProjectionUtils.getReadColumnIDs(job);
-      LlapRecordReader rr = LlapRecordReader.create(job, fileSplit, tableIncludedCols, hostName,
+      LlapRecordReader rr = LlapRecordReader.create(job, fileSplit, tableIncludedCols, Map.of(), hostName,
           cvp, executor, sourceInputFormat, sourceSerDe, reporter, daemonConf);
       if (rr == null) {
         // Reader-specific incompatibility: SMB, schema evolution, or the producer declined the split.

@@ -128,13 +128,13 @@ final class LlapRecordReader implements RecordReader<NullWritable, VectorizedRow
    * @return The reader if the split can be read, null otherwise.
    */
   public static LlapRecordReader create(JobConf job, FileSplit split,
-      List<Integer> tableIncludedCols, String hostName, ColumnVectorProducer cvp,
-      ExecutorService executor, InputFormat<?, ?> sourceInputFormat, Deserializer sourceSerDe,
-      Reporter reporter, Configuration daemonConf) throws IOException, HiveException {
+      List<Integer> tableIncludedCols, Map<String, Object> initialDefaults, String hostName,
+      ColumnVectorProducer cvp, ExecutorService executor, InputFormat<?, ?> sourceInputFormat,
+      Deserializer sourceSerDe, Reporter reporter, Configuration daemonConf) throws IOException, HiveException {
     MapWork mapWork = LlapHiveUtils.findMapWork(job);
     if (mapWork == null) return null; // No compatible MapWork.
-    LlapRecordReader rr = new LlapRecordReader(mapWork, job, split, tableIncludedCols, hostName,
-        cvp, executor, sourceInputFormat, sourceSerDe, reporter, daemonConf);
+    LlapRecordReader rr = new LlapRecordReader(mapWork, job, split, tableIncludedCols, initialDefaults,
+        hostName, cvp, executor, sourceInputFormat, sourceSerDe, reporter, daemonConf);
     if (rr.rp == null) {
       // The producer declined the split; the caller uses the source reader. The constructor set
       // dagId/queryId/fragmentId, and close() cannot run without a pipeline to clear them.
@@ -150,9 +150,9 @@ final class LlapRecordReader implements RecordReader<NullWritable, VectorizedRow
   }
 
   private LlapRecordReader(MapWork mapWork, JobConf job, FileSplit split,
-      List<Integer> tableIncludedCols, String hostName, ColumnVectorProducer cvp,
-      ExecutorService executor, InputFormat<?, ?> sourceInputFormat, Deserializer sourceSerDe,
-      Reporter reporter, Configuration daemonConf) throws IOException, HiveException {
+      List<Integer> tableIncludedCols, Map<String, Object> initialDefaults, String hostName,
+      ColumnVectorProducer cvp, ExecutorService executor, InputFormat<?, ?> sourceInputFormat,
+      Deserializer sourceSerDe, Reporter reporter, Configuration daemonConf) throws IOException, HiveException {
     this.executor = executor;
     this.jobConf = job;
     this.split = split;
@@ -220,7 +220,7 @@ final class LlapRecordReader implements RecordReader<NullWritable, VectorizedRow
       isAcidFormat = false;
     }
 
-    this.includes = new IncludesImpl(tableIncludedCols, isAcidFormat, rbCtx,
+    this.includes = new IncludesImpl(tableIncludedCols, initialDefaults, isAcidFormat, rbCtx,
         schema, job, isAcidScan && acidReader.includeAcidColumns());
 
     boolean probeDecodeEnabled = HiveConf.getBoolVar(jobConf, ConfVars.HIVE_OPTIMIZE_SCAN_PROBEDECODE);
@@ -674,10 +674,6 @@ final class LlapRecordReader implements RecordReader<NullWritable, VectorizedRow
     this.partitionValues = partitionValues;
   }
 
-  ReadPipeline readPipeline() {
-    return rp;
-  }
-
   /** This class encapsulates include-related logic for LLAP readers. It is not actually specific
    *  to LLAP IO but in LLAP IO in particular, I want to encapsulate all this mess for now until
    *  we have smth better like Schema Evolution v2. This can also hypothetically encapsulate
@@ -702,6 +698,7 @@ final class LlapRecordReader implements RecordReader<NullWritable, VectorizedRow
     private List<Integer> readerLogicalColumnIds;
     private List<Integer> filePhysicalColumnIds;
     private List<Integer> logicalOrderedColumnIds;
+    private final Map<String, Object> initialDefaults;
     private Integer acidStructColumnId = null;
     private final boolean includeAcidColumns;
 
@@ -713,13 +710,14 @@ final class LlapRecordReader implements RecordReader<NullWritable, VectorizedRow
     // ProbeDecode Context for row-level filtering
     private TableScanOperator.ProbeDecodeContext probeDecodeContext = null;
 
-    public IncludesImpl(List<Integer> tableIncludedCols, boolean isAcidScan,
-        VectorizedRowBatchCtx rbCtx, TypeDescription readerSchema,
+    public IncludesImpl(List<Integer> tableIncludedCols, Map<String, Object> initialDefaults,
+        boolean isAcidScan, VectorizedRowBatchCtx rbCtx, TypeDescription readerSchema,
         JobConf jobConf, boolean includeAcidColumns) {
           // Note: columnIds below makes additional changes for ACID. Don't use this var directly.
       this.readerSchema = readerSchema;
       this.jobConf = jobConf;
       this.includeAcidColumns = includeAcidColumns;
+      this.initialDefaults = initialDefaults;
 
       // Assume including everything means the VRB will have everything.
       if (tableIncludedCols == null) {
@@ -860,6 +858,11 @@ final class LlapRecordReader implements RecordReader<NullWritable, VectorizedRow
     @Override
     public List<Integer> getLogicalOrderedColumnIds() {
       return logicalOrderedColumnIds != null ? logicalOrderedColumnIds : readerLogicalColumnIds;
+    }
+
+    @Override
+    public Map<String, Object> getInitialDefaults() {
+      return initialDefaults;
     }
 
     @Override

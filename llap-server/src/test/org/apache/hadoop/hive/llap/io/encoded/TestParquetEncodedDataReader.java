@@ -1341,7 +1341,7 @@ public class TestParquetEncodedDataReader {
     ParquetColumnVectorProducer producer =
         new ParquetColumnVectorProducer(ledger, ledger, daemonConf, CACHE_METRICS, IO_METRICS);
     return producer.createReadPipeline(new CapturingConsumer(), split,
-        includes(ColumnProjectionUtils.getReadColumnIDs(job)), null,
+        includes(ColumnProjectionUtils.getReadColumnIDs(job), Map.of()), null,
         new QueryFragmentCounters(job, new TezCounters()), null, null, null, null, job, null);
   }
 
@@ -1531,7 +1531,7 @@ public class TestParquetEncodedDataReader {
     CapturingConsumer downstream = new CapturingConsumer();
     List<MemoryBuffer> buffers = new ArrayList<>();
     ParquetEncodedDataConsumer edc = new ParquetEncodedDataConsumer(
-        downstream, includes(projection), counters, IO_METRICS, job) {
+        downstream, includes(projection, initialDefaults), counters, IO_METRICS, job) {
       @Override
       protected void decodeBatch(ParquetEncodedColumnBatch batch, Consumer<ColumnVectorBatch> consumer)
           throws InterruptedException {
@@ -1550,7 +1550,6 @@ public class TestParquetEncodedDataReader {
         }
       }
     };
-    edc.setInitialDefaults(initialDefaults);
     List<long[]> reads = new ArrayList<>();
     AtomicInteger opens = new AtomicInteger();
     ParquetEncodedDataReader parquetReader = new ParquetEncodedDataReader(
@@ -2268,7 +2267,7 @@ public class TestParquetEncodedDataReader {
   }
 
   /** Only getPhysicalColumnIds is consulted by the Parquet pipeline. */
-  private static Includes includes(List<Integer> physicalColumnIds) {
+  private static Includes includes(List<Integer> physicalColumnIds, Map<String, Object> initialDefaults) {
     return new Includes() {
       @Override
       public List<Integer> getPhysicalColumnIds() {
@@ -2328,6 +2327,11 @@ public class TestParquetEncodedDataReader {
       @Override
       public int getProbeColIdx() {
         return -1;
+      }
+
+      @Override
+      public Map<String, Object> getInitialDefaults() {
+        return initialDefaults;
       }
     };
   }
