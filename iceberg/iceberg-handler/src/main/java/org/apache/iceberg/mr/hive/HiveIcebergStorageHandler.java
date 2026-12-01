@@ -245,6 +245,9 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
 
   private static final List<FieldSchema> EMPTY_ORDERING = ImmutableList.of();
 
+  // a DV's size per deleted position, measured on the 1TRC table (34.57 GB of DVs for 62.53 B positions)
+  private static final double DV_BYTES_PER_POSITION = 0.55;
+
   private static final List<FieldSchema> DV_DISTRIBUTION = schema(ImmutableList.of(FILE_PATH));
 
   @Override
@@ -1010,6 +1013,30 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
     return table.sortOrder().fields().stream()
         .map(s -> IcebergTableUtil.getTransformSpec(table, s.transform().toString(), s.sourceId()))
         .toList();
+  }
+
+  /**
+   * A DV writer folds the existing deletes of each data file it touches into the file's new DV. The deletes of the
+   * scanned rows are estimated from the snapshot's position deletes per live row, at the measured average size of a DV
+   * position (dense DVs cost less, sparse ones more: the estimate sizes a writer count, not a file).
+   */
+  @Override
+  public long rewrittenDeleteSize(org.apache.hadoop.hive.ql.metadata.Table hmsTable, long scannedRows) {
+    if (hmsTable.getMetaTable() != null || IcebergTableUtil.formatVersion(hmsTable.getParameters()) < 3) {
+      return 0;
+    }
+    Snapshot snapshot = IcebergTableUtil.getTableSnapshot(getTable(hmsTable), hmsTable);
+    return snapshot != null ? scannedDeleteSize(snapshot.summary(), scannedRows) : 0;
+  }
+
+  // the DV size of the scanned rows' position deletes, at the snapshot's position deletes per live row
+  static long scannedDeleteSize(Map<String, String> summary, long scannedRows) {
+    if (summary == null || !summary.containsKey(TOTAL_RECORDS_PROP) || !summary.containsKey(TOTAL_POS_DELETES_PROP)) {
+      return 0;
+    }
+    long positions = Long.parseLong(summary.get(TOTAL_POS_DELETES_PROP));
+    long liveRows = Long.parseLong(summary.get(TOTAL_RECORDS_PROP)) - positions;
+    return liveRows > 0 ? (long) ((double) scannedRows * positions / liveRows * DV_BYTES_PER_POSITION) : 0;
   }
 
   @Override
