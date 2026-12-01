@@ -54,6 +54,7 @@ import org.apache.iceberg.data.Record;
 import org.apache.iceberg.expressions.Expressions;
 import org.apache.iceberg.io.CloseableIterable;
 import org.apache.iceberg.mr.Catalogs;
+import org.apache.iceberg.mr.InputFormatConfig;
 import org.apache.iceberg.mr.hive.IcebergAcidUtil;
 import org.apache.iceberg.mr.mapred.Container;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
@@ -186,6 +187,19 @@ public class TestHiveIcebergDeleteWriter extends HiveIcebergWriterTestBase {
    */
   @Test
   public void testDVWriterDecodesAPositionDeleteFileOncePerQuery() throws IOException, HiveException {
+    assertDVWriterMergesPreviousDeletes(1);
+  }
+
+  /**
+   * With several load threads, the DV writer loads the previous deletes of its data files concurrently before it
+   * merges them, with the same DVs as a writer that loads each in turn.
+   */
+  @Test
+  public void testDVWriterPreloadsPreviousDeletesConcurrently() throws IOException, HiveException {
+    assertDVWriterMergesPreviousDeletes(4);
+  }
+
+  private void assertDVWriterMergesPreviousDeletes(int loadThreads) throws IOException, HiveException {
     Assume.assumeFalse(partitioned);
     helper.appendToTable(RECORDS);
     List<String> dataFiles = Lists.newArrayList();
@@ -214,6 +228,7 @@ public class TestHiveIcebergDeleteWriter extends HiveIcebergWriterTestBase {
     jc.set(Catalogs.NAME, "dummy");
     HiveConf.setVar(jc, HiveConf.ConfVars.HIVE_EXECUTION_ENGINE, "tez");
     HiveConf.setVar(jc, HiveConf.ConfVars.HIVE_QUERY_ID, DV_WRITER_QUERY_ID);
+    jc.setInt(InputFormatConfig.PREVIOUS_DELETES_LOAD_THREAD_POOL_SIZE, loadThreads);
 
     LlapProxy.setDaemon(true);
     try {
