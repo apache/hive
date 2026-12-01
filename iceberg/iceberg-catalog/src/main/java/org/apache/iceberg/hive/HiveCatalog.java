@@ -33,7 +33,6 @@ import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.TableType;
 import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.InvalidOperationException;
-import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.PrincipalType;
 import org.apache.hadoop.hive.metastore.api.Table;
@@ -46,6 +45,7 @@ import org.apache.iceberg.ClientPool;
 import org.apache.iceberg.Schema;
 import org.apache.iceberg.TableMetadata;
 import org.apache.iceberg.TableOperations;
+import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.Transaction;
 import org.apache.iceberg.catalog.Namespace;
 import org.apache.iceberg.catalog.SupportsNamespaces;
@@ -422,51 +422,54 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
     String fromDatabase = from.namespace().level(0);
     String fromName = from.name();
 
-    try {
-      Table table = clients.run(client -> client.getTable(fromDatabase, fromName));
-      validateTableIsIcebergTableOrView(contentType, table, CatalogUtil.fullTableName(name, from));
+    for (int retry = 0; ; retry++) {
+      try {
+        Table table = clients.run(client -> client.getTable(fromDatabase, fromName));
+        validateTableIsIcebergTableOrView(contentType, table, CatalogUtil.fullTableName(name, from));
 
-      String metadataLocation = table.getParameters().get(BaseMetastoreTableOperations.METADATA_LOCATION_PROP);
-      table.setDbName(toDatabase);
-      table.setTableName(to.name());
+        String metadataLocation = table.getParameters().get(BaseMetastoreTableOperations.METADATA_LOCATION_PROP);
+        table.setDbName(toDatabase);
+        table.setTableName(to.name());
+        // The alter sends the whole table back. A rename holds no HMS lock, so the metadata_location CAS keeps it
+        // from reverting a commit that landed since the read.
+        clients.run(client -> {
+          MetastoreUtil.alterTable(client, fromDatabase, fromName, table,
+              HiveOperationsBase.hmsEnvContext(metadataLocation));
+          return null;
+        });
 
-      clients.run(client -> {
-        MetastoreUtil.alterTable(client, fromDatabase, fromName, table,
-            HiveOperationsBase.expectedMetadataLocationContext(metadataLocation));
-        return null;
-      });
+        LOG.info("Renamed {} from {}, to {}", contentType.value(), from, to);
+        return;
 
-      LOG.info("Renamed {} from {}, to {}", contentType.value(), from, to);
+      } catch (NoSuchObjectException e) {
+        switch (contentType) {
+          case TABLE:
+            throw new NoSuchTableException("Cannot rename %s to %s. Table does not exist", from, to);
+          case VIEW:
+            throw new NoSuchViewException("Cannot rename %s to %s. View does not exist", from, to);
+        }
+      } catch (InvalidOperationException e) {
+        if (e.getMessage() != null && e.getMessage().contains(String.format("new table %s already exists", to))) {
+          throw new AlreadyExistsException("Table already exists: %s", to);
+        } else {
+          throw new RuntimeException("Failed to rename " + from + " to " + to, e);
+        }
 
-    } catch (MetaException e) {
-      if (e.getMessage() != null && e.getMessage().startsWith(
-          "The table has been modified. The parameter value for key '" +
-              BaseMetastoreTableOperations.METADATA_LOCATION_PROP + "' is")) {
-        throw new CommitFailedException(
-            e, "Cannot rename %s to %s. It has been modified concurrently", from, to);
+      } catch (TException e) {
+        if (!HiveOperationsBase.isCasFailure(e)) {
+          throw new RuntimeException("Failed to rename " + from + " to " + to, e);
+        }
+
+        if (retry >= TableProperties.COMMIT_NUM_RETRIES_DEFAULT) {
+          throw new CommitFailedException(e, "Cannot rename %s to %s. It has been modified concurrently", from, to);
+        }
+
+        LOG.info("{} was modified concurrently while renaming it to {}, retrying", from, to);
+
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new RuntimeException("Interrupted in call to rename", e);
       }
-      throw new RuntimeException("Failed to rename " + from + " to " + to, e);
-
-    } catch (NoSuchObjectException e) {
-      switch (contentType) {
-        case TABLE:
-          throw new NoSuchTableException("Cannot rename %s to %s. Table does not exist", from, to);
-        case VIEW:
-          throw new NoSuchViewException("Cannot rename %s to %s. View does not exist", from, to);
-      }
-    } catch (InvalidOperationException e) {
-      if (e.getMessage() != null && e.getMessage().contains(String.format("new table %s already exists", to))) {
-        throw new AlreadyExistsException("Table already exists: %s", to);
-      } else {
-        throw new RuntimeException("Failed to rename " + from + " to " + to, e);
-      }
-
-    } catch (TException e) {
-      throw new RuntimeException("Failed to rename " + from + " to " + to, e);
-
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw new RuntimeException("Interrupted in call to rename", e);
     }
   }
 
