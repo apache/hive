@@ -66,6 +66,7 @@ public class TestLlapRecordReader {
 
   private final InlineExecutor executor = new InlineExecutor();
   private ColumnVectorBatch cvb;
+  private ColumnVectorProducer.Includes includesSeen;
 
   /** A two-column plan. */
   private static JobConf job() {
@@ -97,8 +98,13 @@ public class TestLlapRecordReader {
   }
 
   private LlapRecordReader reader(JobConf job) throws Exception {
+    return reader(job, Map.of());
+  }
+
+  private LlapRecordReader reader(JobConf job, Map<String, Object> initialDefaults) throws Exception {
     LlapRecordReader reader = LlapRecordReader.create(job, new FileSplit(new Path("/data"), 0, 1, (String[]) null),
-        List.of(0, 1), Map.of(), "host", new ScriptedProducer(), executor, null, null, Reporter.NULL, new HiveConf());
+        List.of(0, 1), initialDefaults, "host", new ScriptedProducer(), executor, null, null, Reporter.NULL,
+        new HiveConf());
     assertNotNull(reader);
     return reader;
   }
@@ -121,6 +127,15 @@ public class TestLlapRecordReader {
   }
 
   @Test
+  public void theInitialDefaultsReachTheProducer() throws Exception {
+    cvb = batch();
+    Map<String, Object> defaults = Map.of("val", 42L);
+    LlapRecordReader reader = reader(job(), defaults);
+    assertEquals(defaults, includesSeen.getInitialDefaults());
+    reader.close();
+  }
+
+  @Test
   public void readerStartsItsIoOnStart() throws Exception {
     cvb = batch();
     LlapRecordReader reader = reader(job());
@@ -138,6 +153,7 @@ public class TestLlapRecordReader {
         ColumnVectorProducer.Includes includes, SearchArgument sarg, QueryFragmentCounters counters,
         ColumnVectorProducer.SchemaEvolutionFactory sef, InputFormat<?, ?> sourceInputFormat,
         Deserializer sourceSerDe, Reporter reporter, JobConf job, Map<Path, PartitionDesc> parts) {
+      includesSeen = includes;
       return new ReadPipeline() {
         @Override
         public Callable<Void> getReadCallable() {

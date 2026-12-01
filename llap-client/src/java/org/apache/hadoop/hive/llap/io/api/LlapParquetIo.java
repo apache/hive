@@ -72,7 +72,8 @@ public interface LlapParquetIo {
    * @param path the file to read
    * @param offset start of the split
    * @param length length of the split
-   * @param tableIncludedCols the column #'s to read; the schema serialized in {@code conf} must align with them
+   * @param tableIncludedCols the ids of the table columns to read: their positions in the schema {@code conf} carries
+   *     ({@code IOConstants.COLUMNS}), as {@code ColumnProjectionUtils.getReadColumnIDs} gives them
    * @param initialDefaults initial default values of the columns the file does not have, by column name
    * @param conf job conf of the read; the {@code SyntheticFileId} it carries, if any, is the cache key of the file
    * @param reporter progress reporter of the task
