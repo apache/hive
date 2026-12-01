@@ -52,7 +52,6 @@ import org.junit.function.ThrowingRunnable;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -423,4 +422,20 @@ public class TestHmsCompactionAuthorization {
       DenyingAuthorizationListener.deny = false;
     }
   }
+
+  @Test
+  public void testSubmitForCleanupMissingPartitionedTableRejected()
+      throws Exception {
+    String location = ctasDir("no_such_table");
+
+    CompactionRequest request =
+        cleanupRequest("no_such_table", location);
+    request.setPartitionname("p=a");
+
+    assertCleanupRejected(
+        () -> client.submitForCleanup(request, 1L, 1L));
+
+    assertEquals(0, compactions().size());
+  }
+
 }
