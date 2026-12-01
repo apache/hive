@@ -109,11 +109,11 @@ public class TestPartitionsIterable {
   }
 
   @Test
-  public void accumulatesAcrossFetchesWhenMetastoreReturnsFewPartitions() throws Exception {
+  public void accumulatesAcrossFetches() throws Exception {
     TableStore store = mock(TableStore.class);
-    AtomicInteger fetchCount = new AtomicInteger();
+    List<Integer> requested = new ArrayList<>();
     stubPartitionsByNames(store, args -> {
-      fetchCount.incrementAndGet();
+      requested.add(args.getPartNames().size());
       return Collections.singletonList(mkPart(args.getPartNames().get(0)));
     });
 
@@ -121,12 +121,12 @@ public class TestPartitionsIterable {
     for (int i = 0; i < 16; i++) {
       names.add("a" + i);
     }
-    PartitionsIterable iterable = PartitionsIterable.create(store, TABLE, 4, names);
-    List<List<Partition>> batches = toBatches(iterable);
+    List<List<Partition>> batches = toBatches(PartitionsIterable.create(store, TABLE, 4, names));
 
+    // Each lookup is sized to the open slots, and a short response is topped up.
+    Assert.assertEquals(Arrays.asList(4, 4, 4, 4), requested);
     Assert.assertEquals(1, batches.size());
-    Assert.assertEquals(4, batches.get(0).size());
-    Assert.assertEquals(4, fetchCount.get());
+    Assert.assertEquals(Arrays.asList("a0", "a4", "a8", "a12"), values(batches.get(0)));
   }
 
   @Test
@@ -167,15 +167,41 @@ public class TestPartitionsIterable {
   }
 
   @Test
-  public void nullMetastoreResponseTreatedAsEmpty() throws Exception {
+  public void droppedTrailingNamesYieldNoEmptyBatch() throws Exception {
     TableStore store = mock(TableStore.class);
-    when(store.getPartitionsByNames(eq(TABLE), any(GetPartitionsArgs.class))).thenReturn(null);
+    stubPartitionsByNames(store, args -> {
+      if (args.getPartNames().stream().allMatch(n -> n.startsWith("miss"))) {
+        return Collections.emptyList();
+      }
+      return args.getPartNames().stream().map(TestPartitionsIterable::mkPart).collect(Collectors.toList());
+    });
 
-    List<List<Partition>> batches = toBatches(
-        PartitionsIterable.create(store, TABLE, 2, Arrays.asList("x", "y")));
+    List<String> names = Arrays.asList("ok0", "ok1", "miss0", "miss1");
+    List<List<Partition>> batches = toBatches(PartitionsIterable.create(store, TABLE, 2, names));
 
     Assert.assertEquals(1, batches.size());
-    Assert.assertTrue(batches.get(0).isEmpty());
+    Assert.assertEquals(Arrays.asList("ok0", "ok1"), values(batches.get(0)));
+  }
+
+  @Test
+  public void nullMetastoreResponseTreatedAsEmpty() throws Exception {
+    TableStore store = mock(TableStore.class);
+    AtomicInteger fetches = new AtomicInteger();
+    when(store.getPartitionsByNames(eq(TABLE), any(GetPartitionsArgs.class))).thenAnswer(invocation -> {
+      fetches.incrementAndGet();
+      return null;
+    });
+
+    Iterator<List<Partition>> it = PartitionsIterable.create(store, TABLE, 2, Arrays.asList("x", "y")).iterator();
+    Assert.assertFalse(it.hasNext());
+    Assert.assertFalse(it.hasNext());
+    Assert.assertEquals(1, fetches.get());
+    try {
+      it.next();
+      Assert.fail("Expected NoSuchElementException");
+    } catch (NoSuchElementException expected) {
+      // expected
+    }
   }
 
   @Test

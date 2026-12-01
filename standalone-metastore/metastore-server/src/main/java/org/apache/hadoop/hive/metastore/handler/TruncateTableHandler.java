@@ -159,9 +159,6 @@ public class TruncateTableHandler
     
     boolean success = true;
     for (List<Partition> partitions : partitionBatches) {
-      if (partitions.isEmpty()) {
-        continue;
-      }
       EnvironmentContext environmentContext = new EnvironmentContext();
       List<Partition> newPartitions = buildAndCheckPartitions(partitions, environmentContext);
       for (Partition partition : partitions) {

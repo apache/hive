@@ -38,8 +38,11 @@ import org.apache.hadoop.hive.metastore.metastore.iface.TableStore;
  * Similar to {@link org.apache.hadoop.hive.metastore.PartitionIterable}, but
  * each iteration step returns up to {@code batchSize} partitions. Because a metastore
  * lookup by name can return fewer objects than names requested (missing partitions),
- * the iterator may perform multiple fetches in one {@code next()} until the batch
- * is full or partition names are exhausted.
+ * one step may fetch more than once until the batch is full or the names are exhausted.
+ * Each lookup requests only as many names as the current batch still has room for.
+ * Lookups that return nothing are skipped, including a trailing run of missing names,
+ * so the iterator never yields an empty list. A lookup that returns more partitions
+ * than the batch has room for is split across the following steps.
  * Note that remove() is an illegal call on this, and will result in an
  * IllegalStateException.
  */
@@ -58,15 +61,17 @@ public class PartitionsIterable implements Iterable<List<Partition>> {
 
     return new Iterator<>() {
       private final Iterator<String> partitionNamesIter = partNames.iterator();
-      private List<Partition> leftParts;
+      /** Null until the next batch has been fetched. An empty list means the names are exhausted. */
+      private List<Partition> nextBatch;
+      /** Partitions from a lookup that did not fit in the batch already returned. */
+      private List<Partition> remainder;
 
       @Override
       public boolean hasNext() {
-        return hasPendingPartitions() || partitionNamesIter.hasNext();
-      }
-
-      private boolean hasPendingPartitions() {
-        return leftParts != null && !leftParts.isEmpty();
+        if (nextBatch == null) {
+          nextBatch = readBatch();
+        }
+        return !nextBatch.isEmpty();
       }
 
       @Override
@@ -74,19 +79,25 @@ public class PartitionsIterable implements Iterable<List<Partition>> {
         if (!hasNext()) {
           throw new NoSuchElementException();
         }
+        List<Partition> result = nextBatch;
+        nextBatch = null;
+        return result;
+      }
+
+      private List<Partition> readBatch() {
         List<Partition> result = new ArrayList<>(batchSize);
-        if (hasPendingPartitions()) {
-          appendPartitions(result, leftParts);
-          leftParts = null;
+        if (remainder != null) {
+          List<Partition> pending = remainder;
+          remainder = null;
+          fillBatch(result, pending);
         }
         while (result.size() < batchSize && partitionNamesIter.hasNext()) {
-          List<String> nameBatch = nextNameBatch();
-          appendPartitions(result, fetchBatch(nameBatch));
+          fillBatch(result, nextPartitions(nextNames(batchSize)));
         }
         return result;
       }
 
-      private void appendPartitions(List<Partition> result, List<Partition> fetched) {
+      private void fillBatch(List<Partition> result, List<Partition> fetched) {
         if (fetched.isEmpty()) {
           return;
         }
@@ -95,19 +106,19 @@ public class PartitionsIterable implements Iterable<List<Partition>> {
           result.addAll(fetched);
         } else {
           result.addAll(fetched.subList(0, space));
-          leftParts = new ArrayList<>(fetched.subList(space, fetched.size()));
+          remainder = new ArrayList<>(fetched.subList(space, fetched.size()));
         }
       }
 
-      private List<String> nextNameBatch() {
-        List<String> nameBatch = new ArrayList<>(batchSize);
-        for (int i = 0; i < batchSize && partitionNamesIter.hasNext(); i++) {
+      private List<String> nextNames(int limit) {
+        List<String> nameBatch = new ArrayList<>(limit);
+        for (int i = 0; i < limit && partitionNamesIter.hasNext(); i++) {
           nameBatch.add(partitionNamesIter.next());
         }
         return nameBatch;
       }
 
-      private List<Partition> fetchBatch(List<String> nameBatch) {
+      private List<Partition> nextPartitions(List<String> nameBatch) {
         try {
           GetPartitionsArgs.GetPartitionsArgsBuilder argsBuilder =
               new GetPartitionsArgs.GetPartitionsArgsBuilder().partNames(nameBatch);
