@@ -12,6 +12,10 @@ select k, sum(x), min(x), max(x), count(x), count(*) from ajt_dim join ajt_fact 
 select k, sum(x), min(x), max(x), count(x), count(*) from ajt_dim join ajt_fact on k = fk group by k;
 
 explain cbo
+select k, sum(x), min(x), max(x), count(x), count(*) from ajt_fact join ajt_dim on fk = k group by k;
+select k, sum(x), min(x), max(x), count(x), count(*) from ajt_fact join ajt_dim on fk = k group by k;
+
+explain cbo
 select k, y, sum(x), sum(y) from ajt_dim join ajt_fact on k = fk group by k, y;
 select k, y, sum(x), sum(y) from ajt_dim join ajt_fact on k = fk group by k, y;
 
