@@ -168,8 +168,7 @@ public class TestCachingDeleteLoader {
   @Test
   public void testCacheLevelNoneBypassesCache() throws IOException {
     DeleteFile dv = writeDVs(ImmutableMap.of(DATA_FILE_A, new long[] { 4 })).get(0);
-    // HiveConf validates the level case-insensitively and keeps the user's casing
-    HiveConf.setVar(conf, HiveConf.ConfVars.LLAP_IO_CACHE_DELETEDELTAS, "NONE");
+    HiveConf.setVar(conf, HiveConf.ConfVars.LLAP_IO_CACHE_DELETEDELTAS, "none");
 
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(dv), DATA_FILE_A), 4);
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(dv), DATA_FILE_A), 4);

@@ -35,6 +35,7 @@ import org.apache.hadoop.hive.common.io.CacheTag;
 import org.apache.hadoop.hive.common.io.FileMetadataCache;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBuffer;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBufferOrBuffers;
+import org.apache.hadoop.hive.conf.DeleteCacheLevel;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.ql.exec.ObjectCache;
 import org.apache.hadoop.hive.ql.exec.ObjectCacheFactory;
@@ -99,10 +100,10 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
     this.loadInputFile = loadInputFile;
     this.conf = conf;
     this.context = context;
-    String cacheLevel = HiveConf.getVar(conf, HiveConf.ConfVars.LLAP_IO_CACHE_DELETEDELTAS).toLowerCase();
-    this.metadataCache = "none".equals(cacheLevel) ? null : metadataCache;
+    DeleteCacheLevel cacheLevel = DeleteCacheLevel.of(conf);
+    this.metadataCache = cacheLevel == DeleteCacheLevel.NONE ? null : metadataCache;
     this.cacheConf = cacheConf;
-    this.cachePositionDeleteFiles = "all".equals(cacheLevel);
+    this.cachePositionDeleteFiles = cacheLevel == DeleteCacheLevel.ALL;
     this.directories = this.metadataCache != null && cachePositionDeleteFiles ? queryDirectories() : null;
   }
 

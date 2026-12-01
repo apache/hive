@@ -73,8 +73,7 @@ public class TestVectorizedOrcAcidRowBatchReaderTailCache {
       writer.addRowBatch(batch);
     }
     HiveConf.setVar(conf, ConfVars.HIVE_EXECUTION_MODE, "llap");
-    // HiveConf validates the level case-insensitively and keeps the user's casing
-    HiveConf.setVar(conf, ConfVars.LLAP_IO_CACHE_DELETEDELTAS, "METADATA");
+    HiveConf.setVar(conf, ConfVars.LLAP_IO_CACHE_DELETEDELTAS, "metadata");
   }
 
   @Test

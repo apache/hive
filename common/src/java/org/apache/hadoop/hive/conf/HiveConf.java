@@ -5040,7 +5040,8 @@ public class HiveConf extends Configuration {
          "notifications are received by the daemon. Sweep phase of proactive eviction will only do the cache policy " +
          "cleanup in this case. This can increase cache hit ratio but might scale bad in a workload that generates " +
          "many proactive eviction events."),
-    LLAP_IO_CACHE_DELETEDELTAS("hive.llap.io.cache.deletedeltas", "all", new StringSet("none", "metadata", "all"),
+    LLAP_IO_CACHE_DELETEDELTAS("hive.llap.io.cache.deletedeltas", "all",
+         new StringSet(EnumSet.allOf(DeleteCacheLevel.class)),
          "Which delete files LLAP IO reads through its cache. 'none': deletes are read directly from their FS. " +
          "'metadata': ACID delete delta tails, Iceberg deletion vectors. 'all': also ACID delete events and " +
          "Iceberg V2 position deletes, cached as deletion vectors. For ACID, only ColumnizedDeleteEventRegistry " +
