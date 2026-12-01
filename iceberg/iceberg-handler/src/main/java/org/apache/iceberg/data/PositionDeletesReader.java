@@ -41,10 +41,8 @@ import org.apache.parquet.io.api.Binary;
 import org.apache.parquet.schema.MessageType;
 
 /**
- * Decodes a whole position delete file into an index per referenced data file. The spec requires the rows to be sorted
- * by file_path then pos, so the index is only looked up when the path changes; a path that comes back is merged into
- * its index. Parquet files are read straight from the path and pos column readers, without a record or a String per
- * row.
+ * Decodes a whole position delete file, Parquet, ORC or Avro, into an index per referenced data file. Parquet files
+ * take a fast path; the other formats are read as generic records.
  */
 final class PositionDeletesReader {
   private static final Schema POS_DELETE_SCHEMA = DeleteSchemaUtil.pathPosSchema();
@@ -63,6 +61,9 @@ final class PositionDeletesReader {
     return deleteFile.format() == FileFormat.PARQUET ? readParquet(deleteFile, file) : readRecords(deleteFile, file);
   }
 
+  // Reads the path and pos columns directly, without a record or a String per row. The spec requires the rows to be
+  // sorted by file_path then pos, so the index is only looked up when the path changes; a path that comes back is
+  // merged into its index.
   private static Decoded readParquet(DeleteFile deleteFile, InputFile file) {
     CharSequenceMap<PositionDeleteIndex> indexes = CharSequenceMap.create();
     long rows = 0;
@@ -88,6 +89,7 @@ final class PositionDeletesReader {
     return new Decoded(indexes, rows);
   }
 
+  // ORC and Avro, through the format's generic record reader
   private static Decoded readRecords(DeleteFile deleteFile, InputFile file) {
     long[] rows = { 0 };
     CloseableIterable<Record> records = FormatModelRegistry.readBuilder(deleteFile.format(), Record.class, file)

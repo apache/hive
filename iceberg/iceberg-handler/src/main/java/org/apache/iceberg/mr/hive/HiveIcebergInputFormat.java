@@ -226,10 +226,10 @@ public class HiveIcebergInputFormat extends MapredIcebergInputFormat<Record>
       job.setBoolean(InputFormatConfig.SKIP_RESIDUAL_FILTERING, true);
 
       IcebergSplit icebergSplit = ((IcebergSplitContainer) split).icebergSplit();
-      boolean useLlapCache = HiveConf.getBoolVar(job, HiveConf.ConfVars.LLAP_IO_ENABLED, LlapProxy.isDaemon());
+      boolean useLlapIo = HiveConf.getBoolVar(job, HiveConf.ConfVars.LLAP_IO_ENABLED, LlapProxy.isDaemon());
       // bogus cast for favouring code reuse over syntax
       return (RecordReader) new HiveIcebergVectorizedRecordReader(
-          useLlapCache ? new IcebergInputFormat<>(metadataCache, cacheConf) : new IcebergInputFormat<>(),
+          useLlapIo ? new IcebergInputFormat<>(metadataCache, cacheConf) : new IcebergInputFormat<>(),
           icebergSplit,
           job,
           reporter);

@@ -733,7 +733,7 @@ public class VectorizedOrcAcidRowBatchReader
   static ReaderData getOrcReaderData(Path path, Configuration conf, CacheTag cacheTag, Object fileKey)
       throws IOException {
     ReaderData readerData = new ReaderData();
-    if (shouldReadDeleteDeltasWithLlap(conf, true)) {
+    if (shouldReadDeleteDeltasWithLlap(conf, DeleteCacheLevel.METADATA)) {
       try {
         readerData.orcTail = LlapProxy.getIo().orc().getTailFromCache(path, conf, cacheTag, fileKey);
         readerData.reader = OrcFile.createReader(path, OrcFile.readerOptions(conf).orcTail(readerData.orcTail));
@@ -749,16 +749,13 @@ public class VectorizedOrcAcidRowBatchReader
 
   /**
    * Checks whether delete delta files should be read through LLAP IO by verifying that:
-   * - delete delta caching feature is turned on in configuration
+   * - the configured delete delta cache level is at least minLevel
    * - this execution is inside an LLAP daemon, and LLAP IO is enabled
    * @param conf job conf / session conf
-   * @param metaDataLevelSufficient if true: 'metadata' level delete delta caching is sufficient to return true
-   *                                if false: full delete delta caching ('all') is required for this to return true
-   * @return
+   * @param minLevel METADATA to read the delete delta tails through LLAP, ALL to also read the delete events
    */
-  private static boolean shouldReadDeleteDeltasWithLlap(Configuration conf, boolean metaDataLevelSufficient) {
-    DeleteCacheLevel required = metaDataLevelSufficient ? DeleteCacheLevel.METADATA : DeleteCacheLevel.ALL;
-    return DeleteCacheLevel.of(conf).compareTo(required) >= 0
+  private static boolean shouldReadDeleteDeltasWithLlap(Configuration conf, DeleteCacheLevel minLevel) {
+    return DeleteCacheLevel.of(conf).compareTo(minLevel) >= 0
         && LlapHiveUtils.isLlapMode(conf) && LlapProxy.isDaemon() && LlapProxy.getIo() != null;
   }
 
@@ -1498,7 +1495,7 @@ public class VectorizedOrcAcidRowBatchReader
 
         // If configured try with LLAP reader. This may still return null if LLAP record reader can't be created
         // e.g. due to unsupported schema evolution
-        if (shouldReadDeleteDeltasWithLlap(conf, false)) {
+        if (shouldReadDeleteDeltasWithLlap(conf, DeleteCacheLevel.ALL)) {
           this.recordReader = getLlapRecordReader(deleteDeltaFile, readerOptions, conf, cacheTag, fileId);
         }
         if (this.recordReader == null) {
@@ -1978,7 +1975,7 @@ public class VectorizedOrcAcidRowBatchReader
                   // with LLAP. In this case we continue with this reader. In other cases we rely on LLAP to read and
                   // cache delete delta files for us, so we won't create a reader instance ourselves here.
                   if (readerData.reader == null) {
-                    assert shouldReadDeleteDeltasWithLlap(conf, true);
+                    assert shouldReadDeleteDeltasWithLlap(conf, DeleteCacheLevel.METADATA);
                   }
                   deleteReaderValue = new DeleteReaderValue(readerData.reader, deleteDeltaFile, readerOptions, bucket,
                       validWriteIdList, isBucketedTable, conf, keyInterval, orcSplit, numRows, cacheTag, fileId);
