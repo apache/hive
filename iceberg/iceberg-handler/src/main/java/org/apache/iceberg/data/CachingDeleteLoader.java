@@ -137,7 +137,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
     }
     if (cachePositionDeleteFiles) {
       return PositionDeleteIndexUtil.merge(
-          Iterables.transform(deleteFiles, deleteFile -> getOrReadPosDeletes(deleteFile, filePath)));
+          Iterables.transform(deleteFiles, deleteFile -> getOrReadPositionDeletes(deleteFile, filePath)));
     }
     return super.loadPositionDeletes(deleteFiles, filePath);
   }
@@ -188,7 +188,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
    * LLAP object cache (hive.llap.object.cache.enabled=false) the query's cache keeps nothing: each loader reads the
    * directories from the metadata cache, and a referenced data file decodes the delete file on every miss.
    */
-  private PositionDeleteIndex getOrReadPosDeletes(DeleteFile deleteFile, CharSequence filePath) {
+  private PositionDeleteIndex getOrReadPositionDeletes(DeleteFile deleteFile, CharSequence filePath) {
     String dataFile = filePath.toString();
     Set<String> directory = findDirectory(deleteFile);
     if (directory != null && !directory.contains(dataFile)) {
@@ -201,7 +201,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
       llapCache.incrCounter(DeleteCacheCounters.DELETE_CACHE_HIT);
       return DeletionVectors.deserialize(bytes, deleteFile);
     }
-    bytes = getOrDecodePosDeletes(deleteFile).get(filePath);
+    bytes = getOrDecodePositionDeletes(deleteFile).get(filePath);
     if (bytes == null) {
       // the directory was unknown
       llapCache.incrCounter(DeleteCacheCounters.DELETE_CACHE_UNREFERENCED);
@@ -238,11 +238,11 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
   }
 
   // the whole delete file, decoded once per query on a daemon
-  private CharSequenceMap<byte[]> getOrDecodePosDeletes(DeleteFile deleteFile) {
+  private CharSequenceMap<byte[]> getOrDecodePositionDeletes(DeleteFile deleteFile) {
     return canCache(deleteFile.recordCount()) ?
-        getOrLoad(deleteFile.location() + "#serialized", () -> decodePosDeletes(deleteFile),
+        getOrLoad(deleteFile.location() + "#serialized", () -> decodePositionDeletes(deleteFile),
             deleteFile.recordCount()) :
-        decodePosDeletes(deleteFile);
+        decodePositionDeletes(deleteFile);
   }
 
   /**
@@ -254,7 +254,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
    * reader filters no rows, so a read that does not fail is complete; a read that fails throws before the directory is
    * built.
    */
-  private CharSequenceMap<byte[]> decodePosDeletes(DeleteFile deleteFile) {
+  private CharSequenceMap<byte[]> decodePositionDeletes(DeleteFile deleteFile) {
     PositionDeletesReader.Decoded decoded = PositionDeletesReader.read(deleteFile, loadInputFile.apply(deleteFile));
     CharSequenceMap<byte[]> serialized = CharSequenceMap.create();
     decoded.indexes().forEach((dataFile, index) -> serialized.put(dataFile, index.serialize().array()));

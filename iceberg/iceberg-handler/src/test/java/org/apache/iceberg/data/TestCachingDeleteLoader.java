@@ -201,7 +201,7 @@ public class TestCachingDeleteLoader {
   @Test
   public void testPositionDeleteFileIsCachedPerDataFile() throws IOException {
     DeleteFile deletes =
-        writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1, 2 }, DATA_FILE_B, new long[] { 5 }));
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1, 2 }, DATA_FILE_B, new long[] { 5 }));
 
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A), 1, 2);
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_B), 5);
@@ -220,7 +220,7 @@ public class TestCachingDeleteLoader {
    */
   @Test
   public void testPositionDeleteFileCachesOnlyTheRequestedDataFile() throws IOException {
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(
+    DeleteFile deletes = writePositionDeletes(ImmutableMap.of(
         DATA_FILE_A, new long[] { 1 }, DATA_FILE_B, new long[] { 2 }, DATA_FILE_C, new long[] { 3 }));
 
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_B), 2);
@@ -232,9 +232,9 @@ public class TestCachingDeleteLoader {
 
   @Test
   public void testPositionDeleteFilesOfOneDataFileAreMerged() throws IOException {
-    DeleteFile first = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
+    DeleteFile first = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
     DeleteFile second =
-        writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 2 }, DATA_FILE_B, new long[] { 3 }));
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 2 }, DATA_FILE_B, new long[] { 3 }));
 
     for (int i = 0; i < 2; i++) {
       assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(first, second), DATA_FILE_A), 1, 2);
@@ -250,7 +250,8 @@ public class TestCachingDeleteLoader {
   @Test
   public void testDataFileWithoutDeletesInPositionDeleteFileIsNotCached() throws IOException {
     // B is within the file_path bounds [A, C] of the delete file, but has no deletes in it
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 2 }));
+    DeleteFile deletes =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 2 }));
 
     for (int i = 0; i < 2; i++) {
       PositionDeleteIndex index = loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_B);
@@ -270,7 +271,8 @@ public class TestCachingDeleteLoader {
    */
   @Test
   public void testUnreferencedDataFileOpensNothingInLaterQueries() throws IOException {
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
+    DeleteFile deletes =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     LlapProxy.setDaemon(true);
     try {
       for (String query : List.of("query1", "query2")) {
@@ -289,7 +291,8 @@ public class TestCachingDeleteLoader {
 
   @Test
   public void testDirectoryEvictedWhilePairsRemain() throws IOException {
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
+    DeleteFile deletes =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A), 1);
     Mockito.doReturn(null).when(cache).getFileMetadata(directoryKey());
 
@@ -301,7 +304,8 @@ public class TestCachingDeleteLoader {
 
   @Test
   public void testPairsEvictedWhileDirectoryRemains() throws IOException {
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
+    DeleteFile deletes =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A), 1);
     Mockito.doReturn(null).when(cache).getFileMetadata(pairKey());
 
@@ -313,7 +317,8 @@ public class TestCachingDeleteLoader {
 
   @Test
   public void testFailedDirectoryPutIsCountedAndDecodesAgain() throws IOException {
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
+    DeleteFile deletes =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     Mockito.doThrow(new RuntimeException("Cannot reserve memory"))
         .when(cache).putFileMetadata(directoryKey(), any(ByteBuffer.class), any(), any());
 
@@ -330,7 +335,7 @@ public class TestCachingDeleteLoader {
    */
   @Test
   public void testFileScopedDeleteFileHasNoDirectory() throws IOException {
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
+    DeleteFile deletes = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
     Assert.assertNotNull(ContentFileUtil.referencedDataFile(deletes));
 
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A), 1);
@@ -346,7 +351,7 @@ public class TestCachingDeleteLoader {
   @Test
   public void testShortReadPublishesNoDirectory() throws IOException {
     DeleteFile written =
-        writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     // the reader reads 2 rows of a file that claims 3, as a filtered or truncated read would
     DeleteFile deletes = FileMetadata.deleteFileBuilder(v2Table.spec()).copy(written)
         .withRecordCount(written.recordCount() + 1).build();
@@ -363,7 +368,7 @@ public class TestCachingDeleteLoader {
 
   @Test
   public void testCacheLevelMetadataSkipsPositionDeleteFiles() throws IOException {
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
+    DeleteFile deletes = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
     HiveConf.setVar(conf, HiveConf.ConfVars.LLAP_IO_CACHE_DELETEDELTAS, "metadata");
 
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A), 1);
@@ -376,7 +381,8 @@ public class TestCachingDeleteLoader {
   @Test
   public void testPositionDeleteFileIsDecodedOncePerQuery() throws IOException {
     // B is within the file_path bounds [A, C] of the delete file, but has no deletes in it
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
+    DeleteFile deletes =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     HiveConf.setVar(conf, HiveConf.ConfVars.HIVE_QUERY_ID, "query1");
     LlapProxy.setDaemon(true);
     try {
@@ -399,7 +405,7 @@ public class TestCachingDeleteLoader {
   @Test
   public void testFailedPutDoesNotFailRead() throws IOException {
     DeleteFile dv = writeDVs(ImmutableMap.of(DATA_FILE_A, new long[] { 4 })).get(0);
-    DeleteFile deletes = writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
+    DeleteFile deletes = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
     Mockito.doThrow(new RuntimeException("Cannot reserve memory"))
         .when(cache).putFileMetadata(any(), any(ByteBuffer.class), any(), any());
 
@@ -411,7 +417,7 @@ public class TestCachingDeleteLoader {
   @Test
   public void testCountersOfPositionDeleteFile() throws IOException {
     DeleteFile deletes =
-        writePosDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1, 2 }, DATA_FILE_B, new long[] { 5 }));
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1, 2 }, DATA_FILE_B, new long[] { 5 }));
 
     loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A);
     loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_B);
@@ -551,7 +557,7 @@ public class TestCachingDeleteLoader {
     private final Queue<String> wrong = new ConcurrentLinkedQueue<>();
     private final long[] dvPositions = LongStream.range(0, 50).map(i -> i * 3).toArray();
     private final MetadataCache metadataCache;
-    private final List<DeleteFile> posDeletes;
+    private final List<DeleteFile> positionDeletes;
     private final DeleteFile dv;
 
     private ConcurrentReads(MetadataCache metadataCache) throws IOException {
@@ -572,8 +578,8 @@ public class TestCachingDeleteLoader {
         HiveConf.setVar(query, HiveConf.ConfVars.HIVE_QUERY_ID, "concurrent" + i);
         queries.add(query);
       }
-      this.posDeletes = ImmutableList.of(writePosDeletes(first), writePosDeletes(second));
-      posDeletes.forEach(deleteFile -> Assert.assertNull(ContentFileUtil.referencedDataFile(deleteFile)));
+      this.positionDeletes = ImmutableList.of(writePositionDeletes(first), writePositionDeletes(second));
+      positionDeletes.forEach(deleteFile -> Assert.assertNull(ContentFileUtil.referencedDataFile(deleteFile)));
       this.dv = writeDVs(ImmutableMap.of(DATA_FILE_A, dvPositions)).get(0);
     }
 
@@ -590,7 +596,7 @@ public class TestCachingDeleteLoader {
           check(DATA_FILE_A, loader.loadPositionDeletes(ImmutableList.of(dv), DATA_FILE_A), dvPositions);
         } else {
           String dataFile = dataFiles.get(random.nextInt(dataFiles.size()));
-          check(dataFile, loader.loadPositionDeletes(posDeletes, dataFile), LongStream.concat(
+          check(dataFile, loader.loadPositionDeletes(positionDeletes, dataFile), LongStream.concat(
               LongStream.of(first.getOrDefault(dataFile, new long[0])),
               LongStream.of(second.getOrDefault(dataFile, new long[0]))).toArray());
         }
@@ -653,7 +659,7 @@ public class TestCachingDeleteLoader {
     return writer.result().deleteFiles();
   }
 
-  private DeleteFile writePosDeletes(Map<String, long[]> positionsByDataFile) throws IOException {
+  private DeleteFile writePositionDeletes(Map<String, long[]> positionsByDataFile) throws IOException {
     List<Pair<CharSequence, Long>> deletes = Lists.newArrayList();
     positionsByDataFile.forEach((dataFile, positions) -> {
       for (long position : positions) {
