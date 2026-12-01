@@ -5385,36 +5385,17 @@ public class Vectorizer implements PhysicalPlanResolver {
     Type[][] evaluatorInputColumnVectorTypes = new Type[evaluatorCount][];
     for (int i = 0; i < evaluatorCount; i++) {
       List<ExprNodeDesc> exprNodeDescList = evaluatorInputExprNodeDescLists[i];
-      VectorExpression inputVectorExpression;
-      Type columnVectorType;
-      SupportedFunctionType functionType =
-          VectorPTFDesc.supportedFunctionsMap.get(evaluatorFunctionNames[i].toLowerCase());
       if (exprNodeDescList != null) {
+        SupportedFunctionType functionType =
+            VectorPTFDesc.supportedFunctionsMap.get(evaluatorFunctionNames[i].toLowerCase());
         evaluatorInputExpressions[i] = new VectorExpression[exprNodeDescList.size()];
         evaluatorInputColumnVectorTypes[i] = new Type[exprNodeDescList.size()];
         for (int j = 0; j < exprNodeDescList.size(); j++){
-          ExprNodeDesc exprNodeDesc = exprNodeDescList.get(j);
-
-          if (j == 2 && (functionType == SupportedFunctionType.LAG
-              || functionType == SupportedFunctionType.LEAD)
-              && exprNodeDesc instanceof ExprNodeConstantDesc constantDesc
-              && !constantDesc.getTypeInfo().equals(exprNodeDescList.get(0).getTypeInfo())) {
-            // Row mode converts the default value to the type of the first argument; convert the
-            // constant once here.
-            exprNodeDesc = convertConstant(constantDesc, exprNodeDescList.get(0).getTypeInfo());
-          }
-
+          ExprNodeDesc exprNodeDesc = getEvaluatorArgument(functionType, exprNodeDescList, j);
           // Determine input vector expression using the VectorizationContext.
-          inputVectorExpression = vContext.getVectorExpression(exprNodeDesc);
-
-          if (inputVectorExpression.getOutputColumnVectorType() == ColumnVector.Type.DECIMAL_64) {
-            inputVectorExpression = vContext.wrapWithDecimal64ToDecimalConversion(inputVectorExpression);
-          }
-
-          TypeInfo typeInfo = exprNodeDesc.getTypeInfo();
-          columnVectorType = VectorizationContext.getColumnVectorTypeFromTypeInfo(typeInfo);
-          evaluatorInputExpressions[i][j]= inputVectorExpression;
-          evaluatorInputColumnVectorTypes[i][j] = columnVectorType;
+          evaluatorInputExpressions[i][j] = getEvaluatorInputExpression(vContext, exprNodeDesc);
+          evaluatorInputColumnVectorTypes[i][j] =
+              VectorizationContext.getColumnVectorTypeFromTypeInfo(exprNodeDesc.getTypeInfo());
         }
       } else {
         evaluatorInputExpressions[i] = new VectorExpression[] { null };
@@ -5441,6 +5422,32 @@ public class Vectorizer implements PhysicalPlanResolver {
     vectorPTFInfo.setNonKeyInputColumnMap(nonKeyInputColumnMap);
 
     return vectorPTFInfo;
+  }
+
+  /*
+   * Returns argument argumentIndex of an evaluator. Row mode converts the lead/lag default value to
+   * the type of the first argument, so a constant default is converted here once.
+   */
+  private static ExprNodeDesc getEvaluatorArgument(SupportedFunctionType functionType,
+      List<ExprNodeDesc> exprNodeDescList, int argumentIndex) {
+    final ExprNodeDesc exprNodeDesc = exprNodeDescList.get(argumentIndex);
+    if (argumentIndex == 2
+        && (functionType == SupportedFunctionType.LAG || functionType == SupportedFunctionType.LEAD)
+        && exprNodeDesc instanceof ExprNodeConstantDesc constantDesc
+        && !constantDesc.getTypeInfo().equals(exprNodeDescList.get(0).getTypeInfo())) {
+      return convertConstant(constantDesc, exprNodeDescList.get(0).getTypeInfo());
+    }
+    return exprNodeDesc;
+  }
+
+  // Evaluators work on decimals, so a DECIMAL_64 argument is converted.
+  private static VectorExpression getEvaluatorInputExpression(VectorizationContext vContext,
+      ExprNodeDesc exprNodeDesc) throws HiveException {
+    final VectorExpression inputVectorExpression = vContext.getVectorExpression(exprNodeDesc);
+    if (inputVectorExpression.getOutputColumnVectorType() == ColumnVector.Type.DECIMAL_64) {
+      return vContext.wrapWithDecimal64ToDecimalConversion(inputVectorExpression);
+    }
+    return inputVectorExpression;
   }
 
   /*

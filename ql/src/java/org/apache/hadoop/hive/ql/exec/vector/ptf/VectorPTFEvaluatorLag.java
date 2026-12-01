@@ -62,7 +62,7 @@ public class VectorPTFEvaluatorLag extends VectorPTFEvaluatorAbstractLeadLag {
     // Row i of the batch is row rowsSeen + i of the partition and lags into row rowsSeen + i - amt:
     // rows [0, defaultEnd) have no such row, rows [defaultEnd, historyEnd) find it in an earlier
     // batch and rows [historyEnd, size) in this one.
-    final int defaultEnd = (int) Math.min(size, Math.max(0, amt - rowsSeen));
+    final int defaultEnd = Math.clamp(amt - rowsSeen, 0, size);
     final int historyEnd = Math.min(size, amt);
     copyRows(getDefaultValueVector(batch), 0, output, 0, defaultEnd);
     copyFromHistory(rowsSeen + defaultEnd - amt, output, defaultEnd, historyEnd - defaultEnd);

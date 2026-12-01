@@ -124,39 +124,48 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
     if (length <= 0) {
       return;
     }
-    final int targetEnd = targetStart + length;
     if (source.isRepeating) {
-      if (!source.noNulls && source.isNull[0]) {
-        Arrays.fill(target.isNull, targetStart, targetEnd, true);
-        target.noNulls = false;
-        return;
-      }
-      Arrays.fill(target.isNull, targetStart, targetEnd, false);
-      switch (source.type) {
-      case LONG:
-        Arrays.fill(((LongColumnVector) target).vector, targetStart, targetEnd,
-            ((LongColumnVector) source).vector[0]);
-        break;
-      case DOUBLE:
-        Arrays.fill(((DoubleColumnVector) target).vector, targetStart, targetEnd,
-            ((DoubleColumnVector) source).vector[0]);
-        break;
-      case DECIMAL:
-        // set() enforces the precision and scale of the target, and may null the row
-        final HiveDecimalWritable repeatingValue = ((DecimalColumnVector) source).vector[0];
-        final DecimalColumnVector repeatingTarget = (DecimalColumnVector) target;
-        for (int i = targetStart; i < targetEnd; i++) {
-          repeatingTarget.set(i, repeatingValue);
-        }
-        break;
-      default:
-        throw unexpectedType(source.type);
-      }
+      fillRows(source, target, targetStart, targetStart + length);
+    } else {
+      copyNonRepeatingRows(source, sourceStart, target, targetStart, length);
+    }
+  }
+
+  // Fills rows [targetStart, targetEnd) of target with the repeated value of source.
+  private static void fillRows(ColumnVector source, ColumnVector target, int targetStart,
+      int targetEnd) {
+    if (!source.noNulls && source.isNull[0]) {
+      Arrays.fill(target.isNull, targetStart, targetEnd, true);
+      target.noNulls = false;
       return;
     }
+    Arrays.fill(target.isNull, targetStart, targetEnd, false);
+    switch (source.type) {
+    case LONG:
+      Arrays.fill(((LongColumnVector) target).vector, targetStart, targetEnd,
+          ((LongColumnVector) source).vector[0]);
+      break;
+    case DOUBLE:
+      Arrays.fill(((DoubleColumnVector) target).vector, targetStart, targetEnd,
+          ((DoubleColumnVector) source).vector[0]);
+      break;
+    case DECIMAL:
+      // set() enforces the precision and scale of the target, and may null the row
+      final HiveDecimalWritable repeatingValue = ((DecimalColumnVector) source).vector[0];
+      final DecimalColumnVector repeatingTarget = (DecimalColumnVector) target;
+      for (int i = targetStart; i < targetEnd; i++) {
+        repeatingTarget.set(i, repeatingValue);
+      }
+      break;
+    default:
+      throw unexpectedType(source.type);
+    }
+  }
 
+  private static void copyNonRepeatingRows(ColumnVector source, int sourceStart,
+      ColumnVector target, int targetStart, int length) {
     if (source.noNulls) {
-      Arrays.fill(target.isNull, targetStart, targetEnd, false);
+      Arrays.fill(target.isNull, targetStart, targetStart + length, false);
     } else {
       System.arraycopy(source.isNull, sourceStart, target.isNull, targetStart, length);
       target.noNulls = false;
@@ -186,7 +195,8 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
 
   /**
    * Returns a vector like {@code like} with room for at least {@code minCapacity} rows that keeps
-   * the rows of {@code storage}. It grows geometrically, but never beyond {@code maxCapacity}.
+   * the rows of {@code storage}. It grows geometrically, but never beyond {@code maxCapacity},
+   * which must not be less than {@code minCapacity}.
    */
   protected static ColumnVector ensureCapacity(ColumnVector storage, ColumnVector like,
       int minCapacity, int maxCapacity) {
@@ -194,8 +204,8 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
     if (capacity >= minCapacity) {
       return storage;
     }
-    final int newCapacity = (int) Math.min(maxCapacity,
-        Math.max(minCapacity, Math.max(2L * capacity, VectorizedRowBatch.DEFAULT_SIZE)));
+    final int newCapacity = Math.clamp(
+        Math.max(2L * capacity, VectorizedRowBatch.DEFAULT_SIZE), minCapacity, maxCapacity);
     if (storage == null) {
       if (like instanceof DecimalColumnVector decimalLike) {
         return createColumnVector(like.type, newCapacity, decimalLike.precision, decimalLike.scale);

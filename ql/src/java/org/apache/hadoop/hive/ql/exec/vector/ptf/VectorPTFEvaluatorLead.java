@@ -73,7 +73,7 @@ public class VectorPTFEvaluatorLead extends VectorPTFEvaluatorAbstractLeadLag {
     Preconditions.checkState(!batch.selectedInUse);
     final int size = batch.size;
     // The first amt rows of the partition are nobody's lead.
-    final int inputStart = (int) Math.min(size, Math.max(0L, (long) amt - bufferedRows));
+    final int inputStart = Math.clamp((long) amt - bufferedRows, 0, size);
     final int count = size - inputStart;
     if (count > 0) {
       final ColumnVector input = batch.cols[inputColumnNum];
@@ -98,7 +98,7 @@ public class VectorPTFEvaluatorLead extends VectorPTFEvaluatorAbstractLeadLag {
 
     // Row i of the batch is row forwardedRows + i of the partition. Rows [0, leadEnd) have a row
     // amt rows ahead, the others get the default value.
-    final int leadEnd = Math.min(size, Math.max(0, leadValueCount - forwardedRows));
+    final int leadEnd = Math.clamp(leadValueCount - forwardedRows, 0, size);
     copyRows(leadValues, forwardedRows, output, 0, leadEnd);
     copyRows(getDefaultValueVector(batch), leadEnd, output, leadEnd, size - leadEnd);
     forwardedRows += size;
