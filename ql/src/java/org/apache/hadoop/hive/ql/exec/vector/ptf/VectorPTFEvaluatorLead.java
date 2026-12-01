@@ -98,7 +98,7 @@ public class VectorPTFEvaluatorLead extends VectorPTFEvaluatorAbstractLeadLag {
 
     // Row i of the batch is row forwardedRows + i of the partition. Rows [0, leadEnd) have a row
     // amt rows ahead, the others get the default value.
-    final int leadEnd = Math.clamp(leadValueCount - forwardedRows, 0, size);
+    final int leadEnd = Math.clamp((long) leadValueCount - forwardedRows, 0, size);
     copyRows(leadValues, forwardedRows, output, 0, leadEnd);
     copyRows(getDefaultValueVector(batch), leadEnd, output, leadEnd, size - leadEnd);
     forwardedRows += size;
