@@ -39,7 +39,6 @@ import org.apache.hadoop.hive.metastore.metastore.iface.TableStore;
  * each iteration step returns up to {@code batchSize} partitions. Because a metastore
  * lookup by name can return fewer objects than names requested (missing partitions),
  * one step may fetch more than once until the batch is full or the names are exhausted.
- * Each lookup requests only as many names as the current batch still has room for.
  * Lookups that return nothing are skipped, including a trailing run of missing names,
  * so the iterator never yields an empty list. A lookup that returns more partitions
  * than the batch has room for is split across the following steps.
@@ -63,7 +62,7 @@ public class PartitionsIterable implements Iterable<List<Partition>> {
       private final Iterator<String> partitionNamesIter = partNames.iterator();
       /** Null until the next batch has been fetched. An empty list means the names are exhausted. */
       private List<Partition> nextBatch;
-      /** Partitions from a lookup that did not fit in the batch already returned. */
+      /** Partitions from a lookup that did not fit in the current returned batch. */
       private List<Partition> remainder;
 
       @Override
