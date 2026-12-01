@@ -340,7 +340,6 @@ public class TestHmsCompactionAuthorization {
   }
 
   @Test
-  @Test
   public void testRequestIsQueuedWithCanonicalNames() throws Exception {
     client.compact2(
         compactionRequest(DB.toUpperCase(), TAB.toUpperCase()));
