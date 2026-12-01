@@ -33,7 +33,6 @@ import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.TableType;
 import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.InvalidOperationException;
-import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.PrincipalType;
 import org.apache.hadoop.hive.metastore.api.Table;
@@ -46,6 +45,7 @@ import org.apache.iceberg.ClientPool;
 import org.apache.iceberg.Schema;
 import org.apache.iceberg.TableMetadata;
 import org.apache.iceberg.TableOperations;
+import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.Transaction;
 import org.apache.iceberg.catalog.Namespace;
 import org.apache.iceberg.catalog.SupportsNamespaces;
@@ -73,6 +73,7 @@ import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.util.LocationUtil;
 import org.apache.iceberg.util.PropertyUtil;
+import org.apache.iceberg.util.Tasks;
 import org.apache.iceberg.view.BaseMetastoreViewCatalog;
 import org.apache.iceberg.view.View;
 import org.apache.iceberg.view.ViewBuilder;
@@ -396,7 +397,6 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
         .collect(Collectors.toList());
   }
 
-  @SuppressWarnings("checkstyle:CyclomaticComplexity")
   private void renameTableOrView(
           TableIdentifier from,
           TableIdentifier originalTo,
@@ -418,6 +418,19 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
       throw new AlreadyExistsException("Cannot rename %s to %s. View already exists", from, to);
     }
 
+    Tasks.foreach(from)
+        .retry(TableProperties.COMMIT_NUM_RETRIES_DEFAULT)
+        .exponentialBackoff(
+            TableProperties.COMMIT_MIN_RETRY_WAIT_MS_DEFAULT,
+            TableProperties.COMMIT_MAX_RETRY_WAIT_MS_DEFAULT,
+            TableProperties.COMMIT_TOTAL_RETRY_TIME_MS_DEFAULT,
+            2.0 /* exponential */)
+        .onlyRetryOn(CommitFailedException.class)
+        .run(source -> doRename(source, to, contentType));
+  }
+
+  @SuppressWarnings("checkstyle:CyclomaticComplexity")
+  private void doRename(TableIdentifier from, TableIdentifier to, HiveOperationsBase.ContentType contentType) {
     String toDatabase = to.namespace().level(0);
     String fromDatabase = from.namespace().level(0);
     String fromName = from.name();
@@ -429,23 +442,15 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
       String metadataLocation = table.getParameters().get(BaseMetastoreTableOperations.METADATA_LOCATION_PROP);
       table.setDbName(toDatabase);
       table.setTableName(to.name());
-
+      // The alter sends the whole table back. A rename holds no HMS lock, so the metadata_location CAS keeps it
+      // from reverting a commit that landed since the read.
       clients.run(client -> {
         MetastoreUtil.alterTable(client, fromDatabase, fromName, table,
-            HiveOperationsBase.expectedMetadataLocationContext(metadataLocation));
+            HiveOperationsBase.hmsEnvContext(metadataLocation));
         return null;
       });
 
       LOG.info("Renamed {} from {}, to {}", contentType.value(), from, to);
-
-    } catch (MetaException e) {
-      if (e.getMessage() != null && e.getMessage().startsWith(
-          "The table has been modified. The parameter value for key '" +
-              BaseMetastoreTableOperations.METADATA_LOCATION_PROP + "' is")) {
-        throw new CommitFailedException(
-            e, "Cannot rename %s to %s. It has been modified concurrently", from, to);
-      }
-      throw new RuntimeException("Failed to rename " + from + " to " + to, e);
 
     } catch (NoSuchObjectException e) {
       switch (contentType) {
@@ -462,6 +467,9 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
       }
 
     } catch (TException e) {
+      if (HiveOperationsBase.isCasFailure(e)) {
+        throw new CommitFailedException(e, "Cannot rename %s to %s. It has been modified concurrently", from, to);
+      }
       throw new RuntimeException("Failed to rename " + from + " to " + to, e);
 
     } catch (InterruptedException e) {
