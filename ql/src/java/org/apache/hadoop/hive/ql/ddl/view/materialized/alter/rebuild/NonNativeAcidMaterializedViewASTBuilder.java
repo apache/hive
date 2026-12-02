@@ -43,7 +43,7 @@ public class NonNativeAcidMaterializedViewASTBuilder extends MaterializedViewAST
   public List<ASTNode> createDeleteSelectNodes(String tableName) {
     return wrapIntoSelExpr(deleteSelectColumns()
             .stream().map(column -> createQualifiedColumnNode(tableName, column))
-            .collect(Collectors.toList()));
+            .toList());
   }
 
   @Override
