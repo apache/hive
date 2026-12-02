@@ -139,6 +139,73 @@ public class TestConflictingDataFiles extends HiveIcebergStorageHandlerWithEngin
   }
 
   @Test
+  public void testConflictingUpdateWithSubqueryReadingWholeTable() {
+    // The subquery scan has no filter and reads every file, so the change to Donnel conflicts with the update
+    // even though its target scan reads only the files of Taylor.
+    String[][] sql = new String[][]{
+        {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
+        }, {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Taylor' " +
+                "AND customer_id < (SELECT max(customer_id) FROM customers)"
+        }};
+
+    Throwable ex = Assert.assertThrows(ValidationException.class, () -> executeConcurrentlyNoRetry(sql));
+    Assert.assertTrue(ex.getMessage().startsWith("Found conflicting files"));
+
+    assertOnlyDonnelChanged();
+  }
+
+  @Test
+  public void testConflictingUpdateWithSubqueryPushingNothing() {
+    // A virtual column under OR keeps the subquery scan from pushing a filter, so it reads every file.
+    String[][] sql = new String[][]{
+        {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
+        }, {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Taylor' " +
+                "AND customer_id <= (SELECT max(customer_id) FROM customers " +
+                "WHERE customer_id = 1 OR file__path IS NOT NULL)"
+        }};
+
+    Throwable ex = Assert.assertThrows(ValidationException.class, () -> executeConcurrentlyNoRetry(sql));
+    Assert.assertTrue(ex.getMessage().startsWith("Found conflicting files"));
+
+    assertOnlyDonnelChanged();
+  }
+
+  private void assertOnlyDonnelChanged() {
+    List<Object[]> objects = shell.executeStatement(
+        "SELECT last_name, first_name FROM customers WHERE last_name IN ('Donnel', 'Taylor') ORDER BY last_name");
+    Assert.assertEquals(2, objects.size());
+    Assert.assertArrayEquals(new Object[]{"Donnel", "Changed"}, objects.get(0));
+    Assert.assertArrayEquals(new Object[]{"Taylor", "Sharon"}, objects.get(1));
+  }
+
+  @Test
+  public void testUpdatesWithVirtualColumnUnderOr() throws Exception {
+    Assume.assumeTrue(formatVersion >= 2);
+
+    // Iceberg prunes with the filter widened to last_name='Taylor' OR customer_id=5, which no file of Donnel
+    // matches, so the updates don't conflict.
+    String[][] sql = new String[][]{
+        {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
+        }, {
+            "UPDATE customers SET first_name='Changed' " +
+                "WHERE (last_name='Taylor' AND partition__spec__id = 0) OR customer_id = 5"
+        }};
+    executeConcurrentlyNoRetry(sql);
+
+    List<Object[]> objects = shell.executeStatement(
+        "SELECT last_name, first_name FROM customers WHERE first_name = 'Changed' ORDER BY last_name");
+    Assert.assertEquals(3, objects.size());
+    Assert.assertEquals("Donnel", objects.get(0)[0]);
+    Assert.assertEquals("Rozsaszin", objects.get(1)[0]);
+    Assert.assertEquals("Taylor", objects.get(2)[0]);
+  }
+
+  @Test
   public void testDeleteFilters() throws Exception {
     String[][] sql = new String[][] {
         {

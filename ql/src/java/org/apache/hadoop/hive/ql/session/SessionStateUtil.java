@@ -27,9 +27,11 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.exec.UDFArgumentException;
+import org.apache.hadoop.hive.ql.plan.ExprNodeConstantDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeDescUtils;
 import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -120,26 +122,47 @@ public class SessionStateUtil {
             });
   }
 
+  /**
+   * @param conf Configuration object used for getting the query state, should contain the query id
+   * @param tableName Name of the table
+   * @return The filter that covers what every scan of the table read, or empty if a scan read the entire table or no
+   * scan registered a filter: either way, conflicts are detected against the entire table
+   */
   public static Optional<ExprNodeGenericFuncDesc> getConflictDetectionFilter(Configuration conf, Object tableName) {
     return getResource(conf, CONFLICT_DETECTION_FILTER + tableName)
+        .filter(ExprNodeGenericFuncDesc.class::isInstance)
         .map(ExprNodeGenericFuncDesc.class::cast);
   }
 
+  /**
+   * Adds what a scan of the table read to the table's conflict-detection filter, the disjunction of the filters of
+   * every scan of the table.
+   * @param conf Configuration object used for getting the query state, should contain the query id
+   * @param tableName Name of the table
+   * @param filterExpr The filter the scan pushed down, or a constant TRUE if the scan read the entire table
+   */
   public static void setConflictDetectionFilter(Configuration conf, String tableName, ExprNodeDesc filterExpr) {
     String key = CONFLICT_DETECTION_FILTER + tableName;
+    ExprNodeDesc conflictDetectionFilter = getResource(conf, key)
+        .map(prevFilterExpr -> disjunction((ExprNodeDesc) prevFilterExpr, filterExpr))
+        .orElse(filterExpr);
+    addResource(conf, key, conflictDetectionFilter);
+  }
 
-    getConflictDetectionFilter(conf, tableName)
-        .ifPresentOrElse(prevFilterExpr -> {
-            if (!prevFilterExpr.isSame(filterExpr)) {
-              ExprNodeDesc disjunction = null;
-              try {
-                disjunction = ExprNodeDescUtils.disjunction(prevFilterExpr, filterExpr);
-              } catch (UDFArgumentException e) {
-                LOG.warn("Unable to create conflict detection filter, proceeding without it: ", e);
-              }
-              addResource(conf, key, disjunction);
-            }
-        }, () -> addResource(conf, key, filterExpr));
+  private static ExprNodeDesc disjunction(ExprNodeDesc prevFilterExpr, ExprNodeDesc filterExpr) {
+    // Once a scan read the entire table, so did the statement
+    if (ExprNodeDescUtils.isTrue(prevFilterExpr)) {
+      return prevFilterExpr;
+    }
+    if (ExprNodeDescUtils.isTrue(filterExpr)) {
+      return filterExpr;
+    }
+    try {
+      return ExprNodeDescUtils.disjunction(prevFilterExpr, filterExpr);
+    } catch (UDFArgumentException e) {
+      LOG.warn("Unable to create conflict detection filter, detecting conflicts against the entire table: ", e);
+      return new ExprNodeConstantDesc(TypeInfoFactory.booleanTypeInfo, Boolean.TRUE);
+    }
   }
 
   public static Optional<QueryState> getQueryState(Configuration conf) {

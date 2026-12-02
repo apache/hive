@@ -449,7 +449,11 @@ public final class OpProcFactory {
       ExprWalkerInfo pushDownPreds = owi.getPrunedPreds(tsOp);
       // nonFinalCandidates predicates should be empty
       assert pushDownPreds == null || !pushDownPreds.hasNonFinalCandidates();
-      return createFilter(tsOp, pushDownPreds, owi);
+      Object filter = createFilter(tsOp, pushDownPreds, owi);
+      if (tsOp.getConf().getFilterExpr() == null) {
+        notifyNoPredicatePushed(tsOp);
+      }
+      return filter;
     }
 
   }
@@ -1301,6 +1305,17 @@ public final class OpProcFactory {
       owi.putPrunedPreds(output, walkerInfo);
     }
     return output;
+  }
+
+  /**
+   * Tells the storage handler of the scanned table, if it decomposes predicates, that the scan pushes no predicate.
+   */
+  private static void notifyNoPredicatePushed(TableScanOperator tableScanOp) {
+    Table tbl = tableScanOp.getConf().getTableMetadata();
+    if (tbl != null && tbl.isNonNative() &&
+        tbl.getStorageHandler() instanceof HiveStoragePredicateHandler predicateHandler) {
+      predicateHandler.noPredicatePushed(Utilities.getTableDesc(tbl));
+    }
   }
 
   /**

@@ -1229,7 +1229,7 @@ public class ExprNodeDescUtils {
 
   }
 
-  private static boolean isTrue(ExprNodeDesc expr) {
+  public static boolean isTrue(ExprNodeDesc expr) {
     if (expr instanceof ExprNodeConstantDesc) {
       ExprNodeConstantDesc c = (ExprNodeConstantDesc) expr;
       if (Boolean.TRUE.equals(c.getValue())) {

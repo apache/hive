@@ -125,6 +125,7 @@ import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.StructField;
 import org.apache.hadoop.hive.serde2.objectinspector.StructObjectInspector;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hadoop.mapred.InputFormat;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.JobContext;
@@ -437,37 +438,59 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
    * @param deserializer Deserializer
    * @param exprNodeDesc Filter expression extracted by Hive
    * @return The residual predicate is always the entire filter. The pushed predicate, which Iceberg prunes with, is
-   *     the entire filter, its conjuncts that don't read a virtual column, or nothing.
+   *     the filter with every operand of AND and OR that reads a virtual column replaced with TRUE, or nothing if that
+   *     leaves TRUE.
    */
   @Override
   public DecomposedPredicate decomposePredicate(JobConf jobConf, Deserializer deserializer, ExprNodeDesc exprNodeDesc) {
     DecomposedPredicate predicate = new DecomposedPredicate();
     predicate.residualPredicate = (ExprNodeGenericFuncDesc) exprNodeDesc;
-    ExprNodeDesc pushedPredicate = null;
-
-    if (FunctionRegistry.isOpAnd(exprNodeDesc)) {
-      // Leaving out a conjunct only widens the pushed predicate; Hive still applies it through the residual predicate
-      pushedPredicate = exprNodeDesc.clone();
-      List<ExprNodeDesc> subExprNodes = pushedPredicate.getChildren();
-      if (subExprNodes.removeIf(VirtualColumn::containsVirtualColumn)) {
-        if (subExprNodes.size() == 1) {
-          pushedPredicate = (subExprNodes.getFirst() instanceof ExprNodeGenericFuncDesc) ?
-              subExprNodes.getFirst() : null;
-        } else if (subExprNodes.isEmpty()) {
-          pushedPredicate = null;
-        }
-      }
-    } else if (!VirtualColumn.containsVirtualColumn(exprNodeDesc)) {
-      // Leaving out a disjunct narrows the predicate and loses rows, and leaving out an operand makes it malformed,
-      // so push all of it or nothing
-      pushedPredicate = exprNodeDesc.clone();
-    }
-    predicate.pushedPredicate = (ExprNodeGenericFuncDesc) pushedPredicate;
-
-    if (pushedPredicate != null) {
+    if (widenVirtualColumnPredicates(exprNodeDesc.clone()) instanceof ExprNodeGenericFuncDesc pushedPredicate) {
+      predicate.pushedPredicate = pushedPredicate;
+      // A scan that pushes nothing reads every file, see noPredicatePushed
       SessionStateUtil.setConflictDetectionFilter(conf, jobConf.get(Catalogs.NAME), pushedPredicate);
     }
     return predicate;
+  }
+
+  /**
+   * No virtual column is a column of the table's data, so Iceberg can't evaluate a predicate that reads one. Leaving
+   * out a disjunct would narrow the filter and lose rows, and leaving out an operand of another function would make it
+   * malformed. Replacing an operand of AND or OR with TRUE only widens the filter, and Hive still applies all of it.
+   * @param expr The filter, which this modifies
+   * @return The filter with every operand of AND and OR that reads a virtual column replaced with TRUE, simplified;
+   *     null if that is TRUE
+   */
+  private static ExprNodeDesc widenVirtualColumnPredicates(ExprNodeDesc expr) {
+    boolean isAnd = FunctionRegistry.isOpAnd(expr);
+    if (!isAnd && !FunctionRegistry.isOpOr(expr)) {
+      return VirtualColumn.containsVirtualColumn(expr) ? null : expr;
+    }
+    List<ExprNodeDesc> operands = Lists.newArrayListWithCapacity(expr.getChildren().size());
+    for (ExprNodeDesc child : expr.getChildren()) {
+      ExprNodeDesc operand = widenVirtualColumnPredicates(child);
+      if (operand != null) {
+        operands.add(operand);
+      } else if (!isAnd) {
+        // x OR TRUE is TRUE
+        return null;
+      }
+    }
+    // TRUE AND x is x
+    if (operands.size() < 2) {
+      return operands.isEmpty() ? null : operands.getFirst();
+    }
+    ((ExprNodeGenericFuncDesc) expr).setChildren(operands);
+    return expr;
+  }
+
+  /**
+   * The scan reads every file of the table, so a concurrent change to any of them conflicts with a write of the table.
+   */
+  @Override
+  public void noPredicatePushed(TableDesc tableDesc) {
+    SessionStateUtil.setConflictDetectionFilter(conf, tableDesc.getProperty(Catalogs.NAME),
+        new ExprNodeConstantDesc(TypeInfoFactory.booleanTypeInfo, Boolean.TRUE));
   }
 
   @Override

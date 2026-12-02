@@ -25,6 +25,7 @@ import org.apache.hadoop.hive.common.classification.InterfaceAudience;
 import org.apache.hadoop.hive.common.classification.InterfaceStability;
 import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
+import org.apache.hadoop.hive.ql.plan.TableDesc;
 import org.apache.hadoop.hive.serde2.Deserializer;
 import org.apache.hadoop.mapred.JobConf;
 
@@ -64,6 +65,15 @@ public interface HiveStoragePredicateHandler {
     JobConf jobConf,
     Deserializer deserializer,
     ExprNodeDesc predicate);
+
+  /**
+   * Tells the storage handler that a scan of the table pushes no predicate down: either no predicate reaches the
+   * scan, or the storage handler pushes none of it. The scan reads the entire table.
+   *
+   * @param tableDesc the scanned table
+   */
+  default void noPredicatePushed(TableDesc tableDesc) {
+  }
 
   /**
    * Struct class for returning multiple values from decomposePredicate.
