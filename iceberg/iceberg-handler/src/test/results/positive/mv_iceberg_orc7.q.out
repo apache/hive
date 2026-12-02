@@ -176,15 +176,11 @@ STAGE PLANS:
                     File Output Operator
                       compressed: false
                       Statistics: Num rows: 1 Data size: 13 Basic stats: COMPLETE Column stats: NONE
-<<<<<<< HEAD
-                      value expressions: _col0 (type: int), _col1 (type: binary), _col2 (type: string), _col3 (type: bigint)
-=======
                       table:
                           input format: org.apache.iceberg.mr.hive.HiveIcebergInputFormat
                           output format: org.apache.iceberg.mr.hive.HiveIcebergOutputFormat
                           serde: org.apache.iceberg.mr.hive.HiveIcebergSerDe
                           name: default.mat1
->>>>>>> 3121e373d8 (HIVE-30227: Iceberg: a V3 materialized view rebuild in insert-delete mode writes two DVs per data file)
                 Filter Operator
                   predicate: _col2 (type: boolean)
                   Statistics: Num rows: 1 Data size: 13 Basic stats: COMPLETE Column stats: NONE
@@ -215,26 +211,7 @@ STAGE PLANS:
                           output format: org.apache.iceberg.mr.hive.HiveIcebergOutputFormat
                           serde: org.apache.iceberg.mr.hive.HiveIcebergSerDe
                           name: default.mat1
-<<<<<<< HEAD
-        Reducer 3 
-            Execution mode: vectorized
-            Reduce Operator Tree:
-              Select Operator
-                expressions: VALUE._col0 (type: int), VALUE._col1 (type: binary), VALUE._col2 (type: string), VALUE._col3 (type: bigint)
-                outputColumnNames: _col0, _col1, _col2, _col3
-                Statistics: Num rows: 1 Data size: 13 Basic stats: COMPLETE Column stats: NONE
-                File Output Operator
-                  compressed: false
-                  Statistics: Num rows: 1 Data size: 13 Basic stats: COMPLETE Column stats: NONE
-                  table:
-                      input format: org.apache.iceberg.mr.hive.HiveIcebergInputFormat
-                      output format: org.apache.iceberg.mr.hive.HiveIcebergOutputFormat
-                      serde: org.apache.iceberg.mr.hive.HiveIcebergSerDe
-                      name: default.mat1
-        Reducer 5 
-=======
         Reducer 4 
->>>>>>> 3121e373d8 (HIVE-30227: Iceberg: a V3 materialized view rebuild in insert-delete mode writes two DVs per data file)
             Execution mode: vectorized
             Reduce Operator Tree:
               Group By Operator
