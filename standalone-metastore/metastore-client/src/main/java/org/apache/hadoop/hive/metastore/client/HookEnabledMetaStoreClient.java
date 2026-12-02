@@ -265,9 +265,10 @@ public class HookEnabledMetaStoreClient extends MetaStoreClientWrapper {
         // The correct way to propagate txnId is passing EnvironmentContext to underlying clients.
         // However, to prevent adding one more method in IMetaStoreClient, we hack Table object here.
         table.setTxnId(req.getTxnId());
-        // deleteManagedDir=false is a soft-delete semantic (async ACID cleaner); don't apply
-        // it to plain cascade drops or the managed dir leaks (HIVE-30284).
-        if (req.isSoftDelete()) {
+        // Only defer managed-dir cleanup to the async ACID cleaner when this specific table is
+        // actually soft-delete; the request-wide flag can be true for lockless-read sessions even
+        // when the DB contains ordinary managed tables, and flipping it there would leak the dir.
+        if (isSoftDelete) {
           req.setDeleteManagedDir(false);
         }
       }
