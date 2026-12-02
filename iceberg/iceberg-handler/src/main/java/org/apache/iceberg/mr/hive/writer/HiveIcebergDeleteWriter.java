@@ -46,6 +46,7 @@ import org.apache.iceberg.util.DeleteFileSet;
 class HiveIcebergDeleteWriter extends HiveIcebergWriterBase {
 
   // Maps spec id -> PARTITION__KEY bytes -> the partition decoded from those bytes, so each partition is decoded once.
+  // It is not bounded: until the task commits, the writer's result holds at least one DeleteFile per partition anyway.
   private final Map<Integer, Map<ByteBuffer, StructLike>> partitions;
 
   HiveIcebergDeleteWriter(
