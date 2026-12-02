@@ -194,7 +194,8 @@ public class ReduceSinkMapJoinProc implements SemanticNodeProcessor {
             maxKeyCount = Long.MAX_VALUE;
             break;
           }
-          maxKeyCount *= cs.getCountDistint();
+          // a verified-zero NDV means only NULLs, which still form one key value
+          maxKeyCount *= Math.max(cs.getCountDistint(), 1);
           if (maxKeyCount >= keyCount) {
             break;
           }

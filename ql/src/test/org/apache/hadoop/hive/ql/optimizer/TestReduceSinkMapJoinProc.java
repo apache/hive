@@ -65,7 +65,28 @@ class TestReduceSinkMapJoinProc {
   @MethodSource("keyCountFromNdvCases")
   void testProcessReduceSinkToHashJoinKeyCountFromNdv(
       String scenarioName, Long ndv, long parentRows, long expectedKeyCount) throws Exception {
-    invokeAndAssertKeyCount(ndv == null ? null : buildColStat(ndv), parentRows, expectedKeyCount);
+    invokeAndAssertKeyCount(Collections.singletonList(ndv == null ? null : buildColStat(ndv)), parentRows,
+        expectedKeyCount);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("multiKeyCountFromNdvCases")
+  void testProcessReduceSinkToHashJoinMultiKeyCountFromNdv(
+      String scenarioName, long[] ndvs, long parentRows, long expectedKeyCount) throws Exception {
+    List<ColStatistics> colStats = new ArrayList<>();
+    for (long ndv : ndvs) {
+      colStats.add(buildColStat(ndv));
+    }
+    invokeAndAssertKeyCount(colStats, parentRows, expectedKeyCount);
+  }
+
+  private static Stream<Arguments> multiKeyCountFromNdvCases() {
+    return Stream.of(
+        Arguments.of("knownProduct",          new long[] {10L, 20L}, 1000L, 200L),
+        // an all-NULL key column (NDV = 0) adds one key value, so the other column bounds the key count
+        Arguments.of("verifiedZeroThenKnown", new long[] {0L, 10L},  1000L, 10L),
+        Arguments.of("knownThenVerifiedZero", new long[] {10L, 0L},  1000L, 10L)
+    );
   }
 
   private static Stream<Arguments> keyCountFromNdvCases() {
@@ -73,7 +94,7 @@ class TestReduceSinkMapJoinProc {
     //   Initial keyCount = parentRows = stats.getNumRows()
     //   For each key col:
     //     if cs == null or cs.getCountDistint() < 0 -> maxKeyCount = MAX_VALUE; break    <-- HIVE-29625 change
-    //     else maxKeyCount *= cs.getCountDistint()
+    //     else maxKeyCount *= max(cs.getCountDistint(), 1)
     //   keyCount = min(maxKeyCount, keyCount)
     //   if keyCount == 0 -> keyCount = 1
     //   joinConf.getParentKeyCounts().put(pos, keyCount)   [only if keyCount != MAX_VALUE]
@@ -82,8 +103,8 @@ class TestReduceSinkMapJoinProc {
         Arguments.of("knownPositiveBelowParent",       10L,    1000L, 10L),
         // NDV > 0 but above parentRows -> capped at parentRows
         Arguments.of("knownPositiveAboveParent",       5000L,  1000L, 1000L),
-        // NDV = 0 (verified zero under HIVE-29625) -> maxKeyCount = 0 -> keyCount = 0 -> bumped to 1
-        Arguments.of("verifiedZeroBumpsToOne",         0L,     1000L, 1L),
+        // NDV = 0 (verified zero under HIVE-29625): only NULLs, one key value
+        Arguments.of("verifiedZeroIsOneKey",           0L,     1000L, 1L),
         // NDV = -1 (unknown under HIVE-29625) -> maxKeyCount = MAX_VALUE -> keyCount = parentRows
         Arguments.of("unknownFallsBackToParent",       -1L,    1000L, 1000L),
         // cs == null (no derivable stat) -> shares the MAX_VALUE fallback path
@@ -93,7 +114,7 @@ class TestReduceSinkMapJoinProc {
 
   // Shared harness: build GenTezProcContext + mocked operators, run the method, read the keyCount put().
   private static void invokeAndAssertKeyCount(
-      ColStatistics csForKey, long parentRows, long expectedKeyCount) throws Exception {
+      List<ColStatistics> csForKeys, long parentRows, long expectedKeyCount) throws Exception {
 
     // ---- Operator chain mocks ----
     ReduceSinkOperator parentRS = mock(ReduceSinkOperator.class);
@@ -101,14 +122,20 @@ class TestReduceSinkMapJoinProc {
     ReduceSinkDesc rsConf = mock(ReduceSinkDesc.class);
     MapJoinDesc joinConf = mock(MapJoinDesc.class);
     Statistics rsStats = mock(Statistics.class);
-    ExprNodeDesc keyExpr = mock(ExprNodeDesc.class);
     BaseWork parentWork = mock(BaseWork.class);
 
     when(parentRS.getConf()).thenReturn(rsConf);
     when(parentRS.getStatistics()).thenReturn(rsStats);
     when(parentRS.getCompilationOpContext()).thenReturn(new CompilationOpContext());
     Map<String, ExprNodeDesc> columnExprMap = new HashMap<>();
-    columnExprMap.put(Utilities.ReduceField.KEY.toString() + ".k0", keyExpr);
+    Map<ExprNodeDesc, ColStatistics> csByKeyExpr = new HashMap<>();
+    List<String> keyColNames = new ArrayList<>();
+    for (int i = 0; i < csForKeys.size(); i++) {
+      ExprNodeDesc keyExpr = mock(ExprNodeDesc.class);
+      keyColNames.add("k" + i);
+      columnExprMap.put(Utilities.ReduceField.KEY.toString() + ".k" + i, keyExpr);
+      csByKeyExpr.put(keyExpr, csForKeys.get(i));
+    }
     when(parentRS.getColumnExprMap()).thenReturn(columnExprMap);
     Operator<?> upstreamParent = mock(Operator.class);
     when(upstreamParent.getSchema()).thenReturn(new RowSchema(Collections.emptyList()));
@@ -119,7 +146,7 @@ class TestReduceSinkMapJoinProc {
 
     when(mapJoinOp.getConf()).thenReturn(joinConf);
 
-    when(rsConf.getOutputKeyColumnNames()).thenReturn(Arrays.asList("k0"));
+    when(rsConf.getOutputKeyColumnNames()).thenReturn(keyColNames);
 
     when(joinConf.isBucketMapJoin()).thenReturn(false);
     when(joinConf.isDynamicPartitionHashJoin()).thenReturn(false);
@@ -149,11 +176,11 @@ class TestReduceSinkMapJoinProc {
     context.childToWorkMap.put(parentRS, Arrays.asList(parentWork));
     context.mapJoinParentMap.put(mapJoinOp, Arrays.asList(parentRS));
 
-    // ---- Stub StatsUtils.getColStatisticsFromExpression to return our chosen colStat ----
+    // ---- Stub StatsUtils.getColStatisticsFromExpression to return each key's chosen colStat ----
     try (MockedStatic<StatsUtils> stub = mockStatic(StatsUtils.class)) {
       stub.when(() -> StatsUtils.getColStatisticsFromExpression(
               any(HiveConf.class), any(Statistics.class), any(ExprNodeDesc.class)))
-          .thenReturn(csForKey);
+          .thenAnswer(invocation -> csByKeyExpr.get(invocation.getArgument(2)));
 
       ReduceSinkMapJoinProc.processReduceSinkToHashJoin(parentRS, mapJoinOp, context);
     }
