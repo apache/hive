@@ -456,6 +456,16 @@ public final class OpProcFactory {
       return filter;
     }
 
+    /**
+     * Tells the storage handler of the scanned table, if it decomposes predicates, that the scan pushes no predicate.
+     */
+    private static void notifyNoPredicatePushed(TableScanOperator tableScanOp) {
+      Table tbl = tableScanOp.getConf().getTableMetadata();
+      if (tbl != null && tbl.isNonNative() &&
+          tbl.getStorageHandler() instanceof HiveStoragePredicateHandler predicateHandler) {
+        predicateHandler.noPredicatePushed(Utilities.getTableDesc(tbl));
+      }
+    }
   }
 
   /**
@@ -1305,17 +1315,6 @@ public final class OpProcFactory {
       owi.putPrunedPreds(output, walkerInfo);
     }
     return output;
-  }
-
-  /**
-   * Tells the storage handler of the scanned table, if it decomposes predicates, that the scan pushes no predicate.
-   */
-  private static void notifyNoPredicatePushed(TableScanOperator tableScanOp) {
-    Table tbl = tableScanOp.getConf().getTableMetadata();
-    if (tbl != null && tbl.isNonNative() &&
-        tbl.getStorageHandler() instanceof HiveStoragePredicateHandler predicateHandler) {
-      predicateHandler.noPredicatePushed(Utilities.getTableDesc(tbl));
-    }
   }
 
   /**

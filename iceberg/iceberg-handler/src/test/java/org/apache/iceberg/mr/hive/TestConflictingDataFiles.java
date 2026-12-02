@@ -142,7 +142,7 @@ public class TestConflictingDataFiles extends HiveIcebergStorageHandlerWithEngin
   public void testConflictingUpdateWithSubqueryReadingWholeTable() {
     // The subquery scan has no filter and reads every file, so the change to Donnel conflicts with the update
     // even though its target scan reads only the files of Taylor.
-    String[][] sql = new String[][]{
+    String[][] sql = {
         {
             "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
         }, {
@@ -159,7 +159,7 @@ public class TestConflictingDataFiles extends HiveIcebergStorageHandlerWithEngin
   @Test
   public void testConflictingUpdateWithSubqueryPushingNothing() {
     // A virtual column under OR keeps the subquery scan from pushing a filter, so it reads every file.
-    String[][] sql = new String[][]{
+    String[][] sql = {
         {
             "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
         }, {
@@ -188,7 +188,7 @@ public class TestConflictingDataFiles extends HiveIcebergStorageHandlerWithEngin
 
     // Iceberg prunes with the filter widened to last_name='Taylor' OR customer_id=5, which no file of Donnel
     // matches, so the updates don't conflict.
-    String[][] sql = new String[][]{
+    String[][] sql = {
         {
             "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
         }, {
