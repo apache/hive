@@ -25,17 +25,26 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.hadoop.hive.common.StatsSetupConst;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.metastore.api.AggrStats;
 import org.apache.hadoop.hive.metastore.api.BinaryColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.BooleanColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.ColumnStatisticsData;
@@ -49,6 +58,10 @@ import org.apache.hadoop.hive.metastore.api.StringColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.Timestamp;
 import org.apache.hadoop.hive.metastore.api.TimestampColumnStatsData;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
+import org.apache.hadoop.hive.ql.metadata.Hive;
+import org.apache.hadoop.hive.ql.metadata.Partition;
+import org.apache.hadoop.hive.ql.metadata.Table;
+import org.apache.hadoop.hive.ql.parse.PrunedPartitionList;
 import org.apache.hadoop.hive.ql.plan.ColStatistics;
 import org.apache.hadoop.hive.ql.plan.ColStatistics.Range;
 import org.apache.hadoop.hive.ql.plan.ExprNodeColumnDesc;
@@ -63,6 +76,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.MockedStatic;
 
 import com.google.common.collect.Sets;
 
@@ -414,6 +428,65 @@ class TestStatsUtils {
         Arguments.of("verifiedZeroInput",  0L,   100L, -1L),
         Arguments.of("unknownInput",       -1L,  100L, -1L)
     );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("partitionedColumnNdvCases")
+  void testCollectStatisticsPartitionedColumnNdv(String scenarioName, long partsFound, long storedNdv,
+      long expectedNdv, boolean expectedPartialAggregate) throws Exception {
+    Table table = mock(Table.class);
+    when(table.isPartitioned()).thenReturn(true);
+    List<Partition> partitions = Arrays.asList(mockPartition("ds=1"), mockPartition("ds=2"));
+    PrunedPartitionList partList = mock(PrunedPartitionList.class);
+    when(partList.getNotDeniedPartns()).thenReturn(partitions);
+
+    StringColumnStatsData stringStats = new StringColumnStatsData();
+    stringStats.setNumDVs(storedNdv);
+    stringStats.setNumNulls(500);
+    ColumnStatisticsData statsData = new ColumnStatisticsData();
+    statsData.setStringStats(stringStats);
+    ColumnStatisticsObj cso = new ColumnStatisticsObj("a", "string", statsData);
+    Hive hive = mock(Hive.class);
+    // partsFound below the two scanned partitions means only some partitions have column stats
+    when(hive.getAggrColStatsFor(any(Table.class), any(), any(), anyBoolean()))
+        .thenReturn(new AggrStats(Collections.singletonList(cso), partsFound));
+
+    List<ColumnInfo> schema =
+        Collections.singletonList(new ColumnInfo("a", TypeInfoFactory.stringTypeInfo, "p", false));
+    List<String> cols = Collections.singletonList("a");
+    Statistics stats;
+    try (MockedStatic<Hive> hiveStatic = mockStatic(Hive.class)) {
+      hiveStatic.when(Hive::get).thenReturn(hive);
+      stats = StatsUtils.collectStatistics(new HiveConf(), partList, table, schema, cols, null, cols, true);
+    }
+
+    ColStatistics cs = stats.getColumnStatisticsFromColName("a");
+    assertEquals(expectedNdv, cs.getCountDistint());
+    assertEquals(expectedPartialAggregate, cs.isPartialAggregate());
+  }
+
+  private static Stream<Arguments> partitionedColumnNdvCases() {
+    return Stream.of(
+        // the zero covers only the partition with stats, so it is unknown for the scan
+        Arguments.of("partialZeroIsUnknown",  1L, 0L,  -1L, true),
+        Arguments.of("partialPositiveKept",   1L, 10L, 10L, true),
+        // every scanned partition has stats, so the zero is verified
+        Arguments.of("completeZeroKept",      2L, 0L,  0L,  false)
+    );
+  }
+
+  private static Partition mockPartition(String name) {
+    Map<String, String> params = new HashMap<>();
+    params.put(StatsSetupConst.ROW_COUNT, "500");
+    params.put(StatsSetupConst.RAW_DATA_SIZE, "5000");
+    params.put(StatsSetupConst.TOTAL_SIZE, "5000");
+    org.apache.hadoop.hive.metastore.api.Partition tPartition = new org.apache.hadoop.hive.metastore.api.Partition();
+    tPartition.setParameters(params);
+    Partition partition = mock(Partition.class);
+    when(partition.getName()).thenReturn(name);
+    when(partition.getParameters()).thenReturn(params);
+    when(partition.getTPartition()).thenReturn(tPartition);
+    return partition;
   }
 
   @ParameterizedTest(name = "{0}")

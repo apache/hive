@@ -493,7 +493,13 @@ public class StatsUtils {
             stats.updateColumnStatsState(State.PARTIAL);
             // values aggregated from a subset of the scanned partitions estimate, but never
             // answer; a partition column's stats come from the pruned values and stay exact
-            aggregatedStats.forEach(colStats -> colStats.setPartialAggregate(true));
+            aggregatedStats.forEach(colStats -> {
+              colStats.setPartialAggregate(true);
+              // a zero NDV covers only the partitions with stats, so it is not a verified zero
+              if (colStats.getCountDistint() == 0) {
+                colStats.setCountDistint(-1);
+              }
+            });
             LOG.debug("Column stats requested for : {} partitions. Able to retrieve for {} partitions",
                     partNames.size(), aggrStats.getPartsFound());
           }
