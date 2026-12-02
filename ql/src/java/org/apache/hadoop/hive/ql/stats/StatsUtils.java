@@ -1792,8 +1792,10 @@ public class StatsUtils {
       for (String col : engfd.getCols()) {
         ColStatistics stats = parentStats.getColumnStatisticsFromColName(col);
         if (stats != null) {
-          // countDistinct < 0 means "unknown"
-          if (stats.getCountDistint() < 0) {
+          // countDistinct < 0 purely means "unknown".
+          // A zero input NDV does not imply a zero output NDV. For example, concat_ws skips NULL
+          // arguments and can return values from another column. Treat the output NDV as unknown here.
+          if (stats.getCountDistint() <= 0) {
             return -1L;
           }
           ndvs.add(stats.getCountDistint());

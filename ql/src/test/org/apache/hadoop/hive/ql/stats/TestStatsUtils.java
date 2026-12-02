@@ -51,7 +51,12 @@ import org.apache.hadoop.hive.metastore.api.TimestampColumnStatsData;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
 import org.apache.hadoop.hive.ql.plan.ColStatistics;
 import org.apache.hadoop.hive.ql.plan.ColStatistics.Range;
+import org.apache.hadoop.hive.ql.plan.ExprNodeColumnDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeConstantDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
 import org.apache.hadoop.hive.ql.plan.Statistics;
+import org.apache.hadoop.hive.ql.udf.generic.GenericUDFConcatWS;
 import org.apache.hadoop.hive.serde.serdeConstants;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.junit.jupiter.api.Test;
@@ -382,6 +387,33 @@ class TestStatsUtils {
     Long result = StatsUtils.addWithExpDecay(Arrays.asList(100L, 25L));
     // Exponential decay: 100 * 25^(1/2) = 100 * 5 = 500.
     assertEquals(500L, result, "addWithExpDecay should return the exponential-decay denominator for known inputs");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("functionNdvFromInputNdvCases")
+  void testGetColStatisticsFromExpressionFunctionNdv(String scenarioName, long ndvA, long ndvB, long expectedNdv)
+      throws Exception {
+    Statistics stats = new Statistics(1000, 8000, 0, 0);
+    stats.setColumnStats(Arrays.asList(createColStats("a", ndvA, 0), createColStats("b", ndvB, 0)));
+    // concat_ws has no StatEstimator, so its NDV comes from the input column NDVs
+    ExprNodeDesc concatWs = ExprNodeGenericFuncDesc.newInstance(new GenericUDFConcatWS(), "concat_ws",
+        Arrays.asList(new ExprNodeConstantDesc(","),
+            new ExprNodeColumnDesc(TypeInfoFactory.stringTypeInfo, "a", "t", false),
+            new ExprNodeColumnDesc(TypeInfoFactory.stringTypeInfo, "b", "t", false)));
+
+    ColStatistics cs = StatsUtils.getColStatisticsFromExpression(new HiveConf(), stats, concatWs);
+
+    assertEquals(expectedNdv, cs.getCountDistint());
+  }
+
+  private static Stream<Arguments> functionNdvFromInputNdvCases() {
+    return Stream.of(
+        // 100 * 25^(1/2)
+        Arguments.of("knownInputs",        100L, 25L,  500L),
+        // concat_ws skips the all-NULL a, so the output NDV is b's; a zero input cannot bound it
+        Arguments.of("verifiedZeroInput",  0L,   100L, -1L),
+        Arguments.of("unknownInput",       -1L,  100L, -1L)
+    );
   }
 
   @ParameterizedTest(name = "{0}")
