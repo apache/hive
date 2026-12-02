@@ -34,6 +34,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.classification.InterfaceAudience;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
 import org.apache.hadoop.hive.ql.io.RecordIdentifier;
+import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspectorFactory;
 import org.apache.hadoop.hive.serde2.objectinspector.StructObjectInspector;
@@ -183,5 +184,14 @@ public enum VirtualColumn {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Whether the expression reads a virtual column. No virtual column is a column of the table's data, so a storage
+   * handler cannot evaluate a predicate that reads one.
+   */
+  public static boolean containsVirtualColumn(ExprNodeDesc expr) {
+    List<String> cols = expr.getCols();
+    return cols != null && cols.stream().anyMatch(VIRTUAL_COLUMN_NAME_MAP::containsKey);
   }
 }
