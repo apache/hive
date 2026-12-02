@@ -3048,12 +3048,9 @@ public class CalcitePlanner extends SemanticAnalyzer {
         // 3.3 Add column info corresponding to virtual columns
         List<VirtualColumn> virtualCols = tabMetaData.getVirtualColumns();
 
-        virtualCols
-            .forEach(vc ->
-                rr.put(tableAlias, vc.getName().toLowerCase(),
-                    new ColumnInfo(vc.getName(), vc.getTypeInfo(), tableAlias, true, vc.getIsHidden())
-                )
-            );
+        for (VirtualColumn vc : virtualCols) {
+          rr.putVirtualColumn(tableAlias, vc);
+        }
 
         // 4. Build operator
         final TableType tableType = obtainTableType(tabMetaData);

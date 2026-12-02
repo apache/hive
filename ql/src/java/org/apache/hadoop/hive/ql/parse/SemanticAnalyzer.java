@@ -12134,9 +12134,9 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
       // put virtual columns into RowResolver.
       List<VirtualColumn> vcList = tab.getVirtualColumns();
 
-      vcList.forEach(vc -> rwsch.put(alias, vc.getName().toLowerCase(), new ColumnInfo(vc.getName(),
-              vc.getTypeInfo(), alias, true, vc.getIsHidden()
-      )));
+      for (VirtualColumn vc : vcList) {
+        rwsch.putVirtualColumn(alias, vc);
+      }
 
       // Create the root of the operator tree
       TableScanDesc tsDesc = new TableScanDesc(alias, vcList, tab);
