@@ -1738,14 +1738,15 @@ public class StatsRulesProcFactory {
           long valuesCount = agg.getDistinct() ?
               parentCS.getCountDistint() :
               parentStats.getNumRows() - numNulls;
-          // countDistinct < 0 would produce a Range with a negative maxValue
-          if (agg.getDistinct() && valuesCount < 0) {
-            return;
-          }
           Range range = parentCS.getRange();
           // Get the aggregate function matching the name in the query.
           GenericUDAFResolver udaf =
               FunctionRegistry.getGenericUDAFResolver(agg.getGenericUDAFName());
+          // countDistinct < 0 would produce a Range with a negative maxValue; MIN and MAX do not use it
+          if (agg.getDistinct() && valuesCount < 0
+              && !(udaf instanceof GenericUDAFMax || udaf instanceof GenericUDAFMin)) {
+            return;
+          }
           if (udaf instanceof GenericUDAFCount) {
             cs.setRange(new Range(0, valuesCount));
           } else if (udaf instanceof GenericUDAFMax || udaf instanceof GenericUDAFMin) {

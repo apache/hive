@@ -883,14 +883,14 @@ class TestStatsRulesProcFactory {
   }
 
   /**
-   * HIVE-29625: COUNT(DISTINCT col) uses parentCS.getCountDistint() as the max range.
-   * When NDV is unknown (-1) the new guard short-circuits before building a Range with
-   * negative maxValue. When NDV is known, Range is set to [0, NDV].
+   * HIVE-29625: COUNT(DISTINCT col) and SUM(DISTINCT col) use parentCS.getCountDistint() as the value count.
+   * When NDV is unknown (-1) they set no Range instead of one with a negative maxValue.
+   * MIN(DISTINCT col) and MAX(DISTINCT col) do not use the NDV and keep the column's Range.
    */
   @ParameterizedTest(name = "{0}")
   @MethodSource("computeAggregateColumnMinMaxDistinctCases")
   void testComputeAggregateColumnMinMaxDistinctByNDV(
-      String name, long parentNDV, Long expectedMax) throws SemanticException {
+      String name, String udafName, long parentNDV, Long expectedMin, Long expectedMax) throws SemanticException {
     ColStatistics cs = new ColStatistics("_col0", "bigint");
     HiveConf conf = new HiveConf();
 
@@ -905,7 +905,7 @@ class TestStatsRulesProcFactory {
     ExprNodeColumnDesc colExpr = new ExprNodeColumnDesc(
         TypeInfoFactory.intTypeInfo, "val", "t", false);
     AggregationDesc agg = new AggregationDesc();
-    agg.setGenericUDAFName("count");
+    agg.setGenericUDAFName(udafName);
     agg.setParameters(Collections.singletonList(colExpr));
     agg.setDistinct(true);
     agg.setMode(GenericUDAFEvaluator.Mode.COMPLETE);
@@ -914,19 +914,22 @@ class TestStatsRulesProcFactory {
         cs, conf, agg, "bigint", parentStats);
 
     if (expectedMax == null) {
-      assertNull(cs.getRange(), "Range should NOT be set when DISTINCT NDV is unknown");
+      assertNull(cs.getRange(), "Range should NOT be set");
     } else {
-      assertNotNull(cs.getRange(), "Range should be set when DISTINCT NDV is known");
-      assertEquals(0L, cs.getRange().minValue.longValue());
-      assertEquals(expectedMax.longValue(), cs.getRange().maxValue.longValue(),
-          "COUNT DISTINCT max should equal the parent NDV");
+      assertNotNull(cs.getRange(), "Range should be set");
+      assertEquals(expectedMin.longValue(), cs.getRange().minValue.longValue());
+      assertEquals(expectedMax.longValue(), cs.getRange().maxValue.longValue());
     }
   }
 
   private static Stream<Arguments> computeAggregateColumnMinMaxDistinctCases() {
     return Stream.of(
-        Arguments.of("unknownNDVReturnsEarlyNoRange", -1L, null),
-        Arguments.of("knownNDVSetsRangeUpToNDV",      50L, 50L)
+        Arguments.of("countUnknownNDVNoRange",          "count", -1L, null, null),
+        Arguments.of("countKnownNDVRangeUpToNDV",       "count", 50L, 0L, 50L),
+        Arguments.of("sumUnknownNDVNoRange",            "sum",   -1L, null, null),
+        // MIN and MAX of the distinct values stay within the column's range
+        Arguments.of("maxUnknownNDVKeepsColumnRange",   "max",   -1L, 1L, 100L),
+        Arguments.of("minUnknownNDVKeepsColumnRange",   "min",   -1L, 1L, 100L)
     );
   }
 
