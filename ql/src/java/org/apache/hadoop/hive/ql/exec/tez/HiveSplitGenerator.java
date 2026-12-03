@@ -46,6 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
+import com.google.common.base.Throwables;
 import com.google.protobuf.ByteString;
 import java.nio.ByteBuffer;
 
@@ -108,8 +109,9 @@ import com.google.common.util.concurrent.ThreadFactoryBuilder;
 public class HiveSplitGenerator extends InputInitializer {
 
   private static final Logger LOG = LoggerFactory.getLogger(HiveSplitGenerator.class);
-  // serializes the splits of all vertices the AM initializes at once, one thread per processor at most
-  private static final ExecutorService SPLIT_PROTO_POOL = newSplitProtoPool();
+  // serializes the splits of all vertices initialized at once in this JVM (the Tez AM, or HS2 for get_splits),
+  // one thread per processor at most
+  private static final ThreadPoolExecutor SPLIT_PROTO_POOL = newSplitProtoPool();
 
   private final DynamicPartitionPruner pruner;
   private Configuration conf;
@@ -541,9 +543,9 @@ public class HiveSplitGenerator extends InputInitializer {
   /**
    * Serializes the splits into their event payloads, the work Tez's InputSplitInfoMem.getSplitsProto does on one
    * thread. A split can take a millisecond to serialize (an Iceberg split carries the delete files of its data
-   * files), so with more than one thread up to that many workers on the shared pool take the next split from a
-   * counter, each split into its own slot. The calling thread runs the workers the pool has not started, so a vertex
-   * whose workers wait behind those of another vertex is never slower than with one thread.
+   * files), so with more than one thread the calling thread and up to that many minus one helpers on the shared pool
+   * take the next split from a counter, each split into its own slot. The caller works too, so a vertex whose helpers
+   * wait behind the workers of another vertex is never slower than with one thread.
    */
   private List<MRSplitProto> createSplitProtos(InputSplitInfoMem inputSplitInfo)
       throws IOException, InterruptedException {
@@ -559,28 +561,31 @@ public class HiveSplitGenerator extends InputInitializer {
     }
     MRSplitProto[] protos = new MRSplitProto[splits.length];
     AtomicInteger next = new AtomicInteger();
+    List<FutureTask<Void>> helpers = new ArrayList<>(threads - 1);
     try {
-      List<FutureTask<Void>> workers = new ArrayList<>(threads);
-      for (int n = 0; n < threads; n++) {
-        FutureTask<Void> worker = new FutureTask<>(() -> {
+      for (int n = 1; n < threads; n++) {
+        FutureTask<Void> helper = new FutureTask<>(() -> {
           createNextSplitProtos(splits, protos, next);
           return null;
         });
-        SPLIT_PROTO_POOL.execute(worker);
-        workers.add(worker);
+        SPLIT_PROTO_POOL.execute(helper);
+        helpers.add(helper);
       }
-      for (FutureTask<Void> worker : workers) {
-        // the caller runs the workers the pool has not started yet, so a busy pool does not hold the vertex up
-        worker.run();
-      }
-      for (FutureTask<Void> worker : workers) {
-        worker.get();
+      createNextSplitProtos(splits, protos, next);
+      for (FutureTask<Void> helper : helpers) {
+        // a helper still queued has no split left to take; one that started ends with its current split
+        if (!SPLIT_PROTO_POOL.remove(helper)) {
+          helper.get();
+        }
       }
     } catch (ExecutionException e) {
+      Throwables.throwIfInstanceOf(e.getCause(), IOException.class);
+      Throwables.throwIfUnchecked(e.getCause());
       throw new IOException("Failed to serialize the splits", e.getCause());
     } finally {
-      // the workers still running stop after their current split
+      // the helpers still running stop after their current split; the queued ones leave the pool
       next.set(splits.length);
+      helpers.forEach(SPLIT_PROTO_POOL::remove);
     }
     return Arrays.asList(protos);
   }
@@ -598,7 +603,7 @@ public class HiveSplitGenerator extends InputInitializer {
     }
   }
 
-  private static ExecutorService newSplitProtoPool() {
+  private static ThreadPoolExecutor newSplitProtoPool() {
     int processors = Runtime.getRuntime().availableProcessors();
     LOG.info("Split serialization pool: up to {} threads (processors available to the JVM)", processors);
     ThreadPoolExecutor pool = new ThreadPoolExecutor(processors, processors, 60L, TimeUnit.SECONDS,
@@ -609,7 +614,7 @@ public class HiveSplitGenerator extends InputInitializer {
   }
 
   @VisibleForTesting
-  static ExecutorService getSplitProtoPool() {
+  static ThreadPoolExecutor getSplitProtoPool() {
     return SPLIT_PROTO_POOL;
   }
 
