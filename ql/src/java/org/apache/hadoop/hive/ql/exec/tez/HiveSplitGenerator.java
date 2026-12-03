@@ -572,11 +572,10 @@ public class HiveSplitGenerator extends InputInitializer {
         helpers.add(helper);
       }
       createNextSplitProtos(splits, protos, next);
+      // no split is left: the helpers still queued leave the pool, the ones that started end with their current split
+      helpers.removeIf(SPLIT_PROTO_POOL::remove);
       for (FutureTask<Void> helper : helpers) {
-        // a helper still queued has no split left to take; one that started ends with its current split
-        if (!SPLIT_PROTO_POOL.remove(helper)) {
-          helper.get();
-        }
+        helper.get();
       }
     } catch (ExecutionException e) {
       Throwables.throwIfInstanceOf(e.getCause(), IOException.class);
