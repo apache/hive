@@ -104,17 +104,7 @@ public class NotificationEventPoll {
       return;
     }
 
-    // Initialize the list of event handlers
-    String[] consumerClassNames =
-        conf.getStrings(HiveConf.ConfVars.HIVE_NOTFICATION_EVENT_CONSUMERS.varname);
-    if (consumerClassNames != null && consumerClassNames.length > 0) {
-      for (String consumerClassName : consumerClassNames) {
-        Class<?> consumerClass = loadConsumerClass(consumerClassName);
-        EventConsumer consumer =
-            (EventConsumer) ReflectionUtils.newInstance(consumerClass, conf);
-        eventConsumers.add(consumer);
-      }
-    }
+    initConsumers(conf);
     // the HS2 metadata cache by events is on when its consumer is listed
     metadataCacheEnabled = eventConsumers.stream().anyMatch(MetadataCacheEventConsumer.class::isInstance);
     if (eventConsumers.isEmpty()) {
@@ -131,18 +121,13 @@ public class NotificationEventPoll {
     }
     LOG.info("Initializing lastCheckedEventId to {}", lastCheckedEventId);
     if (metadataCacheEnabled) {
-      metadataCacheEnabled = TableVersionRegistry.get().enable(conf,
+      metadataCacheEnabled = enableMetadataCache(
           metastoreConf != null ? metastoreConf : key -> getMetastoreConf(hiveConf, key));
-      if (!metadataCacheEnabled) {
-        // The cache is off, so its consumer has nothing to invalidate. The metastore may be unable to serve the
-        // events at all, as a client for a REST catalog is: polling for this consumer only would fail every time.
-        eventConsumers.removeIf(MetadataCacheEventConsumer.class::isInstance);
-        if (eventConsumers.isEmpty()) {
-          LOG.info("The HS2 metadata cache by events is disabled and no other event consumer is configured, " +
-              "notification event polling disabled");
-          return;
-        }
-      }
+    }
+    if (eventConsumers.isEmpty()) {
+      LOG.info("The HS2 metadata cache by events is disabled and no other event consumer is configured, " +
+          "notification event polling disabled");
+      return;
     }
 
     // Start the scheduled poll task
@@ -154,6 +139,32 @@ public class NotificationEventPoll {
     executorService = Executors.newSingleThreadScheduledExecutor(threadFactory);
     pollFuture = executorService.scheduleAtFixedRate(new Poller(),
         pollInterval, pollInterval, TimeUnit.MILLISECONDS);
+  }
+
+  /** Initializes the list of event handlers. */
+  private void initConsumers(Configuration conf) throws HiveException {
+    String[] consumerClassNames = conf.getStrings(HiveConf.ConfVars.HIVE_NOTFICATION_EVENT_CONSUMERS.varname);
+    if (consumerClassNames == null) {
+      return;
+    }
+    for (String consumerClassName : consumerClassNames) {
+      Class<?> consumerClass = loadConsumerClass(consumerClassName);
+      eventConsumers.add((EventConsumer) ReflectionUtils.newInstance(consumerClass, conf));
+    }
+  }
+
+  /**
+   * Enables the HS2 metadata cache by events. When it cannot be, its consumer is dropped: it would have nothing
+   * to invalidate, and the metastore may be unable to serve the events at all, as a client for a REST catalog is,
+   * so polling for this consumer only would fail every time.
+   * @return whether the cache got enabled
+   */
+  private boolean enableMetadataCache(UnaryOperator<String> metastoreConf) {
+    if (TableVersionRegistry.get().enable(conf, metastoreConf)) {
+      return true;
+    }
+    eventConsumers.removeIf(MetadataCacheEventConsumer.class::isInstance);
+    return false;
   }
 
   @VisibleForTesting

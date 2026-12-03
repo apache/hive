@@ -7,7 +7,7 @@
  * "License"); you may not use this file except in compliance
  * with the License.  You may obtain a copy of the License at
  *
- *   http://www.apache.org/licenses/LICENSE-2.0
+ *     http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing,
  * software distributed under the License is distributed on an
@@ -21,6 +21,7 @@ package org.apache.hive;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.conf.HiveConf;
@@ -140,7 +141,7 @@ abstract class MetadataCacheWithRESTCatalogTestBase {
     }
 
     // fails to compile if the query got the table as it was before the commit
-    compile("select b from " + tableName);
+    assertEquals(List.of("b"), compile("select b from " + tableName));
   }
 
   void run(String sql) throws CommandProcessorException {
@@ -152,11 +153,18 @@ abstract class MetadataCacheWithRESTCatalogTestBase {
     }
   }
 
-  /** Compiles the query as a new query, as HS2 does before it runs one. */
-  void compile(String sql) throws CommandProcessorException {
+  /**
+   * Compiles the query as a new query, as HS2 does before it runs one.
+   * @return the names of the columns of its result
+   */
+  List<String> compile(String sql) throws CommandProcessorException {
     IDriver driver = DriverFactory.newDriver(conf);
     try {
       driver.compileAndRespond(sql);
+      // table.column
+      return driver.getSchema().getFieldSchemas().stream()
+          .map(column -> column.getName().substring(column.getName().lastIndexOf('.') + 1))
+          .toList();
     } finally {
       driver.close();
     }
