@@ -25,7 +25,6 @@ import org.apache.hadoop.hive.ql.parse.ParseDriver;
 
 import java.util.List;
 
-import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 
 public class NativeAcidMaterializedViewASTBuilder extends MaterializedViewASTBuilder {

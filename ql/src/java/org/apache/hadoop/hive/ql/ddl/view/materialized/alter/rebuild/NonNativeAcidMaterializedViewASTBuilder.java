@@ -30,7 +30,6 @@ import org.apache.hadoop.hive.ql.parse.ParseDriver;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 public class NonNativeAcidMaterializedViewASTBuilder extends MaterializedViewASTBuilder {
   private final Table mvTable;
