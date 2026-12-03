@@ -1399,7 +1399,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
 
       @Override
       protected boolean canUseDirectSql() throws MetaException {
-        return getDirectSql().generateSqlFilterForPushdown(catName, dbName, tblName,
+        return getDirectSql().generateSqlFilterForPushdown(tableName,
             partitionKeys, tree, null, filter);
       }
 
@@ -1602,7 +1602,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
         List<String> partNames = null;
         Table table = getTable();
         if (exprTree != null) {
-          if (getDirectSql().generateSqlFilterForPushdown(table.getCatName(), table.getDbName(), table.getTableName(),
+          if (getDirectSql().generateSqlFilterForPushdown(tableName,
               getTable().getPartitionKeys(), exprTree, defaultPartitionName, filter)) {
             partNames = getDirectSql().getPartitionNamesViaSql(filter, table.getPartitionKeys(),
                 defaultPartitionName, order, (int)maxParts);
@@ -1669,7 +1669,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
         // If we have some sort of expression tree, try SQL filter pushdown.
         if (exprTree != null) {
           MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
-          if (getDirectSql().generateSqlFilterForPushdown(catName, dbName, tblName, partitionKeys,
+          if (getDirectSql().generateSqlFilterForPushdown(tableName, partitionKeys,
               exprTree, args.getDefaultPartName(), filter)) {
             String catalogName = (catName != null) ? catName : getDefaultCatalog(conf);
             return getDirectSql().getPartitionsViaSqlFilter(catalogName, dbName, tblName, filter,
@@ -2049,7 +2049,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
 
       @Override
       protected boolean canUseDirectSql() throws MetaException {
-        return getDirectSql().generateSqlFilterForPushdown(catName, dbName, tblName, partitionKeys,
+        return getDirectSql().generateSqlFilterForPushdown(tableName, partitionKeys,
             tree, null, filter);
       }
 
@@ -2110,8 +2110,8 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
           // if the filter mode is BY_EXPR initialize the filter and generate the expression tree
           // if there are more than one filter string we AND them together
           initExpressionTree();
-          return getDirectSql().generateSqlFilterForPushdown(table.getCatName(), table.getDbName(),
-              table.getTableName(), table.getPartitionKeys(), tree, null, filter);
+          return getDirectSql().generateSqlFilterForPushdown(new TableName(table.getCatName(), table.getDbName(),
+              table.getTableName()), table.getPartitionKeys(), tree, null, filter);
         }
         // BY_VALUES and BY_NAMES are always supported
         return true;
@@ -2388,7 +2388,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
 
       @Override
       protected boolean canUseDirectSql() throws MetaException {
-        return getDirectSql().generateSqlFilterForPushdown(catName, dbName, tblName, partitionKeys,
+        return getDirectSql().generateSqlFilterForPushdown(tableName, partitionKeys,
             exprTree, null, filter);
       }
 

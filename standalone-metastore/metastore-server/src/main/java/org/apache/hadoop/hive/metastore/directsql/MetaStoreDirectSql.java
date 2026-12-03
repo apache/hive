@@ -21,20 +21,12 @@ package org.apache.hadoop.hive.metastore.directsql;
 
 import static org.apache.commons.lang3.StringUtils.join;
 import static org.apache.commons.lang3.StringUtils.normalizeSpace;
-import static org.apache.hadoop.hive.metastore.ColumnType.BIGINT_TYPE_NAME;
-import static org.apache.hadoop.hive.metastore.ColumnType.CHAR_TYPE_NAME;
-import static org.apache.hadoop.hive.metastore.ColumnType.DATE_TYPE_NAME;
-import static org.apache.hadoop.hive.metastore.ColumnType.INT_TYPE_NAME;
-import static org.apache.hadoop.hive.metastore.ColumnType.SMALLINT_TYPE_NAME;
-import static org.apache.hadoop.hive.metastore.ColumnType.STRING_TYPE_NAME;
-import static org.apache.hadoop.hive.metastore.ColumnType.TIMESTAMP_TYPE_NAME;
-import static org.apache.hadoop.hive.metastore.ColumnType.TINYINT_TYPE_NAME;
-import static org.apache.hadoop.hive.metastore.ColumnType.VARCHAR_TYPE_NAME;
 import static org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils.extractSqlClob;
 import static org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils.extractSqlString;
 import static org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils.getFullyQualifiedName;
 import static org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils.makeParams;
 import static org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils.prepareParams;
+import static org.apache.hadoop.hive.metastore.utils.StringUtils.normalizeIdentifier;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -62,15 +54,12 @@ import javax.jdo.Transaction;
 import javax.jdo.datastore.JDOConnection;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableSet;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.StatsSetupConst;
-import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.AggregateStatsCache;
 import org.apache.hadoop.hive.metastore.AggregateStatsCache.AggrColStats;
 import org.apache.hadoop.hive.metastore.Batchable;
-import org.apache.hadoop.hive.metastore.ColumnType;
 import org.apache.hadoop.hive.metastore.DatabaseProduct;
 import org.apache.hadoop.hive.metastore.Deadline;
 import org.apache.hadoop.hive.metastore.ObjectStore;
@@ -125,12 +114,6 @@ import org.apache.hadoop.hive.metastore.model.MTable;
 import org.apache.hadoop.hive.metastore.model.MTableColumnStatistics;
 import org.apache.hadoop.hive.metastore.model.MWMResourcePlan;
 import org.apache.hadoop.hive.metastore.parser.ExpressionTree;
-import org.apache.hadoop.hive.metastore.parser.ExpressionTree.FilterBuilder;
-import org.apache.hadoop.hive.metastore.parser.ExpressionTree.LeafNode;
-import org.apache.hadoop.hive.metastore.parser.ExpressionTree.LogicalOperator;
-import org.apache.hadoop.hive.metastore.parser.ExpressionTree.Operator;
-import org.apache.hadoop.hive.metastore.parser.ExpressionTree.TreeNode;
-import org.apache.hadoop.hive.metastore.parser.ExpressionTree.TreeVisitor;
 import org.apache.hadoop.hive.metastore.txn.TxnUtils;
 import org.apache.hadoop.hive.metastore.utils.FileUtils;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils;
@@ -183,9 +166,9 @@ public class MetaStoreDirectSql {
   private final boolean isAggregateStatsCacheEnabled;
   private final ImmutableMap<String, String> fieldnameToTableName;
   private AggregateStatsCache aggrStatsCache;
-  private DirectSqlUpdatePart directSqlUpdatePart;
-  private DirectSqlInsertPart directSqlInsertPart;
-  private DirectSqlAggrStats directSqlAggrStats;
+  private final DirectSqlUpdatePart directSqlUpdatePart;
+  private final DirectSqlInsertPart directSqlInsertPart;
+  private final DirectSqlAggrStats directSqlAggrStats;
 
   /**
    * This method returns a comma separated string consisting of String values of a given list.
@@ -741,8 +724,10 @@ public class MetaStoreDirectSql {
       String defaultPartName, String order, Integer max) throws MetaException {
     boolean doTrace = LOG.isDebugEnabled();
     List<Object[]> orderSpecs = MetaStoreUtils.makeOrderSpecs(order);
-    String catName = filter.catName.toLowerCase(), dbName = filter.dbName.toLowerCase(),
-        tblName = filter.tableName.toLowerCase(), sqlFilter = filter.filter;
+    String catName = normalizeIdentifier(filter.tableName.getCat());
+    String dbName = normalizeIdentifier(filter.tableName.getDb());
+    String tblName = normalizeIdentifier(filter.tableName.getTable());
+    String sqlFilter = filter.filter;
     List<Object> paramsForFilter = filter.params;
     List<String> joins =  filter.joins;
     if (joins.isEmpty()) {
@@ -772,16 +757,7 @@ public class MetaStoreDirectSql {
 
       String tableColumn = tableValue;
       String colType = partitionKeys.get(partColIndex).getType();
-      PartitionFilterGenerator.FilterType type =
-          PartitionFilterGenerator.FilterType.fromType(colType);
-      if (type == PartitionFilterGenerator.FilterType.Date) {
-      	tableValue = dbType.toDate(tableValue);
-      } else if (type == PartitionFilterGenerator.FilterType.Timestamp) {
-        tableValue = dbType.toTimestamp(tableValue);
-      } else if (type == PartitionFilterGenerator.FilterType.Integral) {
-        tableValue = "CAST(" + tableColumn + " AS decimal(21,0))";
-      }
-      String tableValue0 = tableValue;
+      String tableValue0 = PartitionFilterGenerator.castValue(colType, tableValue);
       tableValue = " (case when " + tableColumn + " <> ?";
       paramsForOrder.add(defaultPartName);
       if (dbHasJoinCastBug) {
@@ -1009,35 +985,29 @@ public class MetaStoreDirectSql {
     private final List<Object> params = new ArrayList<>();
     private final List<String> joins = new ArrayList<>();
     private String filter;
-    private String catName;
-    private String dbName;
-    private String tableName;
+    private org.apache.hadoop.hive.common.TableName tableName;
     // whether should compact null elements in joins when generating sql filter.
     private boolean compactJoins = true;
     public SqlFilterForPushdown() {
 
     }
     public SqlFilterForPushdown(Table table, boolean compactJoins) {
-      this.catName = table.getCatName();
-      this.dbName = table.getDbName();
-      this.tableName = table.getTableName();
+      this.tableName = new org.apache.hadoop.hive.common.TableName(table.getCatName(),
+          table.getDbName(), table.getTableName());
       this.compactJoins = compactJoins;
     }
   }
 
-  public boolean generateSqlFilterForPushdown(String catName, String dbName, String tableName,
+  public boolean generateSqlFilterForPushdown(org.apache.hadoop.hive.common.TableName tableName,
       List<FieldSchema> partitionKeys, ExpressionTree tree, String defaultPartitionName,
       SqlFilterForPushdown result) throws MetaException {
     // Derby and Oracle do not interpret filters ANSI-properly in some cases and need a workaround.
     assert partitionKeys != null;
-    boolean dbHasJoinCastBug = dbType.hasJoinOperationOrderBug();
     result.tableName = tableName;
-    result.dbName = dbName;
-    result.catName = catName;
-    result.filter = PartitionFilterGenerator.generateSqlFilter(catName, dbName, tableName,
-        partitionKeys, tree, result.params, result.joins, dbHasJoinCastBug,
+    result.filter = PartitionFilterGenerator.generateSqlFilter(tableName,
+        partitionKeys, tree, result.params, result.joins,
         ((defaultPartitionName == null) ? defaultPartName : defaultPartitionName),
-        dbType, schema, result.compactJoins);
+        schema, result.compactJoins);
     return result.filter != null;
   }
 
@@ -1405,10 +1375,6 @@ public class MetaStoreDirectSql {
   }
 
   public int getNumPartitionsViaSqlFilter(SqlFilterForPushdown filter) throws MetaException {
-    String catName = filter.catName.toLowerCase();
-    String dbName = filter.dbName.toLowerCase();
-    String tblName = filter.tableName.toLowerCase();
-
     // Get number of partitions by doing count on PART_ID.
     String queryText = "select count(" + PARTITIONS + ".\"PART_ID\") from " + PARTITIONS + ""
       + "  inner join " + TBLS + " on " + PARTITIONS + ".\"TBL_ID\" = " + TBLS + ".\"TBL_ID\" "
@@ -1420,9 +1386,9 @@ public class MetaStoreDirectSql {
       + (filter.filter == null || filter.filter.trim().isEmpty() ? "" : (" and " + filter.filter));
 
     Object[] params = new Object[filter.params.size() + 3];
-    params[0] = tblName;
-    params[1] = dbName;
-    params[2] = catName;
+    params[0] = normalizeIdentifier(filter.tableName.getTable());
+    params[1] = normalizeIdentifier(filter.tableName.getDb());
+    params[2] = normalizeIdentifier(filter.tableName.getCat());
     for (int i = 0; i < filter.params.size(); ++i) {
       params[i + 3] = filter.params.get(i);
     }
@@ -1461,304 +1427,6 @@ public class MetaStoreDirectSql {
       sb.setLength(sb.length() - 1);
     }
     return sb.toString();
-  }
-
-  private static class PartitionFilterGenerator extends TreeVisitor {
-    private final String catName;
-    private final String dbName;
-    private final String tableName;
-    private final List<FieldSchema> partitionKeys;
-    private final FilterBuilder filterBuffer;
-    private final List<Object> params;
-    private final List<String> joins;
-    private final boolean dbHasJoinCastBug;
-    private final String defaultPartName;
-    private final DatabaseProduct dbType;
-    private final String PARTITION_KEY_VALS, PARTITIONS, DBS, TBLS;
-
-    private PartitionFilterGenerator(String catName, String dbName, String tableName,
-        List<FieldSchema> partitionKeys, List<Object> params, List<String> joins,
-        boolean dbHasJoinCastBug, String defaultPartName, DatabaseProduct dbType, String schema) {
-      this.catName = catName;
-      this.dbName = dbName;
-      this.tableName = tableName;
-      this.partitionKeys = partitionKeys;
-      this.params = params;
-      this.joins = joins;
-      this.dbHasJoinCastBug = dbHasJoinCastBug;
-      this.filterBuffer = new FilterBuilder(false);
-      this.defaultPartName = defaultPartName;
-      this.dbType = dbType;
-      this.PARTITION_KEY_VALS = getFullyQualifiedName(schema, "PARTITION_KEY_VALS");
-      this.PARTITIONS = getFullyQualifiedName(schema, "PARTITIONS");
-      this.DBS = getFullyQualifiedName(schema, "DBS");
-      this.TBLS = getFullyQualifiedName(schema, "TBLS");
-    }
-
-    /**
-     * Generate the ANSI SQL92 filter for the given expression tree
-     * @param catName catalog name
-     * @param dbName db name
-     * @param tableName table name
-     * @param partitionKeys partition keys
-     * @param params the ordered parameters for the resulting expression
-     * @param joins the joins necessary for the resulting expression
-     * @return the string representation of the expression tree
-     */
-    private static String generateSqlFilter(String catName, String dbName, String tableName,
-        List<FieldSchema> partitionKeys, ExpressionTree tree, List<Object> params,
-        List<String> joins, boolean dbHasJoinCastBug, String defaultPartName,
-        DatabaseProduct dbType, String schema, boolean compactJoins) throws MetaException {
-      if (tree == null) {
-        // consistent with other APIs like makeExpressionTree, null is returned to indicate that
-        // the filter could not pushed down due to parsing issue etc
-        return null;
-      }
-      if (tree.getRoot() == null) {
-        return "";
-      }
-      PartitionFilterGenerator visitor = new PartitionFilterGenerator(
-          catName, dbName, tableName, partitionKeys,
-          params, joins, dbHasJoinCastBug, defaultPartName, dbType, schema);
-      tree.accept(visitor);
-      if (visitor.filterBuffer.hasError()) {
-        LOG.info("Unable to push down SQL filter: " + visitor.filterBuffer.getErrorMessage());
-        return null;
-      }
-
-      // Some joins might be null (see processNode for LeafNode), clean them up.
-      if (compactJoins) {
-        for (int i = 0; i < joins.size(); ++i) {
-          if (joins.get(i) != null) {
-            continue;
-          }
-          joins.remove(i--);
-        }
-      }
-      return "(" + visitor.filterBuffer.getFilter() + ")";
-    }
-
-    @Override
-    protected void beginTreeNode(TreeNode node) throws MetaException {
-      filterBuffer.append(" (");
-    }
-
-    @Override
-    protected void midTreeNode(TreeNode node) throws MetaException {
-      filterBuffer.append((node.getAndOr() == LogicalOperator.AND) ? " and " : " or ");
-    }
-
-    @Override
-    protected void endTreeNode(TreeNode node) throws MetaException {
-      filterBuffer.append(") ");
-    }
-
-    @Override
-    protected boolean shouldStop() {
-      return filterBuffer.hasError();
-    }
-
-    private static enum FilterType {
-      Integral(ImmutableSet.of(TINYINT_TYPE_NAME, SMALLINT_TYPE_NAME, INT_TYPE_NAME, BIGINT_TYPE_NAME), Long.class),
-      String(ImmutableSet.of(STRING_TYPE_NAME, CHAR_TYPE_NAME, VARCHAR_TYPE_NAME), String.class),
-      Date(ImmutableSet.of(DATE_TYPE_NAME), java.sql.Date.class),
-      Timestamp(ImmutableSet.of(TIMESTAMP_TYPE_NAME), java.sql.Timestamp.class),
-
-      Invalid(Collections.emptySet(), Void.class);
-
-      private final Set<String> colTypes;
-      private final Class<?> clazz;
-
-      FilterType(Set<String> colTypes, Class<?> clazz) {
-        this.colTypes = colTypes;
-        this.clazz = clazz;
-      }
-
-      public Set<String> getType() {
-        return colTypes;
-      }
-
-      public Class<?> getClazz() {
-        return clazz;
-      }
-
-      public static FilterType fromType(String colTypeStr) {
-        for (FilterType filterType : FilterType.values()) {
-          if (filterType.colTypes.contains(colTypeStr)) {
-            return filterType;
-          }
-        }
-        return FilterType.Invalid;
-      }
-
-      public static FilterType fromClass(Object value){
-        for (FilterType filterType : FilterType.values()) {
-          if (filterType.clazz.isInstance(value)) {
-            return filterType;
-          }
-        }
-        return FilterType.Invalid;
-      }
-    }
-
-    @Override
-    public void visit(LeafNode node) throws MetaException {
-      int partColCount = partitionKeys.size();
-      int partColIndex = LeafNode.getPartColIndexForFilter(node.keyName, partitionKeys, filterBuffer);
-      if (filterBuffer.hasError()) {
-        return;
-      }
-
-      FieldSchema partCol = partitionKeys.get(partColIndex);
-      String colTypeStr = ColumnType.getTypeName(partCol.getType());
-      FilterType colType = FilterType.fromType(colTypeStr);
-      if (colType == FilterType.Invalid) {
-        filterBuffer.setError("Filter pushdown not supported for type " + colTypeStr);
-        return;
-      }
-      FilterType valType = FilterType.fromClass(node.value);
-      Object nodeValue = node.value;
-      if (valType == FilterType.Invalid) {
-        filterBuffer.setError("Filter pushdown not supported for value " + node.value.getClass());
-        return;
-      }
-
-      String nodeValue0 = "?";
-      // if Filter.g does date parsing for quoted strings, we'd need to verify there's no
-      // type mismatch when string col is filtered by a string that looks like date.
-      if (colType == FilterType.Date) {
-        try {
-          nodeValue = MetaStoreUtils.normalizeDate((String) nodeValue);
-          valType = FilterType.Date;
-          if (dbType.isPOSTGRES() || dbType.isORACLE()) {
-            nodeValue0 = "date '" + nodeValue + "'";
-            nodeValue = null;
-          }
-        } catch (Exception e) {  // do nothing, handled below - types will mismatch
-        }
-      } else if (colType == FilterType.Timestamp) {
-        if (dbType.isDERBY() || dbType.isMYSQL()) {
-          filterBuffer.setError("Filter pushdown on timestamp not supported for " + dbType.dbType);
-          return;
-        }
-        try {
-          MetaStoreUtils.convertStringToTimestamp((String) nodeValue);
-          valType = FilterType.Timestamp;
-          if (dbType.isPOSTGRES() || dbType.isORACLE()) {
-            nodeValue0 = "timestamp '" + nodeValue + "'";
-            nodeValue = null;
-          }
-        } catch (Exception e) { //nodeValue could be '__HIVE_DEFAULT_PARTITION__'
-        }
-      }
-
-      boolean isDefaultPartition = (valType == FilterType.String) && defaultPartName.equals(nodeValue);
-      if ((colType != valType) && (!isDefaultPartition)) {
-        // It's not clear how filtering for e.g. "stringCol > 5" should work (which side is
-        // to be coerced?). Let the expression evaluation sort this one out, not metastore.
-        filterBuffer.setError("Cannot push down filter for "
-            + colTypeStr + " column and value " + nodeValue.getClass());
-        return;
-      }
-
-      if (joins.isEmpty()) {
-        // There's a fixed number of partition cols that we might have filters on. To avoid
-        // joining multiple times for one column (if there are several filters on it), we will
-        // keep numCols elements in the list, one for each column; we will fill it with nulls,
-        // put each join at a corresponding index when necessary, and remove nulls in the end.
-        for (int i = 0; i < partColCount; ++i) {
-          joins.add(null);
-        }
-      }
-      if (joins.get(partColIndex) == null) {
-        joins.set(partColIndex, "inner join " + PARTITION_KEY_VALS + " \"FILTER" + partColIndex
-            + "\" on \"FILTER"  + partColIndex + "\".\"PART_ID\" = " + PARTITIONS + ".\"PART_ID\""
-            + " and \"FILTER" + partColIndex + "\".\"INTEGER_IDX\" = " + partColIndex);
-      }
-
-      // Build the filter and add parameters linearly; we are traversing leaf nodes LTR.
-      String tableValue = "\"FILTER" + partColIndex + "\".\"PART_KEY_VAL\"";
-
-      if (node.isReverseOrder && nodeValue != null) {
-        params.add(nodeValue);
-      }
-      String tableColumn = tableValue;
-      if ((colType != FilterType.String) && (!isDefaultPartition)) {
-        // The underlying database field is varchar, we need to compare numbers.
-        if (colType == FilterType.Integral) {
-          tableValue = "cast(" + tableValue + " as decimal(21,0))";
-        } else if (colType == FilterType.Date) {
-        	tableValue = dbType.toDate(tableValue);
-        } else if (colType == FilterType.Timestamp) {
-          tableValue = dbType.toTimestamp(tableValue);
-        }
-
-        // Workaround for HIVE_DEFAULT_PARTITION - ignore it like JDO does, for now.
-        String tableValue0 = tableValue;
-        tableValue = "(case when " + tableColumn + " <> ?";
-        params.add(defaultPartName);
-
-        if (dbHasJoinCastBug) {
-          // This is a workaround for DERBY-6358 and Oracle bug; it is pretty horrible.
-          tableValue += (" and " + TBLS + ".\"TBL_NAME\" = ? and " + DBS + ".\"NAME\" = ? and "
-              + DBS + ".\"CTLG_NAME\" = ? and "
-              + "\"FILTER" + partColIndex + "\".\"PART_ID\" = " + PARTITIONS + ".\"PART_ID\" and "
-                + "\"FILTER" + partColIndex + "\".\"INTEGER_IDX\" = " + partColIndex);
-          params.add(tableName.toLowerCase());
-          params.add(dbName.toLowerCase());
-          params.add(catName.toLowerCase());
-        }
-        tableValue += " then " + tableValue0 + " else null end)";
-      }
-
-      if (!node.isReverseOrder && nodeValue != null) {
-        params.add(nodeValue);
-      }
-
-      // The following syntax is required for using LIKE clause wildcards '_' and '%' as literals.
-      if (node.operator == Operator.LIKE) {
-        nodeValue0 = nodeValue0 + " ESCAPE '\\' ";
-      }
-      String filter = node.isReverseOrder
-              ? nodeValue0 + " " + node.operator.getSqlOp() + " " + tableValue
-              : tableValue + " " + node.operator.getSqlOp() + " " + nodeValue0;
-      // For equals and not-equals filter, we can add partition name filter to improve performance.
-      boolean isOpEquals = Operator.isEqualOperator(node.operator);
-      boolean isOpNotEqual = Operator.isNotEqualOperator(node.operator);
-      String nodeValueStr = node.value.toString();
-      if (StringUtils.isNotEmpty(nodeValueStr) && (isOpEquals || isOpNotEqual)) {
-        Map<String, String> partKeyToVal = new HashMap<>();
-        partKeyToVal.put(partCol.getName(), nodeValueStr);
-        String escapedNameFragment = Warehouse.makePartName(partKeyToVal, false);
-        if (colType == FilterType.Date) {
-          // Some engines like Pig will record both date and time values, in which case we need
-          // match PART_NAME by like clause.
-          escapedNameFragment += "%";
-        }
-        if (colType != FilterType.Date && partColCount == 1) {
-          // Case where partition column type is not date and there is no other partition columns
-          params.add(escapedNameFragment);
-          filter += " and " + PARTITIONS + ".\"PART_NAME\"" + (isOpEquals ? " =? " : " !=? ");
-        } else {
-          if (partColCount == 1) {
-            // Case where partition column type is date and there is no other partition columns
-            params.add(escapedNameFragment);
-          } else if (partColIndex + 1 == partColCount) {
-            // Case where the partition column is at the end of the name.
-            params.add("%/" + escapedNameFragment);
-          } else if (partColIndex == 0) {
-            // Case where the partition column is at the beginning of the name.
-            params.add(escapedNameFragment + "/%");
-          } else {
-            // Case where the partition column is in the middle of the name.
-            params.add("%/" + escapedNameFragment + "/%");
-          }
-          filter += " and " + PARTITIONS + ".\"PART_NAME\"" + (isOpEquals ? " like ? " : " not like ? ");
-        }
-      }
-
-      filterBuffer.append("(" + filter + ")");
-    }
   }
 
   public List<HiveObjectPrivilege> getTableAllColumnGrants(String catName, String dbName,
