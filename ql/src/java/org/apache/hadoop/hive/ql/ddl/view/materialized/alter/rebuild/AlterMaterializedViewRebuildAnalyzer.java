@@ -677,11 +677,11 @@ public class AlterMaterializedViewRebuildAnalyzer extends CalcitePlanner {
     // Native acid: no DISTRIBUTE, SORT BY ROW__ID; the deleted rows are distributed by the bucket id of ROW__ID.
     // Non-native acid: DISTRIBUTE and SORT by the columns of the StorageHandler (Iceberg V3: DISTRIBUTE BY FILE__PATH).
     ASTNode mvAliasNode = (ASTNode) subqueryNodeInputROJ.getChild(1);
-    List<ASTNode> distributeKeyNodes = astBuilder.createAcidDistributeNodes(mvAliasNode);
+    List<ASTNode> distributeKeyNodes = astBuilder.createAcidDistributeNodes(mvAliasNode.getText());
     if (!distributeKeyNodes.isEmpty()) {
       ParseDriver.adaptor.addChild(updateDeleteNode, astBuilder.createDistributeNodes(distributeKeyNodes));
     }
-    List<ASTNode> sortKeyNodes = astBuilder.createAcidSortNodes(mvAliasNode);
+    List<ASTNode> sortKeyNodes = astBuilder.createAcidSortNodes(mvAliasNode.getText());
     if (!sortKeyNodes.isEmpty()) {
       ParseDriver.adaptor.addChild(updateDeleteNode, astBuilder.createSortNodes(sortKeyNodes));
     }

@@ -74,14 +74,14 @@ public class NonNativeAcidMaterializedViewASTBuilder extends MaterializedViewAST
   }
 
   @Override
-  protected List<ASTNode> createAcidSortNodesInternal(String tableName) {
+  public List<ASTNode> createAcidSortNodes(String tableName) {
     return mvTable.getStorageHandler().acidSortColumns(mvTable, Context.Operation.DELETE).stream()
             .map(fieldSchema -> createQualifiedColumnNode(tableName, fieldSchema.getName()))
             .toList();
   }
 
   @Override
-  protected List<ASTNode> createAcidDistributeNodesInternal(String tableName) {
+  public List<ASTNode> createAcidDistributeNodes(String tableName) {
     return mvTable.getStorageHandler().acidDistributeColumns(mvTable, Context.Operation.DELETE).stream()
             .map(fieldSchema -> createQualifiedColumnNode(tableName, fieldSchema.getName()))
             .toList();

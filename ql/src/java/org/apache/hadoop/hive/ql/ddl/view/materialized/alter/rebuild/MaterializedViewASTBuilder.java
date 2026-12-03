@@ -26,22 +26,18 @@ import org.apache.hadoop.hive.ql.parse.ParseDriver;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static java.util.Collections.emptyList;
+
 abstract class MaterializedViewASTBuilder {
   public abstract List<ASTNode> createDeleteSelectNodes(String tableName);
 
-  public List<ASTNode> createAcidSortNodes(ASTNode inputNode) {
-    return createAcidSortNodesInternal(inputNode.getText());
-  }
+  public abstract List<ASTNode> createAcidSortNodes(String tableName);
 
-  public List<ASTNode> createAcidDistributeNodes(ASTNode inputNode) {
-    return createAcidDistributeNodesInternal(inputNode.getText());
+  public List<ASTNode> createAcidDistributeNodes(String tableName) {
+    return emptyList();
   }
 
   public abstract void appendDeleteSelectNodes(ASTNode selectNode, String tableName);
-
-  protected abstract List<ASTNode> createAcidSortNodesInternal(String tableName);
-
-  protected abstract List<ASTNode> createAcidDistributeNodesInternal(String tableName);
 
   // .
   //    TOK_TABLE_OR_COL
