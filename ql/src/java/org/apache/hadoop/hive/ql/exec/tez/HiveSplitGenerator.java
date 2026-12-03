@@ -591,8 +591,8 @@ public class HiveSplitGenerator extends InputInitializer {
   /** Serializes the next split until none is left; a failure stops the other workers after their current split. */
   private static void createNextSplitProtos(InputSplit[] splits, MRSplitProto[] protos, AtomicInteger next)
       throws IOException {
+    int i;
     try {
-      int i;
       while ((i = next.getAndIncrement()) < splits.length) {
         protos[i] = MRInputHelpers.createSplitProto(splits[i]);
       }
