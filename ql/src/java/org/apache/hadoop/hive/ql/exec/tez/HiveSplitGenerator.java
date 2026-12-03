@@ -578,8 +578,7 @@ public class HiveSplitGenerator extends InputInitializer {
         helper.get();
       }
     } catch (ExecutionException e) {
-      Throwables.throwIfInstanceOf(e.getCause(), IOException.class);
-      Throwables.throwIfUnchecked(e.getCause());
+      Throwables.propagateIfPossible(e.getCause(), IOException.class);
       throw new IOException("Failed to serialize the splits", e.getCause());
     } finally {
       // the helpers still running stop after their current split; the queued ones leave the pool
@@ -593,7 +592,8 @@ public class HiveSplitGenerator extends InputInitializer {
   private static void createNextSplitProtos(InputSplit[] splits, MRSplitProto[] protos, AtomicInteger next)
       throws IOException {
     try {
-      for (int i = next.getAndIncrement(); i < splits.length; i = next.getAndIncrement()) {
+      int i;
+      while ((i = next.getAndIncrement()) < splits.length) {
         protos[i] = MRInputHelpers.createSplitProto(splits[i]);
       }
     } catch (Throwable t) {
