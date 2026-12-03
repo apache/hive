@@ -53,6 +53,9 @@ public class TestHiveDropDatabase {
   @Before
   public void setUp() throws Exception {
     conf = new HiveConf(TestHiveDropDatabase.class);
+    // Avoid SessionState.start -> TezSessionState.open ("Could not find any valid location to
+    // place the jars") in the precommit harness; this test never runs a query.
+    conf.setVar(HiveConf.ConfVars.HIVE_EXECUTION_ENGINE, "mr");
     SessionState.start(conf);
     hm = Hive.get(conf);
     msc = mock(IMetaStoreClient.class);
