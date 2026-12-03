@@ -77,6 +77,26 @@ POSTHOOK: Output: hdfs://### HDFS PATH ###
 POSTHOOK: Lineage: mat1._c1 EXPRESSION [(t2)t2.FieldSchema(name:f, type:int, comment:null), ]
 POSTHOOK: Lineage: mat1._c2 EXPRESSION [(t1)t1.null, (t2)t2.null, ]
 POSTHOOK: Lineage: mat1.b SIMPLE [(t1)t1.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select * from mat1
+PREHOOK: type: QUERY
+PREHOOK: Input: default@mat1
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select * from mat1
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@mat1
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+five	50	1
+four	81	2
+two	41	2
+PREHOOK: query: select count(*) from default.mat1.data_files
+PREHOOK: type: QUERY
+PREHOOK: Input: default@mat1
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select count(*) from default.mat1.data_files
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@mat1
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1
 PREHOOK: query: insert into t1 values (6, 'six', 55)
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
@@ -448,3 +468,21 @@ POSTHOOK: Output: hdfs://### HDFS PATH ###
 five	101	2
 six	60	1
 two	20	1
+PREHOOK: query: select count(*), count(distinct referenced_data_file) from default.mat1.delete_files
+PREHOOK: type: QUERY
+PREHOOK: Input: default@mat1
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select count(*), count(distinct referenced_data_file) from default.mat1.delete_files
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@mat1
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1	1
+PREHOOK: query: select file_format, record_count, file_path like '%/merged-dvs-%' from default.mat1.delete_files
+PREHOOK: type: QUERY
+PREHOOK: Input: default@mat1
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select file_format, record_count, file_path like '%/merged-dvs-%' from default.mat1.delete_files
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@mat1
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+PUFFIN	3	false

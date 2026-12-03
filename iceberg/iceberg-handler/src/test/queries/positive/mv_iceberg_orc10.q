@@ -22,16 +22,30 @@ from t1 join t2 on t1.a = t2.d
 where t1.c > 50
 group by t1.b;
 
--- insert and delete some records in the source tables
+-- all rows of the MV are in one data file
+select * from mat1;
+select count(*) from default.mat1.data_files;
+
+-- insert and delete some records in the source tables:
+-- group two and five are updated, group four becomes empty and group six is new
 insert into t1 values (6, 'six', 55);
 insert into t2 values (6, 'x', 60), (5, 'y', 51);
 delete from t1 where a = 4;
 delete from t2 where d = 2 and e = 'y';
+
+-- several reducers: the deleted records of a data file must reach the same writer
+set mapred.reduce.tasks=5;
 
 explain
 alter materialized view mat1 rebuild;
 
 alter materialized view mat1 rebuild;
 
--- MV content must match the defining query
 select * from mat1;
+
+-- The old versions of the updated rows (two and five) and the row of the emptied group (four) are deleted from the
+-- same data file. They are deleted by a single delete branch distributed by FILE__PATH, so one writer writes one DV for
+-- that data file. If multiple writers wrote a DV for the same data file, Iceberg would merge them at commit into a
+-- new merged-dvs-*.puffin file. Because the DV count alone would still be one, we must also verify the DV is not a merged one.
+select count(*), count(distinct referenced_data_file) from default.mat1.delete_files;
+select file_format, record_count, file_path like '%/merged-dvs-%' from default.mat1.delete_files;
