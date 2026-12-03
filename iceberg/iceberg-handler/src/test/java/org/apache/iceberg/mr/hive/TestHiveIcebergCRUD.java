@@ -488,7 +488,8 @@ public class TestHiveIcebergCRUD extends HiveIcebergStorageHandlerWithEngineBase
       if (type == Types.UUIDType.get() &&
             (fileFormat == FileFormat.PARQUET || fileFormat == FileFormat.ORC && isVectorized) ||
           type == Types.TimeType.get() &&
-            fileFormat == FileFormat.PARQUET  && isVectorized) {
+            fileFormat == FileFormat.PARQUET  && isVectorized ||
+          !isSupportedByFileFormat(type)) {
         continue;
       }
 
@@ -503,7 +504,7 @@ public class TestHiveIcebergCRUD extends HiveIcebergStorageHandlerWithEngineBase
       Schema schema = new Schema(required(1, columnName, type));
       List<Record> records = TestHelper.generateRandomRecords(schema, 1, 0L);
       Table table = testTables.createTable(shell, tableName, schema, PartitionSpec.unpartitioned(), fileFormat, records,
-          formatVersion);
+          formatVersionFor(type, formatVersion));
 
       shell.executeStatement("DELETE FROM " + tableName);
       HiveIcebergTestUtils.validateData(table, ImmutableList.of(), 0);
@@ -813,7 +814,8 @@ public class TestHiveIcebergCRUD extends HiveIcebergStorageHandlerWithEngineBase
       if (type == Types.UUIDType.get() &&
             (fileFormat == FileFormat.PARQUET || fileFormat == FileFormat.ORC && isVectorized) ||
           type == Types.TimeType.get() &&
-            fileFormat == FileFormat.PARQUET  && isVectorized) {
+            fileFormat == FileFormat.PARQUET  && isVectorized ||
+          !isSupportedByFileFormat(type)) {
         continue;
       }
 
@@ -828,7 +830,7 @@ public class TestHiveIcebergCRUD extends HiveIcebergStorageHandlerWithEngineBase
       Schema schema = new Schema(required(1, columnName, type));
       List<Record> originalRecords = TestHelper.generateRandomRecords(schema, 1, 0L);
       Table table = testTables.createTable(shell, tableName, schema, PartitionSpec.unpartitioned(), fileFormat,
-          originalRecords, formatVersion);
+          originalRecords, formatVersionFor(type, formatVersion));
 
       List<Record> newRecords = TestHelper.generateRandomRecords(schema, 1, 3L);
       shell.executeStatement(testTables.getUpdateQuery(tableName, newRecords.get(0)));

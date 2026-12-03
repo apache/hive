@@ -123,6 +123,19 @@
       <classifier>tests</classifier>
       <scope>test</scope>
     </dependency>
+    <!-- ahead of hive-iceberg-catalog tests, whose older copy of org.apache.iceberg.TestHelpers it replaces -->
+    <dependency>
+      <groupId>org.apache.iceberg</groupId>
+      <artifactId>iceberg-api</artifactId>
+      <classifier>tests</classifier>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
     <dependency>
       <groupId>org.apache.hive</groupId>
       <artifactId>hive-iceberg-catalog</artifactId>

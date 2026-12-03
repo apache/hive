@@ -22,10 +22,12 @@ package org.apache.iceberg.mr.hive.test;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -51,6 +53,7 @@ import org.apache.iceberg.expressions.Expressions;
 import org.apache.iceberg.hadoop.HadoopCatalog;
 import org.apache.iceberg.hadoop.HadoopTables;
 import org.apache.iceberg.hive.HiveCatalog;
+import org.apache.iceberg.hive.HiveSchemaUtil;
 import org.apache.iceberg.hive.IcebergCatalogProperties;
 import org.apache.iceberg.mr.Catalogs;
 import org.apache.iceberg.mr.InputFormatConfig;
@@ -64,6 +67,7 @@ import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.relocated.com.google.common.collect.ObjectArrays;
 import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
+import org.apache.iceberg.util.ByteBuffers;
 import org.junit.Assert;
 import org.junit.rules.TemporaryFolder;
 
@@ -663,6 +667,9 @@ public abstract class TestTables {
     } else if (type.equals(Types.BooleanType.get())) {
       // in hive2 boolean type values must not be surrounded in apostrophes. Otherwise the value is translated to true.
       return value.toString();
+    } else if (type.typeId() == Type.TypeID.GEOMETRY) {
+      String hex = HexFormat.of().formatHex(ByteBuffers.toByteArray((ByteBuffer) value));
+      return String.format("CAST(unhex('%s') AS %s)", hex, HiveSchemaUtil.convertToTypeString(type));
     } else {
       return String.format(template, value.toString());
     }
