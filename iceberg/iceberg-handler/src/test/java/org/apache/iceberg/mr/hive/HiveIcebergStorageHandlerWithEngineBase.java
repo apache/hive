@@ -117,7 +117,7 @@ public abstract class HiveIcebergStorageHandlerWithEngineBase {
           Types.FloatType.get(), Types.DoubleType.get(), Types.DateType.get(), Types.TimestampType.withZone(),
           Types.TimestampType.withoutZone(), Types.StringType.get(), Types.BinaryType.get(),
           Types.DecimalType.of(3, 1), Types.UUIDType.get(), Types.FixedType.ofLength(5),
-          Types.TimeType.get()
+          Types.TimeType.get(), Types.GeometryType.crs84(), Types.GeometryType.of("EPSG:3857")
       );
 
   protected static final Map<String, String> STATS_MAPPING =
@@ -258,6 +258,17 @@ public abstract class HiveIcebergStorageHandlerWithEngineBase {
     // proceed, but they do not reset it to done=false at the beginning. Therefore, without calling this after each test
     // case, any tez job that follows a completed mr job will erroneously read done=true and will not proceed.
     ExecMapper.setDone(false);
+  }
+
+  /**
+   * Format version for a test table with a column of the given type, as GEOMETRY needs at least version 3.
+   */
+  protected static int formatVersionFor(Type type, int formatVersion) {
+    return type.typeId() == Type.TypeID.GEOMETRY ? Math.max(3, formatVersion) : formatVersion;
+  }
+
+  protected boolean isSupportedByFileFormat(Type type) {
+    return type.typeId() != Type.TypeID.GEOMETRY || fileFormat != FileFormat.ORC;
   }
 
   protected void validateBasicStats(Table icebergTable, String dbName, String tableName)
