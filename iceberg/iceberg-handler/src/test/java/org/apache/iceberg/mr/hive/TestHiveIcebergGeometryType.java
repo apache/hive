@@ -19,17 +19,26 @@
 
 package org.apache.iceberg.mr.hive;
 
+import java.nio.ByteBuffer;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.stream.Collectors;
+import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.iceberg.FileFormat;
 import org.apache.iceberg.PartitionSpec;
 import org.apache.iceberg.Schema;
 import org.apache.iceberg.Table;
 import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.catalog.TableIdentifier;
+import org.apache.iceberg.data.GenericRecord;
+import org.apache.iceberg.data.IcebergGenerics2;
+import org.apache.iceberg.data.Record;
+import org.apache.iceberg.io.CloseableIterable;
 import org.apache.iceberg.mr.hive.test.TestTables.TestTableType;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableList;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
+import org.apache.iceberg.relocated.com.google.common.collect.Iterables;
 import org.apache.iceberg.types.Types;
 import org.junit.Assert;
 import org.junit.Test;
@@ -88,6 +97,68 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
         "SELECT ST_AsText(ST_GeomFromWKB(CAST(geom AS BINARY))) FROM %s WHERE id = 1", table));
     Assert.assertEquals(1, rows.size());
     Assert.assertEquals("POINT (1 2)", rows.get(0)[0]);
+  }
+
+  @Test
+  public void testGeometryTypeCreatedThroughCatalog() throws Exception {
+    Schema schema = new Schema(
+        optional(1, "id", Types.IntegerType.get()),
+        optional(2, "geom", Types.GeometryType.crs84()),
+        optional(3, "geom_3857", Types.GeometryType.of("EPSG:3857")),
+        optional(4, "info", Types.StructType.of(optional(5, "loc", Types.GeometryType.crs84()))),
+        optional(6, "path", Types.ListType.ofOptional(7, Types.GeometryType.crs84())));
+    TableIdentifier identifier = TableIdentifier.of("default", "geometry_type_catalog");
+
+    Record info = GenericRecord.create(schema.findType("info").asStructType());
+    info.set(0, wkb(POINT_1_2));
+    Record record = GenericRecord.create(schema);
+    record.set(0, 1);
+    record.set(1, wkb(POINT_1_2));
+    record.set(2, wkb(POINT_3_4));
+    record.set(3, info);
+    record.set(4, ImmutableList.of(wkb(POINT_1_2), wkb(POINT_3_4)));
+    Table table = testTables.createIcebergTable(shell.getHiveConf(), identifier.name(), schema, fileFormat,
+        ImmutableMap.of(TableProperties.FORMAT_VERSION, "3"), ImmutableList.of(record));
+
+    Assert.assertEquals(
+        ImmutableList.of("int", "geometry", "geometry('EPSG:3857')", "struct<loc:geometry>", "array<geometry>"),
+        hmsColumnTypes(identifier));
+
+    List<Object[]> rows = shell.executeStatement(String.format(
+        "SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)), hex(CAST(info.loc AS BINARY)), " +
+            "hex(CAST(path[1] AS BINARY)) FROM %s", identifier));
+    Assert.assertEquals(1, rows.size());
+    Assert.assertArrayEquals(new Object[] {1, POINT_1_2, POINT_3_4, POINT_1_2, POINT_3_4}, rows.get(0));
+
+    table.updateSchema().addColumn("geom_4326", Types.GeometryType.of("EPSG:4326")).commit();
+    Assert.assertEquals("geometry('EPSG:4326')", hmsColumnTypes(identifier).get(5));
+
+    shell.executeStatement(String.format(
+        "INSERT INTO %s SELECT 2, CAST(unhex('%s') AS GEOMETRY), CAST(unhex('%s') AS GEOMETRY('EPSG:3857')), " +
+            "named_struct('loc', CAST(unhex('%s') AS GEOMETRY)), array(CAST(unhex('%s') AS GEOMETRY)), " +
+            "CAST(unhex('%s') AS GEOMETRY('EPSG:4326'))",
+        identifier, POINT_3_4, POINT_1_2, POINT_3_4, POINT_1_2, POINT_1_2));
+
+    Record written;
+    try (CloseableIterable<Record> reader = IcebergGenerics2.read(testTables.loadTable(identifier)).build()) {
+      written = Iterables.getOnlyElement(
+          Iterables.filter(reader, row -> Integer.valueOf(2).equals(row.getField("id"))));
+    }
+    Assert.assertEquals(wkb(POINT_3_4), written.getField("geom"));
+    Assert.assertEquals(wkb(POINT_1_2), written.getField("geom_3857"));
+    Assert.assertEquals(wkb(POINT_3_4), ((Record) written.getField("info")).getField("loc"));
+    Assert.assertEquals(ImmutableList.of(wkb(POINT_1_2)), written.getField("path"));
+    Assert.assertEquals(wkb(POINT_1_2), written.getField("geom_4326"));
+  }
+
+  private static ByteBuffer wkb(String hex) {
+    return ByteBuffer.wrap(HexFormat.of().parseHex(hex));
+  }
+
+  private List<String> hmsColumnTypes(TableIdentifier identifier) throws Exception {
+    return shell.metastore().getTable(identifier).getSd().getCols().stream()
+        .map(FieldSchema::getType)
+        .collect(Collectors.toList());
   }
 
   @Test
