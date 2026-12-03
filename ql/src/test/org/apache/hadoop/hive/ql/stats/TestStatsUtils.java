@@ -61,6 +61,7 @@ import org.apache.hadoop.hive.ql.exec.ColumnInfo;
 import org.apache.hadoop.hive.ql.metadata.Hive;
 import org.apache.hadoop.hive.ql.metadata.Partition;
 import org.apache.hadoop.hive.ql.metadata.Table;
+import org.apache.hadoop.hive.ql.metadata.VirtualColumn;
 import org.apache.hadoop.hive.ql.parse.PrunedPartitionList;
 import org.apache.hadoop.hive.ql.plan.ColStatistics;
 import org.apache.hadoop.hive.ql.plan.ColStatistics.Range;
@@ -1083,4 +1084,15 @@ class TestStatsUtils {
     assertEquals(allColumnStats.getFirst(), colStatNotNeededButExists);
   }
 
+  @Test
+  void testVirtualColumnStatsUseTheAvgLengthHint() {
+    ColStatistics partitionKey = StatsUtils.getColStatisticsFromExpression(new HiveConf(),
+        new Statistics(1000, 8000, 0, 0), virtualColumn(VirtualColumn.PARTITION_KEY));
+    assertEquals(8, partitionKey.getAvgColLen());
+    assertEquals(1000, partitionKey.getCountDistint());
+  }
+
+  private static ExprNodeColumnDesc virtualColumn(VirtualColumn column) {
+    return new ExprNodeColumnDesc(column.getTypeInfo(), column.getName(), "t", true);
+  }
 }

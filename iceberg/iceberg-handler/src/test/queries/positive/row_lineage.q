@@ -2,6 +2,10 @@ create table ice_t (id int, name string, balance int) stored by iceberg TBLPROPE
 insert into ice_t values (1, 'aaa', 25),(2, 'bbb', 35),(3, 'ccc', 82),(4, 'ddd', 91);
 select id, name, balance, ROW__LINEAGE__ID, LAST__UPDATED__SEQUENCE__NUMBER from ice_t order by id;
 
+-- Iceberg metadata names resolve to the same virtual columns
+select id, name, balance, `_row_id`, `_last_updated_sequence_number` from ice_t where `_row_id` = 0;
+select id, `_row_id`, `_last_updated_sequence_number` from ice_t where ice_t.`_last_updated_sequence_number` = 1 order by `_row_id`;
+
 update ice_t set balance = 500 where id = 2;
 
 select id, name, balance, ROW__LINEAGE__ID, LAST__UPDATED__SEQUENCE__NUMBER from ice_t order by id;

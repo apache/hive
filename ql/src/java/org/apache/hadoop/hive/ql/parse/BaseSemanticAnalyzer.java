@@ -854,8 +854,10 @@ public abstract class BaseSemanticAnalyzer {
   }
 
   public static void checkColumnName(String columnName) throws SemanticException {
-    if (VirtualColumn.VIRTUAL_COLUMN_NAMES.contains(columnName.toUpperCase())) {
-      throw new SemanticException(ErrorMsg.INVALID_COLUMN_NAME.getMsg(columnName));
+    String name = unescapeIdentifier(columnName);
+    if (VirtualColumn.VIRTUAL_COLUMN_NAMES.contains(name.toUpperCase())
+        || VirtualColumn.VIRTUAL_COLUMN_ALIASES.contains(name.toLowerCase())) {
+      throw new SemanticException(ErrorMsg.INVALID_COLUMN_NAME.getMsg(name));
     }
   }
 

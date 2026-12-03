@@ -75,6 +75,7 @@ public abstract class MultiInsertSqlGenerator {
 
   public abstract List<String> getDeleteValues(Operation operation);
   public abstract List<String> getSortKeys(Operation operation);
+  public abstract List<String> getDistributeKeys(Operation operation);
 
   public String qualify(String columnName) {
     if (isBlank(subQueryAlias)) {
@@ -106,7 +107,8 @@ public abstract class MultiInsertSqlGenerator {
   }
 
   public void appendDeleteBranch(String hintStr) {
-    List<String> deleteValues = getDeleteValues(Operation.DELETE);
+    // only MERGE builds a delete branch here, and its deletes need only the virtual columns
+    List<String> deleteValues = getDeleteValues(Operation.MERGE);
     appendInsertBranch(hintStr, deleteValues);
   }
 
@@ -142,7 +144,17 @@ public abstract class MultiInsertSqlGenerator {
     queryStr.append("\n");
   }
 
+  private void appendDistributeBy(List<String> keys) {
+    if (keys.isEmpty()) {
+      return;
+    }
+    queryStr.append(INDENT).append("DISTRIBUTE BY ");
+    queryStr.append(StringUtils.join(keys, ","));
+    queryStr.append("\n");
+  }
+
   public void appendSortKeys() {
+    appendDistributeBy(getDistributeKeys(Operation.DELETE));
     appendSortBy(getSortKeys(Operation.DELETE));
   }
 
