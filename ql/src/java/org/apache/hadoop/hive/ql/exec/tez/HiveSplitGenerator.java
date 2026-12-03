@@ -38,6 +38,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -110,7 +111,7 @@ public class HiveSplitGenerator extends InputInitializer {
 
   private static final Logger LOG = LoggerFactory.getLogger(HiveSplitGenerator.class);
   // serializes the splits of all vertices the AM initializes at once, one thread per processor at most
-  private static final ExecutorService SPLIT_PROTO_POOL = newSplitProtoPool();
+  private static final ThreadPoolExecutor SPLIT_PROTO_POOL = newSplitProtoPool();
 
   private final DynamicPartitionPruner pruner;
   private Configuration conf;
@@ -542,51 +543,81 @@ public class HiveSplitGenerator extends InputInitializer {
   /**
    * Serializes the splits into their event payloads, the work Tez's InputSplitInfoMem.getSplitsProto does on one
    * thread. A split can take a millisecond to serialize (an Iceberg split carries the delete files of its data
-   * files), so with more than one thread up to that many workers on the shared pool take the next split from a
-   * counter, each split into its own slot.
+   * files), so with more than one thread the calling thread and up to that many minus one helpers on the shared pool
+   * take the next split from a counter, each split into its own slot. The caller works too, so a vertex whose helpers
+   * wait behind the workers of another vertex is never slower than with one thread.
    */
   private List<MRSplitProto> createSplitProtos(InputSplitInfoMem inputSplitInfo) throws IOException {
-    int threads = Math.min(HiveConf.getIntVar(jobConf, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_SERIALIZATION_THREADS),
-        Runtime.getRuntime().availableProcessors());
+    int configured = HiveConf.getIntVar(jobConf, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS);
+    int processors = Runtime.getRuntime().availableProcessors();
+    // new-format (mapreduce) splits need a SerializationFactory, leave them to Tez
     InputSplit[] splits = inputSplitInfo.holdsNewFormatSplits() ? null : inputSplitInfo.getOldFormatSplits();
-    if (threads <= 1 || splits == null || splits.length <= 1) {
+    int threads = splits == null ? 1 : Math.min(Math.min(configured, processors), splits.length);
+    LOG.debug("Serializing {} splits on {} threads (configured: {}, available processors: {}, new format: {})",
+        inputSplitInfo.getNumTasks(), threads, configured, processors, splits == null);
+    if (threads <= 1) {
       return inputSplitInfo.getSplitsProto().getSplitsList();
     }
     MRSplitProto[] protos = new MRSplitProto[splits.length];
     AtomicInteger next = new AtomicInteger();
     try {
-      List<Future<?>> workers = new ArrayList<>();
-      for (int n = 0; n < Math.min(threads, splits.length); n++) {
-        workers.add(SPLIT_PROTO_POOL.submit(() -> {
-          for (int i = next.getAndIncrement(); i < splits.length; i = next.getAndIncrement()) {
-            protos[i] = MRInputHelpers.createSplitProto(splits[i]);
-          }
+      List<FutureTask<Void>> helpers = new ArrayList<>();
+      for (int n = 1; n < threads; n++) {
+        FutureTask<Void> helper = new FutureTask<>(() -> {
+          createNextSplitProtos(splits, protos, next);
           return null;
-        }));
+        });
+        SPLIT_PROTO_POOL.execute(helper);
+        helpers.add(helper);
       }
-      for (Future<?> worker : workers) {
-        worker.get();
+      createNextSplitProtos(splits, protos, next);
+      for (FutureTask<Void> helper : helpers) {
+        // a helper still queued has no split left to take; one that started ends with its current split
+        if (!SPLIT_PROTO_POOL.remove(helper)) {
+          helper.get();
+        }
       }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new InterruptedIOException("Interrupted while serializing the splits");
+      InterruptedIOException interrupted = new InterruptedIOException("Interrupted while serializing the splits");
+      interrupted.initCause(e);
+      throw interrupted;
     } catch (ExecutionException e) {
       Throwables.throwIfInstanceOf(e.getCause(), IOException.class);
       throw new IOException("Failed to serialize the splits", e.getCause());
     } finally {
-      // the workers still running stop after their current split
+      // the helpers still running stop after their current split
       next.set(splits.length);
     }
     return Arrays.asList(protos);
   }
 
-  private static ExecutorService newSplitProtoPool() {
+  /** Serializes the next split until none is left; a failure stops the other workers after their current split. */
+  private static void createNextSplitProtos(InputSplit[] splits, MRSplitProto[] protos, AtomicInteger next)
+      throws IOException {
+    try {
+      for (int i = next.getAndIncrement(); i < splits.length; i = next.getAndIncrement()) {
+        protos[i] = MRInputHelpers.createSplitProto(splits[i]);
+      }
+    } catch (Throwable t) {
+      next.set(splits.length);
+      throw t;
+    }
+  }
+
+  private static ThreadPoolExecutor newSplitProtoPool() {
     int processors = Runtime.getRuntime().availableProcessors();
+    LOG.info("Split serialization pool: up to {} threads (processors available to the JVM)", processors);
     ThreadPoolExecutor pool = new ThreadPoolExecutor(processors, processors, 60L, TimeUnit.SECONDS,
         new LinkedBlockingQueue<>(),
         new ThreadFactoryBuilder().setDaemon(true).setNameFormat("HiveSplitGenerator.SplitProto Thread - #%d").build());
     pool.allowCoreThreadTimeOut(true);
     return pool;
+  }
+
+  @VisibleForTesting
+  static ThreadPoolExecutor getSplitProtoPool() {
+    return SPLIT_PROTO_POOL;
   }
 
   @VisibleForTesting
