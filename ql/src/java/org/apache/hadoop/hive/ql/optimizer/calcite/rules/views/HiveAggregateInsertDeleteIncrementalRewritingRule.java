@@ -89,7 +89,7 @@ import org.apache.hadoop.hive.ql.optimizer.calcite.HiveRelFactories;
  *   WHERE mv.flag AND countStar &lt;&gt; 0
  * INSERT INTO TABLE mv                                       &lt;- (delete the old version of the updated rows
  *   SELECT mv.ROW__ID                                              and the rows of the groups which became empty)
- *   WHERE (mv.flag AND countStar &lt;&gt; 0) OR (mv.flag AND countStar = 0)
+ *   WHERE mv.flag AND (countStar &lt;&gt; 0 OR countStar = 0)
  *   SORT BY mv.ROW__ID
  * INSERT INTO TABLE mv                                       &lt;- (insert new rows into the view)
  *   SELECT source.a, source.b, s, c

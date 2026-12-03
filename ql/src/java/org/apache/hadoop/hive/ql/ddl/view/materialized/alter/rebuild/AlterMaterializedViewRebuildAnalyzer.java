@@ -648,14 +648,20 @@ public class AlterMaterializedViewRebuildAnalyzer extends CalcitePlanner {
     ParseDriver.adaptor.setChild(whereClauseInUpdate, 0, disjuncts.get(Context.DestClausePrefix.UPDATE));
     ASTNode updateDeleteNode = (ASTNode) ParseDriver.adaptor.dupTree(updateInsertNode);
     // 4.2) The rows of the groups which became empty are deleted by the same branch as the old version of the
-    // updated rows, so that all deletes of a data file reach the same DV writer
+    // updated rows, so that all deletes of a data file reach the same DV writer.
+    // (flag AND u) OR (flag AND d) is factored to flag AND (u OR d)
     ASTNode deleteDisjunct = disjuncts.get(Context.DestClausePrefix.DELETE);
     if (deleteDisjunct != null) {
-      ASTNode whereClauseInUpdateDelete = findWhereClause(updateDeleteNode);
+      ASTNode updateDisjunct = disjuncts.get(Context.DestClausePrefix.UPDATE);
+      int updateFlagIndex = findFlagIndex(updateDisjunct);
+      int deleteFlagIndex = findFlagIndex(deleteDisjunct);
       ASTNode orNode = (ASTNode) ParseDriver.adaptor.create(HiveParser.KW_OR, "or");
-      ParseDriver.adaptor.addChild(orNode, whereClauseInUpdateDelete.getChild(0));
-      ParseDriver.adaptor.addChild(orNode, ParseDriver.adaptor.dupTree(deleteDisjunct));
-      ParseDriver.adaptor.setChild(whereClauseInUpdateDelete, 0, orNode);
+      ParseDriver.adaptor.addChild(orNode, ParseDriver.adaptor.dupTree(updateDisjunct.getChild(1 - updateFlagIndex)));
+      ParseDriver.adaptor.addChild(orNode, ParseDriver.adaptor.dupTree(deleteDisjunct.getChild(1 - deleteFlagIndex)));
+      ASTNode andNode = (ASTNode) ParseDriver.adaptor.create(HiveParser.KW_AND, "and");
+      ParseDriver.adaptor.addChild(andNode, ParseDriver.adaptor.dupTree(updateDisjunct.getChild(updateFlagIndex)));
+      ParseDriver.adaptor.addChild(andNode, orNode);
+      ParseDriver.adaptor.setChild(findWhereClause(updateDeleteNode), 0, andNode);
     }
     // 4.3) Adding acid sort columns (ROW__ID in case of native acid query StorageHandler otherwise)
     ASTNode selectNodeInUpdateDelete = (ASTNode) updateDeleteNode.getChild(1);
@@ -750,6 +756,26 @@ public class AlterMaterializedViewRebuildAnalyzer extends CalcitePlanner {
     }
 
     fixUpASTAggregateIncrementalRebuild(subqueryNodeInputROJ, updateNode, disjunctMap, astBuilder);
+  }
+
+  // Returns the index of the flag operand in a disjunct like
+  // and
+  //    .                 <- flag
+  //       TOK_TABLE_OR_COL
+  //          $hdt$_0
+  //       $f3
+  //    <count condition>
+  private int findFlagIndex(ASTNode disjunct) throws SemanticException {
+    if (disjunct.getType() != HiveParser.KW_AND || disjunct.getChildCount() != 2) {
+      throw new SemanticException("AND clause expected in disjunct in incremental rewriting");
+    }
+    if (disjunct.getChild(0).getType() == HiveParser.DOT) {
+      return 0;
+    }
+    if (disjunct.getChild(1).getType() == HiveParser.DOT) {
+      return 1;
+    }
+    throw new SemanticException("Unexpected condition in incremental rewriting");
   }
 
   private ASTNode findWhereClause(ASTNode updateNode) throws SemanticException {
