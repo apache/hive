@@ -27,6 +27,7 @@ import java.util.ListIterator;
 import java.util.Map;
 import java.util.OptionalInt;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Iterables;
@@ -60,8 +61,13 @@ public enum VirtualColumn {
   ROW_POSITION("ROW__POSITION", TypeInfoFactory.longTypeInfo),
   SNAPSHOT_ID("SNAPSHOT__ID", TypeInfoFactory.longTypeInfo),
   PARTITION_NAME("PARTITION__NAME", TypeInfoFactory.stringTypeInfo),
-  ROW_LINEAGE_ID("ROW__LINEAGE__ID", TypeInfoFactory.longTypeInfo),
-  LAST_UPDATED_SEQUENCE_NUMBER("LAST__UPDATED__SEQUENCE__NUMBER", TypeInfoFactory.longTypeInfo),
+  /**
+   * Iceberg v3 row lineage. {@code _row_id} and {@code _last_updated_sequence_number} are the
+   * metadata column names Iceberg and Spark expose to queries.
+   */
+  ROW_LINEAGE_ID("ROW__LINEAGE__ID", TypeInfoFactory.longTypeInfo, "_row_id"),
+  LAST_UPDATED_SEQUENCE_NUMBER("LAST__UPDATED__SEQUENCE__NUMBER", TypeInfoFactory.longTypeInfo,
+      "_last_updated_sequence_number"),
 
   /**
    * GROUPINGID is used with GROUP BY GROUPINGS SETS, ROLLUP and CUBE.
@@ -79,8 +85,21 @@ public enum VirtualColumn {
           PARTITION_NAME.getName(), ROW_LINEAGE_ID.getName(),
           LAST_UPDATED_SEQUENCE_NUMBER.getName());
 
+  /**
+   * Query names that resolve to a virtual column, such as Iceberg's {@code _row_id}.
+   */
+  public static final ImmutableSet<String> VIRTUAL_COLUMN_ALIASES = getAliasNames();
+
   public static final ImmutableMap<String, VirtualColumn> VIRTUAL_COLUMN_NAME_MAP =
        new ImmutableMap.Builder<String, VirtualColumn>().putAll(getColumnNameMap()).build();
+
+  private static ImmutableSet<String> getAliasNames() {
+    ImmutableSet.Builder<String> aliases = ImmutableSet.builder();
+    for (VirtualColumn virtualColumn : values()) {
+      aliases.addAll(virtualColumn.getAliases());
+    }
+    return aliases.build();
+  }
 
   private static Map<String, VirtualColumn> getColumnNameMap() {
     Map<String, VirtualColumn> map = new HashMap<String, VirtualColumn>();
@@ -95,6 +114,7 @@ public enum VirtualColumn {
   private final boolean isHidden;
   private final ObjectInspector oi;
   private final int avgLength;
+  private final ImmutableList<String> aliases;
 
   VirtualColumn(String name, PrimitiveTypeInfo typeInfo) {
     this(name, typeInfo, 0);
@@ -105,16 +125,28 @@ public enum VirtualColumn {
         PrimitiveObjectInspectorFactory.getPrimitiveWritableObjectInspector(typeInfo), avgLength);
   }
 
+  VirtualColumn(String name, PrimitiveTypeInfo typeInfo, String... aliases) {
+    this(name, typeInfo, true,
+        PrimitiveObjectInspectorFactory.getPrimitiveWritableObjectInspector(typeInfo), 0,
+        ImmutableList.copyOf(aliases));
+  }
+
   VirtualColumn(String name, TypeInfo typeInfo, boolean isHidden, ObjectInspector oi) {
     this(name, typeInfo, isHidden, oi, 0);
   }
 
   VirtualColumn(String name, TypeInfo typeInfo, boolean isHidden, ObjectInspector oi, int avgLength) {
+    this(name, typeInfo, isHidden, oi, avgLength, ImmutableList.of());
+  }
+
+  VirtualColumn(String name, TypeInfo typeInfo, boolean isHidden, ObjectInspector oi, int avgLength,
+      ImmutableList<String> aliases) {
     this.name = name;
     this.typeInfo = typeInfo;
     this.isHidden = isHidden;
     this.oi = oi;
     this.avgLength = avgLength;
+    this.aliases = aliases;
   }
 
   /**
@@ -147,6 +179,14 @@ public enum VirtualColumn {
 
   public String getName() {
     return this.name;
+  }
+
+  /**
+   * Additional names that resolve to this column during semantic analysis. They are not a second
+   * physical column, expressions still read {@link #getName()}.
+   */
+  public ImmutableList<String> getAliases() {
+    return aliases;
   }
 
   public boolean isHidden() {
