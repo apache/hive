@@ -5170,6 +5170,24 @@ private void constructOneLBLocationMap(FileStatus fSta,
     return Utilities.replaceTaskId("000000", taskId) + "_0";
   }
 
+  private static String copyFileName(String baseName, int counter, String extensionSuffix) {
+    return baseName + Utilities.COPY_KEYWORD + counter + extensionSuffix;
+  }
+
+  /** Counter already encoded in {@code fileName}, or 0 when it is still the base name. */
+  private static int copyCounter(String baseName, String fileName) {
+    String marker = baseName + Utilities.COPY_KEYWORD;
+    if (!fileName.startsWith(marker)) {
+      return 0;
+    }
+    int start = marker.length();
+    int end = start;
+    while (end < fileName.length() && Character.isDigit(fileName.charAt(end))) {
+      end++;
+    }
+    return end == start ? 0 : Integer.parseInt(fileName.substring(start, end));
+  }
+
   /**
    * Picks the destination {@link Path} for {@link #mvFile}, choosing between a per-query
    * uniqueness-tagged name (on filesystems without atomic rename-if-absent semantics) and the
@@ -5189,7 +5207,8 @@ private void constructOneLBLocationMap(FileStatus fSta,
    * clears the target first.
    */
   private static Path pickDestFilePath(HiveConf conf, FileSystem sourceFs, Path sourcePath, FileSystem destFs,
-                                       Path destDirPath, int taskId, boolean isOverwrite, boolean isRenameAllowed)
+                                       Path destDirPath, int taskId, boolean isOverwrite, boolean isRenameAllowed,
+                                       String previousDestName)
       throws IOException {
 
     final String type = FilenameUtils.getExtension(sourcePath.getName());
@@ -5206,6 +5225,7 @@ private void constructOneLBLocationMap(FileStatus fSta,
     }
 
     // In case of ACID, the file is ORC so the extension is not relevant and should not be inherited.
+    final String extensionSuffix = (taskId == -1 && !type.isEmpty()) ? "." + type : "";
     Path destFilePath = new Path(destDirPath, taskId == -1 ? fullName : name);
 
     final String uniqueCopySuffix =
@@ -5225,38 +5245,38 @@ private void constructOneLBLocationMap(FileStatus fSta,
     }
 
     /*
-     * The below loop may perform bad when the destination file already exists and it has too many _copy_
-     * files as well. A desired approach was to call listFiles() and get a complete list of files from
-     * the destination, and check whether the file exists or not on that list. However, millions of files
-     * could live on the destination directory, and on concurrent situations, this can cause OOM problems.
+     * This loop performs poorly when the destination already has many _copy_ files. Listing the
+     * destination directory and probing that list was considered, but the directory can hold
+     * millions of files, and concurrent listings can exhaust memory. This exists() walk is kept
+     * until a better approach is found.
      *
-     * I'll leave the below loop for now until a better approach is found.
+     * When previousDestName is set, it is the file a rename just failed to move to. The walk
+     * starts at that file and continues forward, so earlier _copy_N names are not checked again.
+     * A null previousDestName starts from the base name.
      */
-    for (int counter = 1; destFs.exists(destFilePath); counter++) {
+    int counter = 0;
+    if (previousDestName != null) {
+      counter = copyCounter(name, previousDestName);
+      destFilePath = new Path(destDirPath, previousDestName);
+    }
+    while (destFs.exists(destFilePath)) {
       if (isOverwrite) {
-        destFs.delete(destFilePath, false);
+        if (!destFs.delete(destFilePath, false)) {
+          throw moveFailure("Unable to delete %2$s to overwrite it with %1$s", sourcePath, destFilePath);
+        }
         break;
       }
-      destFilePath = new Path(destDirPath, name + (Utilities.COPY_KEYWORD + counter) +
-          ((taskId == -1 && !type.isEmpty()) ? "." + type : ""));
+      if (counter == Integer.MAX_VALUE) {
+        throw moveFailure("Unable to rename %s to %s; no free _copy_N name", sourcePath, destFilePath);
+      }
+      counter++;
+      destFilePath = new Path(destDirPath, copyFileName(name, counter, extensionSuffix));
     }
     return destFilePath;
   }
 
-  private static Integer copyCounterEndIndex(String name, String fileName) {
-    String marker = name + Utilities.COPY_KEYWORD;
-    if (!fileName.startsWith(marker)) {
-      return null;
-    }
-    int counterEndIdx = -1;
-    for (int i = marker.length(); i < fileName.length(); i++) {
-      if (!Character.isDigit(fileName.charAt(i))) {
-        break;
-      }
-      counterEndIdx = i;
-    }
-    return counterEndIdx;
-  }
+  // One colliding writer can lose one round. Stop after this many failed renames.
+  private static final int MAX_RENAME_ATTEMPTS = 100;
 
   private static IOException moveFailure(String message, Path sourcePath, Path destFilePath) {
     return new IOException(String.format(message, sourcePath, destFilePath));
@@ -5292,7 +5312,7 @@ private void constructOneLBLocationMap(FileStatus fSta,
                              boolean isSrcLocal, boolean isOverwrite, boolean isRenameAllowed,
                              int taskId) throws IOException {
     Path destFilePath = pickDestFilePath(conf, sourceFs, sourcePath, destFs, destDirPath, taskId, isOverwrite,
-        isRenameAllowed);
+        isRenameAllowed, null);
 
     if (isRenameAllowed) {
       // Filesystems that take the per-query _copy_<tag> name do not use a numeric _copy_N
@@ -5300,38 +5320,15 @@ private void constructOneLBLocationMap(FileStatus fSta,
       if (FileUtils.isNonAtomicRenameFs(destFs)) {
         destFs.rename(sourcePath, destFilePath);
       } else {
-        // HDFS rename returns false (and leaves the source in place) when the destination
-        // already exists. Concurrent inserts can all choose the same name. Overwrite deletes
-        // that file and retries the same name; otherwise advance or introduce _copy_N.
-        String name = taskId == -1 ? FilenameUtils.getBaseName(sourcePath.getName()) : getPathName(taskId);
-        String currentDestFileName = destFilePath.getName();
-        Integer counterEndIdx = copyCounterEndIndex(name, currentDestFileName);
-        int counter;
-        final String prefix = name + Utilities.COPY_KEYWORD;
-        final String suffix;
-        if (counterEndIdx == null) {
-          counter = 0;
-          suffix = currentDestFileName.substring(name.length());
-        } else {
-          counter = counterEndIdx == -1 ? -1
-              : Integer.parseInt(currentDestFileName.substring(prefix.length(), counterEndIdx + 1));
-          suffix = currentDestFileName.substring(counterEndIdx + 1);
-        }
+        // rename returns false and leaves the source in place when the destination already
+        // exists. Ask the picker again, starting at this file so it only moves forward.
+        int attempt = 0;
         while (!destFs.rename(sourcePath, destFilePath)) {
-          if (!destFs.exists(destFilePath) || counter < 0) {
+          if (!destFs.exists(destFilePath) || ++attempt == MAX_RENAME_ATTEMPTS) {
             throw moveFailure("Unable to rename %s to %s; rename returned false", sourcePath, destFilePath);
           }
-          if (isOverwrite) {
-            if (!destFs.delete(destFilePath, false)) {
-              throw moveFailure("Unable to delete %2$s to overwrite it with %1$s", sourcePath, destFilePath);
-            }
-            continue;
-          }
-          if (counter == Integer.MAX_VALUE) {
-            throw moveFailure("Unable to rename %s to %s; no free _copy_N name", sourcePath, destFilePath);
-          }
-          counter++;
-          destFilePath = new Path(destDirPath, prefix + counter + suffix);
+          destFilePath = pickDestFilePath(conf, sourceFs, sourcePath, destFs, destDirPath, taskId, isOverwrite,
+              isRenameAllowed, destFilePath.getName());
           LOG.warn("Rename lost a race with a concurrent writer; retrying as {}", destFilePath.getName());
         }
       }
