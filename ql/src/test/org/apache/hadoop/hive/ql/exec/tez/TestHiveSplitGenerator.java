@@ -23,7 +23,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -180,11 +180,12 @@ public class TestHiveSplitGenerator {
     HiveConf.setIntVar(parallel, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS, 8);
     List<Event> expected = generateEvents(sequential, splits);
 
-    // every pool thread is taken, as by the workers of a large vertex initialized at the same time
-    ThreadPoolExecutor pool = HiveSplitGenerator.getSplitProtoPool();
-    CountDownLatch busy = new CountDownLatch(pool.getMaximumPoolSize());
+    // every pool thread (one per processor) is taken, as by the workers of a large vertex initialized at the same time
+    ExecutorService pool = HiveSplitGenerator.getSplitProtoPool();
+    int poolThreads = Runtime.getRuntime().availableProcessors();
+    CountDownLatch busy = new CountDownLatch(poolThreads);
     CountDownLatch release = new CountDownLatch(1);
-    for (int i = 0; i < pool.getMaximumPoolSize(); i++) {
+    for (int i = 0; i < poolThreads; i++) {
       pool.submit(() -> {
         busy.countDown();
         release.await();
@@ -194,7 +195,6 @@ public class TestHiveSplitGenerator {
     try {
       busy.await();
       assertSameEvents(expected, generateEvents(parallel, splits));
-      Assert.assertTrue("the queued helpers are removed from the pool", pool.getQueue().isEmpty());
     } finally {
       release.countDown();
     }
@@ -214,7 +214,7 @@ public class TestHiveSplitGenerator {
       }
     };
     IOException e = Assert.assertThrows(IOException.class, () -> generateEvents(conf, splits));
-    Assert.assertEquals("Cannot serialize split 7", e.getMessage());
+    Assert.assertEquals("Cannot serialize split 7", e.getCause().getMessage());
 
     // the shared pool serializes the next vertex
     Assert.assertEquals(11, generateEvents(conf, getSplits(10)).size());
