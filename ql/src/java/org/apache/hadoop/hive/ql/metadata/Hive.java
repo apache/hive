@@ -5190,21 +5190,22 @@ private void constructOneLBLocationMap(FileStatus fSta,
 
   /**
    * Picks the destination {@link Path} for {@link #mvFile}, choosing between a per-query
-   * uniqueness-tagged name (on filesystems without atomic rename-if-absent semantics) and the
-   * legacy {@code _copy_N} counter-based picker.
+   * uniqueness-tagged name, used when {@link FileUtils#isNonAtomicRenameFs(FileSystem)} is true,
+   * and the legacy {@code _copy_N} counter-based picker.
    *
-   * <p>On file systems without atomic rename-if-absent semantics (e.g. S3), two concurrent inserts
-   * targeting the same new dynamic partition race in the counter-based picker below: their
-   * {@code exists()} probes both fire before either PUT commits, both rename to the same final
-   * key, and the second PUT silently overwrites the first (last writer wins, no error surfaces).
-   * To eliminate the collision, on such filesystems we skip the counter-based {@code _copy_N}
-   * picker entirely and use a per-query uniqueness tag (8-hex derived from {@code hive.query.id})
-   * as the copy suffix, so two concurrent writers rename to distinct keys.
+   * <p>Rename on a NonAtomicRenameFs is a client-side copy followed by a delete, and that sequence
+   * is not atomic-if-absent. Two concurrent inserts targeting the same new dynamic partition can
+   * both observe the destination as absent, then both copy to the same name. The later copy
+   * replaces the earlier one and no error is returned. The {@code exists()} walk below does not
+   * close that window, so a NonAtomicRenameFs skips it and uses a per-query uniqueness tag (8-hex
+   * derived from {@code hive.query.id}) as the copy suffix. Two concurrent writers then rename to
+   * distinct keys.
    *
    * <p>The uniqueness-tag path is only taken in the non-ACID rename branch
    * ({@code taskId == -1 && isRenameAllowed && !isOverwrite}): ACID writers already own unique
-   * taskIds, copy/copyFromLocal do not race on the destination filename, and overwrite explicitly
-   * clears the target first.
+   * taskIds, copy/copyFromLocal do not race on the destination filename, and overwrite deletes the
+   * target before the move. {@link #mvFile} still renames only once for every NonAtomicRenameFs,
+   * including when this tag is not applied.
    */
   private static Path pickDestFilePath(HiveConf conf, FileSystem sourceFs, Path sourcePath, FileSystem destFs,
                                        Path destDirPath, int taskId, boolean isOverwrite, boolean isRenameAllowed,
@@ -5237,9 +5238,9 @@ private void constructOneLBLocationMap(FileStatus fSta,
             : null;
 
     if (uniqueCopySuffix != null && !uniqueCopySuffix.isEmpty()) {
-      // Unstable-rename FS: use `name_copy_<tag>` unconditionally as the destination. No
-      // exists()-probe loop, no _copy_N counter — the per-query tag alone is enough to keep
-      // concurrent writers from colliding, and ParsedOutputFileName recognizes the shape.
+      // NonAtomicRenameFs: use name_copy_<tag> with no exists() probe and no _copy_N counter.
+      // The per-query tag keeps concurrent writers on distinct names, and ParsedOutputFileName
+      // recognizes the shape.
       return new Path(destDirPath, name + Utilities.COPY_KEYWORD + uniqueCopySuffix +
           (!type.isEmpty() ? "." + type : ""));
     }
@@ -5261,6 +5262,8 @@ private void constructOneLBLocationMap(FileStatus fSta,
     }
     while (destFs.exists(destFilePath)) {
       if (isOverwrite) {
+        // Last writer wins. Delete this name, including a file another writer just published,
+        // and reuse it. A failed rename of that same name stops after MAX_RENAME_ATTEMPTS.
         if (!destFs.delete(destFilePath, false)) {
           throw moveFailure("Unable to delete %2$s to overwrite it with %1$s", sourcePath, destFilePath);
         }
@@ -5295,6 +5298,14 @@ private void constructOneLBLocationMap(FileStatus fSta,
    *   is an integer starting from 1.
    * </p>
    *
+   * <p>
+   *   When {@link FileSystem#rename(Path, Path)} returns false and the destination already exists, a numeric
+   *   {@code _copy_N} name is retried with the next counter, up to {@link #MAX_RENAME_ATTEMPTS} times. That retry is
+   *   not used for a {@link FileUtils#isNonAtomicRenameFs(FileSystem) NonAtomicRenameFs}: those rename once, and a
+   *   false return fails the move. Another {@code exists()} walk there can lose the copy-then-delete race, where
+   *   both writers miss the destination and the later copy replaces the earlier one.
+   * </p>
+   *
    * @param conf the {@link HiveConf} to use if copying data
    * @param sourceFs the {@link FileSystem} where the source file exists
    * @param sourcePath the {@link Path} to move
@@ -5315,13 +5326,17 @@ private void constructOneLBLocationMap(FileStatus fSta,
         isRenameAllowed, null);
 
     if (isRenameAllowed) {
-      // Filesystems that take the per-query _copy_<tag> name do not use a numeric _copy_N
-      // counter. Parsing that tag as a counter throws or rewrites the name, so rename once.
+      // A NonAtomicRenameFs renames once, including when the per-query tag was not applied.
+      // A tagged name must not be fed back through the numeric counter, and another exists()
+      // walk can lose the copy-then-delete race. A false return fails the move.
       if (FileUtils.isNonAtomicRenameFs(destFs)) {
-        destFs.rename(sourcePath, destFilePath);
+        if (!destFs.rename(sourcePath, destFilePath)) {
+          throw moveFailure("Unable to rename %s to %s; rename returned false", sourcePath, destFilePath);
+        }
       } else {
         // rename returns false and leaves the source in place when the destination already
         // exists. Ask the picker again, starting at this file so it only moves forward.
+        // Overwrite comes back with that same name. Stop after MAX_RENAME_ATTEMPTS.
         int attempt = 0;
         while (!destFs.rename(sourcePath, destFilePath)) {
           if (!destFs.exists(destFilePath) || ++attempt == MAX_RENAME_ATTEMPTS) {
