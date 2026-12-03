@@ -35,18 +35,18 @@ POSTHOOK: type: QUERY
 POSTHOOK: Input: default@ice_t
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1	aaa	25	0	1
-PREHOOK: query: select id from ice_t where ice_t.`_last_updated_sequence_number` = 1 order by id
+PREHOOK: query: select id, `_row_id`, `_last_updated_sequence_number` from ice_t where ice_t.`_last_updated_sequence_number` = 1 order by `_row_id`
 PREHOOK: type: QUERY
 PREHOOK: Input: default@ice_t
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: select id from ice_t where ice_t.`_last_updated_sequence_number` = 1 order by id
+POSTHOOK: query: select id, `_row_id`, `_last_updated_sequence_number` from ice_t where ice_t.`_last_updated_sequence_number` = 1 order by `_row_id`
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@ice_t
 POSTHOOK: Output: hdfs://### HDFS PATH ###
-1
-2
-3
-4
+1	0	1
+2	1	1
+3	2	1
+4	3	1
 PREHOOK: query: update ice_t set balance = 500 where id = 2
 PREHOOK: type: QUERY
 PREHOOK: Input: default@ice_t

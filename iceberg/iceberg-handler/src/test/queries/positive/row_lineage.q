@@ -4,7 +4,7 @@ select id, name, balance, ROW__LINEAGE__ID, LAST__UPDATED__SEQUENCE__NUMBER from
 
 -- Iceberg metadata names resolve to the same virtual columns
 select id, name, balance, `_row_id`, `_last_updated_sequence_number` from ice_t where `_row_id` = 0;
-select id from ice_t where ice_t.`_last_updated_sequence_number` = 1 order by id;
+select id, `_row_id`, `_last_updated_sequence_number` from ice_t where ice_t.`_last_updated_sequence_number` = 1 order by `_row_id`;
 
 update ice_t set balance = 500 where id = 2;
 
