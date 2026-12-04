@@ -224,7 +224,7 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
 
             if (totalSize >= 0) { // add the merge job
               if (manifestFilePresent) {
-                setupWorkWhenUsingManifestFile(work, manifestFilePaths, dirPath, true);
+                setupWorkWhenUsingManifestFile(conf, work, manifestFilePaths, dirPath, true);
               }
               setupMapRedWork(conf, work, trgtSize, totalSize);
               resTsks.add(mrTask);
@@ -297,7 +297,7 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
       // Get the list of files from manifest file.
       List<FileStatus> fileStatuses = getManifestFilePaths(conf, dirPath);
       // Setup the work to include all the files present in the manifest.
-      setupWorkWhenUsingManifestFile(work, fileStatuses, dirPath, false);
+      setupWorkWhenUsingManifestFile(conf, work, fileStatuses, dirPath, false);
       parentDirToFile = getParentDirToFileMap(fileStatuses);
       statusList = Lists.newArrayList(parentDirToFile.keySet());
     } else if (useCustomStorageHandler) {
@@ -332,6 +332,8 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
     // list of paths that don't need to merge but need to move to the dest location
     List<Path> toMove = new ArrayList<>();
     List<Path> toMerge = new ArrayList<>();
+    // statuses behind toMerge when the files are known individually (manifest / storage handler)
+    List<FileStatus> toMergeFiles = new ArrayList<>();
     for (int i = 0; i < status.length; ++i) {
       long len;
       if (manifestFilePresent || useCustomStorageHandler) {
@@ -355,6 +357,7 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
         if (manifestFilePresent || useCustomStorageHandler) {
           toMerge.addAll(parentDirToFile.get(status[i])
               .stream().map(FileStatus::getPath).collect(Collectors.toList()));
+          toMergeFiles.addAll(parentDirToFile.get(status[i]));
         } else {
           toMerge.add(status[i].getPath());
         }
@@ -370,6 +373,12 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
         toMerge.addAll(work.getInputPaths());
       }
       work.setInputPaths(toMerge);
+      if (manifestFilePresent && HiveConf.getBoolVar(conf, HiveConf.ConfVars.HIVE_BLOBSTORE_MANIFEST_LENGTHS_ENABLED)) {
+        // Blob-store manifest only (the storage-handler path is not blob-store specific and is left
+        // as it was). Hand the known lengths to split generation; paths without one (pre-existing
+        // input paths above) simply make the AM fall back to listing.
+        work.setInputFileLengths(toInputFileLengths(toMergeFiles));
+      }
       // add the merge MR job
       setupMapRedWork(conf, work, trgtSize, totalSize);
 
@@ -540,7 +549,32 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
     return -1;
   }
 
-  private void setupWorkWhenUsingManifestFile(MapWork mapWork, List<FileStatus> fileStatuses, Path dirPath,
+  /**
+   * Maps each regular file to its length, for {@link MapWork#setInputFileLengths}. With these on the
+   * plan, {@code CombineHiveInputFormat} in the AM builds the file list for split generation from
+   * the plan instead of calling getFileStatus once per file, which on an object store is one HTTP
+   * round trip each (5 to 7 s for 800 files).
+   */
+  @VisibleForTesting
+  static Map<Path, Long> toInputFileLengths(List<FileStatus> fileStatuses) {
+    Map<Path, Long> lengths = new LinkedHashMap<>(fileStatuses.size());
+    for (FileStatus fileStatus : fileStatuses) {
+      if (fileStatus.isFile()) {
+        lengths.put(fileStatus.getPath(), fileStatus.getLen());
+      }
+    }
+    return lengths;
+  }
+
+  /**
+   * Points the merge MapWork at the files named in the blob-store manifest: aliases and partition
+   * info move from {@code dirPath} to its temp directory (where the files physically are), and at
+   * table level the files themselves become the input paths, together with their lengths so the
+   * AM needs no file system call to generate splits (unless
+   * {@code hive.blobstore.manifest.lengths.enabled} is off, in which case the AM lists as before).
+   */
+  @VisibleForTesting
+  void setupWorkWhenUsingManifestFile(HiveConf conf, MapWork mapWork, List<FileStatus> fileStatuses, Path dirPath,
                                               boolean isTblLevel) {
     Map<String, Operator<? extends OperatorDesc>> aliasToWork = mapWork.getAliasToWork();
     Map<Path, PartitionDesc> pathToPartitionInfo = mapWork.getPathToPartitionInfo();
@@ -564,6 +598,9 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
           .filter(FileStatus::isFile)
           .map(FileStatus::getPath).collect(Collectors.toList());
       mapWork.setInputPaths(inputPaths);
+      if (HiveConf.getBoolVar(conf, HiveConf.ConfVars.HIVE_BLOBSTORE_MANIFEST_LENGTHS_ENABLED)) {
+        mapWork.setInputFileLengths(toInputFileLengths(fileStatuses));
+      }
     }
     mapWork.setUseInputPathsDirectly(true);
   }

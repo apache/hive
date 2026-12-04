@@ -19,6 +19,7 @@
 package org.apache.hadoop.hive.ql.plan;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -138,5 +139,87 @@ public class TestConditionalResolverMergeFiles {
       assertTrue(key.isDirectory());
       assertTrue(key.getPath().equals(p1) || key.getPath().equals(p2));
     }
+  }
+
+  @Test
+  public void testToInputFileLengthsSkipsDirectories() {
+    Path dir = new Path("s3a://bucket/db/t/_tmp.-ext-10002");
+    Path f0 = new Path(dir, "000000_0");
+    Path f1 = new Path(dir, "000001_0");
+    List<FileStatus> statuses = Arrays.asList(
+        new FileStatus(10, false, 0, 0, 0, f0),
+        new FileStatus(0, true, 0, 0, 0, dir),
+        new FileStatus(0, false, 0, 0, 0, f1));
+
+    Map<Path, Long> lengths = ConditionalResolverMergeFiles.toInputFileLengths(statuses);
+
+    assertEquals(2, lengths.size());
+    assertEquals(Long.valueOf(10), lengths.get(f0));
+    assertEquals(Long.valueOf(0), lengths.get(f1));
+    assertFalse(lengths.containsKey(dir));
+  }
+
+  @Test
+  public void testSetupWorkWhenUsingManifestFileAtTableLevelRecordsFilesAndLengths() {
+    Path dir = new Path("s3a://bucket/db/t/-ext-10002");
+    Path tmpDir = Utilities.toTempPath(dir);
+    Path f0 = new Path(tmpDir, "000000_0");
+    Path f1 = new Path(tmpDir, "000001_0");
+    List<FileStatus> manifestFiles = Arrays.asList(
+        new FileStatus(1000, false, 0, 0, 0, f0),
+        new FileStatus(2500, false, 0, 0, 0, f1));
+    MapWork work = new MapWork();
+    work.addPathToAlias(dir, dir.toString());
+    work.addPathToPartitionInfo(dir, new PartitionDesc(new TableDesc(), null));
+
+    resolver.setupWorkWhenUsingManifestFile(new HiveConf(), work, manifestFiles, dir, true);
+
+    // the files, not the directory, are the inputs; their lengths travel with the plan
+    assertTrue(work.isUseInputPathsDirectly());
+    assertEquals(Arrays.asList(f0, f1), work.getInputPaths());
+    assertEquals(2, work.getInputFileLengths().size());
+    assertEquals(Long.valueOf(1000), work.getInputFileLengths().get(f0));
+    assertEquals(Long.valueOf(2500), work.getInputFileLengths().get(f1));
+    // aliases and partition info now point at the temp directory where the files physically are
+    assertTrue(work.getPathToAliases().containsKey(tmpDir));
+    assertFalse(work.getPathToAliases().containsKey(dir));
+    assertTrue(work.getPathToPartitionInfo().containsKey(tmpDir));
+    assertFalse(work.getPathToPartitionInfo().containsKey(dir));
+  }
+
+  @Test
+  public void testSetupWorkWhenUsingManifestFileAtPartitionLevelLeavesInputPathsToCaller() {
+    Path dir = new Path("s3a://bucket/db/t/-ext-10002");
+    Path tmpDir = Utilities.toTempPath(dir);
+    List<FileStatus> manifestFiles = Arrays.asList(
+        new FileStatus(1000, false, 0, 0, 0, new Path(tmpDir, "part=1/000000_0")));
+    MapWork work = new MapWork();
+    work.addPathToAlias(dir, dir.toString());
+
+    resolver.setupWorkWhenUsingManifestFile(new HiveConf(), work, manifestFiles, dir, false);
+
+    assertTrue(work.isUseInputPathsDirectly());
+    assertEquals(null, work.getInputPaths());
+    assertEquals(null, work.getInputFileLengths());
+    assertTrue(work.getPathToAliases().containsKey(tmpDir));
+  }
+
+  @Test
+  public void testSetupWorkWhenUsingManifestFileKillSwitchLeavesLengthsOff() {
+    HiveConf conf = new HiveConf();
+    conf.setBoolVar(HiveConf.ConfVars.HIVE_BLOBSTORE_MANIFEST_LENGTHS_ENABLED, false);
+    Path dir = new Path("s3a://bucket/db/t/-ext-10002");
+    Path tmpDir = Utilities.toTempPath(dir);
+    Path f0 = new Path(tmpDir, "000000_0");
+    List<FileStatus> manifestFiles = Arrays.asList(new FileStatus(1000, false, 0, 0, 0, f0));
+    MapWork work = new MapWork();
+    work.addPathToAlias(dir, dir.toString());
+
+    resolver.setupWorkWhenUsingManifestFile(conf, work, manifestFiles, dir, true);
+
+    // same inputs as before the change, so the AM lists them as before
+    assertTrue(work.isUseInputPathsDirectly());
+    assertEquals(Arrays.asList(f0), work.getInputPaths());
+    assertEquals(null, work.getInputFileLengths());
   }
 }
