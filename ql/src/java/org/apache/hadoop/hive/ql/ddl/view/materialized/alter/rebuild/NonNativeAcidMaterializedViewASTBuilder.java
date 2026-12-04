@@ -30,7 +30,6 @@ import org.apache.hadoop.hive.ql.parse.ParseDriver;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 public class NonNativeAcidMaterializedViewASTBuilder extends MaterializedViewASTBuilder {
   private final Table mvTable;
@@ -43,7 +42,7 @@ public class NonNativeAcidMaterializedViewASTBuilder extends MaterializedViewAST
   public List<ASTNode> createDeleteSelectNodes(String tableName) {
     return wrapIntoSelExpr(deleteSelectColumns()
             .stream().map(column -> createQualifiedColumnNode(tableName, column))
-            .collect(Collectors.toList()));
+            .toList());
   }
 
   @Override
@@ -74,9 +73,16 @@ public class NonNativeAcidMaterializedViewASTBuilder extends MaterializedViewAST
   }
 
   @Override
-  protected List<ASTNode> createAcidSortNodesInternal(String tableName) {
+  public List<ASTNode> createAcidSortNodes(String tableName) {
     return mvTable.getStorageHandler().acidSortColumns(mvTable, Context.Operation.DELETE).stream()
             .map(fieldSchema -> createQualifiedColumnNode(tableName, fieldSchema.getName()))
-            .collect(Collectors.toList());
+            .toList();
+  }
+
+  @Override
+  public List<ASTNode> createAcidDistributeNodes(String tableName) {
+    return mvTable.getStorageHandler().acidDistributeColumns(mvTable, Context.Operation.DELETE).stream()
+            .map(fieldSchema -> createQualifiedColumnNode(tableName, fieldSchema.getName()))
+            .toList();
   }
 }
