@@ -162,8 +162,8 @@ public class HiveVectorizedReader {
       long start = task.start();
       long length = task.length();
 
-      // TODO: Iceberg currently does not track the last modification time of a file. Until that's added,
-      // we need to set Long.MIN_VALUE as last modification time in the fileId triplet.
+      // Iceberg data files are never rewritten in place, so the path and size identify one, and the key needs no
+      // modification time.
       SyntheticFileId fileId = new SyntheticFileId(path, task.file().fileSizeInBytes(), Long.MIN_VALUE);
       fileId.toJobConf(job);
       RecordReader<NullWritable, VectorizedRowBatch> recordReader = null;

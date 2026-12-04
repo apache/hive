@@ -19,6 +19,8 @@
 
 package org.apache.hadoop.hive.llap.io.api.impl;
 
+import static org.apache.hadoop.fs.Options.OpenFileOptions.FS_OPTION_OPENFILE_LENGTH;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -35,6 +37,7 @@ import javax.management.ObjectName;
 import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.FutureDataInputStreamBuilder;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.io.CacheTag;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBufferOrBuffers;
@@ -90,6 +93,7 @@ import org.apache.hadoop.hive.llap.metrics.LlapDaemonIOMetrics;
 import org.apache.hadoop.hive.llap.metrics.MetricsUtils;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.io.LlapCacheOnlyInputFormatInterface;
+import org.apache.hadoop.hive.ql.io.SyntheticFileId;
 import org.apache.hadoop.hive.ql.io.orc.OrcSplit;
 import org.apache.hadoop.hive.ql.io.orc.encoded.IoTrace;
 import org.apache.hadoop.hive.ql.io.orc.OrcInputFormat;
@@ -574,11 +578,6 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
       return cvp;
     }
 
-    /**
-     * Reads the file's tail once. The footer length sits in the last 8 bytes and the footer itself is
-     * almost always inside the same range, so a miss costs one read rather than a 4 byte read followed
-     * by the footer.
-     */
     @Override
     public MemoryBufferOrBuffers getFooterBuffersFromCache(Path path, JobConf conf, @Nullable CacheTag tag,
         @Nullable Object fileKey, @Nullable BooleanRef cacheHit) throws IOException {
@@ -602,10 +601,29 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
       } else {
         throwIfCacheOnlyRead(isReadCacheOnly);
       }
+      return readAndCacheFooter(path, conf, tag, fileKey);
+    }
 
+    /**
+     * Reads the file's tail once and caches the footer from it. The last 8 bytes hold the footer length and the
+     * magic, and the footer itself is almost always inside the same range, so a miss costs one read rather than a
+     * 4 byte read followed by the footer.
+     */
+    private MemoryBufferOrBuffers readAndCacheFooter(Path path, JobConf conf, @Nullable CacheTag tag,
+        @Nullable Object fileKey) throws IOException {
       final FileSystem fs = path.getFileSystem(conf);
-      final FileStatus stat = fs.getFileStatus(path);
-      final long length = stat.getLen();
+      final FutureDataInputStreamBuilder builder = fs.openFile(path);
+      final long length;
+      if (fileKey instanceof SyntheticFileId syntheticKey) {
+        // A synthetic key holds the file's length, so the read needs no status lookup, which is a HEAD on S3A.
+        length = syntheticKey.getLength();
+        builder.optLong(FS_OPTION_OPENFILE_LENGTH, length);
+      } else {
+        FileStatus stat = fs.getFileStatus(path);
+        length = stat.getLen();
+        // The status spares S3A the HEAD that open() issues to learn the length.
+        builder.withFileStatus(stat);
+      }
       final int trailerSize = ParquetFooterInputFromCache.FOOTER_LENGTH_SIZE + ParquetFileWriter.MAGIC.length;
       // The checks of ParquetFileReader.readFooter, before anything is cached.
       if (length < ParquetFileWriter.MAGIC.length + trailerSize) {
@@ -614,8 +632,7 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
 
       // To avoid reading the footer twice, we will cache it first and then read from cache.
       // Parquet calls protobuf methods directly on the stream and we can't get bytes after the fact.
-      // The status spares S3A the HEAD that open() issues to learn the length.
-      FSDataInputStream in = FutureIO.awaitFuture(fs.openFile(path).withFileStatus(stat).build());
+      FSDataInputStream in = FutureIO.awaitFuture(builder.build());
       try (SeekableInputStream stream = HadoopStreams.wrap(in)) {
         int tailLength = (int) Math.min(length, FOOTER_READ_BYTES);
         byte[] tail = new byte[tailLength];
@@ -623,8 +640,8 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
         stream.readFully(tail);
         byte[] magic = Arrays.copyOfRange(tail, tailLength - ParquetFileWriter.MAGIC.length, tailLength);
         if (!Arrays.equals(ParquetFileWriter.MAGIC, magic) && !Arrays.equals(ParquetFileWriter.EFMAGIC, magic)) {
-          throw new IOException(path + " is not a Parquet file: expected magic number at tail "
-              + Arrays.toString(ParquetFileWriter.MAGIC) + " but found " + Arrays.toString(magic));
+          throw new IOException(path + " is not a Parquet file. Expected magic number at tail, but found "
+              + Arrays.toString(magic));
         }
         int footerLength = BytesUtils.readIntLittleEndian(tail, tailLength - trailerSize);
         long footerIndex = length - trailerSize - footerLength;
@@ -636,6 +653,7 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
 
         LOG.debug("Caching the footer of length {} for {}", footerLength, fileKey);
         // Note: we don't pass in isStopped here - this is not on an IO thread.
+        MemoryBufferOrBuffers footerData;
         if (footerStart >= 0) {
           footerData = fileMetadataCache.putFileMetadata(fileKey, footerLength,
               new ByteArrayInputStream(tail, footerStart, footerLength), tag, null);

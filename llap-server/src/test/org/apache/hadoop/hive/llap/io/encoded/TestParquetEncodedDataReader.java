@@ -115,6 +115,7 @@ import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatchCtx;
 import org.apache.hadoop.hive.ql.io.IOConstants;
 import org.apache.hadoop.hive.ql.io.LlapCacheOnlyInputFormatInterface;
+import org.apache.hadoop.hive.ql.io.SyntheticFileId;
 import org.apache.hadoop.hive.ql.io.orc.encoded.CacheChunk;
 import org.apache.hadoop.hive.ql.io.orc.encoded.Consumer;
 import org.apache.hadoop.hive.ql.io.parquet.read.DataWritableReadSupport;
@@ -566,6 +567,29 @@ public class TestParquetEncodedDataReader {
     assertEquals(1, CountingFileSystem.SEEKS.get());
   }
 
+  /** A synthetic file key holds the file's length, so a footer read under it looks up no status for the length. */
+  @Test
+  public void testFooterUnderSyntheticKeySkipsStatusLookup() throws Exception {
+    Path copy = new Path(tmpDir.toString(), "synthetic-key.parquet");
+    FileSystem local = FileSystem.getLocal(daemonConf);
+    local.copyFromLocalFile(false, true, file, copy);
+    CountingFileSystem.reset();
+    LlapProxy.getIo().parquet().getFooterBuffersFromCache(copy, countingJob(), null, "status-footer", null);
+    int lookupsWithoutLength = CountingFileSystem.STATUS_LOOKUPS.get();
+
+    CountingFileSystem.reset();
+    MemoryBufferOrBuffers footerData = LlapProxy.getIo().parquet().getFooterBuffersFromCache(
+        copy, countingJob(), null, new SyntheticFileId(local.getFileStatus(copy)), null);
+    assertEquals(lookupsWithoutLength - 1, CountingFileSystem.STATUS_LOOKUPS.get());
+    assertEquals(1, CountingFileSystem.SEEKS.get());
+    ParquetMetadata cached = ParquetFileReader.readFooter(
+        new ParquetFooterInputFromCache(footerData), ParquetMetadataConverter.NO_FILTER);
+    ParquetMetadata expected = ParquetFileReader.readFooter(
+        HadoopInputFile.fromPath(copy, daemonConf), ParquetMetadataConverter.NO_FILTER);
+    assertEquals(expected.getFileMetaData().getSchema(), cached.getFileMetaData().getSchema());
+    assertEquals(expected.getBlocks().toString(), cached.getBlocks().toString());
+  }
+
   private static JobConf countingJob() {
     JobConf job = new JobConf(daemonConf);
     job.set("fs.file.impl", CountingFileSystem.class.getName());
@@ -625,7 +649,7 @@ public class TestParquetEncodedDataReader {
   public void testFooterOfANonParquetFileIsRefusedUncached() throws Exception {
     byte[] noMagic = new byte[1000];
     noMagic[999] = 'X';
-    assertFooterRefused(tmpFile("no-magic.parquet", noMagic), "expected magic number");
+    assertFooterRefused(tmpFile("no-magic.parquet", noMagic), "Expected magic number");
     byte[] footerOutside = new byte[1000];
     // a footer length of 2000 bytes before "PAR1", in a 1000-byte file
     footerOutside[992] = (byte) 0xD0;
@@ -1543,12 +1567,23 @@ public class TestParquetEncodedDataReader {
     return out;
   }
 
-  /** A local file system that counts the positions read from Parquet files, one request each on an object store. */
+  /**
+   * A local file system that counts the status lookups and the positions read from Parquet files, one request each on
+   * an object store.
+   */
   public static class CountingFileSystem extends RawLocalFileSystem {
+    static final AtomicInteger STATUS_LOOKUPS = new AtomicInteger();
     static final AtomicInteger SEEKS = new AtomicInteger();
 
     static void reset() {
+      STATUS_LOOKUPS.set(0);
       SEEKS.set(0);
+    }
+
+    @Override
+    public FileStatus getFileStatus(Path path) throws IOException {
+      STATUS_LOOKUPS.incrementAndGet();
+      return super.getFileStatus(path);
     }
 
     @Override
