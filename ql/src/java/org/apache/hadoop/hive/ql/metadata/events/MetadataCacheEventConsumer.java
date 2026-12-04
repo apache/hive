@@ -80,35 +80,35 @@ public class MetadataCacheEventConsumer implements EventConsumer {
 
   private void handle(NotificationEvent event) throws ReflectiveOperationException {
     switch (event.getEventType()) {
-    case MessageBuilder.CREATE_TABLE_EVENT, MessageBuilder.DROP_TABLE_EVENT, MessageBuilder.ADD_PARTITION_EVENT,
-        MessageBuilder.ALTER_PARTITION_EVENT, MessageBuilder.ALTER_PARTITIONS_EVENT,
-        MessageBuilder.DROP_PARTITION_EVENT, MessageBuilder.INSERT_EVENT, MessageBuilder.UPDATE_TBL_COL_STAT_EVENT,
-        MessageBuilder.DELETE_TBL_COL_STAT_EVENT, MessageBuilder.UPDATE_PART_COL_STAT_EVENT,
-        MessageBuilder.UPDATE_PART_COL_STAT_EVENT_BATCH, MessageBuilder.DELETE_PART_COL_STAT_EVENT,
-        MessageBuilder.ADD_PRIMARYKEY_EVENT, MessageBuilder.ADD_UNIQUECONSTRAINT_EVENT,
-        MessageBuilder.ADD_NOTNULLCONSTRAINT_EVENT, MessageBuilder.ADD_DEFAULTCONSTRAINT_EVENT,
-        MessageBuilder.ADD_CHECKCONSTRAINT_EVENT, MessageBuilder.DROP_CONSTRAINT_EVENT,
-        MessageBuilder.COMMIT_COMPACTION_EVENT, MessageBuilder.RELOAD_EVENT -> invalidateTable(event);
-    case MessageBuilder.ALTER_TABLE_EVENT -> handleAlterTable(event);
-    case MessageBuilder.ADD_FOREIGNKEY_EVENT -> handleAddForeignKey(event);
-    case MessageBuilder.CREATE_DATABASE_EVENT, MessageBuilder.ALTER_DATABASE_EVENT,
-        MessageBuilder.DROP_DATABASE_EVENT -> invalidateDatabase(event);
-    // The data of transactional tables is cached by write ids; only their Table objects are by version
-    case MessageBuilder.COMMIT_TXN_EVENT -> handleCommitTxn(event);
-    case MessageBuilder.ABORT_TXN_EVENT, MessageBuilder.OPEN_TXN_EVENT, MessageBuilder.ALLOC_WRITE_ID_EVENT,
-        MessageBuilder.ACID_WRITE_EVENT, MessageBuilder.BATCH_ACID_WRITE_EVENT, MessageBuilder.CREATE_FUNCTION_EVENT,
-        MessageBuilder.DROP_FUNCTION_EVENT, MessageBuilder.CREATE_ISCHEMA_EVENT, MessageBuilder.ALTER_ISCHEMA_EVENT,
-        MessageBuilder.DROP_ISCHEMA_EVENT, MessageBuilder.ADD_SCHEMA_VERSION_EVENT,
-        MessageBuilder.ALTER_SCHEMA_VERSION_EVENT, MessageBuilder.DROP_SCHEMA_VERSION_EVENT,
-        MessageBuilder.CREATE_CATALOG_EVENT, MessageBuilder.ALTER_CATALOG_EVENT, MessageBuilder.DROP_CATALOG_EVENT,
-        MessageBuilder.CREATE_DATACONNECTOR_EVENT, MessageBuilder.ALTER_DATACONNECTOR_EVENT,
-        MessageBuilder.DROP_DATACONNECTOR_EVENT, MessageBuilder.CONFIG_CHANGE_EVENT -> {
-      // nothing the cache holds
-    }
-    default -> {
-      LOG.warn("Unknown notification event type {}, invalidating the whole metadata cache", event.getEventType());
-      registry.invalidateAll();
-    }
+      case MessageBuilder.CREATE_TABLE_EVENT, MessageBuilder.DROP_TABLE_EVENT, MessageBuilder.ADD_PARTITION_EVENT,
+          MessageBuilder.ALTER_PARTITION_EVENT, MessageBuilder.ALTER_PARTITIONS_EVENT,
+          MessageBuilder.DROP_PARTITION_EVENT, MessageBuilder.INSERT_EVENT, MessageBuilder.UPDATE_TBL_COL_STAT_EVENT,
+          MessageBuilder.DELETE_TBL_COL_STAT_EVENT, MessageBuilder.UPDATE_PART_COL_STAT_EVENT,
+          MessageBuilder.UPDATE_PART_COL_STAT_EVENT_BATCH, MessageBuilder.DELETE_PART_COL_STAT_EVENT,
+          MessageBuilder.ADD_PRIMARYKEY_EVENT, MessageBuilder.ADD_UNIQUECONSTRAINT_EVENT,
+          MessageBuilder.ADD_NOTNULLCONSTRAINT_EVENT, MessageBuilder.ADD_DEFAULTCONSTRAINT_EVENT,
+          MessageBuilder.ADD_CHECKCONSTRAINT_EVENT, MessageBuilder.DROP_CONSTRAINT_EVENT,
+          MessageBuilder.COMMIT_COMPACTION_EVENT, MessageBuilder.RELOAD_EVENT -> invalidateTable(event);
+      case MessageBuilder.ALTER_TABLE_EVENT -> handleAlterTable(event);
+      case MessageBuilder.ADD_FOREIGNKEY_EVENT -> handleAddForeignKey(event);
+      case MessageBuilder.CREATE_DATABASE_EVENT, MessageBuilder.ALTER_DATABASE_EVENT,
+          MessageBuilder.DROP_DATABASE_EVENT -> invalidateDatabase(event);
+      // The data of transactional tables is cached by write ids; only their Table objects are by version
+      case MessageBuilder.COMMIT_TXN_EVENT -> handleCommitTxn(event);
+      case MessageBuilder.ABORT_TXN_EVENT, MessageBuilder.OPEN_TXN_EVENT, MessageBuilder.ALLOC_WRITE_ID_EVENT,
+          MessageBuilder.ACID_WRITE_EVENT, MessageBuilder.BATCH_ACID_WRITE_EVENT, MessageBuilder.CREATE_FUNCTION_EVENT,
+          MessageBuilder.DROP_FUNCTION_EVENT, MessageBuilder.CREATE_ISCHEMA_EVENT, MessageBuilder.ALTER_ISCHEMA_EVENT,
+          MessageBuilder.DROP_ISCHEMA_EVENT, MessageBuilder.ADD_SCHEMA_VERSION_EVENT,
+          MessageBuilder.ALTER_SCHEMA_VERSION_EVENT, MessageBuilder.DROP_SCHEMA_VERSION_EVENT,
+          MessageBuilder.CREATE_CATALOG_EVENT, MessageBuilder.ALTER_CATALOG_EVENT, MessageBuilder.DROP_CATALOG_EVENT,
+          MessageBuilder.CREATE_DATACONNECTOR_EVENT, MessageBuilder.ALTER_DATACONNECTOR_EVENT,
+          MessageBuilder.DROP_DATACONNECTOR_EVENT, MessageBuilder.CONFIG_CHANGE_EVENT -> {
+        // nothing the cache holds
+      }
+      default -> {
+        LOG.warn("Unknown notification event type {}, invalidating the whole metadata cache", event.getEventType());
+        registry.invalidateAll();
+      }
     }
   }
 

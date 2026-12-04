@@ -298,11 +298,11 @@ public final class TableVersionRegistry {
     }
     for (WriteEntity output : outputs) {
       switch (output.getType()) {
-      case TABLE, PARTITION -> invalidateTable(output.getTable());
-      case DATABASE -> invalidateDatabase(output.getDatabase());
-      default -> {
-        // nothing of it is cached
-      }
+        case TABLE, PARTITION -> invalidateTable(output.getTable());
+        case DATABASE -> invalidateDatabase(output.getDatabase());
+        default -> {
+          // nothing of it is cached
+        }
       }
     }
   }
