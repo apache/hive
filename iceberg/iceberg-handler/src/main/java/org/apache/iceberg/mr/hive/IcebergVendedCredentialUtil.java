@@ -191,7 +191,7 @@ public final class IcebergVendedCredentialUtil {
    * Used on executors after deserialization and on HS2 commit when the table is taken from query state.
    */
   public static void applyFromJobConf(Table table, Configuration conf) {
-    applyFromJobConf(table, conf != null ? conf.get(InputFormatConfig.CATALOG_NAME) : null, conf);
+    applyFromJobConf(table, HiveTableUtil.resolveCatalogName(conf), conf);
   }
 
   /** Variant for callers that resolve the catalog name per table (HS2 commit paths, where the
@@ -257,7 +257,8 @@ public final class IcebergVendedCredentialUtil {
       return false;
     }
     return RestCatalogAccessDelegation.requestsVendedCredentials(
-        properties.getProperty(InputFormatConfig.CATALOG_NAME), configuration);
+        HiveTableUtil.resolveCatalogName(configuration, properties.getProperty(InputFormatConfig.CATALOG_NAME)),
+        configuration);
   }
 
   /**

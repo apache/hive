@@ -133,7 +133,7 @@ public class TestHiveIcebergSelects extends HiveIcebergStorageHandlerWithEngineB
         continue;
       }
       // TODO: remove this filter when issue #1881 is resolved
-      if (type == Types.UUIDType.get() && fileFormat == FileFormat.PARQUET) {
+      if (type == Types.UUIDType.get() && fileFormat == FileFormat.PARQUET || !isSupportedByFileFormat(type)) {
         continue;
       }
       String tableName = type.typeId().toString().toLowerCase() + "_table_" + i;
@@ -142,7 +142,7 @@ public class TestHiveIcebergSelects extends HiveIcebergStorageHandlerWithEngineB
       Schema schema = new Schema(required(1, columnName, type));
       List<Record> records = TestHelper.generateRandomRecords(schema, 1, 0L);
 
-      testTables.createTable(shell, tableName, schema, fileFormat, records);
+      testTables.createTable(shell, tableName, schema, fileFormat, records, formatVersionFor(type, 1));
       List<Object[]> queryResult = shell.executeStatement("select s." + columnName + ", h." + columnName +
           " from default." + tableName + " s join default." + tableName + " h on h." + columnName + "=s." +
           columnName);
@@ -161,7 +161,7 @@ public class TestHiveIcebergSelects extends HiveIcebergStorageHandlerWithEngineB
         continue;
       }
       // TODO: remove this filter when issue #1881 is resolved
-      if (type == Types.UUIDType.get() && fileFormat == FileFormat.PARQUET) {
+      if (type == Types.UUIDType.get() && fileFormat == FileFormat.PARQUET || !isSupportedByFileFormat(type)) {
         continue;
       }
       String tableName = type.typeId().toString().toLowerCase() + "_table_" + i;
@@ -170,7 +170,7 @@ public class TestHiveIcebergSelects extends HiveIcebergStorageHandlerWithEngineB
       Schema schema = new Schema(required(1, columnName, type));
       List<Record> records = TestHelper.generateRandomRecords(schema, 4, 0L);
       int size = records.stream().map(r -> r.getField(columnName)).collect(Collectors.toSet()).size();
-      testTables.createTable(shell, tableName, schema, fileFormat, records);
+      testTables.createTable(shell, tableName, schema, fileFormat, records, formatVersionFor(type, 1));
       List<Object[]> queryResult = shell.executeStatement("select count(distinct(" + columnName +
           ")) from default." + tableName);
       int distinctIds = ((Long) queryResult.get(0)[0]).intValue();
