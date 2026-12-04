@@ -28,6 +28,7 @@ import org.apache.hadoop.hive.ql.Context;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
 import org.apache.hadoop.hive.ql.exec.GroupByOperator;
 import org.apache.hadoop.hive.ql.exec.Operator;
+import org.apache.hadoop.hive.ql.exec.ReduceSinkOperator;
 import org.apache.hadoop.hive.ql.exec.RowSchema;
 import org.apache.hadoop.hive.ql.exec.tez.DagUtils;
 import org.apache.hadoop.hive.ql.parse.ParseContext;
@@ -39,6 +40,7 @@ import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
 import org.apache.hadoop.hive.ql.plan.GroupByDesc;
 import org.apache.hadoop.hive.ql.plan.OperatorDesc;
+import org.apache.hadoop.hive.ql.plan.ReduceSinkDesc;
 import org.apache.hadoop.hive.ql.plan.Statistics;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFBetween;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDF;
@@ -67,6 +69,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Stack;
 import java.util.stream.Stream;
 
 import org.apache.hadoop.hive.ql.exec.CommonJoinOperator;
@@ -1068,7 +1071,7 @@ class TestStatsRulesProcFactory {
   @ParameterizedTest(name = "{0}")
   @MethodSource("updateColStatsCases")
   void testUpdateColStats(String name, long initialNdv, long newNumRows, long expectedNdv) {
-    assertEquals(expectedNdv, runUpdateColStats(initialNdv, 1000L, newNumRows));
+    assertEquals(expectedNdv, runUpdateColStats(initialNdv, 1000L, newNumRows, false));
   }
 
   private static Stream<Arguments> updateColStatsCases() {
@@ -1086,10 +1089,97 @@ class TestStatsRulesProcFactory {
     // at ratio == 1.0 the scaling must be skipped, not computed: ceil(1.0 * oldDV)
     // round-trips through double and corrupts NDVs above 2^53
     long hugeNdv = (1L << 53) + 1;
-    assertEquals(hugeNdv, runUpdateColStats(hugeNdv, hugeNdv, hugeNdv));
+    assertEquals(hugeNdv, runUpdateColStats(hugeNdv, hugeNdv, hugeNdv, false));
   }
 
-  private long runUpdateColStats(long initialNdv, long oldRowCount, long newNumRows) {
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("updateColStatsWithNdvReadjustmentCases")
+  void testUpdateColStatsWithNdvReadjustment(String name, long initialNdv, long newNumRows, long expectedNdv) {
+    assertEquals(expectedNdv, runUpdateColStats(initialNdv, 1000L, newNumRows, true));
+  }
+
+  private static Stream<Arguments> updateColStatsWithNdvReadjustmentCases() {
+    return Stream.of(
+        // Calcite estimates 0.999... here; a remaining row has a known non-NULL value, so the NDV is 1, not 0
+        Arguments.of("knownNdvNotTruncatedToZero", 3L, 1L, 1L),
+        Arguments.of("zeroNdvStaysZero",           0L, 1L, 0L)
+    );
+  }
+
+  private static Stream<Arguments> joinKeyNdvCases() {
+    return Stream.of(
+        // rows of a preserved side are kept without a match, so its key keeps its values
+        Arguments.of("leftOuterKeepsLeftKey",   JoinDesc.LEFT_OUTER_JOIN,  2L, 0L, 0, 2L),
+        Arguments.of("rightOuterKeepsRightKey", JoinDesc.RIGHT_OUTER_JOIN, 0L, 2L, 1, 2L),
+        Arguments.of("fullOuterKeepsLeftKey",   JoinDesc.FULL_OUTER_JOIN,  2L, 0L, 0, 2L),
+        Arguments.of("fullOuterKeepsRightKey",  JoinDesc.FULL_OUTER_JOIN,  0L, 2L, 1, 2L),
+        Arguments.of("antiKeepsLeftKey",        JoinDesc.ANTI_JOIN,        2L, 0L, 0, 2L),
+        // no row matches an all-NULL key, so no key value is emitted
+        Arguments.of("innerEmitsNoKeyValue",    JoinDesc.INNER_JOIN,       2L, 0L, 0, 0L),
+        Arguments.of("semiEmitsNoKeyValue",     JoinDesc.LEFT_SEMI_JOIN,   2L, 0L, 0, 0L)
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("joinKeyNdvCases")
+  void testJoinKeyNdvWithAllNullKey(String name, int joinType, long leftNdv, long rightNdv, int outPos,
+      long expectedNdv) throws SemanticException {
+    List<Operator<? extends OperatorDesc>> parents = Arrays.asList(
+        mockKeyReduceSink(leftNdv), mockKeyReduceSink(rightNdv));
+    Map<String, ExprNodeDesc> colExprMap = new HashMap<>();
+    Map<String, Byte> reversedExprs = new HashMap<>();
+    List<ColumnInfo> signature = new ArrayList<>();
+    for (int pos = 0; pos < parents.size(); pos++) {
+      String outCol = "_col" + pos;
+      colExprMap.put(outCol, new ExprNodeColumnDesc(TypeInfoFactory.booleanTypeInfo, "KEY.reducesinkkey0", "", false));
+      reversedExprs.put(outCol, (byte) pos);
+      signature.add(new ColumnInfo(outCol, TypeInfoFactory.booleanTypeInfo, "", false));
+    }
+    JoinDesc joinDesc = mock(JoinDesc.class);
+    when(joinDesc.getConds()).thenReturn(new JoinCondDesc[] {new JoinCondDesc(0, 1, joinType)});
+    when(joinDesc.getReversedExprs()).thenReturn(reversedExprs);
+    when(joinDesc.getJoinKeys()).thenReturn(new ExprNodeDesc[][] {});
+    @SuppressWarnings("unchecked")
+    CommonJoinOperator<JoinDesc> jop = mock(CommonJoinOperator.class);
+    when(jop.getConf()).thenReturn(joinDesc);
+    when(jop.getParentOperators()).thenReturn(parents);
+    when(jop.getColumnExprMap()).thenReturn(colExprMap);
+    RowSchema schema = mock(RowSchema.class);
+    when(schema.getSignature()).thenReturn(signature);
+    when(jop.getSchema()).thenReturn(schema);
+
+    HiveConf conf = new HiveConf();
+    conf.setBoolVar(HiveConf.ConfVars.HIVE_QUERY_REEXECUTION_ENABLED, false);
+    Context context = mock(Context.class);
+    when(context.getConf()).thenReturn(conf);
+    ParseContext pctx = mock(ParseContext.class);
+    when(pctx.getConf()).thenReturn(conf);
+    when(pctx.getContext()).thenReturn(context);
+
+    new StatsRulesProcFactory.JoinStatsRule().process(jop, new Stack<>(), new AnnotateStatsProcCtx(pctx));
+
+    ArgumentCaptor<Statistics> stats = ArgumentCaptor.forClass(Statistics.class);
+    verify(jop).setStatistics(stats.capture());
+    assertEquals(expectedNdv, stats.getValue().getColumnStatisticsFromColName("_col" + outPos).getCountDistint());
+  }
+
+  private static ReduceSinkOperator mockKeyReduceSink(long keyNdv) {
+    ColStatistics cs = new ColStatistics("KEY.reducesinkkey0", "boolean");
+    cs.setCountDistint(keyNdv);
+    cs.setNumNulls(keyNdv == 0 ? 100 : 0);
+    Statistics stats = new Statistics(100, 400, 0, 0);
+    stats.setBasicStatsState(Statistics.State.COMPLETE);
+    stats.setColumnStatsState(Statistics.State.COMPLETE);
+    stats.setColumnStats(Collections.singletonList(cs));
+    ReduceSinkDesc desc = new ReduceSinkDesc();
+    desc.setOutputKeyColumnNames(new ArrayList<>(Collections.singletonList("reducesinkkey0")));
+    ReduceSinkOperator rs = mock(ReduceSinkOperator.class);
+    when(rs.getConf()).thenReturn(desc);
+    when(rs.getStatistics()).thenReturn(stats);
+    return rs;
+  }
+
+  private long runUpdateColStats(long initialNdv, long oldRowCount, long newNumRows, boolean ndvReadjustment) {
     ColStatistics cs = new ColStatistics("k", "int");
     cs.setCountDistint(initialNdv);
     cs.setNumNulls(0);
@@ -1114,7 +1204,7 @@ class TestStatsRulesProcFactory {
     Map<Integer, Long> rowCountParents = new HashMap<>();
     rowCountParents.put(0, oldRowCount);
     HiveConf conf = new HiveConf();
-    conf.setBoolVar(HiveConf.ConfVars.HIVE_STATS_JOIN_NDV_READJUSTMENT, false);
+    conf.setBoolVar(HiveConf.ConfVars.HIVE_STATS_JOIN_NDV_READJUSTMENT, ndvReadjustment);
 
     new StatsRulesProcFactory.JoinStatsRule().updateColStats(
         conf, stats, 0L, 0L, newNumRows, jop, rowCountParents);

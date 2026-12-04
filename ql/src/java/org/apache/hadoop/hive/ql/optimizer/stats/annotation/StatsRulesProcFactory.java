@@ -2074,7 +2074,9 @@ public class StatsRulesProcFactory {
         }
 
         // Update NDV of joined columns to be min(V(R,y), V(S,y))
-        updateJoinColumnsNDV(joinKeys, joinStats, numAttr);
+        boolean keepsUnmatchedRows = Arrays.stream(jop.getConf().getConds())
+            .anyMatch(c -> c.getType() != JoinDesc.INNER_JOIN && c.getType() != JoinDesc.LEFT_SEMI_JOIN);
+        updateJoinColumnsNDV(joinKeys, joinStats, numAttr, keepsUnmatchedRows);
 
         // column statistics from different sources are put together and
         // rename based on output schema of join operator
@@ -2667,6 +2669,10 @@ public class StatsRulesProcFactory {
             Double approxNdv = RelMdUtil.numDistinctVals(oldDV * 1.0, newNumRows * 1.0);
             Preconditions.checkNotNull(approxNdv, "approximate NDV is null");
             newDV = approxNdv.longValue();
+            if (newDV == 0 && oldDV > 0) {
+              // truncation must not turn a known non-zero NDV into a verified zero
+              newDV = 1;
+            }
           } else {
             long oldRowCount = rowCountParents.get(pos);
             newDV = StatsUtils.scaleDownNDV(oldDV, (double) newNumRows / (double) oldRowCount);
@@ -2776,7 +2782,7 @@ public class StatsRulesProcFactory {
     }
 
     private void updateJoinColumnsNDV(Map<Integer, List<String>> joinKeys,
-        Map<Integer, Statistics> joinStats, int numAttr) {
+        Map<Integer, Statistics> joinStats, int numAttr, boolean keepsUnmatchedRows) {
       int joinColIdx = 0;
       while (numAttr > 0) {
         long minNDV = Long.MAX_VALUE;
@@ -2791,8 +2797,10 @@ public class StatsRulesProcFactory {
           }
         }
 
-        // set min NDV value to both columns involved in join
-        if (minNDV != Long.MAX_VALUE) {
+        // set min NDV value to both columns involved in join.
+        // A zero NDV is trusted downstream. Outer and anti joins keep rows without a match, and their
+        // keys keep their values, so a zero is not applied in these joins.
+        if (minNDV != Long.MAX_VALUE && !(minNDV == 0 && keepsUnmatchedRows)) {
           for (Map.Entry<Integer, List<String>> entry : joinKeys.entrySet()) {
             int pos = entry.getKey();
             String key = entry.getValue().get(joinColIdx);
