@@ -24,6 +24,7 @@ import java.beans.DefaultPersistenceDelegate;
 import java.beans.Encoder;
 import java.beans.Expression;
 import java.beans.Statement;
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInput;
@@ -32,7 +33,9 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -1540,7 +1543,7 @@ public final class Utilities {
       perfLogger.perfLogBegin("FileSinkOperator", "moveSpecifiedFileStatus");
       LOG.debug("CTAS/Create MV: Files being renamed: {}", filesKept);
       if (conf.getTable() != null && conf.getTable().getTableType().equals(TableType.EXTERNAL_TABLE)) {
-        createFileList(filesKept, tmpPath, specPath, fs);
+        createFileList(hconf, filesKept, tmpPath, specPath, fs);
       } else {
         Set<String> paths = filesKept.stream().map(x -> x.getPath().toString()).collect(Collectors.toSet());
         moveSpecifiedFilesInParallel(hconf, fs, tmpPath, specPath, paths);
@@ -1555,17 +1558,126 @@ public final class Utilities {
     }
   }
 
-  private static void createFileList(Set<FileStatus> filesKept, Path srcPath, Path targetPath, FileSystem fs)
-      throws IOException {
+  /**
+   * Writes the blob-store CTAS manifest ({@link #BLOB_MANIFEST_FILE}).
+   *
+   * Format: the first line is the source directory; every following line is
+   * {@code <path><TAB><length>}. The length is recorded so that readers (the merge
+   * {@code ConditionalResolverMergeFiles} in particular) can take the merge decision
+   * without issuing one {@code getFileStatus} call per file, which on object stores is
+   * one HTTP round trip each. Readers must accept lines without the length field, which
+   * older builds produced and which this method still writes when
+   * {@code hive.blobstore.manifest.lengths.enabled} is false (kill switch: the readers then
+   * fall back to the pre-change behaviour end to end).
+   */
+  @VisibleForTesting
+  static void createFileList(Configuration hconf, Set<FileStatus> filesKept, Path srcPath, Path targetPath,
+      FileSystem fs) throws IOException {
+    boolean withLengths = HiveConf.getBoolVar(hconf, ConfVars.HIVE_BLOBSTORE_MANIFEST_LENGTHS_ENABLED);
     try (FSDataOutputStream outStream = fs.create(new Path(targetPath, BLOB_MANIFEST_FILE))) {
       // Adding the first entry in the manifest file as the source path, the entries post that are the files to be
-      // copied.
+      // copied, each followed by its length unless the kill switch is off.
       outStream.writeBytes(srcPath.toString() + System.lineSeparator());
       for (FileStatus file : filesKept) {
-        outStream.writeBytes(file.getPath().toString() + System.lineSeparator());
+        String line = withLengths
+            ? file.getPath().toString() + BLOB_MANIFEST_FIELD_SEPARATOR + file.getLen()
+            : file.getPath().toString();
+        outStream.writeBytes(line + System.lineSeparator());
       }
     }
     LOG.debug("Created path list at path: {}", new Path(targetPath, BLOB_MANIFEST_FILE));
+  }
+
+  /** Separates the path from the optional length on a {@link #BLOB_MANIFEST_FILE} entry line. */
+  public static final String BLOB_MANIFEST_FIELD_SEPARATOR = "\t";
+
+  /** One file entry of a {@link #BLOB_MANIFEST_FILE}; the length is unknown for manifests written by older builds. */
+  public static final class BlobManifestEntry {
+    private final Path path;
+    private final long length;
+
+    BlobManifestEntry(Path path, long length) {
+      this.path = path;
+      this.length = length;
+    }
+
+    public Path getPath() {
+      return path;
+    }
+
+    /** @return the recorded file length, or -1 when the manifest line carried no length. */
+    public long getLength() {
+      return length;
+    }
+
+    public boolean hasLength() {
+      return length >= 0;
+    }
+  }
+
+  /** Parsed content of a {@link #BLOB_MANIFEST_FILE}. */
+  public static final class BlobManifest {
+    private final Path sourcePath;
+    private final List<BlobManifestEntry> entries;
+
+    BlobManifest(Path sourcePath, List<BlobManifestEntry> entries) {
+      this.sourcePath = sourcePath;
+      this.entries = entries;
+    }
+
+    /** @return the directory the kept files were written to (first manifest line). */
+    public Path getSourcePath() {
+      return sourcePath;
+    }
+
+    public List<BlobManifestEntry> getEntries() {
+      return entries;
+    }
+
+    public List<Path> getPaths() {
+      return entries.stream().map(BlobManifestEntry::getPath).collect(Collectors.toList());
+    }
+  }
+
+  /**
+   * Reads and parses the {@link #BLOB_MANIFEST_FILE} found in {@code dir}. Accepts both the
+   * current {@code path<TAB>length} entry format and the legacy path-only format, so a
+   * manifest written by an older build during a rolling upgrade is still understood.
+   */
+  public static BlobManifest readBlobManifest(FileSystem fs, Path dir) throws IOException {
+    Path manifestPath = new Path(dir, BLOB_MANIFEST_FILE);
+    List<String> lines = new ArrayList<>();
+    try (BufferedReader reader = new BufferedReader(
+        new InputStreamReader(fs.open(manifestPath), StandardCharsets.UTF_8))) {
+      String line;
+      while ((line = reader.readLine()) != null) {
+        if (!line.isEmpty()) {
+          lines.add(line);
+        }
+      }
+    }
+    if (lines.isEmpty()) {
+      throw new IOException("Blob manifest " + manifestPath + " is empty");
+    }
+    Path sourcePath = new Path(lines.get(0));
+    List<BlobManifestEntry> entries = new ArrayList<>(lines.size() - 1);
+    for (int i = 1; i < lines.size(); i++) {
+      String line = lines.get(i);
+      String pathStr = line;
+      long length = -1;
+      int sep = line.lastIndexOf(BLOB_MANIFEST_FIELD_SEPARATOR);
+      if (sep >= 0) {
+        try {
+          length = Long.parseLong(line.substring(sep + 1).trim());
+          pathStr = line.substring(0, sep);
+        } catch (NumberFormatException e) {
+          LOG.warn("Ignoring unparsable length on blob manifest line '{}' in {}", line, manifestPath);
+          length = -1;
+        }
+      }
+      entries.add(new BlobManifestEntry(new Path(pathStr), length));
+    }
+    return new BlobManifest(sourcePath, entries);
   }
 
   /**
