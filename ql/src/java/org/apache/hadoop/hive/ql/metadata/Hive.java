@@ -22,7 +22,6 @@ package org.apache.hadoop.hive.ql.metadata;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import com.google.common.base.Splitter;
-import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Lists;
@@ -5171,26 +5170,46 @@ private void constructOneLBLocationMap(FileStatus fSta,
     return Utilities.replaceTaskId("000000", taskId) + "_0";
   }
 
+  private static String copyFileName(String baseName, int counter, String extensionSuffix) {
+    return baseName + Utilities.COPY_KEYWORD + counter + extensionSuffix;
+  }
+
+  /** Counter already encoded in {@code fileName}, or 0 when it is still the base name. */
+  private static int copyCounter(String baseName, String fileName) {
+    String marker = baseName + Utilities.COPY_KEYWORD;
+    if (!fileName.startsWith(marker)) {
+      return 0;
+    }
+    int start = marker.length();
+    int end = start;
+    while (end < fileName.length() && Character.isDigit(fileName.charAt(end))) {
+      end++;
+    }
+    return end == start ? 0 : Integer.parseInt(fileName.substring(start, end));
+  }
+
   /**
    * Picks the destination {@link Path} for {@link #mvFile}, choosing between a per-query
-   * uniqueness-tagged name (on filesystems without atomic rename-if-absent semantics) and the
-   * legacy {@code _copy_N} counter-based picker.
+   * uniqueness-tagged name, used when {@link FileUtils#isNonAtomicRenameFs(FileSystem)} is true,
+   * and the legacy {@code _copy_N} counter-based picker.
    *
-   * <p>On file systems without atomic rename-if-absent semantics (e.g. S3), two concurrent inserts
-   * targeting the same new dynamic partition race in the counter-based picker below: their
-   * {@code exists()} probes both fire before either PUT commits, both rename to the same final
-   * key, and the second PUT silently overwrites the first (last writer wins, no error surfaces).
-   * To eliminate the collision, on such filesystems we skip the counter-based {@code _copy_N}
-   * picker entirely and use a per-query uniqueness tag (8-hex derived from {@code hive.query.id})
-   * as the copy suffix, so two concurrent writers rename to distinct keys.
+   * <p>Rename on a NonAtomicRenameFs is a client-side copy followed by a delete, and that sequence
+   * is not atomic-if-absent. Two concurrent inserts targeting the same new dynamic partition can
+   * both observe the destination as absent, then both copy to the same name. The later copy
+   * replaces the earlier one and no error is returned. The {@code exists()} walk below does not
+   * close that window, so a NonAtomicRenameFs skips it and uses a per-query uniqueness tag (8-hex
+   * derived from {@code hive.query.id}) as the copy suffix. Two concurrent writers then rename to
+   * distinct keys.
    *
    * <p>The uniqueness-tag path is only taken in the non-ACID rename branch
    * ({@code taskId == -1 && isRenameAllowed && !isOverwrite}): ACID writers already own unique
-   * taskIds, copy/copyFromLocal do not race on the destination filename, and overwrite explicitly
-   * clears the target first.
+   * taskIds, copy/copyFromLocal do not race on the destination filename, and overwrite deletes the
+   * target before the move. {@link #mvFile} still renames only once for every NonAtomicRenameFs,
+   * including when this tag is not applied.
    */
   private static Path pickDestFilePath(HiveConf conf, FileSystem sourceFs, Path sourcePath, FileSystem destFs,
-                                       Path destDirPath, int taskId, boolean isOverwrite, boolean isRenameAllowed)
+                                       Path destDirPath, int taskId, boolean isOverwrite, boolean isRenameAllowed,
+                                       String previousDestName)
       throws IOException {
 
     final String type = FilenameUtils.getExtension(sourcePath.getName());
@@ -5207,6 +5226,7 @@ private void constructOneLBLocationMap(FileStatus fSta,
     }
 
     // In case of ACID, the file is ORC so the extension is not relevant and should not be inherited.
+    final String extensionSuffix = (taskId == -1 && !type.isEmpty()) ? "." + type : "";
     Path destFilePath = new Path(destDirPath, taskId == -1 ? fullName : name);
 
     final String uniqueCopySuffix =
@@ -5218,30 +5238,51 @@ private void constructOneLBLocationMap(FileStatus fSta,
             : null;
 
     if (uniqueCopySuffix != null && !uniqueCopySuffix.isEmpty()) {
-      // Unstable-rename FS: use `name_copy_<tag>` unconditionally as the destination. No
-      // exists()-probe loop, no _copy_N counter — the per-query tag alone is enough to keep
-      // concurrent writers from colliding, and ParsedOutputFileName recognizes the shape.
+      // NonAtomicRenameFs: use name_copy_<tag> with no exists() probe and no _copy_N counter.
+      // The per-query tag keeps concurrent writers on distinct names, and ParsedOutputFileName
+      // recognizes the shape.
       return new Path(destDirPath, name + Utilities.COPY_KEYWORD + uniqueCopySuffix +
           (!type.isEmpty() ? "." + type : ""));
     }
 
     /*
-     * The below loop may perform bad when the destination file already exists and it has too many _copy_
-     * files as well. A desired approach was to call listFiles() and get a complete list of files from
-     * the destination, and check whether the file exists or not on that list. However, millions of files
-     * could live on the destination directory, and on concurrent situations, this can cause OOM problems.
+     * This loop performs poorly when the destination already has many _copy_ files. Listing the
+     * destination directory and probing that list was considered, but the directory can hold
+     * millions of files, and concurrent listings can exhaust memory. This exists() walk is kept
+     * until a better approach is found.
      *
-     * I'll leave the below loop for now until a better approach is found.
+     * When previousDestName is set, it is the file a rename just failed to move to. The walk
+     * starts at that file and continues forward, so earlier _copy_N names are not checked again.
+     * A null previousDestName starts from the base name.
      */
-    for (int counter = 1; destFs.exists(destFilePath); counter++) {
+    int counter = 0;
+    if (previousDestName != null) {
+      counter = copyCounter(name, previousDestName);
+      destFilePath = new Path(destDirPath, previousDestName);
+    }
+    while (destFs.exists(destFilePath)) {
       if (isOverwrite) {
-        destFs.delete(destFilePath, false);
+        // Last writer wins. Delete this name, including a file another writer just published,
+        // and reuse it. A failed rename of that same name stops after MAX_RENAME_ATTEMPTS.
+        if (!destFs.delete(destFilePath, false)) {
+          throw moveFailure("Unable to delete %2$s to overwrite it with %1$s", sourcePath, destFilePath);
+        }
         break;
       }
-      destFilePath = new Path(destDirPath, name + (Utilities.COPY_KEYWORD + counter) +
-          ((taskId == -1 && !type.isEmpty()) ? "." + type : ""));
+      if (counter == Integer.MAX_VALUE) {
+        throw moveFailure("Unable to rename %s to %s; no free _copy_N name", sourcePath, destFilePath);
+      }
+      counter++;
+      destFilePath = new Path(destDirPath, copyFileName(name, counter, extensionSuffix));
     }
     return destFilePath;
+  }
+
+  // One colliding writer can lose one round. Stop after this many failed renames.
+  private static final int MAX_RENAME_ATTEMPTS = 100;
+
+  private static IOException moveFailure(String message, Path sourcePath, Path destFilePath) {
+    return new IOException(String.format(message, sourcePath, destFilePath));
   }
 
   /**
@@ -5255,6 +5296,14 @@ private void constructOneLBLocationMap(FileStatus fSta,
    * <p>
    *   If the destination file already exists, then {@code _copy_[counter]} is appended to the file name, where counter
    *   is an integer starting from 1.
+   * </p>
+   *
+   * <p>
+   *   When {@link FileSystem#rename(Path, Path)} returns false and the destination already exists, a numeric
+   *   {@code _copy_N} name is retried with the next counter, up to {@link #MAX_RENAME_ATTEMPTS} times. That retry is
+   *   not used for a {@link FileUtils#isNonAtomicRenameFs(FileSystem) NonAtomicRenameFs}: those rename once, and a
+   *   false return fails the move. Another {@code exists()} walk there can lose the copy-then-delete race, where
+   *   both writers miss the destination and the later copy replaces the earlier one.
    * </p>
    *
    * @param conf the {@link HiveConf} to use if copying data
@@ -5274,10 +5323,30 @@ private void constructOneLBLocationMap(FileStatus fSta,
                              boolean isSrcLocal, boolean isOverwrite, boolean isRenameAllowed,
                              int taskId) throws IOException {
     Path destFilePath = pickDestFilePath(conf, sourceFs, sourcePath, destFs, destDirPath, taskId, isOverwrite,
-        isRenameAllowed);
+        isRenameAllowed, null);
 
     if (isRenameAllowed) {
-      destFs.rename(sourcePath, destFilePath);
+      // A NonAtomicRenameFs renames once, including when the per-query tag was not applied.
+      // A tagged name must not be fed back through the numeric counter, and another exists()
+      // walk can lose the copy-then-delete race. A false return fails the move.
+      if (FileUtils.isNonAtomicRenameFs(destFs)) {
+        if (!destFs.rename(sourcePath, destFilePath)) {
+          throw moveFailure("Unable to rename %s to %s; rename returned false", sourcePath, destFilePath);
+        }
+      } else {
+        // rename returns false and leaves the source in place when the destination already
+        // exists. Ask the picker again, starting at this file so it only moves forward.
+        // Overwrite comes back with that same name. Stop after MAX_RENAME_ATTEMPTS.
+        int attempt = 0;
+        while (!destFs.rename(sourcePath, destFilePath)) {
+          if (!destFs.exists(destFilePath) || ++attempt == MAX_RENAME_ATTEMPTS) {
+            throw moveFailure("Unable to rename %s to %s; rename returned false", sourcePath, destFilePath);
+          }
+          destFilePath = pickDestFilePath(conf, sourceFs, sourcePath, destFs, destDirPath, taskId, isOverwrite,
+              isRenameAllowed, destFilePath.getName());
+          LOG.warn("Rename lost a race with a concurrent writer; retrying as {}", destFilePath.getName());
+        }
+      }
     } else if (isSrcLocal) {
       destFs.copyFromLocalFile(sourcePath, destFilePath);
     } else {
