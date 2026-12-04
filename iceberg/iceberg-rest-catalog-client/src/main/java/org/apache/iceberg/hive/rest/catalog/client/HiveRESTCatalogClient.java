@@ -40,6 +40,7 @@ import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.PrincipalType;
 import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.client.BaseMetaStoreClient;
+import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.iceberg.BaseMetastoreTableOperations;
 import org.apache.iceberg.CatalogUtil;
@@ -55,6 +56,7 @@ import org.apache.iceberg.hive.HiveSchemaUtil;
 import org.apache.iceberg.hive.IcebergCatalogProperties;
 import org.apache.iceberg.hive.IcebergTableProperties;
 import org.apache.iceberg.hive.IcebergViewSupport;
+import org.apache.iceberg.hive.LoadedTableHandoff;
 import org.apache.iceberg.hive.MetastoreUtil;
 import org.apache.iceberg.hive.RuntimeMetaException;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
@@ -74,6 +76,9 @@ public class HiveRESTCatalogClient extends BaseMetaStoreClient {
   private static final Logger LOG = LoggerFactory.getLogger(HiveRESTCatalogClient.class);
 
   private RESTCatalog restCatalog;
+  // what the catalog was built from
+  private String catalogName;
+  private Map<String, String> catalogProperties;
 
   public HiveRESTCatalogClient(Configuration conf) {
     super(conf);
@@ -83,9 +88,28 @@ public class HiveRESTCatalogClient extends BaseMetaStoreClient {
   @Override
   public void reconnect()  {
     close();
-    String catName = MetaStoreUtils.getDefaultCatalog(conf);
-    Map<String, String> properties = IcebergCatalogProperties.getCatalogProperties(conf);
-    restCatalog = (RESTCatalog) CatalogUtil.buildIcebergCatalog(catName, properties, null);
+    catalogName = MetaStoreUtils.getDefaultCatalog(conf);
+    catalogProperties = IcebergCatalogProperties.getCatalogProperties(conf);
+    restCatalog = (RESTCatalog) CatalogUtil.buildIcebergCatalog(catalogName, catalogProperties, null);
+  }
+
+  /**
+   * Whether this client is the one a client for the configuration would be: one for the same catalog, with the
+   * same properties. Then Hive keeps it for a new query, which has a configuration object of its own, and with it
+   * the tables its catalog loaded: loading one again that did not change since costs a 304 only, from a server
+   * that sends ETags.
+   */
+  @Override
+  public boolean isCompatibleWith(Configuration configuration) {
+    return MetastoreConf.getVar(conf, MetastoreConf.ConfVars.METASTORE_CLIENT_IMPL)
+        .equals(MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.METASTORE_CLIENT_IMPL)) &&
+        catalogName.equals(MetaStoreUtils.getDefaultCatalog(configuration)) &&
+        catalogProperties.equals(IcebergCatalogProperties.getCatalogProperties(configuration));
+  }
+
+  @Override
+  public boolean isSameConfObj(Configuration c) {
+    return conf == c;
   }
 
   @Override
@@ -204,7 +228,10 @@ public class HiveRESTCatalogClient extends BaseMetaStoreClient {
         TableIdentifier.of(tableRequest.getDbName(), tableRequest.getTblName());
     try {
       org.apache.iceberg.Table icebergTable = restCatalog.loadTable(id);
-      return MetastoreUtil.toHiveTable(icebergTable, conf);
+      Table result = MetastoreUtil.toHiveTable(icebergTable, conf);
+      // the storage handler loads the table for every metastore table it gets: this one needs no second load
+      LoadedTableHandoff.offer(result, icebergTable);
+      return result;
     } catch (NoSuchTableException tableMissing) {
       if (restCatalog instanceof ViewCatalog viewCatalog) {
         if (!viewCatalog.viewExists(id)) {

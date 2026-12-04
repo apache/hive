@@ -181,7 +181,7 @@ public class IcebergInputFormat<T> extends InputFormat<Void, T> {
                 "Iceberg catalog is required for REST server-side scan planning"));
         try (CloseableGroup closer = new CloseableGroup()) {
           closer.setSuppressCloseFailure(true);
-          if (catalog instanceof AutoCloseable closeable) {
+          if (catalog instanceof AutoCloseable closeable && !Catalogs.isSessionCatalog(catalog)) {
             closer.addCloseable(closeable);
           }
           Table planningTable = catalog.loadTable(TableIdentifier.parse(tableIdentifier));

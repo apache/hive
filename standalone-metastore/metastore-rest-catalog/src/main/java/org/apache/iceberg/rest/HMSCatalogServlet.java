@@ -84,6 +84,7 @@ public class HMSCatalogServlet extends HttpServlet {
               context.path(),
               context.accessDelegationModes(),
               context.queryParams(),
+              context.ifNoneMatch(),
               context.body(),
               response);
 
@@ -118,6 +119,7 @@ public class HMSCatalogServlet extends HttpServlet {
     private Set<AccessDelegationMode> accessDelegationModes;
     private Map<String, String> queryParams;
     private Object body;
+    private String ifNoneMatch;
 
     private ErrorResponse errorResponse;
 
@@ -130,11 +132,13 @@ public class HMSCatalogServlet extends HttpServlet {
         String path,
         Set<AccessDelegationMode> accessDelegationModes,
         Map<String, String> queryParams,
+        String ifNoneMatch,
         Object body) {
       this.method = method;
       this.path = path;
       this.accessDelegationModes = accessDelegationModes;
       this.queryParams = queryParams;
+      this.ifNoneMatch = ifNoneMatch;
       this.body = body;
     }
 
@@ -192,7 +196,8 @@ public class HMSCatalogServlet extends HttpServlet {
           request.getParameterMap().entrySet().stream()
               .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue()[0]));
 
-      return new ServletRequestContext(method, path, accessDelegationModes, queryParams, requestBody);
+      return new ServletRequestContext(method, path, accessDelegationModes, queryParams,
+          request.getHeader(HMSCatalogAdapter.IF_NONE_MATCH), requestBody);
     }
 
     HTTPMethod method() {
@@ -220,6 +225,14 @@ public class HMSCatalogServlet extends HttpServlet {
      */
     public Map<String, String> queryParams() {
       return queryParams;
+    }
+
+    /**
+     * The ETag of the response the client has, if any.
+     * @return the If-None-Match header
+     */
+    public String ifNoneMatch() {
+      return ifNoneMatch;
     }
 
     /**

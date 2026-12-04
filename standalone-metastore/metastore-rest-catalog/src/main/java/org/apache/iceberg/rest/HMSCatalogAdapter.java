@@ -23,6 +23,7 @@ import com.google.common.base.Preconditions;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
@@ -57,6 +58,7 @@ import org.apache.iceberg.exceptions.UnprocessableEntityException;
 import org.apache.iceberg.exceptions.ValidationException;
 import org.apache.iceberg.relocated.com.google.common.base.Splitter;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
+import org.apache.iceberg.relocated.com.google.common.hash.Hashing;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.rest.HTTPRequest.HTTPMethod;
 import org.apache.iceberg.rest.metrics.IcebergMetricsReporter;
@@ -92,6 +94,8 @@ public class HMSCatalogAdapter implements Closeable {
   private static final Logger LOG = LoggerFactory.getLogger(HMSCatalogAdapter.class);
   private static final Splitter SLASH = Splitter.on('/').omitEmptyStrings();
 
+  static final String IF_NONE_MATCH = "If-None-Match";
+  private static final String ETAG = "ETag";
   private static final String PAGE_TOKEN = "pageToken";
   private static final String PAGE_SIZE = "pageSize";
   private static final String PARENT = "parent";
@@ -607,11 +611,17 @@ public class HMSCatalogAdapter implements Closeable {
     };
   }
 
+  /**
+   * Executes a request.
+   * @param ifNoneMatch the ETag of the response the client has, or null
+   * @return the response body, or null when the status and any body are written to {@code response} already
+   */
   <T extends RESTResponse> T execute(
       HTTPMethod method,
       String path,
       Set<AccessDelegationMode> accessDelegationModes,
       Map<String, String> queryParams,
+      String ifNoneMatch,
       Object body,
       HttpServletResponse response) throws IOException {
     ErrorResponse.Builder errorBuilder = ErrorResponse.builder();
@@ -623,7 +633,8 @@ public class HMSCatalogAdapter implements Closeable {
           vars.putAll(queryParams);
         }
         vars.putAll(routeAndVars.second());
-        return handleRequest(routeAndVars.first(), accessDelegationModes, vars.build(), body);
+        T result = handleRequest(routeAndVars.first(), accessDelegationModes, vars.build(), body);
+        return result instanceof LoadTableResponse loaded && notModified(loaded, ifNoneMatch, response) ? null : result;
       } catch (RuntimeException e) {
         configureResponseFromException(e, errorBuilder);
       }
@@ -637,6 +648,35 @@ public class HMSCatalogAdapter implements Closeable {
     response.setStatus(error.code());
     RESTObjectMapper.mapper().writeValue(response.getWriter(), error);
     return null;
+  }
+
+  /**
+   * Gives a loaded table its ETag, so that the client can load it again with If-None-Match, and tells whether
+   * the client has this response already. Then the response is 304, with no body: the client keeps the table it
+   * has. A response that carries credentials or other config gets no ETag, as the client would keep them too,
+   * however long they are valid.
+   * @return whether the response is 304
+   */
+  private static boolean notModified(LoadTableResponse loaded, String ifNoneMatch, HttpServletResponse response) {
+    if (!loaded.credentials().isEmpty() || !loaded.config().isEmpty() || loaded.metadataLocation() == null) {
+      return false;
+    }
+    String eTag = eTag(loaded);
+    response.setHeader(ETAG, eTag);
+    if (!eTag.equals(ifNoneMatch)) {
+      return false;
+    }
+    response.setStatus(HttpServletResponse.SC_NOT_MODIFIED);
+    return true;
+  }
+
+  /**
+   * The metadata file is never rewritten, so its location tells the table state. The snapshots it holds tell
+   * whether all of them or the refs only were sent, which the client asks for by a setting of its own.
+   */
+  private static String eTag(LoadTableResponse loaded) {
+    String state = loaded.metadataLocation() + ",snapshots=" + loaded.tableMetadata().snapshots().size();
+    return '"' + Hashing.murmur3_128().hashString(state, StandardCharsets.UTF_8).toString() + '"';
   }
 
   /**
