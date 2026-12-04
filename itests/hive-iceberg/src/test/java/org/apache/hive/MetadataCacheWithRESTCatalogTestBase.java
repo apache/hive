@@ -49,7 +49,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * The HS2 metadata cache by notification events (HIVE-30264) with Iceberg tables in a REST catalog that no
  * metastore is behind, as Polaris is. Their commits produce no notification event, so nothing of theirs may be
- * cached across queries: each query loads the table from the catalog, once.
+ * cached across queries without asking the catalog: each query loads the table from the catalog, once. A table
+ * that did not change since the last load is answered 304, with no metadata.
  * <p>
  * The queries are compiled the way HS2 compiles them, with the event poll and the HS2-level cache HS2 starts, and
  * the session opted in to the cache.
@@ -126,9 +127,21 @@ abstract class MetadataCacheWithRESTCatalogTestBase {
     compile("select a from " + tableName);
     assertEquals(1, catalog.loadTableCount(DB_NAME, tableName), "loads of the first query");
 
-    // nothing is cached across queries: the catalog may have changed
+    // nothing is cached across queries without asking the catalog: the table may have changed
     compile("select a from " + tableName);
     assertEquals(2, catalog.loadTableCount(DB_NAME, tableName), "loads of both queries");
+  }
+
+  @Test
+  void testUnchangedTableIsNotSentAgain() throws Exception {
+    compile("select a from " + tableName);
+    catalog.resetCounts();
+
+    compile("select a from " + tableName);
+    assertEquals(1, catalog.loadTableCount(DB_NAME, tableName), "loads of the next query");
+    assertEquals(0, catalog.configCount(), "catalogs built");
+    // the session kept its catalog, which has the table as it was loaded
+    assertEquals(1, catalog.notModifiedCount(DB_NAME, tableName), "loads answered with no metadata");
   }
 
   @Test
@@ -140,8 +153,10 @@ abstract class MetadataCacheWithRESTCatalogTestBase {
           .addColumn("b", Types.IntegerType.get()).commit();
     }
 
+    catalog.resetCounts();
     // fails to compile if the query got the table as it was before the commit
     assertEquals(List.of("b"), compile("select b from " + tableName));
+    assertEquals(0, catalog.notModifiedCount(DB_NAME, tableName), "loads answered with no metadata");
   }
 
   void run(String sql) throws CommandProcessorException {

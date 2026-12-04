@@ -252,6 +252,16 @@ public final class Catalogs {
     }
   }
 
+  /**
+   * Whether the catalog loaded is kept by the session, for the next queries: then the caller is not to close it.
+   */
+  public static boolean isSessionCatalog(Catalog catalog) {
+    return SessionCatalogs.isKept(catalog);
+  }
+
+  /**
+   * Loads a catalog. A REST catalog is kept by the session, if there is one, and closed with it.
+   */
   public static Optional<Catalog> loadCatalog(Configuration conf, String catalogName) {
     String resolvedName = catalogName != null ? catalogName : configuredDefaultCatalogName(conf);
     String catalogType = IcebergCatalogProperties.getCatalogType(conf, resolvedName);
@@ -259,8 +269,7 @@ public final class Catalogs {
       return Optional.empty();
     } else {
       String name = resolvedName == null ? ICEBERG_DEFAULT_CATALOG_NAME : resolvedName;
-      return Optional.of(CatalogUtil.buildIcebergCatalog(name,
-          IcebergCatalogProperties.getCatalogProperties(conf, name), conf));
+      return Optional.of(SessionCatalogs.get(name, IcebergCatalogProperties.getCatalogProperties(conf, name), conf));
     }
   }
 
