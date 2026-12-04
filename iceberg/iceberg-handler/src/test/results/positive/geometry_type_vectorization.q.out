@@ -55,7 +55,7 @@ STAGE PLANS:
                   Statistics: Num rows: 4 Data size: 1168 Basic stats: COMPLETE Column stats: NONE
                   TableScan Vectorization:
                       native: true
-                      vectorizationSchemaColumns: [0:id:int, 1:geom:geometry, 2:geom_3857:geometry('EPSG:3857'), 3:PARTITION__SPEC__ID:int, 4:PARTITION__HASH:bigint, 5:FILE__PATH:string, 6:ROW__POSITION:bigint, 7:PARTITION__NAME:string, 8:ROW__LINEAGE__ID:bigint, 9:LAST__UPDATED__SEQUENCE__NUMBER:bigint]
+                      vectorizationSchemaColumns: [0:id:int, 1:geom:geometry, 2:geom_3857:geometry('EPSG:3857'), 3:PARTITION__SPEC__ID:int, 4:PARTITION__KEY:binary, 5:FILE__PATH:string, 6:ROW__POSITION:bigint, 7:PARTITION__NAME:string, 8:ROW__LINEAGE__ID:bigint, 9:LAST__UPDATED__SEQUENCE__NUMBER:bigint]
                   Filter Operator
                     Filter Vectorization:
                         className: VectorFilterOperator
@@ -148,7 +148,7 @@ STAGE PLANS:
                   Statistics: Num rows: 4 Data size: 576 Basic stats: COMPLETE Column stats: NONE
                   TableScan Vectorization:
                       native: true
-                      vectorizationSchemaColumns: [0:id:int, 1:geom:geometry, 2:geom_3857:geometry('EPSG:3857'), 3:PARTITION__SPEC__ID:int, 4:PARTITION__HASH:bigint, 5:FILE__PATH:string, 6:ROW__POSITION:bigint, 7:PARTITION__NAME:string, 8:ROW__LINEAGE__ID:bigint, 9:LAST__UPDATED__SEQUENCE__NUMBER:bigint]
+                      vectorizationSchemaColumns: [0:id:int, 1:geom:geometry, 2:geom_3857:geometry('EPSG:3857'), 3:PARTITION__SPEC__ID:int, 4:PARTITION__KEY:binary, 5:FILE__PATH:string, 6:ROW__POSITION:bigint, 7:PARTITION__NAME:string, 8:ROW__LINEAGE__ID:bigint, 9:LAST__UPDATED__SEQUENCE__NUMBER:bigint]
                   Select Operator
                     expressions: geom (type: geometry)
                     outputColumnNames: geom
@@ -301,7 +301,7 @@ STAGE PLANS:
                   Statistics: Num rows: 4 Data size: 592 Basic stats: COMPLETE Column stats: NONE
                   TableScan Vectorization:
                       native: true
-                      vectorizationSchemaColumns: [0:id:int, 1:geom:geometry, 2:geom_3857:geometry('EPSG:3857'), 3:PARTITION__SPEC__ID:int, 4:PARTITION__HASH:bigint, 5:FILE__PATH:string, 6:ROW__POSITION:bigint, 7:PARTITION__NAME:string, 8:ROW__LINEAGE__ID:bigint, 9:LAST__UPDATED__SEQUENCE__NUMBER:bigint]
+                      vectorizationSchemaColumns: [0:id:int, 1:geom:geometry, 2:geom_3857:geometry('EPSG:3857'), 3:PARTITION__SPEC__ID:int, 4:PARTITION__KEY:binary, 5:FILE__PATH:string, 6:ROW__POSITION:bigint, 7:PARTITION__NAME:string, 8:ROW__LINEAGE__ID:bigint, 9:LAST__UPDATED__SEQUENCE__NUMBER:bigint]
                   Filter Operator
                     Filter Vectorization:
                         className: VectorFilterOperator
