@@ -19,6 +19,9 @@
 
 package org.apache.hadoop.hive.llap.io.api.impl;
 
+import static org.apache.hadoop.fs.Options.OpenFileOptions.FS_OPTION_OPENFILE_LENGTH;
+
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,8 +34,9 @@ import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import javax.management.ObjectName;
 
-import org.apache.hadoop.fs.FileStatus;
+import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.FutureDataInputStreamBuilder;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.io.CacheTag;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBufferOrBuffers;
@@ -88,6 +92,7 @@ import org.apache.hadoop.hive.llap.metrics.LlapDaemonIOMetrics;
 import org.apache.hadoop.hive.llap.metrics.MetricsUtils;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.io.LlapCacheOnlyInputFormatInterface;
+import org.apache.hadoop.hive.ql.io.SyntheticFileId;
 import org.apache.hadoop.hive.ql.io.orc.OrcSplit;
 import org.apache.hadoop.hive.ql.io.orc.encoded.IoTrace;
 import org.apache.hadoop.hive.ql.io.orc.OrcInputFormat;
@@ -101,6 +106,7 @@ import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.RecordReader;
 import org.apache.hadoop.mapred.Reporter;
 import org.apache.hadoop.metrics2.util.MBeans;
+import org.apache.hadoop.util.functional.FutureIO;
 import org.apache.hive.common.util.FixedSizedObjectPool;
 import org.apache.hive.common.util.HiveStringUtils;
 import org.apache.orc.impl.OrcTail;
@@ -546,6 +552,13 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
     }
   }
 
+  /**
+   * Bytes read from the end of a Parquet file when looking for its footer: S3A's default readahead,
+   * so the read costs no more than fetching the footer alone, and large enough to hold the footer of
+   * all but very wide schemas.
+   */
+  private static final int FOOTER_READ_BYTES = 64 * 1024;
+
   private class LlapParquetIoImpl implements LlapParquetIo, LlapFormatIo {
     private final ColumnVectorProducer cvp;
 
@@ -587,21 +600,65 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
       } else {
         throwIfCacheOnlyRead(isReadCacheOnly);
       }
+      return readAndCacheFooter(path, conf, tag, fileKey);
+    }
 
+    /**
+     * Reads the file's tail once and caches the footer from it. The last 8 bytes hold the footer length and the
+     * magic, and the footer itself is almost always inside the same range, so a miss costs one read rather than a
+     * 4 byte read followed by the footer.
+     */
+    private MemoryBufferOrBuffers readAndCacheFooter(Path path, JobConf conf, @Nullable CacheTag tag,
+        @Nullable Object fileKey) throws IOException {
       final FileSystem fs = path.getFileSystem(conf);
-      final FileStatus stat = fs.getFileStatus(path);
+      final FutureDataInputStreamBuilder builder = fs.openFile(path);
+      final long length;
+      if (fileKey instanceof SyntheticFileId syntheticKey) {
+        // A synthetic key holds the file's length, so the read needs no status lookup, which is a HEAD on S3A.
+        length = syntheticKey.getLength();
+        builder.optLong(FS_OPTION_OPENFILE_LENGTH, length);
+      } else {
+        // Other keys, such as an HDFS inode id, hold no length, so the status supplies it.
+        length = fs.getFileStatus(path).getLen();
+      }
+      final int trailerSize = ParquetFooterInputFromCache.FOOTER_LENGTH_SIZE + ParquetFileWriter.MAGIC.length;
+      // The checks of ParquetFileReader.readFooter, before anything is cached.
+      if (length < ParquetFileWriter.MAGIC.length + trailerSize) {
+        throw new IOException(path + " is not a Parquet file (length is too low: " + length + ")");
+      }
 
       // To avoid reading the footer twice, we will cache it first and then read from cache.
       // Parquet calls protobuf methods directly on the stream and we can't get bytes after the fact.
-      try (SeekableInputStream stream = HadoopStreams.wrap(fs.open(path))) {
-        long footerLengthIndex = stat.getLen()
-            - ParquetFooterInputFromCache.FOOTER_LENGTH_SIZE - ParquetFileWriter.MAGIC.length;
-        stream.seek(footerLengthIndex);
-        int footerLength = BytesUtils.readIntLittleEndian(stream);
-        stream.seek(footerLengthIndex - footerLength);
+      FSDataInputStream in = FutureIO.awaitFuture(builder.build());
+      try (SeekableInputStream stream = HadoopStreams.wrap(in)) {
+        int tailLength = (int) Math.min(length, FOOTER_READ_BYTES);
+        byte[] tail = new byte[tailLength];
+        stream.seek(length - tailLength);
+        stream.readFully(tail);
+        byte[] magic = Arrays.copyOfRange(tail, tailLength - ParquetFileWriter.MAGIC.length, tailLength);
+        if (!Arrays.equals(ParquetFileWriter.MAGIC, magic) && !Arrays.equals(ParquetFileWriter.EFMAGIC, magic)) {
+          throw new IOException(path + " is not a Parquet file. Expected magic number at tail, but found "
+              + Arrays.toString(magic));
+        }
+        int footerLength = BytesUtils.readIntLittleEndian(tail, tailLength - trailerSize);
+        long footerIndex = length - trailerSize - footerLength;
+        if (footerIndex < ParquetFileWriter.MAGIC.length || footerIndex >= length - trailerSize) {
+          throw new IOException("Corrupted Parquet file " + path + ": the footer index " + footerIndex
+              + " is not within the file");
+        }
+        int footerStart = tailLength - trailerSize - footerLength;
+
         LOG.debug("Caching the footer of length {} for {}", footerLength, fileKey);
         // Note: we don't pass in isStopped here - this is not on an IO thread.
-        footerData = fileMetadataCache.putFileMetadata(fileKey, footerLength, stream, tag, null);
+        MemoryBufferOrBuffers footerData;
+        if (footerStart >= 0) {
+          footerData = fileMetadataCache.putFileMetadata(fileKey, footerLength,
+              new ByteArrayInputStream(tail, footerStart, footerLength), tag, null);
+        } else {
+          // A footer larger than the hint; read it on its own rather than growing the tail read.
+          stream.seek(footerIndex);
+          footerData = fileMetadataCache.putFileMetadata(fileKey, footerLength, stream, tag, null);
+        }
         try {
           return footerData;
         } finally {

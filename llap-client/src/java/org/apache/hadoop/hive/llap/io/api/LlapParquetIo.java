@@ -49,6 +49,7 @@ public interface LlapParquetIo {
    * @param fileKey fileId of the Parquet file (either the Long fileId of HDFS or the SyntheticFileId).
    *                Optional, if it is not provided, it will be generated, see:
    *                org.apache.hadoop.hive.ql.io.HdfsUtils#getFileId()
+   *                A miss takes a SyntheticFileId's length as the file's length and looks up no status.
    * @param cacheHit optional out-parameter; when supplied, its {@code value} field is written
    *                 with {@code true} on a cache hit and {@code false} on a miss, so the caller
    *                 (which lives in llap-server and holds {@code QueryFragmentCounters}) can bump
