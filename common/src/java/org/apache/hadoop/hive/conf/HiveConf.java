@@ -2141,6 +2141,12 @@ public class HiveConf extends Configuration {
         "hive.merge.orcfile.blobstore.wholefile.read.enabled). Bounds the per-file buffer held by the merge task.\n" +
         "Larger files are read the default way. The default matches hive.merge.smallfiles.avgsize, below which\n" +
         "the merge is triggered, so every file that reaches the merge qualifies; raise both together if needed."),
+    HIVE_MERGE_ORC_BLOBSTORE_PREFETCH_THREADS("hive.merge.orcfile.blobstore.prefetch.threads", 8,
+        "Number of threads the stripe-level ORC merge uses to fetch the next input files of its split from a blob\n" +
+        "store while the current one is being appended (requires hive.merge.orcfile.blobstore.wholefile.read.enabled).\n" +
+        "At most twice this many files are held in memory ahead of the writer, each bounded by\n" +
+        "hive.merge.orcfile.blobstore.wholefile.read.max.size. 0 or 1 disables prefetching: files are then read one\n" +
+        "after another. Has no effect on HDFS."),
     HIVE_MERGE_ORC_FILE_STRIPE_LEVEL("hive.merge.orcfile.stripe.level", true,
         "When hive.merge.mapfiles, hive.merge.mapredfiles or hive.merge.tezfiles is enabled\n" +
         "while writing a table with ORC file format, enabling this config will do stripe-level\n" +

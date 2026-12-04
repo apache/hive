@@ -335,6 +335,52 @@ public class TestOrcFileStripeMergeRecordReader {
     fs.delete(merged, false);
   }
 
+  @Test
+  public void testPrefetchedFilesAreServedFromMemoryWithOneOpenEach() throws IOException {
+    Configuration c = blobStoreConf(true);
+    // second input file: a copy of the first
+    Path second = new Path(tmpPath.getParent(), tmpPath.getName() + ".2");
+    fs.delete(second, false);
+    org.apache.hadoop.fs.FileUtil.copy(fs, tmpPath, fs, second, false, conf);
+    Path p0 = blobPath();
+    Path p1 = new Path(BLOB_SCHEME + "://" + new File(second.toUri().getPath()).getAbsolutePath());
+    long length = fs.getFileStatus(tmpPath).getLen();
+    Path[] paths = { p0, p1 };
+    long[] starts = { 0, 0 };
+    long[] lengths = { length, length };
+
+    OrcMergeFilePrefetcher prefetcher = OrcMergeFilePrefetcher.createIfApplicable(c, paths, starts, lengths);
+    Assert.assertNotNull("two eligible blob-store files must be prefetched", prefetcher);
+    CountingLocalFileSystem.reset();
+    try {
+      for (int i = 0; i < paths.length; i++) {
+        OrcFileStripeMergeRecordReader reader = new OrcFileStripeMergeRecordReader(c,
+            new FileSplit(paths[i], 0, length, (String[]) null), prefetcher, i);
+        OrcFileKeyWrapper k = new OrcFileKeyWrapper();
+        OrcFileValueWrapper v = new OrcFileValueWrapper();
+        int stripes = 0;
+        try (FSDataInputStream in = fs.open(i == 0 ? tmpPath : second)) {
+          while (reader.next(k, v)) {
+            Assert.assertEquals(paths[i], k.getInputPath());
+            Assert.assertNotNull("prefetched stripe bytes", v.getStripeData());
+            byte[] expected = new byte[(int) v.getStripeInformation().getLength()];
+            in.readFully(v.getStripeInformation().getOffset(), expected);
+            Assert.assertArrayEquals(expected, bytesOf(v.getStripeData()));
+            stripes++;
+            v = new OrcFileValueWrapper();
+          }
+        }
+        Assert.assertEquals(2, stripes);
+        reader.close();
+      }
+    } finally {
+      prefetcher.close();
+      fs.delete(second, false);
+    }
+    // one open per input file on the counted scheme (the verification reads above went through the plain local fs)
+    Assert.assertEquals("opens on the blob-store scheme", 2, CountingLocalFileSystem.OPENS.get());
+  }
+
   private void createOrcFile(int numberOfRows) throws IOException {
     ObjectInspector inspector;
     synchronized (TestOrcFileStripeMergeRecordReader.class) {

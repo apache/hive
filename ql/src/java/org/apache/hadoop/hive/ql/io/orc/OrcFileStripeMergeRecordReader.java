@@ -56,6 +56,16 @@ public class OrcFileStripeMergeRecordReader implements
   private ByteBuffer fileData;
 
   public OrcFileStripeMergeRecordReader(Configuration conf, FileSplit split) throws IOException {
+    this(conf, split, null, -1);
+  }
+
+  /**
+   * @param prefetcher prefetcher of the enclosing combine split, or null; when it has the bytes of file
+   *                   {@code index} they are used instead of reading the file here
+   * @param index      position of this file in the combine split (for the prefetcher), or -1
+   */
+  public OrcFileStripeMergeRecordReader(Configuration conf, FileSplit split, OrcMergeFilePrefetcher prefetcher,
+      int index) throws IOException {
     path = split.getPath();
     long start = split.getStart();
     // if the combined split has only part of the file split, the entire file will be handled by the mapper that
@@ -64,7 +74,9 @@ public class OrcFileStripeMergeRecordReader implements
     if (!skipFile) {
       FileSystem fs = path.getFileSystem(conf);
       Reader fileReader = null;
-      if (isWholeFileReadEligible(conf, path, split.getLength())) {
+      if (prefetcher != null && prefetcher.has(index)) {
+        fileReader = openFromPrefetched(conf, fs, prefetcher, index, split.getLength());
+      } else if (isWholeFileReadEligible(conf, path, split.getLength())) {
         fileReader = openFromWholeFile(conf, fs, split.getLength());
       }
       if (fileReader == null) {
@@ -101,21 +113,8 @@ public class OrcFileStripeMergeRecordReader implements
    */
   private Reader openFromWholeFile(Configuration conf, FileSystem fs, long length) {
     try {
-      byte[] data = new byte[(int) length];
-      try (FSDataInputStream in = FutureIO.awaitFuture(fs.openFile(path)
-          .opt(OpenFileOptions.FS_OPTION_OPENFILE_LENGTH, Long.toString(length))
-          .opt(OpenFileOptions.FS_OPTION_OPENFILE_READ_POLICY, OpenFileOptions.FS_OPTION_OPENFILE_READ_POLICY_WHOLE_FILE)
-          .build())) {
-        in.readFully(0, data);
-      }
-      // The buffer covers the whole file from offset 0, so every absolute offset in the tail (footer,
-      // metadata, stripe statistics) resolves inside it.
-      OrcTail tail = ReaderImpl.extractFileTail(ByteBuffer.wrap(data), length, -1);
-      OrcFile.ReaderOptions options = OrcFile.readerOptions(conf).filesystem(fs);
-      options.maxLength(length);
-      options.orcTail(tail);
-      Reader fileReader = OrcFile.createReader(path, options);
-      fileData = ByteBuffer.wrap(data);
+      byte[] data = readWholeFile(fs, path, length);
+      Reader fileReader = openFromBuffer(conf, fs, data, length);
       LOG.debug("Read {} ({} bytes) with a single request for stripe merge", path, length);
       return fileReader;
     } catch (IOException | RuntimeException e) {
@@ -124,6 +123,59 @@ public class OrcFileStripeMergeRecordReader implements
       fileData = null;
       return null;
     }
+  }
+
+  /** Same as {@link #openFromWholeFile} but with bytes fetched ahead of time by the split's prefetcher. */
+  private Reader openFromPrefetched(Configuration conf, FileSystem fs, OrcMergeFilePrefetcher prefetcher, int index,
+      long length) {
+    try {
+      byte[] data = prefetcher.take(index);
+      Reader fileReader = openFromBuffer(conf, fs, data, length);
+      LOG.debug("Using prefetched bytes of {} ({} bytes) for stripe merge", path, length);
+      return fileReader;
+    } catch (IOException | RuntimeException e) {
+      LOG.info("Prefetched read of {} (split length {}) not usable, using the default ORC reader: {}", path, length,
+          e.toString());
+      fileData = null;
+      return null;
+    }
+  }
+
+  /**
+   * Reads the whole file with one ranged GET. The length is passed to the file system so it does not have to
+   * stat the file first (S3A honours {@code fs.option.openfile.length}).
+   */
+  static byte[] readWholeFile(FileSystem fs, Path path, long length) throws IOException {
+    byte[] data = new byte[(int) length];
+    try (FSDataInputStream in = FutureIO.awaitFuture(fs.openFile(path)
+        .opt(OpenFileOptions.FS_OPTION_OPENFILE_LENGTH, Long.toString(length))
+        .opt(OpenFileOptions.FS_OPTION_OPENFILE_READ_POLICY, OpenFileOptions.FS_OPTION_OPENFILE_READ_POLICY_WHOLE_FILE)
+        .build())) {
+      in.readFully(0, data);
+    }
+    return data;
+  }
+
+  /**
+   * Builds the ORC tail from the whole-file buffer and creates a reader that needs no further I/O; the stripe
+   * bytes are later served from the same buffer. Throws when the buffer is not a complete ORC file of the given
+   * length (e.g. the split length is not the file length: file split across tasks, truncated or grown file),
+   * so the caller falls back to the default reader, which is the pre-existing behaviour.
+   */
+  @SuppressWarnings("deprecation")
+  private Reader openFromBuffer(Configuration conf, FileSystem fs, byte[] data, long length) throws IOException {
+    if (data.length != length) {
+      throw new IOException("Expected " + length + " bytes for " + path + " but got " + data.length);
+    }
+    // The buffer covers the whole file from offset 0, so every absolute offset in the tail (footer,
+    // metadata, stripe statistics) resolves inside it.
+    OrcTail tail = ReaderImpl.extractFileTail(ByteBuffer.wrap(data), length, -1);
+    OrcFile.ReaderOptions options = OrcFile.readerOptions(conf).filesystem(fs);
+    options.maxLength(length);
+    options.orcTail(tail);
+    Reader fileReader = OrcFile.createReader(path, options);
+    fileData = ByteBuffer.wrap(data);
+    return fileReader;
   }
 
   public Class<?> getKeyClass() {
