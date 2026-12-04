@@ -641,7 +641,7 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
               new ByteArrayInputStream(tail, footerStart, footerLength), tag, null);
         } else {
           // A footer larger than the hint; read it on its own rather than growing the tail read.
-          stream.seek(length - trailerSize - footerLength);
+          stream.seek(footerIndex);
           footerData = fileMetadataCache.putFileMetadata(fileKey, footerLength, stream, tag, null);
         }
         try {

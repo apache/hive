@@ -635,9 +635,7 @@ public class TestParquetEncodedDataReader {
   }
 
   private static Path tmpFile(String name, byte[] bytes) throws IOException {
-    java.nio.file.Path local = tmpDir.resolve(name);
-    Files.write(local, bytes);
-    return new Path(local.toUri());
+    return new Path(Files.write(tmpDir.resolve(name), bytes).toUri());
   }
 
   /** The footer read refuses the file, twice: a refused footer is not cached. */

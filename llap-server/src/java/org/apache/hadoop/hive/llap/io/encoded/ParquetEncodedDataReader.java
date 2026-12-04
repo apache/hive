@@ -103,8 +103,8 @@ public class ParquetEncodedDataReader extends CallableWithNdc<Void>
     implements ConsumerFeedback<ParquetEncodedColumnBatch>, TezCounterSource {
 
   private static final BufferObjectFactory DATA_BUFFER_FACTORY = LlapDataBuffer::new;
-  // The options ParquetFileReader.readFooter(InputFile, filter) builds for a non-Hadoop file, built once: each build
-  // parses the Hadoop default configuration (18.5% of q28's LLAP task time at 10 TB, one per split).
+  // Built once: ParquetFileReader.readFooter(InputFile, filter) builds the same options on every call, and each build
+  // parses the Hadoop default configuration. NO_FILTER keeps every row group, as each split picks its own afterwards.
   private static final ParquetReadOptions FOOTER_OPTIONS =
       ParquetReadOptions.builder().withMetadataFilter(ParquetMetadataConverter.NO_FILTER).build();
 
