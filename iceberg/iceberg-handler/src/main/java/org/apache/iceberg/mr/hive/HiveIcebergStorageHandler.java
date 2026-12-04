@@ -447,8 +447,6 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
     predicate.residualPredicate = (ExprNodeGenericFuncDesc) exprNodeDesc;
     if (widenVirtualColumnPredicates(exprNodeDesc.clone()) instanceof ExprNodeGenericFuncDesc pushedPredicate) {
       predicate.pushedPredicate = pushedPredicate;
-      // A scan that pushes nothing reads every file, see noPredicatePushed
-      SessionStateUtil.setConflictDetectionFilter(conf, jobConf.get(Catalogs.NAME), pushedPredicate);
     }
     return predicate;
   }
@@ -485,12 +483,14 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
   }
 
   /**
-   * The scan reads every file of the table, so a concurrent change to any of them conflicts with a write of the table.
+   * The scan reads the files that can hold rows matching the pushed predicate, or every file if nothing is pushed,
+   * so a concurrent change to any of them conflicts with a write of the table.
    */
   @Override
-  public void noPredicatePushed(TableDesc tableDesc) {
-    SessionStateUtil.setConflictDetectionFilter(conf, tableDesc.getProperty(Catalogs.NAME),
-        new ExprNodeConstantDesc(TypeInfoFactory.booleanTypeInfo, Boolean.TRUE));
+  public void onScanPushdown(TableDesc tableDesc, ExprNodeGenericFuncDesc pushedPredicate) {
+    ExprNodeDesc conflictDetectionFilter = pushedPredicate != null ? pushedPredicate :
+        new ExprNodeConstantDesc(TypeInfoFactory.booleanTypeInfo, Boolean.TRUE);
+    SessionStateUtil.setConflictDetectionFilter(conf, tableDesc.getProperty(Catalogs.NAME), conflictDetectionFilter);
   }
 
   @Override

@@ -49,6 +49,15 @@ public class TestConflictingDataFiles extends HiveIcebergStorageHandlerWithEngin
   public static final String STORAGE_HANDLER_STUB =
       "'org.apache.iceberg.mr.hive.test.concurrent.HiveIcebergStorageHandlerStub'";
 
+  private static final String DELETE_WITH_UNFILTERED_TARGET_SCAN =
+      "DELETE FROM customers WHERE customer_id IN " +
+          "(SELECT customer_id FROM customers WHERE last_name = 'Taylor') OR first_name = 'Bob'";
+
+  private static final String SELF_MERGE_INSERT =
+      "MERGE INTO customers t USING (SELECT customer_id + 100 AS customer_id, first_name, 'New' AS last_name " +
+          "FROM customers WHERE last_name = 'Taylor') s ON t.customer_id = s.customer_id " +
+          "WHEN NOT MATCHED THEN INSERT VALUES (s.customer_id, s.first_name, s.last_name)";
+
   @Parameters(name = "fileFormat={0}, catalog={1}, isVectorized={2}, formatVersion={3}")
   public static Collection<Object[]> parameters() {
     return HiveIcebergStorageHandlerWithEngineBase.getParameters(p ->
@@ -140,8 +149,9 @@ public class TestConflictingDataFiles extends HiveIcebergStorageHandlerWithEngin
 
   @Test
   public void testConflictingUpdateWithSubqueryReadingWholeTable() {
-    // The subquery scan has no filter and reads every file, so the change to Donnel conflicts with the update
-    // even though its target scan reads only the files of Taylor.
+    // The subquery scan has no filter, so the conflict-detection filter covers the whole table and the change to
+    // Donnel fails the update. Either serial order gives the same result here, since the change to Donnel doesn't
+    // change max(customer_id), so this records that a scan of the whole table makes conflict detection stricter.
     String[][] sql = {
         {
             "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
@@ -203,6 +213,50 @@ public class TestConflictingDataFiles extends HiveIcebergStorageHandlerWithEngin
     Assert.assertEquals("Donnel", objects.get(0)[0]);
     Assert.assertEquals("Rozsaszin", objects.get(1)[0]);
     Assert.assertEquals("Taylor", objects.get(2)[0]);
+  }
+
+  /**
+   * The DELETE's target scan pushes no filter, and its subquery reads the table with a filter on another partition.
+   * A concurrent UPDATE, which commits first, rewrites Bob's row, which the DELETE also deletes. Either the DELETE
+   * fails, or Bob is gone, as in either serial order.
+   */
+  @Test
+  public void testConflictingDeleteWithUnfilteredTargetScan() throws Exception {
+    Assume.assumeTrue(formatVersion >= 2);
+
+    String[][] sql = {
+        {
+            "UPDATE customers SET first_name = 'Bob' WHERE first_name = 'Bob'"
+        }, {
+            DELETE_WITH_UNFILTERED_TARGET_SCAN
+        }};
+    boolean conflict = false;
+    try {
+      executeConcurrentlyNoRetry(sql);
+    } catch (ValidationException e) {
+      conflict = true;
+    }
+    List<Object[]> bob = shell.executeStatement("SELECT * FROM customers WHERE first_name = 'Bob'");
+    Assert.assertTrue("The DELETE committed without a conflict, but Bob's row is still there",
+        conflict || bob.isEmpty());
+  }
+
+  /**
+   * Two concurrent self-MERGEs insert the same new row into a partition their source scan doesn't read. Either the
+   * second fails, or the row is there once, as in either serial order.
+   */
+  @Test
+  public void testConflictingSelfMergeInserts() throws Exception {
+    String[][] sql = {{SELF_MERGE_INSERT}};
+    boolean conflict = false;
+    try {
+      executeConcurrentlyNoRetry(sql);
+    } catch (ValidationException e) {
+      conflict = true;
+    }
+    List<Object[]> inserted = shell.executeStatement("SELECT * FROM customers WHERE customer_id = 101");
+    Assert.assertTrue("Both MERGEs committed, and the row they insert is there " + inserted.size() + " times",
+        conflict || inserted.size() == 1);
   }
 
   @Test

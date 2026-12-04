@@ -150,13 +150,6 @@ public class SessionStateUtil {
   }
 
   private static ExprNodeDesc disjunction(ExprNodeDesc prevFilterExpr, ExprNodeDesc filterExpr) {
-    // Once a scan read the entire table, so did the statement
-    if (ExprNodeDescUtils.isTrue(prevFilterExpr)) {
-      return prevFilterExpr;
-    }
-    if (ExprNodeDescUtils.isTrue(filterExpr)) {
-      return filterExpr;
-    }
     try {
       return ExprNodeDescUtils.disjunction(prevFilterExpr, filterExpr);
     } catch (UDFArgumentException e) {

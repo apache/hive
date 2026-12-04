@@ -450,20 +450,19 @@ public final class OpProcFactory {
       // nonFinalCandidates predicates should be empty
       assert pushDownPreds == null || !pushDownPreds.hasNonFinalCandidates();
       Object filter = createFilter(tsOp, pushDownPreds, owi);
-      if (tsOp.getConf().getFilterExpr() == null) {
-        notifyNoPredicatePushed(tsOp);
-      }
+      notifyScanPushdown(tsOp);
       return filter;
     }
 
     /**
-     * Tells the storage handler of the scanned table, if it decomposes predicates, that the scan pushes no predicate.
+     * Tells the storage handler of the scanned table, if it decomposes predicates, what the scan pushes down.
      */
-    private static void notifyNoPredicatePushed(TableScanOperator tableScanOp) {
-      Table tbl = tableScanOp.getConf().getTableMetadata();
+    private static void notifyScanPushdown(TableScanOperator tableScanOp) {
+      TableScanDesc tableScanDesc = tableScanOp.getConf();
+      Table tbl = tableScanDesc.getTableMetadata();
       if (tbl != null && tbl.isNonNative() &&
           tbl.getStorageHandler() instanceof HiveStoragePredicateHandler predicateHandler) {
-        predicateHandler.noPredicatePushed(Utilities.getTableDesc(tbl));
+        predicateHandler.onScanPushdown(Utilities.getTableDesc(tbl), tableScanDesc.getFilterExpr());
       }
     }
   }

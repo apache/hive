@@ -67,12 +67,13 @@ public interface HiveStoragePredicateHandler {
     ExprNodeDesc predicate);
 
   /**
-   * Tells the storage handler that a scan of the table pushes no predicate down: either no predicate reaches the
-   * scan, or the storage handler pushes none of it. The scan reads the entire table.
+   * Called for each scan of the table once predicate pushdown is done.
    *
    * @param tableDesc the scanned table
+   * @param pushedPredicate the predicate pushed down to the scan, or null if nothing is pushed and the scan reads the
+   * entire table
    */
-  default void noPredicatePushed(TableDesc tableDesc) {
+  default void onScanPushdown(TableDesc tableDesc, ExprNodeGenericFuncDesc pushedPredicate) {
   }
 
   /**
