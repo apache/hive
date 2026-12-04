@@ -73,7 +73,6 @@ import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.util.functional.FutureIO;
 import org.apache.parquet.ParquetReadOptions;
-import org.apache.parquet.format.converter.ParquetMetadataConverter;
 import org.apache.parquet.filter2.compat.FilterCompat;
 import org.apache.parquet.filter2.compat.RowGroupFilter;
 import org.apache.parquet.filter2.predicate.FilterPredicate;
@@ -104,9 +103,8 @@ public class ParquetEncodedDataReader extends CallableWithNdc<Void>
 
   private static final BufferObjectFactory DATA_BUFFER_FACTORY = LlapDataBuffer::new;
   // Built once: ParquetFileReader.readFooter(InputFile, filter) builds the same options on every call, and each build
-  // parses the Hadoop default configuration. NO_FILTER keeps every row group, as each split picks its own afterwards.
-  private static final ParquetReadOptions FOOTER_OPTIONS =
-      ParquetReadOptions.builder().withMetadataFilter(ParquetMetadataConverter.NO_FILTER).build();
+  // parses the Hadoop default configuration.
+  private static final ParquetReadOptions FOOTER_OPTIONS = ParquetReadOptions.builder().build();
 
   private final LowLevelCache lowLevelCache;
   private final BufferUsageManager bufferManager;
