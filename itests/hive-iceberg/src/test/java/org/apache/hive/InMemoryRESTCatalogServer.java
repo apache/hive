@@ -73,6 +73,11 @@ final class InMemoryRESTCatalogServer implements AutoCloseable {
     return count("GET " + SERVLET_PATH + "/v1/namespaces/" + namespace + "/tables/" + table);
   }
 
+  /** How many loadTable requests of the table were answered 304, as the client had the table as it is. */
+  int notModifiedCount(String namespace, String table) {
+    return count("304 GET " + SERVLET_PATH + "/v1/namespaces/" + namespace + "/tables/" + table);
+  }
+
   int configCount() {
     return count("GET " + SERVLET_PATH + "/v1/config");
   }
@@ -106,9 +111,12 @@ final class InMemoryRESTCatalogServer implements AutoCloseable {
 
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response) {
-      requests.computeIfAbsent(request.getMethod() + " " + request.getRequestURI(), k -> new AtomicInteger())
-          .incrementAndGet();
+      String key = request.getMethod() + " " + request.getRequestURI();
+      requests.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
       super.service(request, response);
+      if (response.getStatus() == HttpServletResponse.SC_NOT_MODIFIED) {
+        requests.computeIfAbsent("304 " + key, k -> new AtomicInteger()).incrementAndGet();
+      }
     }
   }
 }

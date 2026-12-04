@@ -2153,6 +2153,14 @@ public class HiveConf extends Configuration {
         "How many snapshots a read of per partition column statistics walks back through to tell\n" +
         "which partitions the writes since have changed. Each one costs reading the manifests it\n" +
         "wrote, so a file further back than this cannot be judged and is not served."),
+    HIVE_ICEBERG_STATS_CACHE_ENABLED("hive.iceberg.stats.cache.enabled", false,
+        "Whether the column statistics read from the Puffin files of Iceberg tables are kept across queries.\n" +
+        "A statistics file is never rewritten, so a kept entry is never stale; which file a query reads, and\n" +
+        "which partitions are still up to date, is decided per query as without the cache. Off with\n" +
+        "hive.server2.enable.doAs."),
+    HIVE_ICEBERG_STATS_CACHE_MAX_SIZE("hive.iceberg.stats.cache.max.size", "256Mb", new SizeValidator(),
+        "About the bytes the Iceberg column statistics cache of the process may hold. Read once, when the\n" +
+        "cache is first used."),
     HIVE_ICEBERG_EXPIRE_SNAPSHOT_NUMTHREADS("hive.iceberg.expire.snapshot.numthreads", 4,
         "The number of threads to be used for deleting files during expire snapshot. If set to 0 or below it uses the" +
             " default DirectExecutorService"),
