@@ -230,8 +230,10 @@ import org.apache.hadoop.hive.serde2.Deserializer;
 import org.apache.hadoop.hive.serde2.NullStructSerDe;
 import org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe;
 import org.apache.hadoop.hive.serde2.lazybinary.LazyBinarySerDe;
+import org.apache.hadoop.hive.serde2.objectinspector.ConstantObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector.Category;
+import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspectorConverters;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspectorUtils;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
 import org.apache.hadoop.hive.serde2.objectinspector.StructField;
@@ -3032,6 +3034,16 @@ public class Vectorizer implements PhysicalPlanResolver {
             return false;
           }
 
+          if ((supportedFunctionType == SupportedFunctionType.LAG
+              || supportedFunctionType == SupportedFunctionType.LEAD)
+              && exprNodeDescList.size() > 2
+              && !isSupportedLeadLagDefault(exprNodeDescList.get(2),
+                  exprNodeDescList.get(0).getTypeInfo())) {
+            setOperatorIssue(functionName
+                + " default value must be a constant or have the same type as its first argument");
+            return false;
+          }
+
           ExprNodeDesc exprNodeDesc = exprNodeDescList.get(0);
 
           if (containsLeadLag(exprNodeDesc)) {
@@ -5057,6 +5069,26 @@ public class Vectorizer implements PhysicalPlanResolver {
         && constantDesc.getValue() instanceof Integer value && value > 0;
   }
 
+  // The vectorized lead/lag evaluators take the default value from a constant, which is converted
+  // to the type of the first argument, or from an expression of that type, which is evaluated
+  // together with the first argument.
+  private static boolean isSupportedLeadLagDefault(ExprNodeDesc defaultExpr,
+      TypeInfo inputTypeInfo) {
+    return defaultExpr instanceof ExprNodeConstantDesc
+        || defaultExpr.getTypeInfo().equals(inputTypeInfo);
+  }
+
+  private static ExprNodeConstantDesc convertConstant(ExprNodeConstantDesc constantDesc,
+      TypeInfo targetTypeInfo) {
+    ConstantObjectInspector sourceOI = constantDesc.getWritableObjectInspector();
+    ObjectInspector targetOI =
+        TypeInfoUtils.getStandardWritableObjectInspectorFromTypeInfo(targetTypeInfo);
+    Object value = ObjectInspectorConverters.getConverter(sourceOI, targetOI)
+        .convert(sourceOI.getWritableConstantValue());
+    return new ExprNodeConstantDesc(targetTypeInfo,
+        ObjectInspectorUtils.copyToStandardJavaObject(value, targetOI));
+  }
+
   // An evaluator that handles an unbuffered partition-only column in its calculation opts in to vectorization
   // in evaluatorArgsReferencePartitionOnlyExprs, as ntile does.
   private static boolean hasUnbufferedPartitionColumnInEvaluatorArgs(
@@ -5086,10 +5118,13 @@ public class Vectorizer implements PhysicalPlanResolver {
       SupportedFunctionType supportedFunctionType =
           VectorPTFDesc.supportedFunctionsMap.get(evaluatorFunctionNames[i].toLowerCase());
       List<ExprNodeDesc> exprNodeDescList = evaluatorInputExprNodeDescLists[i];
-      // ntile reads its argument only from forwarded batches, where the partition columns are restored.
+      // ntile, lag and lead read their arguments only from batches that carry the partition columns
+      // (incoming or forwarded ones).
       if (supportedFunctionType == null ||
           VectorPTFDesc.COLUMN_AGNOSTIC_FUNCTIONS.contains(supportedFunctionType) ||
           supportedFunctionType == SupportedFunctionType.NTILE ||
+          supportedFunctionType == SupportedFunctionType.LAG ||
+          supportedFunctionType == SupportedFunctionType.LEAD ||
           exprNodeDescList == null) {
         continue;
       }
@@ -5350,25 +5385,17 @@ public class Vectorizer implements PhysicalPlanResolver {
     Type[][] evaluatorInputColumnVectorTypes = new Type[evaluatorCount][];
     for (int i = 0; i < evaluatorCount; i++) {
       List<ExprNodeDesc> exprNodeDescList = evaluatorInputExprNodeDescLists[i];
-      VectorExpression inputVectorExpression;
-      Type columnVectorType;
       if (exprNodeDescList != null) {
+        SupportedFunctionType functionType =
+            VectorPTFDesc.supportedFunctionsMap.get(evaluatorFunctionNames[i].toLowerCase());
         evaluatorInputExpressions[i] = new VectorExpression[exprNodeDescList.size()];
         evaluatorInputColumnVectorTypes[i] = new Type[exprNodeDescList.size()];
         for (int j = 0; j < exprNodeDescList.size(); j++){
-          ExprNodeDesc exprNodeDesc = exprNodeDescList.get(j);
-
+          ExprNodeDesc exprNodeDesc = getEvaluatorArgument(functionType, exprNodeDescList, j);
           // Determine input vector expression using the VectorizationContext.
-          inputVectorExpression = vContext.getVectorExpression(exprNodeDesc);
-
-          if (inputVectorExpression.getOutputColumnVectorType() == ColumnVector.Type.DECIMAL_64) {
-            inputVectorExpression = vContext.wrapWithDecimal64ToDecimalConversion(inputVectorExpression);
-          }
-
-          TypeInfo typeInfo = exprNodeDesc.getTypeInfo();
-          columnVectorType = VectorizationContext.getColumnVectorTypeFromTypeInfo(typeInfo);
-          evaluatorInputExpressions[i][j]= inputVectorExpression;
-          evaluatorInputColumnVectorTypes[i][j] = columnVectorType;
+          evaluatorInputExpressions[i][j] = getEvaluatorInputExpression(vContext, exprNodeDesc);
+          evaluatorInputColumnVectorTypes[i][j] =
+              VectorizationContext.getColumnVectorTypeFromTypeInfo(exprNodeDesc.getTypeInfo());
         }
       } else {
         evaluatorInputExpressions[i] = new VectorExpression[] { null };
@@ -5395,6 +5422,32 @@ public class Vectorizer implements PhysicalPlanResolver {
     vectorPTFInfo.setNonKeyInputColumnMap(nonKeyInputColumnMap);
 
     return vectorPTFInfo;
+  }
+
+  /*
+   * Returns argument argumentIndex of an evaluator. Row mode converts the lead/lag default value to
+   * the type of the first argument, so a constant default is converted here once.
+   */
+  private static ExprNodeDesc getEvaluatorArgument(SupportedFunctionType functionType,
+      List<ExprNodeDesc> exprNodeDescList, int argumentIndex) {
+    final ExprNodeDesc exprNodeDesc = exprNodeDescList.get(argumentIndex);
+    if (argumentIndex == 2
+        && (functionType == SupportedFunctionType.LAG || functionType == SupportedFunctionType.LEAD)
+        && exprNodeDesc instanceof ExprNodeConstantDesc constantDesc
+        && !constantDesc.getTypeInfo().equals(exprNodeDescList.get(0).getTypeInfo())) {
+      return convertConstant(constantDesc, exprNodeDescList.get(0).getTypeInfo());
+    }
+    return exprNodeDesc;
+  }
+
+  // Evaluators work on decimals, so a DECIMAL_64 argument is converted.
+  private static VectorExpression getEvaluatorInputExpression(VectorizationContext vContext,
+      ExprNodeDesc exprNodeDesc) throws HiveException {
+    final VectorExpression inputVectorExpression = vContext.getVectorExpression(exprNodeDesc);
+    if (inputVectorExpression.getOutputColumnVectorType() == ColumnVector.Type.DECIMAL_64) {
+      return vContext.wrapWithDecimal64ToDecimalConversion(inputVectorExpression);
+    }
+    return inputVectorExpression;
   }
 
   /*

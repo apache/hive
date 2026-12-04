@@ -137,7 +137,8 @@ public class VectorPTFGroupBatches extends PTFPartition {
       results = new Object[evaluators.length][];
 
       for (int e = 0; e < evaluators.length; e++) {
-        results[e] = new Object[rows];
+        // Streaming evaluators write their results into the forwarded batches directly.
+        results[e] = evaluators[e].streamsResult() ? null : new Object[rows];
       }
     }
 
@@ -156,7 +157,7 @@ public class VectorPTFGroupBatches extends PTFPartition {
     @Override
     public String toString() {
       return String.format("PartitionResults (evaluators: %d, rows: %d): %s", results.length,
-          results[0].length, Arrays.deepToString(results));
+          rows, Arrays.deepToString(results));
     }
 
     public Object get(int evaluatorIndex, int row) {
@@ -547,6 +548,9 @@ public class VectorPTFGroupBatches extends PTFPartition {
     cachedSize = -1; // clear cached size as we added new batches
 
     if (hasGroupAggregatedStreamingEvaluator) {
+      for (VectorPTFEvaluatorBase evaluator : evaluators) {
+        evaluator.onBufferGroupBatch(batch);
+      }
       currentAggregatedGroupRowCount += batch.size;
       if (isLastGroupBatch) {
         aggregatedGroupRowCounts.add(currentAggregatedGroupRowCount);

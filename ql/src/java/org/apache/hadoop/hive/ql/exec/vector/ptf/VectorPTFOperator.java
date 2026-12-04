@@ -126,6 +126,7 @@ public class VectorPTFOperator extends Operator<PTFDesc>
   private transient VectorPTFGroupBatches groupBatches;
 
   private transient VectorPTFEvaluatorBase[] evaluators;
+  private transient VectorExpression[] evaluatorInputVecExprs;
 
   private transient int[] streamingEvaluatorNums;
 
@@ -323,11 +324,14 @@ public class VectorPTFOperator extends Operator<PTFDesc>
         vOutContext.getScratchColumnTypeNames(), outputProjectionColumnMap, outputTypeInfos);
 
     evaluators = VectorPTFDesc.getEvaluators(vectorDesc, vectorPTFInfo);
+    evaluatorInputVecExprs = Arrays.stream(evaluators)
+        .flatMap(evaluator -> evaluator.getInputVecExprs().stream())
+        .toArray(VectorExpression[]::new);
     for (VectorPTFEvaluatorBase evaluator : evaluators) {
       evaluator.setNullsLast(HiveConf.getBoolVar(hconf, HiveConf.ConfVars.HIVE_DEFAULT_NULLS_LAST));
-      // Evaluated in process(), which needs its transient state (e.g. a cast's target type).
-      VectorExpression.doTransientInit(evaluator.inputVecExpr, hconf);
     }
+    // Evaluated in process(), which needs their transient state (e.g. a cast's target type).
+    VectorExpression.doTransientInit(evaluatorInputVecExprs, hconf);
 
     streamingEvaluatorNums = VectorPTFDesc.getStreamingEvaluatorNums(evaluators);
     allEvaluatorsAreStreaming = VectorPTFDesc.getAllEvaluatorsAreStreaming(evaluators);
@@ -392,10 +396,8 @@ public class VectorPTFOperator extends Operator<PTFDesc>
      the original batch and write their results to scratch columns, which
      are then buffered.
     */
-    for (VectorPTFEvaluatorBase evaluator : evaluators) {
-      if (evaluator.inputVecExpr != null) {
-        evaluator.inputVecExpr.evaluate(batch);
-      }
+    for (VectorExpression inputVecExpr : evaluatorInputVecExprs) {
+      inputVecExpr.evaluate(batch);
     }
 
     if (isFirstPartition) {
@@ -424,8 +426,10 @@ public class VectorPTFOperator extends Operator<PTFDesc>
       groupBatches.bufferGroupBatch(batch, isLastGroupBatch);
     }
 
-    // If we are only processing a PARTITION BY and isLastGroupBatch, reset our evaluators.
-    if (!isPartitionOrderBy && isLastGroupBatch) {
+    // If we are only processing a PARTITION BY and isLastGroupBatch, reset our evaluators. Buffered
+    // evaluators are reset once their partition is forwarded (cleanupPartition); resetting them
+    // here would drop what they collected while buffering (e.g. lead).
+    if (!isPartitionOrderBy && isLastGroupBatch && allEvaluatorsAreStreaming) {
       groupBatches.resetEvaluators();
     }
   }
@@ -489,14 +493,13 @@ public class VectorPTFOperator extends Operator<PTFDesc>
 
   /**
    * Returns the indices (into scratchColumnPositions) of the scratch columns written by evaluator
-   * input expressions. Those are evaluated before a batch is buffered, so their results must be
+   * argument expressions. Those are evaluated before a batch is buffered, so their results must be
    * buffered too. The other scratch columns belong to child operators, which recompute them after
    * the batch is forwarded; buffering them is wasted work and fails for complex types.
    */
   private int[] getEvaluatorInputScratchIndices() {
-    final Set<Integer> inputExprColumns = Arrays.stream(evaluators)
-        .filter(evaluator -> evaluator.inputVecExpr != null)
-        .map(evaluator -> evaluator.inputVecExpr.getOutputColumnNum())
+    final Set<Integer> inputExprColumns = Arrays.stream(evaluatorInputVecExprs)
+        .map(VectorExpression::getOutputColumnNum)
         .collect(Collectors.toSet());
     return IntStream.range(0, scratchColumnPositions.length)
         .filter(i -> inputExprColumns.contains(scratchColumnPositions[i]))
