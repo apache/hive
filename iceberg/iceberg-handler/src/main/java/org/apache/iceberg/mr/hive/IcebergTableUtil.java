@@ -188,6 +188,10 @@ public class IcebergTableUtil {
     Function<Void, Table> tableLoadFunc =
         unused -> {
           Table tab = Catalogs.loadTable(configuration, props);
+          // vended connectivity settings (e.g. s3.endpoint) may be unreachable from HS2
+          IcebergVendedCredentialUtil.applyFromJobConf(tab,
+              HiveTableUtil.resolveCatalogName(configuration, props.getProperty(InputFormatConfig.CATALOG_NAME)),
+              configuration);
           SessionStateUtil.addResource(configuration, tableIdentifier, tab);
           return tab;
         };

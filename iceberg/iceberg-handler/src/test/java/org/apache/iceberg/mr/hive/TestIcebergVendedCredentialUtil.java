@@ -27,6 +27,7 @@ import java.util.Properties;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
+import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.ql.exec.Utilities;
 import org.apache.hadoop.hive.ql.plan.PlanUtils;
 import org.apache.hadoop.hive.ql.plan.TableDesc;
@@ -831,6 +832,61 @@ public class TestIcebergVendedCredentialUtil {
     assertThat(applied.config())
         .containsEntry(S3FileIOProperties.ENDPOINT, "http://host:9000")
         .containsEntry(S3FileIOProperties.ACCESS_KEY_ID, "access")
+        .containsEntry(S3FileIOProperties.SECRET_ACCESS_KEY, "secret");
+  }
+
+  /**
+   * Tests {@link IcebergVendedCredentialUtil#requestsVendedCredentials} for a table without a catalog name:
+   * the session default catalog decides whether credentials are vended.
+   */
+  @Test
+  public void requestsVendedCredentialsUsesDefaultCatalog() {
+    Configuration conf = new Configuration();
+    MetastoreConf.setVar(conf, MetastoreConf.ConfVars.CATALOG_DEFAULT, "ice01");
+    conf.set(
+        "iceberg.catalog.ice01.header.X-Iceberg-Access-Delegation",
+        "vended-credentials");
+
+    assertThat(IcebergVendedCredentialUtil.requestsVendedCredentials(new Properties(), conf)).isTrue();
+
+    MetastoreConf.setVar(conf, MetastoreConf.ConfVars.CATALOG_DEFAULT, "hive");
+    assertThat(IcebergVendedCredentialUtil.requestsVendedCredentials(new Properties(), conf)).isFalse();
+  }
+
+  /**
+   * Tests {@link IcebergVendedCredentialUtil#applyFromJobConf} for a table without a catalog name.
+   *
+   * <p><b>Setup:</b> FileIO has vended credentials with {@code http://minio:9000}; {@code conf} has no
+   * {@code iceberg.catalog}, but the session default catalog {@code ice01} requests vending and sets
+   * host endpoint {@code http://host:9000}.
+   *
+   * <p><b>Expects:</b> after apply, FileIO credential endpoint is {@code http://host:9000}.
+   */
+  @Test
+  public void applyFromJobConfUsesDefaultCatalogEndpointOverride() {
+    CredentialFileIO fileIO = new CredentialFileIO();
+    fileIO.setCredentials(
+        List.of(
+            StorageCredential.create(
+                "s3://my-bucket/",
+                Map.of(
+                    S3FileIOProperties.ACCESS_KEY_ID, "access",
+                    S3FileIOProperties.SECRET_ACCESS_KEY, "secret",
+                    S3FileIOProperties.ENDPOINT, "http://minio:9000"))));
+    Table table =
+        new BaseTable(new StaticTableOperations("s3://my-bucket/t", fileIO), "db.t");
+
+    Configuration conf = new Configuration();
+    MetastoreConf.setVar(conf, MetastoreConf.ConfVars.CATALOG_DEFAULT, "ice01");
+    conf.set(
+        "iceberg.catalog.ice01.header.X-Iceberg-Access-Delegation",
+        "vended-credentials");
+    conf.set("iceberg.catalog.ice01." + S3FileIOProperties.ENDPOINT, "http://host:9000");
+
+    IcebergVendedCredentialUtil.applyFromJobConf(table, conf);
+
+    assertThat(fileIO.credentials().getFirst().config())
+        .containsEntry(S3FileIOProperties.ENDPOINT, "http://host:9000")
         .containsEntry(S3FileIOProperties.SECRET_ACCESS_KEY, "secret");
   }
 

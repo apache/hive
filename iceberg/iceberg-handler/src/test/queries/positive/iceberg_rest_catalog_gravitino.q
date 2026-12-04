@@ -122,6 +122,57 @@ desc formatted ice_v2;
 drop view ice_v2;
 
 -----------------------------------------------------------------------------
+--! Geometry columns in a REST catalog table
+-----------------------------------------------------------------------------
+
+create table ice_geom (
+    id int,
+    geom geometry,
+    geom_3857 geometry('EPSG:3857'),
+    info struct<loc: geometry, name: string>,
+    path array<geometry>
+ )
+stored by iceberg stored as parquet
+tblproperties ('format-version'='3');
+
+--! Output should contain the geometry types in 'current-schema'
+show create table ice_geom;
+
+insert into ice_geom select 1,
+    unhex('0101000000000000000000F03F0000000000000040'),
+    unhex('010100000000000000000008400000000000001040'),
+    named_struct('loc', CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY), 'name', 'a'),
+    array(CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY),
+          CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY));
+
+insert into ice_geom select 2, unhex('010100000000000000000008400000000000001040'), NULL,
+    CAST(NULL AS STRUCT<loc: GEOMETRY, name: STRING>), CAST(NULL AS ARRAY<GEOMETRY>)
+union all
+select 3, NULL, NULL, CAST(NULL AS STRUCT<loc: GEOMETRY, name: STRING>), CAST(NULL AS ARRAY<GEOMETRY>);
+
+select id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)), hex(CAST(info.loc AS BINARY)), size(path)
+from ice_geom;
+
+select id, ST_AsText(ST_GeomFromWKB(CAST(geom AS BINARY))) from ice_geom where geom is not null;
+
+select id from ice_geom where geom = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY);
+
+describe ice_geom;
+
+delete from ice_geom where id = 2;
+
+select id, hex(CAST(geom AS BINARY)) from ice_geom;
+
+create view ice_geom_v tblproperties ('view-format'='iceberg')
+as select id, geom_3857 from ice_geom where geom_3857 is not null;
+
+desc ice_geom_v;
+select id, hex(CAST(geom_3857 AS BINARY)) from ice_geom_v;
+
+drop view ice_geom_v;
+drop table ice_geom;
+
+-----------------------------------------------------------------------------
 
 show tables;
 drop table ice_orc1;
