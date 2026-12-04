@@ -1436,47 +1436,54 @@ public abstract class TestHiveMetaStore {
    */
   @Test
   public void testDropDatabaseCascadeKeepsManagedDirForSoftDeleteTables() throws Throwable {
-    silentDropDatabase(TEST_DB1_NAME);
+    // Dropping soft_delete tables fires AcidEventListener.onDropTable which queues a
+    // DEFERRED_CLEANUP compaction; prime the TXN schema so that path has its tables.
+    org.apache.hadoop.hive.metastore.utils.TestTxnDbUtil.prepDb(conf);
+    try {
+      silentDropDatabase(TEST_DB1_NAME);
 
-    String dbLocation = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE_EXTERNAL) + "/testdb_cascade.db";
-    String mgdLocation = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE) + "/testdb_cascade.db";
-    new DatabaseBuilder()
-        .setName(TEST_DB1_NAME)
-        .setLocation(dbLocation)
-        .setManagedLocation(mgdLocation)
-        .create(client, conf);
-    Path mgdPath = new Path(client.getDatabase(TEST_DB1_NAME).getManagedLocationUri());
-
-    int numTables = (int) MetastoreConf.getLongVar(conf, ConfVars.BATCH_RETRIEVE_MAX) + 1;
-    for (int i = 0; i < numTables; i++) {
-      new TableBuilder()
-          .setDbName(TEST_DB1_NAME)
-          .setTableName("t_" + i)
-          .addCol("id", ColumnType.INT_TYPE_NAME)
-          .addTableParam(org.apache.hadoop.hive.metastore.api.hive_metastoreConstants.TABLE_IS_TRANSACTIONAL, "true")
-          .addTableParam(org.apache.hadoop.hive.metastore.api.hive_metastoreConstants.TABLE_TRANSACTIONAL_PROPERTIES, "insert_only")
-          // AcidConstants.SOFT_DELETE_TABLE; inlined to keep storage-api off the test cp.
-          .addTableParam("soft_delete", "true")
+      String dbLocation = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE_EXTERNAL) + "/testdb_cascade.db";
+      String mgdLocation = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE) + "/testdb_cascade.db";
+      new DatabaseBuilder()
+          .setName(TEST_DB1_NAME)
+          .setLocation(dbLocation)
+          .setManagedLocation(mgdLocation)
           .create(client, conf);
+      Path mgdPath = new Path(client.getDatabase(TEST_DB1_NAME).getManagedLocationUri());
+
+      int numTables = (int) MetastoreConf.getLongVar(conf, ConfVars.BATCH_RETRIEVE_MAX) + 1;
+      for (int i = 0; i < numTables; i++) {
+        new TableBuilder()
+            .setDbName(TEST_DB1_NAME)
+            .setTableName("t_" + i)
+            .addCol("id", ColumnType.INT_TYPE_NAME)
+            .addTableParam(org.apache.hadoop.hive.metastore.api.hive_metastoreConstants.TABLE_IS_TRANSACTIONAL, "true")
+            .addTableParam(org.apache.hadoop.hive.metastore.api.hive_metastoreConstants.TABLE_TRANSACTIONAL_PROPERTIES, "insert_only")
+            // AcidConstants.SOFT_DELETE_TABLE; inlined to keep storage-api off the test cp.
+            .addTableParam("soft_delete", "true")
+            .create(client, conf);
+      }
+
+      FileSystem mgdFs = FileSystem.get(mgdPath.toUri(), conf);
+      assertTrue("Managed dir was not materialized for the test DB", mgdFs.exists(mgdPath));
+
+      DropDatabaseRequest req = new DropDatabaseRequest();
+      req.setCatalogName(MetaStoreUtils.getDefaultCatalog(conf));
+      req.setName(TEST_DB1_NAME);
+      req.setIgnoreUnknownDb(false);
+      req.setDeleteData(true);
+      req.setCascade(true);
+      req.setSoftDelete(true);
+      req.setTxnId(42L);
+      client.dropDatabase(req);
+
+      assertTrue("Managed dir must be preserved for soft-delete cascade", mgdFs.exists(mgdPath));
+
+      mgdFs.delete(mgdPath, true);
+      silentDropDatabase(TEST_DB1_NAME);
+    } finally {
+      org.apache.hadoop.hive.metastore.utils.TestTxnDbUtil.cleanDb(conf);
     }
-
-    FileSystem mgdFs = FileSystem.get(mgdPath.toUri(), conf);
-    assertTrue("Managed dir was not materialized for the test DB", mgdFs.exists(mgdPath));
-
-    DropDatabaseRequest req = new DropDatabaseRequest();
-    req.setCatalogName(MetaStoreUtils.getDefaultCatalog(conf));
-    req.setName(TEST_DB1_NAME);
-    req.setIgnoreUnknownDb(false);
-    req.setDeleteData(true);
-    req.setCascade(true);
-    req.setSoftDelete(true);
-    req.setTxnId(42L);
-    client.dropDatabase(req);
-
-    assertTrue("Managed dir must be preserved for soft-delete cascade", mgdFs.exists(mgdPath));
-
-    mgdFs.delete(mgdPath, true);
-    silentDropDatabase(TEST_DB1_NAME);
   }
 
   private void assertManagedDirDeletedOnLargeCascade(long txnId, boolean softDelete) throws Throwable {
