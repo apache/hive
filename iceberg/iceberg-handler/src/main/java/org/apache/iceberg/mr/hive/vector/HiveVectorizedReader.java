@@ -162,8 +162,8 @@ public class HiveVectorizedReader {
       long start = task.start();
       long length = task.length();
 
-      // Iceberg data files are never rewritten in place, so the path and size identify one, and the key needs no
-      // modification time.
+      // Iceberg's metadata has no modification time for a data file, and a data file is never changed once written,
+      // so the key is the path and the size.
       SyntheticFileId fileId = new SyntheticFileId(path, task.file().fileSizeInBytes(), Long.MIN_VALUE);
       fileId.toJobConf(job);
       RecordReader<NullWritable, VectorizedRowBatch> recordReader = null;

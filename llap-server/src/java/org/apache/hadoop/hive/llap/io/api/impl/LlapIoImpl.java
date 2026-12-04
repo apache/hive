@@ -35,7 +35,6 @@ import javax.annotation.Nullable;
 import javax.management.ObjectName;
 
 import org.apache.hadoop.fs.FSDataInputStream;
-import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.FutureDataInputStreamBuilder;
 import org.apache.hadoop.fs.Path;
@@ -619,10 +618,8 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
         length = syntheticKey.getLength();
         builder.optLong(FS_OPTION_OPENFILE_LENGTH, length);
       } else {
-        FileStatus stat = fs.getFileStatus(path);
-        length = stat.getLen();
-        // The status spares S3A the HEAD that open() issues to learn the length.
-        builder.withFileStatus(stat);
+        // Other keys, such as an HDFS inode id, hold no length, so the status supplies it.
+        length = fs.getFileStatus(path).getLen();
       }
       final int trailerSize = ParquetFooterInputFromCache.FOOTER_LENGTH_SIZE + ParquetFileWriter.MAGIC.length;
       // The checks of ParquetFileReader.readFooter, before anything is cached.
