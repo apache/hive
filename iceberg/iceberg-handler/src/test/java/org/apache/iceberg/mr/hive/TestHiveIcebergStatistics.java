@@ -67,6 +67,8 @@ import org.apache.iceberg.GenericStatisticsFile;
 import org.apache.iceberg.PartitionSpec;
 import org.apache.iceberg.PartitionStatistics;
 import org.apache.iceberg.Schema;
+import org.apache.iceberg.Snapshot;
+import org.apache.iceberg.SnapshotSummary;
 import org.apache.iceberg.StatisticsFile;
 import org.apache.iceberg.Table;
 import org.apache.iceberg.TableProperties;
@@ -435,6 +437,60 @@ public class TestHiveIcebergStatistics extends HiveIcebergStorageHandlerWithEngi
     shell.executeStatement("INSERT INTO " + identifier + ".branch_b1 VALUES (9)");
     Assert.assertFalse("the branch write describes the branch, not the table",
         colStatsAccurate(identifier));
+  }
+
+  @Test
+  public void testDeleteLeavesTableColStatsAsBounds() {
+    // a delete only removes rows, so the table-level statistics stored before it still bound what
+    // is left: the planner may estimate from them, while they no longer state what the table holds
+    assumeParquetHiveCatalogIceberg();
+
+    shell.setHiveSessionValue(HiveConf.ConfVars.HIVE_ICEBERG_STATS_COLLECT_PART_LEVEL.varname, false);
+    shell.setHiveSessionValue(HiveConf.ConfVars.HIVE_STATS_AUTOGATHER.varname, true);
+    // the writes must leave the stored statistics alone for what happens to them to show
+    shell.setHiveSessionValue(HiveConf.ConfVars.HIVE_STATS_COL_AUTOGATHER.varname, false);
+    TableIdentifier identifier = TableIdentifier.of("default", "customers_delete_bounds");
+    shell.executeStatement("CREATE EXTERNAL TABLE " + identifier +
+        " (id bigint) STORED BY ICEBERG STORED AS PARQUET" +
+        " TBLPROPERTIES ('format-version'='2', 'write.delete.mode'='merge-on-read')");
+    shell.executeStatement("INSERT INTO " + identifier + " VALUES (1),(2),(3)");
+    shell.executeStatement("INSERT INTO " + identifier + " VALUES (4)");
+    shell.executeStatement("ANALYZE TABLE " + identifier + " COMPUTE STATISTICS FOR COLUMNS");
+
+    // a row-level delete writes a delete file
+    shell.executeStatement("DELETE FROM " + identifier + " WHERE id = 2");
+    Table icebergTable = testTables.loadTable(identifier);
+    Assert.assertEquals("1",
+        icebergTable.currentSnapshot().summary().get(SnapshotSummary.ADDED_DELETE_FILES_PROP));
+    assertColStatsAreBounds(icebergTable);
+
+    // the second file holds id 4 alone, so this delete drops it from the metadata
+    shell.executeStatement("DELETE FROM " + identifier + " WHERE id = 4");
+    icebergTable = testTables.loadTable(identifier);
+    Assert.assertEquals("1",
+        icebergTable.currentSnapshot().summary().get(SnapshotSummary.DELETED_FILES_PROP));
+    assertColStatsAreBounds(icebergTable);
+
+    // an overwrite may add rows, and so may an insert: either ends them
+    shell.executeStatement("INSERT OVERWRITE TABLE " + identifier + " SELECT id FROM " + identifier);
+    icebergTable = testTables.loadTable(identifier);
+    Assert.assertNull(IcebergStoredStats.getColStatsBoundsFile(icebergTable,
+        icebergTable.currentSnapshot().snapshotId()));
+
+    shell.executeStatement("ANALYZE TABLE " + identifier + " COMPUTE STATISTICS FOR COLUMNS");
+    shell.executeStatement("INSERT INTO " + identifier + " VALUES (5)");
+    icebergTable = testTables.loadTable(identifier);
+    Assert.assertNull(IcebergStoredStats.getColStatsBoundsFile(icebergTable,
+        icebergTable.currentSnapshot().snapshotId()));
+  }
+
+  private void assertColStatsAreBounds(Table icebergTable) {
+    Snapshot snapshot = icebergTable.currentSnapshot();
+    Assert.assertEquals(DataOperations.DELETE, snapshot.operation());
+    Assert.assertNotNull("the planner estimates from the statistics stored before the delete",
+        IcebergStoredStats.getColStatsBoundsFile(icebergTable, snapshot.snapshotId()));
+    Assert.assertNull("but they no longer describe the table",
+        IcebergStoredStats.getColStatsFile(icebergTable, snapshot.snapshotId(), false));
   }
 
   @Test
