@@ -26,10 +26,12 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.RawStore;
 import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
+import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.Partition;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.metastore.iface.TableStore;
@@ -60,10 +62,10 @@ public class TestPartitionsIterable {
   }
 
   private static List<String> values(List<Partition> parts) {
-    return parts.stream().map(p -> p.getValues().get(0)).toList();
+    return parts.stream().map(p -> p.getValues().get(0)).collect(Collectors.toList());
   }
 
-  private static List<List<Partition>> toBatches(PartitionsIterable iterable) {
+  private static List<List<Partition>> toBatches(PartitionsIterable iterable) throws MetaException {
     List<List<Partition>> batches = new ArrayList<>();
     for (List<Partition> batch : iterable) {
       batches.add(batch);
@@ -154,7 +156,7 @@ public class TestPartitionsIterable {
       if (args.getPartNames().stream().allMatch(n -> n.startsWith("miss"))) {
         return Collections.emptyList();
       }
-      return args.getPartNames().stream().map(TestPartitionsIterable::mkPart).toList();
+      return args.getPartNames().stream().map(TestPartitionsIterable::mkPart).collect(Collectors.toList());
     });
 
     List<String> names = Arrays.asList("miss0", "miss1", "ok0", "ok1");
@@ -171,7 +173,7 @@ public class TestPartitionsIterable {
       if (args.getPartNames().stream().allMatch(n -> n.startsWith("miss"))) {
         return Collections.emptyList();
       }
-      return args.getPartNames().stream().map(TestPartitionsIterable::mkPart).toList();
+      return args.getPartNames().stream().map(TestPartitionsIterable::mkPart).collect(Collectors.toList());
     });
 
     List<String> names = Arrays.asList("ok0", "ok1", "miss0", "miss1");
@@ -242,7 +244,7 @@ public class TestPartitionsIterable {
     when(tableStore.getPartitionsByNames(eq(TABLE), any(GetPartitionsArgs.class)))
         .thenAnswer(inv -> {
           GetPartitionsArgs args = inv.getArgument(1);
-          return args.getPartNames().stream().map(TestPartitionsIterable::mkPart).toList();
+          return args.getPartNames().stream().map(TestPartitionsIterable::mkPart).collect(Collectors.toList());
         });
 
     List<List<Partition>> batches = toBatches(PartitionsIterable.create(rawStore, TABLE, 1));

@@ -376,7 +376,7 @@ public class HiveAlterHandler implements AlterHandler {
                 part.setTableName(newTblName);
               }
               msdb.alterPartitions(catalogName, newDbName, newTblName,
-                  parts.stream().map(Partition::getValues).toList(),
+                  parts.stream().map(Partition::getValues).collect(Collectors.toList()),
                   parts, newt.getWriteId(), writeIdList);
             }
           }

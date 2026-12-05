@@ -445,9 +445,9 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
   public DecomposedPredicate decomposePredicate(JobConf jobConf, Deserializer deserializer, ExprNodeDesc exprNodeDesc) {
     DecomposedPredicate predicate = new DecomposedPredicate();
     predicate.residualPredicate = (ExprNodeGenericFuncDesc) exprNodeDesc;
-    if (widenVirtualColumnPredicates(exprNodeDesc.clone()) instanceof ExprNodeGenericFuncDesc pushedPredicate) {
-      predicate.pushedPredicate = pushedPredicate;
-    }
+    // The replacement changes the filter in place, and the residual predicate must stay the entire filter
+    ExprNodeDesc pushedPredicate = replaceVirtualColumnPredicatesWithTrue(exprNodeDesc.clone());
+    predicate.pushedPredicate = pushedPredicate instanceof ExprNodeGenericFuncDesc funcDesc ? funcDesc : null;
     return predicate;
   }
 
@@ -459,14 +459,14 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
    * @return The filter with every operand of AND and OR that reads a virtual column replaced with TRUE, simplified;
    *     null if that is TRUE
    */
-  private static ExprNodeDesc widenVirtualColumnPredicates(ExprNodeDesc expr) {
+  private static ExprNodeDesc replaceVirtualColumnPredicatesWithTrue(ExprNodeDesc expr) {
     boolean isAnd = FunctionRegistry.isOpAnd(expr);
     if (!isAnd && !FunctionRegistry.isOpOr(expr)) {
       return VirtualColumn.containsVirtualColumn(expr) ? null : expr;
     }
     List<ExprNodeDesc> operands = Lists.newArrayListWithCapacity(expr.getChildren().size());
     for (ExprNodeDesc child : expr.getChildren()) {
-      ExprNodeDesc operand = widenVirtualColumnPredicates(child);
+      ExprNodeDesc operand = replaceVirtualColumnPredicatesWithTrue(child);
       if (operand != null) {
         operands.add(operand);
       } else if (!isAnd) {
