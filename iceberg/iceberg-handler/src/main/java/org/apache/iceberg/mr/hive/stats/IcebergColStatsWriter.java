@@ -294,10 +294,7 @@ public final class IcebergColStatsWriter {
     }
     Predicate<String> upToDate =
         IcebergStoredStats.upToDateColStats(tbl, snapshot, statsOldSrc, conf, false);
-    try (PuffinReader reader = Puffin.read(tbl.io().newInputFile(statsOldSrc.path()))
-        .withFileSize(statsOldSrc.fileSizeInBytes())
-        .withFooterSize(statsOldSrc.fileFooterSizeInBytes())
-        .build()) {
+    try (PuffinReader reader = IcebergStoredStats.openPuffin(tbl, statsOldSrc)) {
 
       Set<String> storedPartitions = Sets.newHashSet();
       List<BlobMetadata> carried = Lists.newArrayList();
