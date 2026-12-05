@@ -4708,6 +4708,13 @@ public class HiveConf extends Configuration {
             + "-1 disables this feature."),
     HIVE_TEZ_INPUT_FS_SERIALIZATION_THREADS("hive.tez.input.fs.serialization.threads", 8,
         "Number of threads used for serializing split payloads to filesystem."),
+    HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS("hive.tez.input.split.proto.serialization.threads", 8,
+        "Number of threads HiveSplitGenerator uses to build the split protos of a vertex, its event payloads, in"
+            + " memory (hive.tez.input.fs.serialization.threads writes the payloads past"
+            + " hive.tez.input.fs.serialization.threshold to the file system). Capped at the number of processors"
+            + " available to the JVM, which a CPU quota on the container (YARN with strict resource usage, a Kubernetes"
+            + " CPU limit) or -XX:ActiveProcessorCount lowers. The vertices initialized at the same time share one pool"
+            + " with a thread per processor. 1 serializes the splits one by one on the input initializer's thread."),
     HIVE_PREWARM_ENABLED("hive.prewarm.enabled", false, "Enables container prewarm for Tez(Hadoop 2 only)"),
     HIVE_PREWARM_NUM_CONTAINERS("hive.prewarm.numcontainers", 10, "Controls the number of containers to prewarm for Tez (Hadoop 2 only)"),
     HIVE_STAGE_ID_REARRANGE("hive.stageid.rearrange", "none", new StringSet("none", "idonly", "traverse", "execution"), ""),

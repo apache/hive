@@ -18,10 +18,12 @@
  */
 package org.apache.hadoop.hive.ql.exec.tez;
 
+import java.io.DataOutput;
 import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -49,7 +51,9 @@ import org.apache.tez.mapreduce.protos.MRRuntimeProtos.MRSplitProto;
 import org.apache.tez.runtime.api.Event;
 import org.apache.tez.runtime.api.InputInitializerContext;
 import org.apache.tez.runtime.api.events.InputDataInformationEvent;
+import com.google.common.util.concurrent.Uninterruptibles;
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -152,6 +156,159 @@ public class TestHiveSplitGenerator {
           splitGenerator.split0Finished.get());
       Assert.assertFalse("A future started after a failure is not supposed to run at all",
           splitGenerator.split2Finished.get());
+    }
+  }
+
+  @Test(timeout = 60_000)
+  public void testSplitSerializationThreadsKeepTheSplitOrder() throws Exception {
+    Assume.assumeTrue(Runtime.getRuntime().availableProcessors() > 1);
+    JobConf sequential = new JobConf(new HiveConf());
+    HiveConf.setIntVar(sequential, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS, 1);
+    JobConf parallel = new JobConf(new HiveConf());
+    HiveConf.setIntVar(parallel, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS, 8);
+    List<Event> expected = generateEvents(sequential, getSplitsWrittenOutOfOrder(100, new CountDownLatch(0)));
+
+    // split 0 is written only once another thread has written split 1, so the threads overlap and finish out of order
+    assertSameEvents(expected, generateEvents(parallel, getSplitsWrittenOutOfOrder(100, new CountDownLatch(1))));
+  }
+
+  @Test(timeout = 60_000)
+  public void testSplitSerializationRunsOnTheCallerWhileThePoolIsBusy() throws Exception {
+    Assume.assumeTrue(Runtime.getRuntime().availableProcessors() > 1);
+    InputSplit[] splits = getSplits(100);
+    JobConf sequential = new JobConf(new HiveConf());
+    HiveConf.setIntVar(sequential, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS, 1);
+    JobConf parallel = new JobConf(new HiveConf());
+    HiveConf.setIntVar(parallel, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS, 8);
+    List<Event> expected = generateEvents(sequential, splits);
+
+    CountDownLatch release = new CountDownLatch(1);
+    try {
+      takeEveryPoolThread(release);
+      assertSameEvents(expected, generateEvents(parallel, splits));
+      Assert.assertTrue("the queued helpers are removed from the pool",
+          HiveSplitGenerator.getSplitProtoPool().getQueue().isEmpty());
+    } finally {
+      release.countDown();
+    }
+  }
+
+  @Test(timeout = 60_000)
+  public void testFailedVertexRemovesItsQueuedHelpers() throws Exception {
+    Assume.assumeTrue(Runtime.getRuntime().availableProcessors() > 1);
+    JobConf conf = new JobConf(new HiveConf());
+    HiveConf.setIntVar(conf, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS, 8);
+    InputSplit[] splits = getSplits(10);
+    splits[3] = getFailingSplit(3);
+
+    CountDownLatch release = new CountDownLatch(1);
+    try {
+      takeEveryPoolThread(release);
+      Assert.assertThrows(IOException.class, () -> generateEvents(conf, splits));
+      // the caller failed while its helpers waited in the queue: removed, they no longer hold the vertex's splits
+      Assert.assertTrue("the queued helpers are removed from the pool",
+          HiveSplitGenerator.getSplitProtoPool().getQueue().isEmpty());
+    } finally {
+      release.countDown();
+    }
+  }
+
+  @Test
+  public void testExceptionIsPropagatedFromSplitSerializationThreads() throws Exception {
+    Assume.assumeTrue(Runtime.getRuntime().availableProcessors() > 1);
+    JobConf conf = new JobConf(new HiveConf());
+    HiveConf.setIntVar(conf, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS, 4);
+    InputSplit[] splits = getSplits(10);
+    splits[7] = getFailingSplit(7);
+    IOException e = Assert.assertThrows(IOException.class, () -> generateEvents(conf, splits));
+    Assert.assertEquals("Cannot serialize split 7", e.getMessage());
+
+    // the shared pool serializes the next vertex
+    Assert.assertEquals(11, generateEvents(conf, getSplits(10)).size());
+  }
+
+  @Test(timeout = 60_000)
+  public void testUncheckedExceptionOfAHelperIsPropagatedAsIs() throws Exception {
+    Assume.assumeTrue(Runtime.getRuntime().availableProcessors() > 1);
+    JobConf conf = new JobConf(new HiveConf());
+    HiveConf.setIntVar(conf, HiveConf.ConfVars.HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS, 4);
+    Thread caller = Thread.currentThread();
+    CountDownLatch helperFailed = new CountDownLatch(1);
+    InputSplit[] splits = new InputSplit[10];
+    for (int i = 0; i < splits.length; i++) {
+      splits[i] = new HiveInputSplit(new NullRowsInputFormat.DummyInputSplit("/fake" + i),
+          ZeroRowsInputFormat.class.getName()) {
+        @Override
+        public void write(DataOutput out) throws IOException {
+          if (Thread.currentThread() != caller) {
+            helperFailed.countDown();
+            throw new IllegalStateException("Cannot serialize the split on a helper");
+          }
+          // the caller writes a split only once a helper has failed
+          Uninterruptibles.awaitUninterruptibly(helperFailed, 30, TimeUnit.SECONDS);
+          super.write(out);
+        }
+      };
+    }
+    IllegalStateException e = Assert.assertThrows(IllegalStateException.class, () -> generateEvents(conf, splits));
+    Assert.assertEquals("Cannot serialize the split on a helper", e.getMessage());
+  }
+
+  /** Takes every thread of the shared pool, as the workers of a large vertex initialized at the same time would. */
+  private static void takeEveryPoolThread(CountDownLatch release) throws InterruptedException {
+    ThreadPoolExecutor pool = HiveSplitGenerator.getSplitProtoPool();
+    CountDownLatch busy = new CountDownLatch(pool.getMaximumPoolSize());
+    for (int i = 0; i < pool.getMaximumPoolSize(); i++) {
+      pool.submit(() -> {
+        busy.countDown();
+        release.await();
+        return null;
+      });
+    }
+    busy.await();
+  }
+
+  private static InputSplit getFailingSplit(int i) {
+    return new HiveInputSplit(new NullRowsInputFormat.DummyInputSplit("/fake" + i),
+        ZeroRowsInputFormat.class.getName()) {
+      @Override
+      public void write(DataOutput out) throws IOException {
+        throw new IOException("Cannot serialize split " + i);
+      }
+    };
+  }
+
+  /** Splits whose split 0 is written only after split 1, which counts split1Written down. */
+  private InputSplit[] getSplitsWrittenOutOfOrder(int numSplits, CountDownLatch split1Written) {
+    InputSplit[] splits = getSplits(numSplits);
+    splits[0] = new HiveInputSplit(new NullRowsInputFormat.DummyInputSplit("/fake0"),
+        ZeroRowsInputFormat.class.getName()) {
+      @Override
+      public void write(DataOutput out) throws IOException {
+        if (!Uninterruptibles.awaitUninterruptibly(split1Written, 30, TimeUnit.SECONDS)) {
+          throw new IOException("Split 1 was not written by another thread");
+        }
+        super.write(out);
+      }
+    };
+    splits[1] = new HiveInputSplit(new NullRowsInputFormat.DummyInputSplit("/fake1"),
+        ZeroRowsInputFormat.class.getName()) {
+      @Override
+      public void write(DataOutput out) throws IOException {
+        super.write(out);
+        split1Written.countDown();
+      }
+    };
+    return splits;
+  }
+
+  private static void assertSameEvents(List<Event> expected, List<Event> actual) {
+    Assert.assertEquals(expected.size(), actual.size());
+    for (int i = 1; i < expected.size(); i++) {
+      InputDataInformationEvent expectedEvent = (InputDataInformationEvent) expected.get(i);
+      InputDataInformationEvent actualEvent = (InputDataInformationEvent) actual.get(i);
+      Assert.assertEquals(i - 1, actualEvent.getSourceIndex());
+      Assert.assertEquals("payload of split " + (i - 1), expectedEvent.getUserPayload(), actualEvent.getUserPayload());
     }
   }
 
