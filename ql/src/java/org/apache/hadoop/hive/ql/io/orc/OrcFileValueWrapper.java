@@ -39,6 +39,20 @@ public class OrcFileValueWrapper implements WritableComparable<OrcFileValueWrapp
   protected OrcProto.StripeStatistics stripeStatistics;
   protected Map<String, ByteBuffer> userMetadata;
   protected boolean lastStripeInFile;
+  /**
+   * The stripe's bytes when the record reader already holds them (blob-store whole-file read); null
+   * otherwise, in which case the merge operator reads them from the file. Never serialized: the
+   * wrapper only travels in-process from the record reader to the operator.
+   */
+  protected transient ByteBuffer stripeData;
+
+  public ByteBuffer getStripeData() {
+    return stripeData;
+  }
+
+  public void setStripeData(ByteBuffer stripeData) {
+    this.stripeData = stripeData;
+  }
 
   public Map<String, ByteBuffer> getUserMetadata() {
     return userMetadata;
