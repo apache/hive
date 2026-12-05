@@ -199,7 +199,7 @@ public class HiveTxnCoordinator implements TxnCoordinator {
       throw new CommitFailedException(e);
 
     } catch (TException e) {
-      if (isCasFailure(e)) {
+      if (HiveOperationsBase.isCasFailure(e)) {
         throw new CommitFailedException(e,
             "The table %s.%s has been modified concurrently",
             payload.getLast().getTable_name().getDb_name(), payload.getLast().getTable_name().getTbl_name());
@@ -252,13 +252,6 @@ public class HiveTxnCoordinator implements TxnCoordinator {
     if (metadata.spec().isUnpartitioned() || !metadata.partitionStatisticsFiles().isEmpty()) {
       StatsSetupConst.setBasicStatsState(tbl.getParameters(), StatsSetupConst.TRUE);
     }
-  }
-
-  private static boolean isCasFailure(TException ex) {
-    return ex.getMessage() != null &&
-        ex.getMessage().contains("The table has been modified. The parameter value for key '" +
-            BaseMetastoreTableOperations.METADATA_LOCATION_PROP +
-            "' is");
   }
 
   private void releaseLocks(List<HiveLock> locks) {
