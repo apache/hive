@@ -27,6 +27,7 @@ import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.io.DataCache;
 import org.apache.hadoop.hive.common.io.FileMetadataCache;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.llap.LlapHiveUtils;
 import org.apache.hadoop.hive.ql.exec.SerializationUtilities;
 import org.apache.hadoop.hive.ql.exec.Utilities;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedInputFormatInterface;
@@ -202,6 +203,10 @@ public class HiveIcebergInputFormat extends MapredIcebergInputFormat<Record>
     job.set(InputFormatConfig.SNAPSHOT_ID, job.get(TableScanDesc.AS_OF_VERSION, "-1"));
     job.set(InputFormatConfig.SNAPSHOT_ID_INTERVAL_FROM, job.get(TableScanDesc.FROM_VERSION, "-1"));
     job.set(InputFormatConfig.OUTPUT_TABLE_SNAPSHOT_REF, job.get(TableScanDesc.SNAPSHOT_REF, ""));
+    // the splits of a Tez map vertex are grouped into its tasks, a fetch task (no MapWork) reads them one by one
+    boolean tezGrouped = "tez".equals(HiveConf.getVar(job, HiveConf.ConfVars.HIVE_EXECUTION_ENGINE)) &&
+        LlapHiveUtils.findMapWork(job) != null;
+    job.setInt(InputFormatConfig.SPLIT_PARALLELISM, tezGrouped ? numSplits : 0);
 
     String location = job.get(InputFormatConfig.TABLE_LOCATION);
     int numBuckets = job.getInt(TableScanDesc.GROUPING_NUM_BUCKETS, -1);

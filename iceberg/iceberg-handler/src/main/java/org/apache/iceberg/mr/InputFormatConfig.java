@@ -45,6 +45,10 @@ public class InputFormatConfig {
   public static final String SNAPSHOT_ID = "iceberg.mr.snapshot.id";
   public static final String SNAPSHOT_ID_INTERVAL_FROM = "iceberg.mr.snapshot.id.interval.from";
   public static final String SPLIT_SIZE = "iceberg.mr.split.size";
+  // overrides the table property read.split.adaptive-size.enabled
+  public static final String ADAPTIVE_SPLIT_SIZE_ENABLED = "iceberg.mr.split.adaptive-size.enabled";
+  // the number of slots a scan is planned for when Tez groups its splits into tasks, 0 otherwise
+  public static final String SPLIT_PARALLELISM = "iceberg.mr.split.parallelism";
   public static final String SCHEMA_AUTO_CONVERSION = "iceberg.mr.schema.auto.conversion";
   public static final String TABLE_IDENTIFIER = "iceberg.mr.table.identifier";
   public static final String TABLE_LOCATION = "iceberg.mr.table.location";
