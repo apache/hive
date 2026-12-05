@@ -1154,6 +1154,7 @@ public class TestParquetEncodedDataReader {
 
     assertEquals(2, run.counter(LlapIOCounters.SELECTED_ROWGROUPS));
     // Groups 0 and 2 are selected, so row group 2 follows row group 0 with nothing in between.
+    assertEquals(Arrays.asList(0L, 1024L, 3000L, 4024L), run.startRows);
     assertArrayEquals(project(expectedRow(3000), 0, 3), run.rows.get(ROWS_PER_GROUP));
   }
 
@@ -1340,7 +1341,7 @@ public class TestParquetEncodedDataReader {
     ParquetColumnVectorProducer producer =
         new ParquetColumnVectorProducer(ledger, ledger, daemonConf, CACHE_METRICS, IO_METRICS);
     return producer.createReadPipeline(new CapturingConsumer(), split,
-        includes(ColumnProjectionUtils.getReadColumnIDs(job)), null,
+        includes(ColumnProjectionUtils.getReadColumnIDs(job), Map.of()), null,
         new QueryFragmentCounters(job, new TezCounters()), null, null, null, null, job, null);
   }
 
@@ -1530,7 +1531,7 @@ public class TestParquetEncodedDataReader {
     CapturingConsumer downstream = new CapturingConsumer();
     List<MemoryBuffer> buffers = new ArrayList<>();
     ParquetEncodedDataConsumer edc = new ParquetEncodedDataConsumer(
-        downstream, includes(projection), counters, IO_METRICS, job) {
+        downstream, includes(projection, initialDefaults), counters, IO_METRICS, job) {
       @Override
       protected void decodeBatch(ParquetEncodedColumnBatch batch, Consumer<ColumnVectorBatch> consumer)
           throws InterruptedException {
@@ -1549,7 +1550,6 @@ public class TestParquetEncodedDataReader {
         }
       }
     };
-    edc.setInitialDefaults(initialDefaults);
     List<long[]> reads = new ArrayList<>();
     AtomicInteger opens = new AtomicInteger();
     ParquetEncodedDataReader parquetReader = new ParquetEncodedDataReader(
@@ -2168,6 +2168,7 @@ public class TestParquetEncodedDataReader {
   private static final class Run {
     final List<Object[]> rows;
     final List<Integer> batchSizes;
+    final List<Long> startRows;
     final ColumnVector[] firstBatchCols;
     final boolean done;
     final Throwable error;
@@ -2183,6 +2184,7 @@ public class TestParquetEncodedDataReader {
         List<MemoryBuffer> buffers, List<long[]> reads, int opens, Ledger ledger) {
       this.rows = c.rows;
       this.batchSizes = c.batchSizes;
+      this.startRows = c.startRows;
       this.firstBatchCols = c.firstBatchCols;
       this.done = c.done;
       this.error = c.error;
@@ -2211,6 +2213,7 @@ public class TestParquetEncodedDataReader {
   private static final class CapturingConsumer implements Consumer<ColumnVectorBatch> {
     final List<Object[]> rows = new ArrayList<>();
     final List<Integer> batchSizes = new ArrayList<>();
+    final List<Long> startRows = new ArrayList<>();
     ColumnVector[] firstBatchCols;
     boolean done;
     Throwable error;
@@ -2221,6 +2224,7 @@ public class TestParquetEncodedDataReader {
         firstBatchCols = cvb.cols.clone();
       }
       batchSizes.add(cvb.size);
+      startRows.add(cvb.getStartRowInFile());
       for (int r = 0; r < cvb.size; ++r) {
         Object[] row = new Object[cvb.cols.length];
         for (int c = 0; c < cvb.cols.length; ++c) {
@@ -2263,7 +2267,7 @@ public class TestParquetEncodedDataReader {
   }
 
   /** Only getPhysicalColumnIds is consulted by the Parquet pipeline. */
-  private static Includes includes(List<Integer> physicalColumnIds) {
+  private static Includes includes(List<Integer> physicalColumnIds, Map<String, Object> initialDefaults) {
     return new Includes() {
       @Override
       public List<Integer> getPhysicalColumnIds() {
@@ -2323,6 +2327,11 @@ public class TestParquetEncodedDataReader {
       @Override
       public int getProbeColIdx() {
         return -1;
+      }
+
+      @Override
+      public Map<String, Object> getInitialDefaults() {
+        return initialDefaults;
       }
     };
   }
