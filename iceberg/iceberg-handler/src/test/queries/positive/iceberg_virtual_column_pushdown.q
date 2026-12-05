@@ -8,7 +8,15 @@ insert into ice_vc values (1), (2);
 insert into ice_vc values (10), (11);
 insert into ice_vc values (20), (21);
 
+create external table ice_vc2 (a int, b int) stored by iceberg stored as parquet;
+insert into ice_vc2 values (1, 1), (2, 2);
+insert into ice_vc2 values (10, 10), (11, 11);
+insert into ice_vc2 values (20, 20), (21, 21);
+
 explain cbo select a from ice_vc where a = 1 or file__path is not null;
+
+-- under OR on different columns, the comparison on a virtual column is replaced with TRUE in the pushed filter
+explain select a from ice_vc2 where (a = 1 and partition__spec__id = 0) or b = 10;
 
 -- Group the splits into one task, so the counters below do not depend on the slots available to the cluster
 set tez.grouping.split-count=1;
@@ -33,6 +41,12 @@ select a from ice_vc where partition__spec__id in (0, 1) order by a;
 -- under AND: the rest still prunes
 select a from ice_vc where a = 1 and file__path is not null order by a;
 select a from ice_vc where a = 1 and snapshot__id is not null order by a;
+
+-- under OR on different columns, an operand that reads a virtual column is replaced with TRUE, so the rest still
+-- prunes: two of the three files are read
+select a from ice_vc2 where (a = 1 and partition__spec__id = 0) or b = 10 order by a;
+-- and the residual filter keeps only the rows that match: no row has spec id 1
+select a from ice_vc2 where (a = 1 and partition__spec__id = 1) or b = 20 order by a;
 
 set hive.exec.post.hooks=org.apache.hadoop.hive.ql.hooks.PostExecutePrinter;
 
@@ -72,4 +86,8 @@ insert into ice_vc_upd values (2, 'x');
 
 -- under OR: every row qualifies, so both rows are updated
 update ice_vc_upd set b = 'y' where a = 1 or partition__spec__id = 0;
+select a, b from ice_vc_upd order by a;
+
+-- under OR on different columns, the pushed filter is widened: only the matching row is updated
+update ice_vc_upd set b = 'z' where (a = 1 and partition__spec__id = 0) or b = 'none';
 select a, b from ice_vc_upd order by a;

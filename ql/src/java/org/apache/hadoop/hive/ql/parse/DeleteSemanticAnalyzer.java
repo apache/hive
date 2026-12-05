@@ -164,8 +164,8 @@ public class DeleteSemanticAnalyzer extends RewriteSemanticAnalyzer<DeleteStatem
 
   /**
    * Whether Hive filters the scan on a virtual column. A storage handler cannot evaluate a virtual column, so the
-   * filter pushed to it leaves out the conjuncts that read one: deleting the files that filter matches would also
-   * delete the rows those conjuncts exclude.
+   * filter pushed to it has every operand of AND and OR that reads one replaced with TRUE: deleting the files that
+   * filter matches could also delete rows that the entire filter doesn't match.
    */
   private static boolean filtersOnVirtualColumn(TableScanOperator tableScan) {
     return tableScan.getChildOperators().stream()
