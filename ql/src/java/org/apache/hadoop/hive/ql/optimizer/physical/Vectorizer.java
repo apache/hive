@@ -3034,16 +3034,6 @@ public class Vectorizer implements PhysicalPlanResolver {
             return false;
           }
 
-          if ((supportedFunctionType == SupportedFunctionType.LAG
-              || supportedFunctionType == SupportedFunctionType.LEAD)
-              && exprNodeDescList.size() > 2
-              && !isSupportedLeadLagDefault(exprNodeDescList.get(2),
-                  exprNodeDescList.get(0).getTypeInfo())) {
-            setOperatorIssue(functionName
-                + " default value must be a constant or have the same type as its first argument");
-            return false;
-          }
-
           ExprNodeDesc exprNodeDesc = exprNodeDescList.get(0);
 
           if (containsLeadLag(exprNodeDesc)) {
@@ -5069,15 +5059,6 @@ public class Vectorizer implements PhysicalPlanResolver {
         && constantDesc.getValue() instanceof Integer value && value > 0;
   }
 
-  // The vectorized lead/lag evaluators take the default value from a constant, which is converted
-  // to the type of the first argument, or from an expression of that type, which is evaluated
-  // together with the first argument.
-  private static boolean isSupportedLeadLagDefault(ExprNodeDesc defaultExpr,
-      TypeInfo inputTypeInfo) {
-    return defaultExpr instanceof ExprNodeConstantDesc
-        || defaultExpr.getTypeInfo().equals(inputTypeInfo);
-  }
-
   private static ExprNodeConstantDesc convertConstant(ExprNodeConstantDesc constantDesc,
       TypeInfo targetTypeInfo) {
     ConstantObjectInspector sourceOI = constantDesc.getWritableObjectInspector();
@@ -5425,19 +5406,25 @@ public class Vectorizer implements PhysicalPlanResolver {
   }
 
   /*
-   * Returns argument argumentIndex of an evaluator. Row mode converts the lead/lag default value to
-   * the type of the first argument, so a constant default is converted here once.
+   * Returns argument argumentIndex of an evaluator. Like row mode, the lead/lag default value is
+   * converted to the type of the first argument: a constant once here, any other default by a cast.
    */
   private static ExprNodeDesc getEvaluatorArgument(SupportedFunctionType functionType,
-      List<ExprNodeDesc> exprNodeDescList, int argumentIndex) {
+      List<ExprNodeDesc> exprNodeDescList, int argumentIndex) throws HiveException {
     final ExprNodeDesc exprNodeDesc = exprNodeDescList.get(argumentIndex);
-    if (argumentIndex == 2
-        && (functionType == SupportedFunctionType.LAG || functionType == SupportedFunctionType.LEAD)
-        && exprNodeDesc instanceof ExprNodeConstantDesc constantDesc
-        && !constantDesc.getTypeInfo().equals(exprNodeDescList.get(0).getTypeInfo())) {
-      return convertConstant(constantDesc, exprNodeDescList.get(0).getTypeInfo());
+    final TypeInfo inputTypeInfo = exprNodeDescList.get(0).getTypeInfo();
+    if (argumentIndex != 2
+        || (functionType != SupportedFunctionType.LAG && functionType != SupportedFunctionType.LEAD)
+        || exprNodeDesc.getTypeInfo().equals(inputTypeInfo)) {
+      return exprNodeDesc;
     }
-    return exprNodeDesc;
+    if (exprNodeDesc instanceof ExprNodeConstantDesc constantDesc) {
+      return convertConstant(constantDesc, inputTypeInfo);
+    }
+    final List<ExprNodeDesc> children = new ArrayList<>();
+    children.add(exprNodeDesc);
+    return new ExprNodeGenericFuncDesc(inputTypeInfo,
+        VectorizationContext.getGenericUDFForCast(inputTypeInfo), children);
   }
 
   // Evaluators work on decimals, so a DECIMAL_64 argument is converted.

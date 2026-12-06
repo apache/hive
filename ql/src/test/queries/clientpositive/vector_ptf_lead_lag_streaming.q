@@ -524,44 +524,89 @@ window w as (partition by p order by idx);
 set hive.vectorized.ptf.max.memory.buffering.batch.count=25;
 
 
--- S13: NOT VECTORIZED, the default is neither a constant nor of the type of the first argument
-select "******** S13a: column default of another type, ROW MODE ********";
+-- S13: defaults of another type, converted to the type of the first argument like in row mode
+select "******** S13: defaults of another type, ROW MODE ********";
 set hive.vectorized.execution.ptf.enabled=false;
-select p, idx, i, bi,
-lag(i, 1, bi) over w as lg_bi
+select p, idx, i, bi, d, dc,
+lag(i, 1, bi) over w as i_lg_bi,
+lag(i, 2, bi) over w as i_lg2_bi,
+lead(i, 1, d * 2) over w as i_ld_d2,
+lead(i, 1, concat(idx, '')) over w as i_ld_str,
+lag(d, 1, i) over w as d_lg_i,
+lag(bi, 1, dc) over w as bi_lg_dc,
+lag(dc, 1, dcl) over w as dc_lg_dcl,
+lag(dc, 2, dcl * 100000000) over w as dc_lg2_big,
+lead(dc, 1, d) over w as dc_ld_d,
+lead(dc, 2, d * 1000000000) over w as dc_ld2_big
 from vector_ptf_ll_small
 window w as (partition by p order by idx);
 
 set hive.vectorized.execution.ptf.enabled=true;
-explain vectorization
-select p, idx, i, bi,
-lag(i, 1, bi) over w as lg_bi
+explain vectorization detail
+select p, idx, i, bi, d, dc,
+lag(i, 1, bi) over w as i_lg_bi,
+lag(i, 2, bi) over w as i_lg2_bi,
+lead(i, 1, d * 2) over w as i_ld_d2,
+lead(i, 1, concat(idx, '')) over w as i_ld_str,
+lag(d, 1, i) over w as d_lg_i,
+lag(bi, 1, dc) over w as bi_lg_dc,
+lag(dc, 1, dcl) over w as dc_lg_dcl,
+lag(dc, 2, dcl * 100000000) over w as dc_lg2_big,
+lead(dc, 1, d) over w as dc_ld_d,
+lead(dc, 2, d * 1000000000) over w as dc_ld2_big
 from vector_ptf_ll_small
 window w as (partition by p order by idx);
 
-select "******** S13a: column default of another type, VECTORIZATION ENABLED ********";
-select p, idx, i, bi,
-lag(i, 1, bi) over w as lg_bi
+select "******** S13: defaults of another type, VECTORIZED ********";
+select p, idx, i, bi, d, dc,
+lag(i, 1, bi) over w as i_lg_bi,
+lag(i, 2, bi) over w as i_lg2_bi,
+lead(i, 1, d * 2) over w as i_ld_d2,
+lead(i, 1, concat(idx, '')) over w as i_ld_str,
+lag(d, 1, i) over w as d_lg_i,
+lag(bi, 1, dc) over w as bi_lg_dc,
+lag(dc, 1, dcl) over w as dc_lg_dcl,
+lag(dc, 2, dcl * 100000000) over w as dc_lg2_big,
+lead(dc, 1, d) over w as dc_ld_d,
+lead(dc, 2, d * 1000000000) over w as dc_ld2_big
 from vector_ptf_ll_small
 window w as (partition by p order by idx);
 
-select "******** S13b: expression default of another type, ROW MODE ********";
+
+-- S14: decimal constant defaults that do not fit the precision, the scale or both of the first
+-- argument
+select "******** S14: decimal constant defaults, ROW MODE ********";
 set hive.vectorized.execution.ptf.enabled=false;
-select p, idx, i, d,
-lead(i, 1, d * 2) over w as ld_expr
+select p, idx, dc, dcl,
+lag(dc, 1, 123456789.5) over w as dc_lg_prec,
+lag(dc, 1, 1.005) over w as dc_lg_scale,
+lag(dc, 1, 99999999.999) over w as dc_lg_both,
+lead(dc, 1, -0.004) over w as dc_ld_round0,
+lead(dcl, 1, 123456789012345678901.5) over w as dcl_ld_prec,
+lead(dcl, 1, 1.0000000000000000005) over w as dcl_ld_scale
 from vector_ptf_ll_small
 window w as (partition by p order by idx);
 
 set hive.vectorized.execution.ptf.enabled=true;
-explain vectorization
-select p, idx, i, d,
-lead(i, 1, d * 2) over w as ld_expr
+explain vectorization detail
+select p, idx, dc, dcl,
+lag(dc, 1, 123456789.5) over w as dc_lg_prec,
+lag(dc, 1, 1.005) over w as dc_lg_scale,
+lag(dc, 1, 99999999.999) over w as dc_lg_both,
+lead(dc, 1, -0.004) over w as dc_ld_round0,
+lead(dcl, 1, 123456789012345678901.5) over w as dcl_ld_prec,
+lead(dcl, 1, 1.0000000000000000005) over w as dcl_ld_scale
 from vector_ptf_ll_small
 window w as (partition by p order by idx);
 
-select "******** S13b: expression default of another type, VECTORIZATION ENABLED ********";
-select p, idx, i, d,
-lead(i, 1, d * 2) over w as ld_expr
+select "******** S14: decimal constant defaults, VECTORIZED ********";
+select p, idx, dc, dcl,
+lag(dc, 1, 123456789.5) over w as dc_lg_prec,
+lag(dc, 1, 1.005) over w as dc_lg_scale,
+lag(dc, 1, 99999999.999) over w as dc_lg_both,
+lead(dc, 1, -0.004) over w as dc_ld_round0,
+lead(dcl, 1, 123456789012345678901.5) over w as dcl_ld_prec,
+lead(dcl, 1, 1.0000000000000000005) over w as dcl_ld_scale
 from vector_ptf_ll_small
 window w as (partition by p order by idx);
 

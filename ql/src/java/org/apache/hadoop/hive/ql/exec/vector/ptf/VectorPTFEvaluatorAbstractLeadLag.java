@@ -35,14 +35,15 @@ import org.apache.hadoop.hive.ql.exec.vector.expressions.IdentityExpression;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.VectorExpression;
 import org.apache.hadoop.hive.ql.plan.ptf.WindowFrameDef;
 import org.apache.hadoop.hive.serde2.io.HiveDecimalWritable;
+import org.apache.hadoop.hive.serde2.typeinfo.DecimalTypeInfo;
 
 /**
  * Base of the lead and lag evaluators. Both write their results into the output column while the
  * batches are forwarded, so they read the input and the default columns at their original
- * positions. The default value is a constant (already converted to the type of the input by the
- * Vectorizer, a missing one is NULL), a column, or computed by an expression of the type of the
- * input that is evaluated together with the input expression (e.g. a column converted from
- * DECIMAL_64).
+ * positions. The default value is a constant, a column, or computed by an expression that is
+ * evaluated together with the input expression (e.g. a column converted from DECIMAL_64). A missing
+ * default is NULL, and a default of another type is converted to the type of the first argument by
+ * the Vectorizer (a constant once, any other default by a cast).
  */
 public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluatorBase {
 
@@ -75,15 +76,24 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
   }
 
   private void initConstantDefaultValue(ConstantVectorExpression constant) {
-    // A single repeating row holding the default value.
-    defaultValueVector = createColumnVector(type, 1, HiveDecimal.SYSTEM_DEFAULT_PRECISION,
-        HiveDecimal.SYSTEM_DEFAULT_SCALE);
+    final boolean isNullValue = constant == null || constant.getIsNullValue();
+    // A single repeating row holding the default value. A decimal has the precision and scale of
+    // the constant, which is the type of the input.
+    if (type == Type.DECIMAL && !isNullValue) {
+      final DecimalTypeInfo decimalTypeInfo = (DecimalTypeInfo) constant.getOutputTypeInfo();
+      defaultValueVector =
+          createColumnVector(type, 1, decimalTypeInfo.getPrecision(), decimalTypeInfo.getScale());
+    } else {
+      defaultValueVector = createColumnVector(type, 1, HiveDecimal.SYSTEM_DEFAULT_PRECISION,
+          HiveDecimal.SYSTEM_DEFAULT_SCALE);
+    }
     defaultValueVector.isRepeating = true;
-    if (constant == null || constant.getIsNullValue()) {
+    if (isNullValue) {
       defaultValueVector.noNulls = false;
       defaultValueVector.isNull[0] = true;
       return;
     }
+    defaultValueVector.isNull[0] = false;
     switch (type) {
     case LONG:
       ((LongColumnVector) defaultValueVector).vector[0] = constant.getLongValue();
@@ -92,7 +102,8 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
       ((DoubleColumnVector) defaultValueVector).vector[0] = constant.getDoubleValue();
       break;
     case DECIMAL:
-      ((DecimalColumnVector) defaultValueVector).vector[0].set(constant.getDecimalValue());
+      // set() enforces the precision and scale, and nulls the row if the value does not fit
+      ((DecimalColumnVector) defaultValueVector).set(0, constant.getDecimalValue());
       break;
     default:
       throw new RuntimeException(

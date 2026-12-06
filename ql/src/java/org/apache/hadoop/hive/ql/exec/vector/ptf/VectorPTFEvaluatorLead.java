@@ -19,8 +19,6 @@
 
 package org.apache.hadoop.hive.ql.exec.vector.ptf;
 
-import java.util.List;
-
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector.Type;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
@@ -60,11 +58,6 @@ public class VectorPTFEvaluatorLead extends VectorPTFEvaluatorAbstractLeadLag {
   @Override
   public boolean isGroupAggregatedStreamingEvaluator() {
     return true;
-  }
-
-  @Override
-  public void addStreamingGroupResults(List<Integer> groupRowCounts) throws HiveException {
-    // Lead only needs the values collected in onBufferGroupBatch.
   }
 
   @Override

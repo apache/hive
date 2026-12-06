@@ -242,10 +242,10 @@ public abstract class VectorPTFEvaluatorBase {
   }
 
   /**
-   * Aggregates per peer group result using group row count.
+   * Aggregates per peer group result using group row count. Does nothing by default, for
+   * evaluators that do not need the peer group row counts.
    */
   public void addStreamingGroupResults(List<Integer> groupRowCounts) throws HiveException {
-    throw new HiveException(
-        "No streaming group result precomputation for " + this.getClass().getName());
+    // By default, do nothing.
   }
 }
