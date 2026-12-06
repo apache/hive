@@ -95,19 +95,19 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
     }
     defaultValueVector.isNull[0] = false;
     switch (type) {
-    case LONG:
-      ((LongColumnVector) defaultValueVector).vector[0] = constant.getLongValue();
-      break;
-    case DOUBLE:
-      ((DoubleColumnVector) defaultValueVector).vector[0] = constant.getDoubleValue();
-      break;
-    case DECIMAL:
-      // set() enforces the precision and scale, and nulls the row if the value does not fit
-      ((DecimalColumnVector) defaultValueVector).set(0, constant.getDecimalValue());
-      break;
-    default:
-      throw new RuntimeException(
-          "Unexpected column vector type " + type + " for " + getClass().getSimpleName());
+      case LONG:
+        ((LongColumnVector) defaultValueVector).vector[0] = constant.getLongValue();
+        break;
+      case DOUBLE:
+        ((DoubleColumnVector) defaultValueVector).vector[0] = constant.getDoubleValue();
+        break;
+      case DECIMAL:
+        // set() enforces the precision and scale, and nulls the row if the value does not fit
+        ((DecimalColumnVector) defaultValueVector).set(0, constant.getDecimalValue());
+        break;
+      default:
+        throw new RuntimeException(
+            "Unexpected column vector type " + type + " for " + getClass().getSimpleName());
     }
   }
 
@@ -152,24 +152,24 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
     }
     Arrays.fill(target.isNull, targetStart, targetEnd, false);
     switch (source.type) {
-    case LONG:
-      Arrays.fill(((LongColumnVector) target).vector, targetStart, targetEnd,
-          ((LongColumnVector) source).vector[0]);
-      break;
-    case DOUBLE:
-      Arrays.fill(((DoubleColumnVector) target).vector, targetStart, targetEnd,
-          ((DoubleColumnVector) source).vector[0]);
-      break;
-    case DECIMAL:
-      // set() enforces the precision and scale of the target, and may null the row
-      final HiveDecimalWritable repeatingValue = ((DecimalColumnVector) source).vector[0];
-      final DecimalColumnVector repeatingTarget = (DecimalColumnVector) target;
-      for (int i = targetStart; i < targetEnd; i++) {
-        repeatingTarget.set(i, repeatingValue);
-      }
-      break;
-    default:
-      throw unexpectedType(source.type);
+      case LONG:
+        Arrays.fill(((LongColumnVector) target).vector, targetStart, targetEnd,
+            ((LongColumnVector) source).vector[0]);
+        break;
+      case DOUBLE:
+        Arrays.fill(((DoubleColumnVector) target).vector, targetStart, targetEnd,
+            ((DoubleColumnVector) source).vector[0]);
+        break;
+      case DECIMAL:
+        // set() enforces the precision and scale of the target, and may null the row
+        final HiveDecimalWritable repeatingValue = ((DecimalColumnVector) source).vector[0];
+        final DecimalColumnVector repeatingTarget = (DecimalColumnVector) target;
+        for (int i = targetStart; i < targetEnd; i++) {
+          repeatingTarget.set(i, repeatingValue);
+        }
+        break;
+      default:
+        throw unexpectedType(source.type);
     }
   }
 
@@ -182,25 +182,25 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
       target.noNulls = false;
     }
     switch (source.type) {
-    case LONG:
-      System.arraycopy(((LongColumnVector) source).vector, sourceStart,
-          ((LongColumnVector) target).vector, targetStart, length);
-      break;
-    case DOUBLE:
-      System.arraycopy(((DoubleColumnVector) source).vector, sourceStart,
-          ((DoubleColumnVector) target).vector, targetStart, length);
-      break;
-    case DECIMAL:
-      final DecimalColumnVector decimalSource = (DecimalColumnVector) source;
-      final DecimalColumnVector decimalTarget = (DecimalColumnVector) target;
-      for (int i = 0; i < length; i++) {
-        if (!decimalTarget.isNull[targetStart + i]) {
-          decimalTarget.set(targetStart + i, decimalSource.vector[sourceStart + i]);
+      case LONG:
+        System.arraycopy(((LongColumnVector) source).vector, sourceStart,
+            ((LongColumnVector) target).vector, targetStart, length);
+        break;
+      case DOUBLE:
+        System.arraycopy(((DoubleColumnVector) source).vector, sourceStart,
+            ((DoubleColumnVector) target).vector, targetStart, length);
+        break;
+      case DECIMAL:
+        final DecimalColumnVector decimalSource = (DecimalColumnVector) source;
+        final DecimalColumnVector decimalTarget = (DecimalColumnVector) target;
+        for (int i = 0; i < length; i++) {
+          if (!decimalTarget.isNull[targetStart + i]) {
+            decimalTarget.set(targetStart + i, decimalSource.vector[sourceStart + i]);
+          }
         }
-      }
-      break;
-    default:
-      throw unexpectedType(source.type);
+        break;
+      default:
+        throw unexpectedType(source.type);
     }
   }
 
@@ -231,14 +231,14 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
 
   private static ColumnVector createColumnVector(Type type, int size, int precision, int scale) {
     switch (type) {
-    case LONG:
-      return new LongColumnVector(size);
-    case DOUBLE:
-      return new DoubleColumnVector(size);
-    case DECIMAL:
-      return new DecimalColumnVector(size, precision, scale);
-    default:
-      throw unexpectedType(type);
+      case LONG:
+        return new LongColumnVector(size);
+      case DOUBLE:
+        return new DoubleColumnVector(size);
+      case DECIMAL:
+        return new DecimalColumnVector(size, precision, scale);
+      default:
+        throw unexpectedType(type);
     }
   }
 
