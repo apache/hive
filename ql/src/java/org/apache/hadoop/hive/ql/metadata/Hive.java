@@ -5193,13 +5193,11 @@ private void constructOneLBLocationMap(FileStatus fSta,
    * uniqueness-tagged name, used when {@link FileUtils#isNonAtomicRenameFs(FileSystem)} is true,
    * and the legacy {@code _copy_N} counter-based picker.
    *
-   * <p>Rename on a NonAtomicRenameFs is a client-side copy followed by a delete, and that sequence
-   * is not atomic-if-absent. Two concurrent inserts targeting the same new dynamic partition can
-   * both observe the destination as absent, then both copy to the same name. The later copy
-   * replaces the earlier one and no error is returned. The {@code exists()} walk below does not
-   * close that window, so a NonAtomicRenameFs skips it and uses a per-query uniqueness tag (8-hex
-   * derived from {@code hive.query.id}) as the copy suffix. Two concurrent writers then rename to
-   * distinct keys.
+   * <p>Rename on a NonAtomicRenameFs is not atomic-if-absent. How that rename is implemented is up to
+   * the filesystem. {@code exists()} does not reserve the destination, so two writers can both
+   * observe the same name as absent. The walk below does not close that window, so a
+   * NonAtomicRenameFs skips it and uses a per-query uniqueness tag derived from
+   * {@code hive.query.id} as the copy suffix. Two concurrent writers then rename to distinct keys.
    *
    * <p>The uniqueness-tag path is only taken in the non-ACID rename branch
    * ({@code taskId == -1 && isRenameAllowed && !isOverwrite}): ACID writers already own unique
@@ -5213,48 +5211,50 @@ private void constructOneLBLocationMap(FileStatus fSta,
       throws IOException {
 
     final String type = FilenameUtils.getExtension(sourcePath.getName());
-
     // Strip off the file type, if any so we don't make:
     // 000000_0.gz -> 000000_0.gz_copy_1
     final String fullName = sourcePath.getName();
-
-    final String name;
-    if (taskId == -1) { // non-acid
-      name = FilenameUtils.getBaseName(sourcePath.getName());
-    } else { // acid
-      name = getPathName(taskId);
-    }
+    final String name = taskId == -1 ? FilenameUtils.getBaseName(fullName) : getPathName(taskId);
 
     // In case of ACID, the file is ORC so the extension is not relevant and should not be inherited.
-    final String extensionSuffix = (taskId == -1 && !type.isEmpty()) ? "." + type : "";
-    Path destFilePath = new Path(destDirPath, taskId == -1 ? fullName : name);
-
-    final String uniqueCopySuffix =
-        // Only apply the unique suffix in case of files, as it's supposed to handle file name collisions.
-        // When mvFile is called with a directory, we can fall back to the original logic.
-        (taskId == -1 && isRenameAllowed && !isOverwrite && sourceFs.getFileStatus(sourcePath).isFile()
-            && FileUtils.isNonAtomicRenameFs(destFs))
-            ? QueryPlan.extractUniquenessTag(conf)
-            : null;
-
-    if (uniqueCopySuffix != null && !uniqueCopySuffix.isEmpty()) {
-      // NonAtomicRenameFs: use name_copy_<tag> with no exists() probe and no _copy_N counter.
-      // The per-query tag keeps concurrent writers on distinct names, and ParsedOutputFileName
-      // recognizes the shape.
-      return new Path(destDirPath, name + Utilities.COPY_KEYWORD + uniqueCopySuffix +
-          (!type.isEmpty() ? "." + type : ""));
+    final String extensionSuffix = taskId == -1 && !type.isEmpty() ? "." + type : "";
+    Path tagged = taggedNonAtomicDest(conf, sourceFs, sourcePath, destFs, destDirPath, name,
+        extensionSuffix, taskId, isOverwrite, isRenameAllowed);
+    if (tagged != null) {
+      return tagged;
     }
+    Path destFilePath = new Path(destDirPath, taskId == -1 ? fullName : name);
+    return nextCopyDest(sourcePath, destFs, destDirPath, destFilePath, name, extensionSuffix,
+        isOverwrite, previousDestName);
+  }
 
-    /*
-     * This loop performs poorly when the destination already has many _copy_ files. Listing the
-     * destination directory and probing that list was considered, but the directory can hold
-     * millions of files, and concurrent listings can exhaust memory. This exists() walk is kept
-     * until a better approach is found.
-     *
-     * When previousDestName is set, it is the file a rename just failed to move to. The walk
-     * starts at that file and continues forward, so earlier _copy_N names are not checked again.
-     * A null previousDestName starts from the base name.
-     */
+  /**
+   * Returns {@code name_copy_<tag>} with the file extension kept, for a non-ACID file that will be
+   * renamed on a NonAtomicRenameFs and is not an overwrite. Returns null otherwise, including when
+   * the source is a directory or the tag is empty, so the caller uses the numeric {@code _copy_N} name.
+   */
+  private static Path taggedNonAtomicDest(HiveConf conf, FileSystem sourceFs, Path sourcePath, FileSystem destFs,
+      Path destDirPath, String name, String extensionSuffix, int taskId, boolean isOverwrite,
+      boolean isRenameAllowed) throws IOException {
+    // Only for a file. A directory source keeps the numeric picker.
+    if (taskId != -1 || !isRenameAllowed || isOverwrite || !FileUtils.isNonAtomicRenameFs(destFs)
+        || !sourceFs.getFileStatus(sourcePath).isFile()) {
+      return null;
+    }
+    String tag = QueryPlan.extractUniquenessTag(conf);
+    if (tag == null || tag.isEmpty()) {
+      return null;
+    }
+    return new Path(destDirPath, name + Utilities.COPY_KEYWORD + tag + extensionSuffix);
+  }
+
+  /**
+   * Numeric {@code _copy_N} walk. A non-null {@code previousDestName} is the file a rename just
+   * failed to move to, so the walk starts there and only moves forward. Listing the directory was
+   * considered, but it can hold millions of files.
+   */
+  private static Path nextCopyDest(Path sourcePath, FileSystem destFs, Path destDirPath, Path destFilePath,
+      String name, String extensionSuffix, boolean isOverwrite, String previousDestName) throws IOException {
     int counter = 0;
     if (previousDestName != null) {
       counter = copyCounter(name, previousDestName);
@@ -5302,8 +5302,8 @@ private void constructOneLBLocationMap(FileStatus fSta,
    *   When {@link FileSystem#rename(Path, Path)} returns false and the destination already exists, a numeric
    *   {@code _copy_N} name is retried with the next counter, up to {@link #MAX_RENAME_ATTEMPTS} times. That retry is
    *   not used for a {@link FileUtils#isNonAtomicRenameFs(FileSystem) NonAtomicRenameFs}: those rename once, and a
-   *   false return fails the move. Another {@code exists()} walk there can lose the copy-then-delete race, where
-   *   both writers miss the destination and the later copy replaces the earlier one.
+   *   false return fails the move. {@code exists()} does not reserve the destination, so another walk can let two
+   *   writers choose the same name.
    * </p>
    *
    * @param conf the {@link HiveConf} to use if copying data
@@ -5324,52 +5324,69 @@ private void constructOneLBLocationMap(FileStatus fSta,
                              int taskId) throws IOException {
     Path destFilePath = pickDestFilePath(conf, sourceFs, sourcePath, destFs, destDirPath, taskId, isOverwrite,
         isRenameAllowed, null);
-
     if (isRenameAllowed) {
-      // A NonAtomicRenameFs renames once, including when the per-query tag was not applied.
-      // A tagged name must not be fed back through the numeric counter, and another exists()
-      // walk can lose the copy-then-delete race. A false return fails the move.
-      if (FileUtils.isNonAtomicRenameFs(destFs)) {
-        if (!destFs.rename(sourcePath, destFilePath)) {
-          throw moveFailure("Unable to rename %s to %s; rename returned false", sourcePath, destFilePath);
-        }
-      } else {
-        // rename returns false and leaves the source in place when the destination already
-        // exists. Ask the picker again, starting at this file so it only moves forward.
-        // Overwrite comes back with that same name. Stop after MAX_RENAME_ATTEMPTS.
-        int attempt = 0;
-        while (!destFs.rename(sourcePath, destFilePath)) {
-          if (!destFs.exists(destFilePath) || ++attempt == MAX_RENAME_ATTEMPTS) {
-            throw moveFailure("Unable to rename %s to %s; rename returned false", sourcePath, destFilePath);
-          }
-          destFilePath = pickDestFilePath(conf, sourceFs, sourcePath, destFs, destDirPath, taskId, isOverwrite,
-              isRenameAllowed, destFilePath.getName());
-          LOG.warn("Rename lost a race with a concurrent writer; retrying as {}", destFilePath.getName());
-        }
-      }
-    } else if (isSrcLocal) {
+      return renameToDest(conf, sourceFs, sourcePath, destFs, destDirPath, destFilePath, isOverwrite,
+          isRenameAllowed, taskId);
+    }
+    if (isSrcLocal) {
       destFs.copyFromLocalFile(sourcePath, destFilePath);
-    } else {
-      if (!FileUtils.copy(sourceFs, sourcePath, destFs, destFilePath,
-          false,   // delete source
-          false,  // overwrite destination
-          conf,
-          new DataCopyStatistics())) {
-        LOG.error("Copy failed for source: {} to destination: {}", sourcePath, destFilePath);
-        throw new IOException("File copy failed.");
-      }
+      return destFilePath;
+    }
+    copyFileAndDeleteSource(conf, sourceFs, sourcePath, destFs, destFilePath);
+    return destFilePath;
+  }
 
-      // Source file delete may fail because of permission issue as executing user might not
-      // have permission to delete the files in the source path. Ignore this failure.
-      try {
-        if (!sourceFs.delete(sourcePath, true)) {
-          LOG.warn("Delete source failed for source: {} during copy to destination: {}", sourcePath, destFilePath);
-        }
-      } catch (Exception e) {
-        LOG.warn("Delete source failed for source: {} during copy to destination: {}", sourcePath, destFilePath, e);
+  /**
+   * Renames once on a NonAtomicRenameFs. Any other filesystem retries a numeric {@code _copy_N}
+   * when {@code rename} returns false and the destination already exists.
+   */
+  private static Path renameToDest(HiveConf conf, FileSystem sourceFs, Path sourcePath, FileSystem destFs,
+      Path destDirPath, Path destFilePath, boolean isOverwrite, boolean isRenameAllowed, int taskId)
+      throws IOException {
+    // A NonAtomicRenameFs renames once, including when the per-query tag was not applied.
+    // A tagged name must not go back through the numeric counter. exists() does not reserve
+    // the destination, so another walk can let two writers choose the same name. A false
+    // return fails the move.
+    if (FileUtils.isNonAtomicRenameFs(destFs)) {
+      if (!destFs.rename(sourcePath, destFilePath)) {
+        throw moveFailure("Unable to rename %s to %s; rename returned false", sourcePath, destFilePath);
       }
+      return destFilePath;
+    }
+    // rename returns false and leaves the source in place when the destination already exists.
+    // Ask the picker again, starting at this file so it only moves forward. Overwrite comes back
+    // with that same name. Stop after MAX_RENAME_ATTEMPTS.
+    int attempt = 0;
+    while (!destFs.rename(sourcePath, destFilePath)) {
+      if (!destFs.exists(destFilePath) || ++attempt == MAX_RENAME_ATTEMPTS) {
+        throw moveFailure("Unable to rename %s to %s; rename returned false", sourcePath, destFilePath);
+      }
+      destFilePath = pickDestFilePath(conf, sourceFs, sourcePath, destFs, destDirPath, taskId, isOverwrite,
+          isRenameAllowed, destFilePath.getName());
+      LOG.warn("Rename lost a race with a concurrent writer; retrying as {}", destFilePath.getName());
     }
     return destFilePath;
+  }
+
+  /** Copies across filesystems. A failed delete of the source is logged and ignored. */
+  private static void copyFileAndDeleteSource(HiveConf conf, FileSystem sourceFs, Path sourcePath,
+      FileSystem destFs, Path destFilePath) throws IOException {
+    if (!FileUtils.copy(sourceFs, sourcePath, destFs, destFilePath,
+        false,   // delete source
+        false,  // overwrite destination
+        conf,
+        new DataCopyStatistics())) {
+      LOG.error("Copy failed for source: {} to destination: {}", sourcePath, destFilePath);
+      throw new IOException("File copy failed.");
+    }
+    // The executing user may not have permission to delete the source. Ignore that failure.
+    try {
+      if (!sourceFs.delete(sourcePath, true)) {
+        LOG.warn("Delete source failed for source: {} during copy to destination: {}", sourcePath, destFilePath);
+      }
+    } catch (Exception e) {
+      LOG.warn("Delete source failed for source: {} during copy to destination: {}", sourcePath, destFilePath, e);
+    }
   }
 
   // Clears the dest dir when src is sub-dir of dest.
