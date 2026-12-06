@@ -42,6 +42,7 @@ import org.apache.hadoop.hive.ql.udf.generic.GenericUDFBetween;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFIn;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPAnd;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPEqual;
+import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPNot;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPNotNull;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPOr;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
@@ -77,6 +78,8 @@ import static org.mockito.Mockito.when;
 public class TestHiveIcebergStorageHandler {
 
   private static final ExprNodeDesc DATA_COL = new ExprNodeColumnDesc(TypeInfoFactory.intTypeInfo, "a", "t", false);
+  private static final ExprNodeDesc OTHER_DATA_COL =
+      new ExprNodeColumnDesc(TypeInfoFactory.intTypeInfo, "b", "t", false);
   private static final ExprNodeDesc SPEC_ID_COL =
       new ExprNodeColumnDesc(TypeInfoFactory.intTypeInfo, VirtualColumn.PARTITION_SPEC_ID.getName(), "t", true);
   private static final ExprNodeDesc FILE_PATH_COL =
@@ -269,6 +272,13 @@ public class TestHiveIcebergStorageHandler {
     filter = func(new GenericUDFOPAnd(), func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0)),
         func(new GenericUDFOPNotNull(), FILE_PATH_COL));
     assertThat(decompose(filter).pushedPredicate, is(nullValue()));
+
+    // The disjunction is TRUE once its virtual column operand is replaced with TRUE, leaving only the other conjunct
+    filter = func(new GenericUDFOPAnd(), dataFilter, func(new GenericUDFOPOr(),
+        func(new GenericUDFOPEqual(), DATA_COL, constant(2)), func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0))));
+    decomposed = decompose(filter);
+    assertThat(decomposed.pushedPredicate.isSame(dataFilter), is(true));
+    assertThat(decomposed.residualPredicate, sameInstance(filter));
   }
 
   @Test
@@ -280,12 +290,52 @@ public class TestHiveIcebergStorageHandler {
             func(new GenericUDFOPNotNull(), SNAPSHOT_ID_COL)),
         func(new GenericUDFBetween(), constant(false), SPEC_ID_COL, constant(0), constant(1)),
         func(new GenericUDFIn(), SPEC_ID_COL, constant(0), constant(1)),
-        func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0)));
+        func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0)),
+        func(new GenericUDFOPNot(), func(new GenericUDFOPAnd(), func(new GenericUDFOPEqual(), DATA_COL, constant(1)),
+            func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0)))),
+        func(new GenericUDFOPOr(), func(new GenericUDFOPEqual(), DATA_COL, constant(1)),
+            func(new GenericUDFOPAnd(), func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0)),
+                func(new GenericUDFOPNotNull(), FILE_PATH_COL))));
 
     for (ExprNodeGenericFuncDesc filter : filters) {
       DecomposedPredicate decomposed = decompose(filter);
       assertThat(filter.getExprString(), decomposed.pushedPredicate, is(nullValue()));
       assertThat(decomposed.residualPredicate, sameInstance(filter));
+    }
+  }
+
+  @Test
+  public void testDecomposePredicateWidensDisjunctionReadingVirtualColumns() throws UDFArgumentException {
+    ExprNodeGenericFuncDesc dataFilter = func(new GenericUDFOPEqual(), DATA_COL, constant(1));
+    ExprNodeGenericFuncDesc otherDataFilter = func(new GenericUDFOPEqual(), OTHER_DATA_COL, constant(2));
+    ExprNodeGenericFuncDesc specIdFilter = func(new GenericUDFOPEqual(), SPEC_ID_COL, constant(0));
+    ExprNodeGenericFuncDesc widenedDisjunction = func(new GenericUDFOPOr(), dataFilter, otherDataFilter);
+
+    // Each filter paired with what Iceberg is expected to prune with
+    Map<ExprNodeGenericFuncDesc, ExprNodeGenericFuncDesc> pushedPredicates = Maps.newLinkedHashMap();
+    pushedPredicates.put(
+        func(new GenericUDFOPOr(), func(new GenericUDFOPAnd(), dataFilter, specIdFilter), otherDataFilter),
+        widenedDisjunction);
+    pushedPredicates.put(
+        func(new GenericUDFOPOr(),
+            func(new GenericUDFOPAnd(), dataFilter, func(new GenericUDFOPNotNull(), FILE_PATH_COL),
+                func(new GenericUDFOPNotNull(), SNAPSHOT_ID_COL)),
+            func(new GenericUDFOPAnd(), otherDataFilter, specIdFilter)),
+        widenedDisjunction);
+    pushedPredicates.put(
+        func(new GenericUDFOPAnd(),
+            func(new GenericUDFOPOr(), dataFilter, func(new GenericUDFOPAnd(), otherDataFilter, specIdFilter)),
+            func(new GenericUDFOPEqual(), DATA_COL, constant(3))),
+        func(new GenericUDFOPAnd(), widenedDisjunction, func(new GenericUDFOPEqual(), DATA_COL, constant(3))));
+
+    for (Map.Entry<ExprNodeGenericFuncDesc, ExprNodeGenericFuncDesc> entry : pushedPredicates.entrySet()) {
+      ExprNodeGenericFuncDesc filter = entry.getKey();
+      ExprNodeDesc copy = filter.clone();
+
+      DecomposedPredicate decomposed = decompose(filter);
+      assertThat(filter.getExprString(), decomposed.pushedPredicate.isSame(entry.getValue()), is(true));
+      assertThat(decomposed.residualPredicate, sameInstance(filter));
+      assertThat(filter.getExprString(), filter.isSame(copy), is(true));
     }
   }
 
