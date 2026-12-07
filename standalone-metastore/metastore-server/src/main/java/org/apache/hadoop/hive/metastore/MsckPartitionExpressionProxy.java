@@ -43,6 +43,7 @@ import org.slf4j.LoggerFactory;
 // rely on metastore database to deal with type conversions. Ideally, PartitionExpressionProxy default implementation
 // should use SearchArgument (storage-api) to construct the filter expression and not depend on ql, but the usecase
 // for msck is pretty simple and this specific implementation should suffice.
+@Deprecated
 public class MsckPartitionExpressionProxy implements PartitionExpressionProxy {
   private static final Logger LOG = LoggerFactory.getLogger(MsckPartitionExpressionProxy.class);
 
