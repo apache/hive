@@ -77,8 +77,6 @@ public class TestPartitionManagement {
   @Before
   public void setUp() throws Exception {
     conf = MetastoreConf.newMetastoreConf();
-    conf.setClass(MetastoreConf.ConfVars.EXPRESSION_PROXY_CLASS.getVarname(),
-      MsckPartitionExpressionProxy.class, PartitionExpressionProxy.class);
     MetastoreConf.setVar(conf, ConfVars.METASTORE_METADATA_TRANSFORMER_CLASS, " ");
     MetaStoreTestUtils.setConfForStandloneMode(conf);
     conf.setBoolean(ConfVars.MULTITHREADED.getVarname(), false);
