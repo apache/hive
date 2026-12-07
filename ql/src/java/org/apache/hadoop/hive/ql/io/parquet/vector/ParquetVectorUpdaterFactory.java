@@ -38,7 +38,53 @@ import java.io.IOException;
 import java.time.ZoneId;
 
 /**
- * Picks the updater of a column chunk from its Parquet type, its Hive type and the column vector it fills.
+ * Picks the updater of a column chunk from its Parquet type, its Hive type and the class of the vector it fills. A
+ * column chunk keeps one vector class, so the updater is picked once, at the chunk's first batch.
+ *
+ * <h2>Which pairings read PLAIN pages in bulk</h2>
+ *
+ * <p>Only pairings whose values need no conversion, or one that can't fail, get a bulk updater. The rest read PLAIN
+ * pages one value at a time through {@link PerValueUpdater}, mostly because each value has to be checked against the
+ * Hive type:
+ *
+ * <pre>{@code
+ *   Parquet column                         Hive type                       PLAIN pages
+ *   INT32, signed, not a decimal           INT, BIGINT, IYM, DATE          bulk: LongUpdater (DATE: calendar shift)
+ *   INT64, signed, not a decimal           BIGINT, IYM                     bulk: LongUpdater
+ *   BOOLEAN                                BOOLEAN                         bulk: LongUpdater
+ *   FLOAT                                  FLOAT, DOUBLE                   bulk: DoubleUpdater (DOUBLE: widened)
+ *   DOUBLE                                 DOUBLE                          bulk: DoubleUpdater
+ *   BINARY, not a decimal                  STRING, CHAR, VARCHAR, BINARY   bulk: BinaryUpdater (UTF8 truncates)
+ *   INT32 or INT64 decimal, or FIXED_LEN_  decimal64 vector                bulk: Decimal64Updater (range check)
+ *     BYTE_ARRAY of <= 18 digits; at the
+ *     Hive scale
+ *
+ *   INT32 (incl. INT_8, INT_16)            TINYINT, SMALLINT               per value: range check
+ *   INT64                                  INT, SMALLINT, TINYINT          per value: range check
+ *   unsigned INT32 / INT64                 any                             per value: unsigned range check
+ *   DOUBLE                                 FLOAT, integer types            per value: range check
+ *   other decimals                         DECIMAL                         per value: HiveDecimal, rescale
+ *   INT96, INT64 timestamps                TIMESTAMP                       per value: time zone and calendar
+ *   any other pairing                      -                               per value: conversion
+ * }</pre>
+ *
+ * <p>Dictionary pages are fast for every pairing: their entries are converted once per column chunk. Pages in any
+ * encoding other than PLAIN or a dictionary are read per value whatever the pairing.
+ *
+ * <h2>How the updaters fit together</h2>
+ *
+ * <pre>{@code
+ *                       dictionary pages              PLAIN pages            other encodings
+ *   bulk pairing        X, via its DictionaryValues   X                      perValue(X), wrapping X
+ *   any other pairing   PerValueUpdater(D), via D     PerValueUpdater(D)     the same PerValueUpdater(D)
+ *
+ *   X = a bulk updater of ParquetVectorUpdaters, which extends a DictionaryValues subclass
+ *   D = the DictionaryValues subclass for the Hive type's vector kind
+ * }</pre>
+ *
+ * <p>{@link #create} returns the column's updater, and {@link #perValue} the one for the pages it doesn't read in
+ * bulk. Both share one {@link DictionaryValues}, so the dictionary is converted only once, whichever pages use it.
+ * The dictionary page itself is decoded by parquet-mr in the constructor.
  */
 final class ParquetVectorUpdaterFactory {
 
@@ -86,9 +132,9 @@ final class ParquetVectorUpdaterFactory {
   }
 
   /**
-   * The pairings whose values need no conversion, which read PLAIN pages in bulk: signed integers into the integer
-   * types and DATE, BOOLEAN, FLOAT and DOUBLE into their own types, decimals into decimal64 at their own scale, and
-   * BINARY into the string types. Null for the rest, which read per value.
+   * The bulk updater for the column's pairing, or null if its PLAIN pages are read per value: see the table in the
+   * class Javadoc. The decimal64 check comes first, because it depends on the vector's class rather than on the Hive
+   * type's category.
    */
   private ParquetVectorUpdater bulkUpdater(ColumnVector column) {
     PrimitiveCategory category = ((PrimitiveTypeInfo) hiveType).getPrimitiveCategory();
@@ -100,7 +146,7 @@ final class ParquetVectorUpdaterFactory {
       case INT64 -> integer
           && (category == PrimitiveCategory.LONG || category == PrimitiveCategory.INTERVAL_YEAR_MONTH);
       case BOOLEAN -> category == PrimitiveCategory.BOOLEAN;
-      case FLOAT -> category == PrimitiveCategory.FLOAT;
+      case FLOAT -> category == PrimitiveCategory.FLOAT || category == PrimitiveCategory.DOUBLE;
       case DOUBLE -> category == PrimitiveCategory.DOUBLE;
       case BINARY -> !(type.getLogicalTypeAnnotation() instanceof DecimalLogicalTypeAnnotation)
           && (category == PrimitiveCategory.STRING || category == PrimitiveCategory.CHAR

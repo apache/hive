@@ -58,8 +58,9 @@ public class TestDictionaryValues {
     assertArrayEquals(bytes("a"), row(column, 0));
     assertArrayEquals(bytes("c"), row(column, 1));
 
-    assertSame(error, assertThrows(DateTimeException.class,
-        () -> values.decodeDictionaryIds(1, 1, 0, new BytesColumnVector(1), new int[] { 1 })));
+    BytesColumnVector failing = new BytesColumnVector(1);
+    int[] badId = { 1 };
+    assertSame(error, assertThrows(DateTimeException.class, () -> values.decodeDictionaryIds(1, 1, 0, failing, badId)));
   }
 
   private static byte[] bytes(String value) {

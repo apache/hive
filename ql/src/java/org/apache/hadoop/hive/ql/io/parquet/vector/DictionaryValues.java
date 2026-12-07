@@ -35,9 +35,61 @@ import org.apache.parquet.schema.PrimitiveType;
 import static org.apache.hadoop.hive.ql.io.parquet.vector.PerValueUpdater.setNullValue;
 
 /**
- * The dictionary of a column chunk as a vector with a row per entry, converted on first use by the per-value path's
- * own dictionary decode, then gathered into each batch by id. One subclass per kind of Hive column vector, which also
- * holds what depends only on that kind: the vector's set-up per batch, and whether a batch repeats.
+ * The dictionary of a column chunk, converted once to the Hive type and then gathered into each batch by id.
+ *
+ * <h2>Converting the dictionary</h2>
+ *
+ * <p>On the chunk's first dictionary slice, {@link #entries} converts every entry into a vector with one row per entry.
+ * It does that by running the per-row dictionary decode of the per-value reader over ids {@code 0 .. size - 1}, so
+ * every conversion and validation rule of that path applies unchanged:
+ *
+ * <pre>{@code
+ *   parquet Dictionary  --- per-row decode over ids 0, 1, ..., size - 1 --->  entries  [ e0 | e1 | e2 | ... ]
+ *                                                                               isNull[id]: the Hive type can't
+ *                                                                                           hold the entry
+ *                                                                               errors[id]: its conversion threw
+ * }</pre>
+ *
+ * <p>If the conversion throws, the entries are converted again one at a time, and each failing entry keeps its
+ * exception. It is thrown when a row reads that entry, as the per-value path would; an entry no row reads never fails
+ * the query.
+ *
+ * <h2>Gathering a slice</h2>
+ *
+ * <p>Each dictionary slice brings one id per non-NULL row. The subclass for the vector's kind copies each row's entry
+ * into the batch. A row whose entry is NULL becomes NULL, and a row whose entry failed throws that entry's error:
+ *
+ * <pre>{@code
+ *   isNull    F    T    F    F    F
+ *   ids       3         0    3    7      one id per non-NULL row
+ *   rows      e3   -    e0   e3   e7     v[row] = entries[id]
+ * }</pre>
+ *
+ * <h2>Subclasses</h2>
+ *
+ * <p>One per kind of Hive column vector. Each also holds what depends only on that kind: the vector's set-up per batch
+ * ({@link #beginBatch}) and whether a batch repeats ({@link #isRepeating}):
+ *
+ * <pre>{@code
+ *   subclass      Hive types                              beginBatch                    repeating batch
+ *   Longs         BOOLEAN, TINYINT .. BIGINT, IYM, DATE   DATE: proleptic calendar      same id / equal values
+ *   Decimal64s    decimal64                               Hive precision and scale      same id / equal values
+ *   Doubles       FLOAT, DOUBLE                           -                             same id / equal bits
+ *   Timestamps    TIMESTAMP                               proleptic calendar            same id / equal time, nanos
+ *   Bytes         STRING, CHAR, VARCHAR, BINARY           -                             never
+ *   Decimals      HiveDecimal                             file precision and scale      only a 1-row batch
+ * }</pre>
+ *
+ * <p>The bulk updaters of {@link ParquetVectorUpdaters} extend these subclasses, and {@link PerValueUpdater} wraps one,
+ * so the dictionary pages of every path share one converted dictionary per column chunk.
+ *
+ * <h2>Strings</h2>
+ *
+ * <p>{@link Bytes} doesn't copy a row's bytes: it points the row at a reader-owned copy of its entry with
+ * {@code setRef}. The rows can't point into parquet's {@code Dictionary} instead, because its values reference the
+ * dictionary page buffer, which may be a cache buffer the consumer releases once the chunk is decoded. The copy is one
+ * flat array with an offset per entry, rather than the entries vector, whose values sit in several buffers: a row's
+ * gather reads two adjacent offsets, and every row references the same array.
  */
 abstract class DictionaryValues {
 

@@ -32,9 +32,66 @@ import org.apache.parquet.schema.PrimitiveType;
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
 
 /**
- * The updaters that read PLAIN pages in bulk, one per family of Hive vector, for the pairings of Parquet and Hive type
- * that need no conversion per value. Each reads the non-NULL values densely, then spreads them over the NULL rows; the
- * dictionary half is the vector kind's.
+ * The updaters that read PLAIN pages in bulk, for the pairings of Parquet and Hive type that need no conversion per
+ * value. There is one per family of Hive vector:
+ *
+ * <ul>
+ *   <li>{@link LongUpdater}: INT32, INT64 and BOOLEAN into the long-backed vectors (INT, BIGINT, DATE, ...)</li>
+ *   <li>{@link DoubleUpdater}: FLOAT and DOUBLE</li>
+ *   <li>{@link Decimal64Updater}: decimals of at most 18 digits at the Hive scale, range-checked against the Hive
+ *       precision</li>
+ *   <li>{@link BinaryUpdater}: BINARY into STRING, CHAR, VARCHAR and BINARY</li>
+ * </ul>
+ *
+ * <h2>Where the NULLs are</h2>
+ *
+ * <p>A Parquet data page stores NULL information and values in separate sections. The definition levels have one
+ * entry per row, NULL rows included. A row whose level equals the column's maximum level has a value; a lower level
+ * means NULL (for a struct field, it also says how deep the NULL is). The values section holds only the non-NULL
+ * values, back to back, with nothing saying which row each one belongs to: the levels are the only map, read in
+ * order.
+ *
+ * <pre>{@code
+ *   DataPage
+ *   +--------------------------------+--------------------------------+
+ *   | definition levels (RLE/bits)   | values (PLAIN)                 |
+ *   | 1  0  1  1  0  0  1  1         | a  b  c  d  e                  |
+ *   +--------------------------------+--------------------------------+
+ *     one per row                      only the non-NULL rows
+ * }</pre>
+ *
+ * <p>A REQUIRED column has no definition levels: every row has a value. In a v1 page the levels come first, after a
+ * 4-byte length; a v2 page stores them as a separate buffer.
+ *
+ * <h2>Filling a slice</h2>
+ *
+ * <p>A Hive vector has a slot per row instead: row {@code i} is at index {@code i}. Before an updater is called,
+ * {@link VectorizedPrimitiveColumnReader} has decoded the slice's definition levels into {@code isNull} and counted
+ * the non-NULL rows. The updater then turns the dense values into the per-row layout in two steps:
+ *
+ * <pre>{@code
+ *   row          0   1   2   3   4   5   6   7
+ *   level        1   0   1   1   0   0   1   1      decoded by the caller
+ *   isNull       F   T   F   F   T   T   F   F      total = 8, nonNull = 5
+ *
+ *   1. dense     a   b   c   d   e   ?   ?   ?      one bulk read of nonNull values into the start of the slice
+ *
+ *   2. spread    a   ?   b   c   ?   ?   d   e      each value moves out to its non-NULL row,
+ *                    ^           ^   ^              walking from the last row back to the first
+ *                    NULL rows: the value is undefined
+ * }</pre>
+ *
+ * <p>The dense read is a branch-free copy from the page buffer. The spread only runs when the slice has NULLs, so a
+ * slice without NULLs costs that one copy and nothing more. Walking backwards lets the dense values and the final
+ * rows share one array. A row's value never comes from a later slot than the row itself, so every slot a value is
+ * written to has already been read.
+ *
+ * <p>{@link BinaryUpdater} moves the {@code vector}, {@code start} and {@code length} entries together.
+ * {@link Decimal64Updater} moves the values in its own loop, so it can range-check each one on the way and NULL those
+ * beyond the Hive precision.
+ *
+ * <p>Dictionary pages are decoded by the {@link DictionaryValues} subclass each updater extends. Their values section
+ * holds dictionary ids instead of values, and is also only for the non-NULL rows.
  */
 final class ParquetVectorUpdaters {
 
@@ -70,7 +127,7 @@ final class ParquetVectorUpdaters {
     }
   }
 
-  /** FLOAT into FLOAT, DOUBLE into DOUBLE. */
+  /** FLOAT into FLOAT or DOUBLE, DOUBLE into DOUBLE. */
   static final class DoubleUpdater extends DictionaryValues.Doubles implements ParquetVectorUpdater {
     private final boolean isFloat;
 
