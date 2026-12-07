@@ -406,9 +406,9 @@ class TestStatsUtils {
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("functionNdvFromInputNdvCases")
-  void testGetColStatisticsFromExpressionFunctionNdv(String scenarioName, long ndvA, long ndvB, long expectedNdv)
-      throws Exception {
-    Statistics stats = new Statistics(1000, 8000, 0, 0);
+  void testGetColStatisticsFromExpressionFunctionNdv(String scenarioName, long numRows, long ndvA, long ndvB,
+      long expectedNdv) throws Exception {
+    Statistics stats = new Statistics(numRows, numRows * 8, 0, 0);
     stats.setColumnStats(Arrays.asList(createColStats("a", ndvA, 0), createColStats("b", ndvB, 0)));
     // concat_ws has no StatEstimator, so its NDV comes from the input column NDVs
     ExprNodeDesc concatWs = ExprNodeGenericFuncDesc.newInstance(new GenericUDFConcatWS(), "concat_ws",
@@ -424,10 +424,11 @@ class TestStatsUtils {
   private static Stream<Arguments> functionNdvFromInputNdvCases() {
     return Stream.of(
         // 100 * 25^(1/2)
-        Arguments.of("knownInputs",        100L, 25L,  500L),
+        Arguments.of("knownInputs",        1000L, 100L, 25L,  500L),
         // concat_ws skips the all-NULL a, so the output NDV is b's; a zero input cannot bound it
-        Arguments.of("verifiedZeroInput",  0L,   100L, -1L),
-        Arguments.of("unknownInput",       -1L,  100L, -1L)
+        Arguments.of("verifiedZeroInput",  1000L, 0L,   100L, -1L),
+        Arguments.of("unknownInput",       1000L, -1L,  100L, -1L),
+        Arguments.of("emptyInputStaysZero", 0L,    0L,   0L,   0L)
     );
   }
 

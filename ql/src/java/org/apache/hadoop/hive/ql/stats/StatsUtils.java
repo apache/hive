@@ -1806,9 +1806,10 @@ public class StatsUtils {
         ColStatistics stats = parentStats.getColumnStatisticsFromColName(col);
         if (stats != null) {
           // countDistinct < 0 purely means "unknown".
-          // A zero input NDV does not imply a zero output NDV. For example, concat_ws skips NULL
-          // arguments and can return values from another column. Treat the output NDV as unknown here.
-          if (stats.getCountDistint() <= 0) {
+          // A zero input NDV over existing rows does not imply a zero output NDV. For example, concat_ws
+          // skips NULL arguments and can return values from another column, so the output NDV is
+          // unknown. With no rows, the output has no values either, so the zero is kept.
+          if (stats.getCountDistint() < 0 || (stats.getCountDistint() == 0 && numRows > 0)) {
             return -1L;
           }
           ndvs.add(stats.getCountDistint());
