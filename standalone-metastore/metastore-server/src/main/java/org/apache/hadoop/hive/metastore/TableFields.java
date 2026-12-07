@@ -22,8 +22,12 @@ package org.apache.hadoop.hive.metastore;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.model.MTable;
+import org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 // This class validates the Table fields and creates a mapping to the JDO Column names. When DirectSQL is implemented
 // this class should be integrated with the PartitionProjectionEvaluator class. The PartitionProjectionEvaluator class
@@ -83,9 +87,61 @@ public class TableFields {
             .addAll(allMultiValuedFields)
             .build();
 
+    /**
+     * Prefix of a single table parameter projection field: {@code parameters.<key>} projects only the
+     * value of the {@code <key>} table parameter, instead of the whole (multi-valued) parameters map.
+     */
+    public static final String PARAMETER_FIELD_PREFIX = "parameters.";
+    // The parameter keys allowed in a projection field; the key is embedded in the JDOQL result clause.
+    private static final Pattern PARAMETER_KEY = Pattern.compile("[A-Za-z0-9_.:\\-]+");
+    // The JDOQL result expression of a single table parameter: parameters.get("<key>").
+    private static final Pattern PARAMETER_MFIELD = Pattern.compile("parameters\\.get\\(\"(.+)\"\\)");
+
+    /**
+     * Returns the parameter key of a {@code parameters.<key>} projection field.
+     * @param field the projection field
+     * @return the parameter key, or null if the field is not a valid single parameter field
+     */
+    private static String parameterKey(String field) {
+        if (field != null && field.startsWith(PARAMETER_FIELD_PREFIX)) {
+            String key = field.substring(PARAMETER_FIELD_PREFIX.length());
+            if (PARAMETER_KEY.matcher(key).matches()) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Sets a projected value on a partially filled MTable.
+     * <p>A single table parameter (see {@link #PARAMETER_FIELD_PREFIX}) is put into the table parameters map,
+     * which is created when needed so that it is never null for such a projection; any other field is set
+     * as a nested property.</p>
+     * @param mtable the table being filled
+     * @param mFieldName the JDO field name, as returned by {@link #getMFieldNames(List)}
+     * @param value the projected value
+     * @throws MetaException if the field cannot be set
+     */
+    public static void setProjectedField(MTable mtable, String mFieldName, Object value) throws MetaException {
+        Matcher matcher = PARAMETER_MFIELD.matcher(mFieldName);
+        if (matcher.matches()) {
+            Map<String, String> parameters = mtable.getParameters();
+            if (parameters == null) {
+                parameters = new HashMap<>();
+                mtable.setParameters(parameters);
+            }
+            if (value != null) {
+                parameters.put(matcher.group(1), value.toString());
+            }
+        } else {
+            MetaStoreServerUtils.setNestedProperty(mtable, mFieldName, value, true);
+        }
+    }
+
     private static void validate(Collection<String> projectionFields) throws MetaException {
         Set<String> verify = new HashSet<>(projectionFields);
         verify.removeAll(allFields);
+        verify.removeIf(field -> parameterKey(field) != null);
         if (verify.size() > 0) {
             throw new MetaException("Invalid table fields in the projection spec" + Arrays
                     .toString(verify.toArray(new String[verify.size()])));
@@ -112,14 +168,18 @@ public class TableFields {
         validate(fields);
         // else, check if all the fields are single-valued. In case there are multi-valued fields requested
         // return null since setResult in JDO doesn't support multi-valued fields
-        if (!allSingleValuedFields.keySet().containsAll(fields)) {
-            return null;
-        }
-
         List<String> jdoFields = new ArrayList<>(fields.size());
-
         for (String field : fields) {
-            jdoFields.add(allSingleValuedFields.get(field));
+            String jdoField = allSingleValuedFields.get(field);
+            if (jdoField == null) {
+                String key = parameterKey(field);
+                if (key == null) {
+                    // a multi-valued field
+                    return null;
+                }
+                jdoField = "parameters.get(\"" + key + "\")";
+            }
+            jdoFields.add(jdoField);
         }
         return jdoFields;
     }

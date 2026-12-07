@@ -24,6 +24,7 @@ import java.util.List;
 
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.api.GetProjectionsSpec;
+import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.client.builder.GetTableProjectionsSpecBuilder;
@@ -40,10 +41,26 @@ import org.apache.thrift.TException;
  */
 public class MetadataLocator {
   private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(MetadataLocator.class);
+  /**
+   * Fetches only what the freshness check needs: the table type, the Iceberg table type and the metadata
+   * location, each table parameter being projected on its own so that HMS reads them with a single query
+   * instead of loading the whole table. The names are kept so that server-side filter hooks can identify it.
+   */
+  private static final GetProjectionsSpec LOCATION_SPEC =
+      new GetTableProjectionsSpecBuilder()
+          .includeDatabase()
+          .includeTableName()
+          .includeTableType()
+          .includeParameter(BaseMetastoreTableOperations.TABLE_TYPE_PROP)
+          .includeParameter(BaseMetastoreTableOperations.METADATA_LOCATION_PROP)
+          .build();
+  /** Fallback for servers that do not support single parameter projections: fetches the whole table. */
   private static final GetProjectionsSpec PARAM_SPEC =
       new GetTableProjectionsSpecBuilder()
-          .includeParameters() // only fetches table.parameters
+          .includeParameters()
           .build();
+  // Whether the server supports LOCATION_SPEC; cleared on the first rejection.
+  private volatile boolean narrowProjection = true;
   private final HiveCatalog catalog;
 
   /**
@@ -89,7 +106,7 @@ public class MetadataLocator {
     String tableName = baseTableIdentifier.name();
     try {
       List<Table> tables =
-          clients.run(client -> client.getTables(catName, database, Collections.singletonList(tableName), PARAM_SPEC));
+          fetchTable(clients, catName, database, tableName);
       if (tables != null && !tables.isEmpty()) {
         Table table = tables.getFirst();
         if (table != null) {
@@ -111,6 +128,35 @@ public class MetadataLocator {
       Thread.currentThread().interrupt();
       throw new RuntimeException("Interrupted while fetching table parameters for " + baseTableIdentifier, e);
     }
+  }
+
+  /**
+   * Whether lookups still use the single parameter projection, i.e. the server has not rejected it.
+   * @return true if the narrow projection is in use
+   */
+  boolean isNarrowProjection() {
+    return narrowProjection;
+  }
+
+  /**
+   * Fetches the table through the narrowest projection the server supports.
+   */
+  private List<Table> fetchTable(ClientPool<IMetaStoreClient, TException> clients, String catName, String database,
+      String tableName) throws TException, InterruptedException {
+    final List<String> names = Collections.singletonList(tableName);
+    if (narrowProjection) {
+      try {
+        return clients.run(client -> client.getTables(catName, database, names, LOCATION_SPEC));
+      } catch (MetaException e) {
+        String msg = e.getMessage();
+        if (msg == null || !msg.contains("Invalid table fields")) {
+          throw e;
+        }
+        narrowProjection = false;
+        LOGGER.info("Metastore does not support single parameter projections, fetching whole tables: {}", msg);
+      }
+    }
+    return clients.run(client -> client.getTables(catName, database, names, PARAM_SPEC));
   }
 
   private boolean isValidMetadataIdentifier(TableIdentifier identifier) {

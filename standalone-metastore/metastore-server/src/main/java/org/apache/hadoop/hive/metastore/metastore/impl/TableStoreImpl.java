@@ -1228,7 +1228,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
           MTable mtable = new MTable();
           int i = 0;
           for (Object val : row) {
-            MetaStoreServerUtils.setNestedProperty(mtable, projectionFields.get(i), val, true);
+            TableFields.setProjectedField(mtable, projectionFields.get(i), val);
             i++;
           }
           mtables.add(mtable);
@@ -1241,7 +1241,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
         mtables = new ArrayList<>(results.size());
         for (Object row : results) {
           MTable mtable = new MTable();
-          MetaStoreServerUtils.setNestedProperty(mtable, projectionFields.get(0), row, true);
+          TableFields.setProjectedField(mtable, projectionFields.get(0), row);
           mtables.add(mtable);
         }
       }

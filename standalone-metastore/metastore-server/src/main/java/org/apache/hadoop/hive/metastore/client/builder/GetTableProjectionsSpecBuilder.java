@@ -235,6 +235,16 @@ public class GetTableProjectionsSpecBuilder {
         return this;
     }
 
+    /**
+     * Includes the value of a single table parameter, rather than the whole parameters map.
+     * @param key the parameter key
+     * @return this builder
+     */
+    public GetTableProjectionsSpecBuilder includeParameter(String key) {
+        initColumnListAndAddCol("parameters." + key);
+        return this;
+    }
+
     public GetTableProjectionsSpecBuilder includeViewOriginalText() {
         initColumnListAndAddCol("viewOriginalText");
         return this;
