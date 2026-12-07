@@ -26,10 +26,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.apache.iceberg.catalog.Catalog;
 import org.apache.iceberg.catalog.Namespace;
-import org.apache.iceberg.catalog.SupportsNamespaces;
-import org.apache.iceberg.catalog.ViewCatalog;
+import org.apache.iceberg.hive.HiveCatalog;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.rest.responses.ListNamespacesResponse;
 import org.apache.iceberg.rest.HTTPRequest.HTTPMethod;
@@ -48,11 +46,8 @@ class TestHMSCatalogAdapterPagination {
 
   @BeforeEach
   void setup() throws Exception {
-    Catalog catalog =
-        Mockito.mock(
-            Catalog.class,
-            Mockito.withSettings().extraInterfaces(SupportsNamespaces.class, ViewCatalog.class));
-    SupportsNamespaces nsCatalog = (SupportsNamespaces) catalog;
+    // HMSCatalogAdapter serves a HiveCatalog
+    HiveCatalog catalog = Mockito.mock(HiveCatalog.class);
     List<Namespace> fakeNamespaces =
         Arrays.asList(
             Namespace.of("db1"),
@@ -60,8 +55,8 @@ class TestHMSCatalogAdapterPagination {
             Namespace.of("db3"),
             Namespace.of("db4"),
             Namespace.of("db5"));
-    Mockito.when(nsCatalog.listNamespaces()).thenReturn(fakeNamespaces);
-    Mockito.when(nsCatalog.listNamespaces(Mockito.any())).thenReturn(fakeNamespaces);
+    Mockito.when(catalog.listNamespaces()).thenReturn(fakeNamespaces);
+    Mockito.when(catalog.listNamespaces(Mockito.any())).thenReturn(fakeNamespaces);
 
     adapter = new HMSCatalogAdapter("test", catalog, null, null, Collections.emptyList());
 

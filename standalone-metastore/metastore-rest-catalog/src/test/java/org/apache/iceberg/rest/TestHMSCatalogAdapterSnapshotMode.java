@@ -33,10 +33,8 @@ import org.apache.iceberg.SnapshotRef;
 import org.apache.iceberg.SortOrder;
 import org.apache.iceberg.TableMetadata;
 import org.apache.iceberg.TableOperations;
-import org.apache.iceberg.catalog.Catalog;
-import org.apache.iceberg.catalog.SupportsNamespaces;
 import org.apache.iceberg.catalog.TableIdentifier;
-import org.apache.iceberg.catalog.ViewCatalog;
+import org.apache.iceberg.hive.HiveCatalog;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.rest.HTTPRequest.HTTPMethod;
 import org.apache.iceberg.rest.responses.LoadTableResponse;
@@ -57,10 +55,8 @@ class TestHMSCatalogAdapterSnapshotMode {
 
   @BeforeEach
   void setup() throws Exception {
-    Catalog catalog =
-        Mockito.mock(
-            Catalog.class,
-            Mockito.withSettings().extraInterfaces(SupportsNamespaces.class, ViewCatalog.class));
+    // HMSCatalogAdapter serves a HiveCatalog
+    HiveCatalog catalog = Mockito.mock(HiveCatalog.class);
 
     Schema schema = new Schema(Types.NestedField.required(1, "id", Types.IntegerType.get()));
 

@@ -45,21 +45,24 @@ import org.apache.iceberg.view.ViewMetadata;
  * {@link HMSCatalogAdapter} drops them from view requests and sets them from HMS in view responses.
  */
 final class HMSViewProperties {
-  // The HMS behind the catalog, if any: the source of the view state reported to clients (see withViewAuthorization)
+  // The HMS behind the catalog: the source of the view state reported to clients (see withViewAuthorization)
   private final MetadataLocator metadataLocator;
 
   /**
-   * @param catalog the catalog served, a {@link HiveCatalog} possibly wrapped by an {@link HMSCachingCatalog};
-   *     any other catalog has no HMS behind it
+   * @param catalog the catalog served, a {@link HiveCatalog} possibly wrapped by an {@link HMSCachingCatalog}
+   * @throws IllegalArgumentException if the catalog is neither
    */
   HMSViewProperties(Catalog catalog) {
     HiveCatalog hiveCatalog;
     if (catalog instanceof HMSCachingCatalog cachingCatalog) {
       hiveCatalog = cachingCatalog.getCatalog();
+    } else if (catalog instanceof HiveCatalog hive) {
+      hiveCatalog = hive;
     } else {
-      hiveCatalog = catalog instanceof HiveCatalog hive ? hive : null;
+      throw new IllegalArgumentException("Expected a HiveCatalog or an HMSCachingCatalog, got " +
+          (catalog == null ? null : catalog.getClass().getName()));
     }
-    this.metadataLocator = hiveCatalog == null ? null : new MetadataLocator(hiveCatalog);
+    this.metadataLocator = new MetadataLocator(hiveCatalog);
   }
 
   /**
@@ -114,16 +117,15 @@ final class HMSViewProperties {
    * Reports the view state HMS keeps outside the Iceberg view metadata, overwriting whatever the view properties
    * hold: {@link HiveCatalog#VIEW_AUTHORIZED_PROPERTY}, so that HiveServer2 reading through the REST catalog knows
    * when to authorize the reader on the underlying tables, and {@link HiveCatalog#HMS_TABLE_OWNER}, the recorded
-   * owner. Without an HMS behind the catalog, the view is reported as not authorized.
+   * owner.
    * <p>Views are not cached (see {@link HMSCachingCatalog#loadView}); this state is fetched from HMS for every view
    * response, limited to the owner and parameters.</p>
    */
   LoadViewResponse withViewAuthorization(TableIdentifier ident, LoadViewResponse response) {
-    org.apache.hadoop.hive.metastore.api.Table hmsView =
-        metadataLocator == null ? null : metadataLocator.getOwnerAndParameters(ident);
+    org.apache.hadoop.hive.metastore.api.Table hmsView = metadataLocator.getOwnerAndParameters(ident);
     Map<String, String> state = viewState(hmsView, response.metadataLocation());
     ViewMetadata.Builder builder = ViewMetadata.buildFrom(response.metadata()).setProperties(state);
-    if (metadataLocator != null && !state.containsKey(HiveCatalog.HMS_TABLE_OWNER)) {
+    if (!state.containsKey(HiveCatalog.HMS_TABLE_OWNER)) {
       // HMS records no owner for this view: do not report the one from the metadata file
       builder.removeProperties(Set.of(HiveCatalog.HMS_TABLE_OWNER));
     }
