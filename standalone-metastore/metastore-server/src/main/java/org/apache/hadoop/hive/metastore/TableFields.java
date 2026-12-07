@@ -92,6 +92,11 @@ public class TableFields {
      * value of the {@code <key>} table parameter, instead of the whole (multi-valued) parameters map.
      */
     public static final String PARAMETER_FIELD_PREFIX = "parameters.";
+    /**
+     * Prefix of the {@link MetaException} message raised for an invalid projection field; clients can
+     * detect a server that does not support a projection field through it.
+     */
+    public static final String INVALID_FIELDS_MESSAGE = "Invalid table fields in the projection spec";
     // The parameter keys allowed in a projection field; the key is embedded in the JDOQL result clause.
     private static final Pattern PARAMETER_KEY = Pattern.compile("[A-Za-z0-9_.:\\-]+");
     // The JDOQL result expression of a single table parameter: parameters.get("<key>").
@@ -110,6 +115,20 @@ public class TableFields {
             }
         }
         return null;
+    }
+
+    /**
+     * Returns the projection field of a single table parameter.
+     * @param key the parameter key
+     * @return the {@code parameters.<key>} projection field
+     * @throws IllegalArgumentException if the key is null or contains characters other than letters,
+     *     digits and {@code _ . : -}
+     */
+    public static String parameterField(String key) {
+        if (key == null || !PARAMETER_KEY.matcher(key).matches()) {
+            throw new IllegalArgumentException("Invalid table parameter key in projection: " + key);
+        }
+        return PARAMETER_FIELD_PREFIX + key;
     }
 
     /**
@@ -143,7 +162,7 @@ public class TableFields {
         verify.removeAll(allFields);
         verify.removeIf(field -> parameterKey(field) != null);
         if (verify.size() > 0) {
-            throw new MetaException("Invalid table fields in the projection spec" + Arrays
+            throw new MetaException(INVALID_FIELDS_MESSAGE + Arrays
                     .toString(verify.toArray(new String[verify.size()])));
         }
     }

@@ -21,8 +21,10 @@ package org.apache.iceberg.hive;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
+import org.apache.hadoop.hive.metastore.TableFields;
 import org.apache.hadoop.hive.metastore.api.GetProjectionsSpec;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
@@ -54,13 +56,16 @@ public class MetadataLocator {
           .includeParameter(BaseMetastoreTableOperations.TABLE_TYPE_PROP)
           .includeParameter(BaseMetastoreTableOperations.METADATA_LOCATION_PROP)
           .build();
-  /** Fallback for servers that do not support single parameter projections: fetches the whole table. */
+  /**
+   * Fallback for servers that do not support single parameter projections. {@code parameters} is a
+   * multi-valued field, which such servers cannot project: they fetch and return the whole table.
+   */
   private static final GetProjectionsSpec PARAM_SPEC =
       new GetTableProjectionsSpecBuilder()
           .includeParameters()
           .build();
-  // Whether the server supports LOCATION_SPEC; cleared on the first rejection.
-  private volatile boolean narrowProjection = true;
+  // Whether the server supports LOCATION_SPEC; cleared, once, on the first rejection.
+  private final AtomicBoolean narrowProjection = new AtomicBoolean(true);
   private final HiveCatalog catalog;
 
   /**
@@ -135,7 +140,7 @@ public class MetadataLocator {
    * @return true if the narrow projection is in use
    */
   boolean isNarrowProjection() {
-    return narrowProjection;
+    return narrowProjection.get();
   }
 
   /**
@@ -144,16 +149,17 @@ public class MetadataLocator {
   private List<Table> fetchTable(ClientPool<IMetaStoreClient, TException> clients, String catName, String database,
       String tableName) throws TException, InterruptedException {
     final List<String> names = Collections.singletonList(tableName);
-    if (narrowProjection) {
+    if (narrowProjection.get()) {
       try {
         return clients.run(client -> client.getTables(catName, database, names, LOCATION_SPEC));
       } catch (MetaException e) {
         String msg = e.getMessage();
-        if (msg == null || !msg.contains("Invalid table fields")) {
+        if (msg == null || !msg.contains(TableFields.INVALID_FIELDS_MESSAGE)) {
           throw e;
         }
-        narrowProjection = false;
-        LOGGER.info("Metastore does not support single parameter projections, fetching whole tables: {}", msg);
+        if (narrowProjection.compareAndSet(true, false)) {
+          LOGGER.info("Metastore does not support single parameter projections, fetching whole tables: {}", msg);
+        }
       }
     }
     return clients.run(client -> client.getTables(catName, database, names, PARAM_SPEC));

@@ -19,6 +19,7 @@
 
 package org.apache.hadoop.hive.metastore.client.builder;
 
+import org.apache.hadoop.hive.metastore.TableFields;
 import org.apache.hadoop.hive.metastore.api.GetProjectionsSpec;
 
 import java.util.ArrayList;
@@ -237,11 +238,12 @@ public class GetTableProjectionsSpecBuilder {
 
     /**
      * Includes the value of a single table parameter, rather than the whole parameters map.
-     * @param key the parameter key
+     * @param key the parameter key: letters, digits and {@code _ . : -}
      * @return this builder
+     * @throws IllegalArgumentException if the key is invalid
      */
     public GetTableProjectionsSpecBuilder includeParameter(String key) {
-        initColumnListAndAddCol("parameters." + key);
+        initColumnListAndAddCol(TableFields.parameterField(key));
         return this;
     }
 

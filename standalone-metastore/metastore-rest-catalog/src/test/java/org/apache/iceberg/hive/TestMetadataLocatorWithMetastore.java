@@ -59,8 +59,16 @@ class TestMetadataLocatorWithMetastore {
 
   @AfterEach
   void cleanup() {
-    try { catalog.dropTable(TABLE_ID, false); } catch (Exception ignored) {}
-    try { catalog.dropNamespace(NAMESPACE); } catch (Exception ignored) {}
+    try {
+      catalog.dropTable(TABLE_ID, false);
+    } catch (Exception ignored) {
+      // the table may not exist
+    }
+    try {
+      catalog.dropNamespace(NAMESPACE);
+    } catch (Exception ignored) {
+      // the namespace may not exist
+    }
   }
 
   private static String metadataLocation(Table table) {
