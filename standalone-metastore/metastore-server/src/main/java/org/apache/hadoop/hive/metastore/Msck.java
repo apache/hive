@@ -109,17 +109,9 @@ public class Msck {
     }
   }
 
+  /** Metastore-scoped view of {@code conf} for MSCK repair and partition management tasks. */
   public static Configuration getMsckConf(Configuration conf) {
-    // the only reason we are using new conf here is to override EXPRESSION_PROXY_CLASS
-    Configuration metastoreConf = MetastoreConf.newMetastoreConf(new Configuration(conf));
-    metastoreConf.set(MetastoreConf.ConfVars.EXPRESSION_PROXY_CLASS.getVarname(),
-            getProxyClass(metastoreConf));
-    return metastoreConf;
-  }
-
-  public static String getProxyClass(Configuration metastoreConf) {
-    return metastoreConf.get(MetastoreConf.ConfVars.EXPRESSION_PROXY_CLASS.getVarname(),
-            MsckPartitionExpressionProxy.class.getCanonicalName());
+    return MetastoreConf.newMetastoreConf(new Configuration(conf));
   }
 
   /**

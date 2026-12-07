@@ -202,11 +202,6 @@ public class PartFilterExprUtil {
     return createProxy(LEGACY_EXPRESSION_PROXY_CLASS);
   }
 
-  /** Canonical class name of the HS2 proxy that evaluates serialized partition filters locally. */
-  public static String getLegacyExpressionProxyClassName() {
-    return LEGACY_EXPRESSION_PROXY_CLASS;
-  }
-
   private static PartitionExpressionProxy createProxy(String className) {
     try {
       @SuppressWarnings("unchecked")
