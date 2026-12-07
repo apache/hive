@@ -5557,7 +5557,7 @@ void swap(PartitionsSpecByExprResult &a, PartitionsSpecByExprResult &b) noexcept
 std::ostream& operator<<(std::ostream& out, const PartitionsSpecByExprResult& obj);
 
 typedef struct _PartitionsByExprRequest__isset {
-  _PartitionsByExprRequest__isset() : defaultPartitionName(false), maxParts(true), catName(false), order(false), validWriteIdList(false), id(true), skipColumnSchemaForPartition(false), includeParamKeyPattern(false), excludeParamKeyPattern(false) {}
+  _PartitionsByExprRequest__isset() : defaultPartitionName(false), maxParts(true), catName(false), order(false), validWriteIdList(false), id(true), skipColumnSchemaForPartition(false), includeParamKeyPattern(false), excludeParamKeyPattern(false), exprIsUtf8(false) {}
   bool defaultPartitionName :1;
   bool maxParts :1;
   bool catName :1;
@@ -5567,6 +5567,7 @@ typedef struct _PartitionsByExprRequest__isset {
   bool skipColumnSchemaForPartition :1;
   bool includeParamKeyPattern :1;
   bool excludeParamKeyPattern :1;
+  bool exprIsUtf8 :1;
 } _PartitionsByExprRequest__isset;
 
 class PartitionsByExprRequest : public virtual ::apache::thrift::TBase {
@@ -5589,6 +5590,7 @@ class PartitionsByExprRequest : public virtual ::apache::thrift::TBase {
   bool skipColumnSchemaForPartition;
   std::string includeParamKeyPattern;
   std::string excludeParamKeyPattern;
+  bool exprIsUtf8;
 
   _PartitionsByExprRequest__isset __isset;
 
@@ -5615,6 +5617,8 @@ class PartitionsByExprRequest : public virtual ::apache::thrift::TBase {
   void __set_includeParamKeyPattern(const std::string& val);
 
   void __set_excludeParamKeyPattern(const std::string& val);
+
+  void __set_exprIsUtf8(const bool val);
 
   bool operator == (const PartitionsByExprRequest & rhs) const;
   bool operator != (const PartitionsByExprRequest &rhs) const {
@@ -5973,8 +5977,9 @@ void swap(DropPartitionsResult &a, DropPartitionsResult &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const DropPartitionsResult& obj);
 
 typedef struct _DropPartitionsExpr__isset {
-  _DropPartitionsExpr__isset() : partArchiveLevel(false) {}
+  _DropPartitionsExpr__isset() : partArchiveLevel(false), exprIsUtf8(false) {}
   bool partArchiveLevel :1;
+  bool exprIsUtf8 :1;
 } _DropPartitionsExpr__isset;
 
 class DropPartitionsExpr : public virtual ::apache::thrift::TBase {
@@ -5987,12 +5992,15 @@ class DropPartitionsExpr : public virtual ::apache::thrift::TBase {
   virtual ~DropPartitionsExpr() noexcept;
   std::string expr;
   int32_t partArchiveLevel;
+  bool exprIsUtf8;
 
   _DropPartitionsExpr__isset __isset;
 
   void __set_expr(const std::string& val);
 
   void __set_partArchiveLevel(const int32_t val);
+
+  void __set_exprIsUtf8(const bool val);
 
   bool operator == (const DropPartitionsExpr & rhs) const;
   bool operator != (const DropPartitionsExpr &rhs) const {

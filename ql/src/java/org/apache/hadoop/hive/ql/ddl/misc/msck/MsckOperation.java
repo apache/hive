@@ -19,8 +19,6 @@
 
 package org.apache.hadoop.hive.ql.ddl.misc.msck;
 
-import static org.apache.hadoop.hive.metastore.Msck.getProxyClass;
-
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +58,6 @@ public class MsckOperation extends DDLOperation<MsckDesc> {
     try {
       Msck msck = new Msck(false, false);
       msck.init(Msck.getMsckConf(context.getDb().getConf()));
-      msck.updateExpressionProxy(getProxyClass(context.getDb().getConf()));
 
       TableName tableName = HiveTableName.of(desc.getTableName());
 

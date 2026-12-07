@@ -212,7 +212,8 @@ public class CachedStore implements RawStore, Configurable {
     if (expressionProxy != null && conf != oldConf) {
       LOG.warn("Unexpected setConf when we were already configured");
     } else {
-      expressionProxy = PartFilterExprUtil.createExpressionProxy(conf);
+      // only used for the serialized partition expressions of legacy clients, see getPartitionsByExpr
+      expressionProxy = PartFilterExprUtil.createLegacyExpressionProxy();
     }
   }
 
@@ -1487,7 +1488,10 @@ public class CachedStore implements RawStore, Configurable {
     catName = StringUtils.normalizeIdentifier(catName);
     dbName = StringUtils.normalizeIdentifier(dbName);
     tblName = StringUtils.normalizeIdentifier(tblName);
-    if (!shouldCacheTable(catName, dbName, tblName) || (canUseEvents && rawStore.isActiveTransaction())) {
+    if (!shouldCacheTable(catName, dbName, tblName) || (canUseEvents && rawStore.isActiveTransaction())
+        || PartFilterExprUtil.classify(args.getExpr(), args.getExprIsUtf8()) != PartFilterExprUtil.ExprKind.LEGACY) {
+      // Only the serialized expression of a legacy client is evaluated against the cache. A plain-text filter is
+      // pushed down to the database by the raw store, or the client is asked to evaluate it.
       return rawStore.getPartitionsByExpr(catName, dbName, tblName, result, args);
     }
     List<String> partNames = new LinkedList<>();
@@ -1496,6 +1500,7 @@ public class CachedStore implements RawStore, Configurable {
       // The table is not yet loaded in cache
       return rawStore.getPartitionsByExpr(catName, dbName, tblName, result, args);
     }
+    PartFilterExprUtil.getProxy(conf, args.getExpr(), args.getExprIsUtf8(), () -> expressionProxy);
     boolean hasUnknownPartitions =
         getPartitionNamesPrunedByExprNoTxn(table, args.getExpr(), args.getDefaultPartName(),
             (short) args.getMax(), partNames, sharedCache);

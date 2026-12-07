@@ -203,6 +203,7 @@ public abstract class BaseHandler implements IHMSHandler {
   @VisibleForTesting
   public void init(Warehouse wh) throws MetaException {
     Metrics.initialize(conf);
+    PartitionExprRequestPolicy.init(conf);
 
     initListeners = MetaStoreServerUtils.getMetaStoreListeners(
         MetaStoreInitListener.class, conf, MetastoreConf.getVar(conf, MetastoreConf.ConfVars.INIT_HOOKS));
@@ -518,7 +519,7 @@ public abstract class BaseHandler implements IHMSHandler {
 
   static final Logger auditLog = LoggerFactory.getLogger(HiveMetaStore.class.getName() + ".audit");
 
-  private static void logAuditEvent(String cmd) {
+  static void logAuditEvent(String cmd) {
     if (cmd == null) {
       return;
     }
@@ -924,6 +925,9 @@ public abstract class BaseHandler implements IHMSHandler {
     }
     if (MetastoreConf.ConfVars.TRY_DIRECT_SQL == confVar) {
       LOG.info("Direct SQL optimization = {}",  value);
+    }
+    if (MetastoreConf.ConfVars.EXPRESSION_PROXY_CLASS == confVar) {
+      PartitionExprRequestPolicy.warnExpressionProxyIgnored(configuration, value, true);
     }
   }
 

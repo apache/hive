@@ -18,7 +18,7 @@
  */
 package org.apache.hadoop.hive.ql.exec;
 
-import org.apache.commons.lang3.tuple.Pair;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConfForTest;
 import org.apache.hadoop.hive.conf.HiveConf.ConfVars;
@@ -28,6 +28,8 @@ import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.Msck;
 import org.apache.hadoop.hive.metastore.PartitionDropOptions;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.api.RequestPartsSpec;
+import org.apache.hadoop.hive.metastore.api.RequestPartsSpec;
 import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.utils.RetryUtilities;
 import org.apache.hadoop.hive.ql.session.SessionState;
@@ -45,7 +47,6 @@ import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
@@ -170,8 +171,8 @@ public class TestMsckDropPartitionsInBatches {
 
         // only first call throws exception
         doThrow(MetaException.class).doCallRealMethod().doCallRealMethod().when(spyDb)
-            .dropPartitions(eq(table.getCatName()), eq(table.getDbName()),
-            eq(table.getTableName()), anyList(), any(PartitionDropOptions.class));
+            .dropPartitions(eq(new TableName(table.getCatName(), table.getDbName(), table.getTableName())),
+            any(RequestPartsSpec.class), any(PartitionDropOptions.class), any());
       }
 
       expectedBatchSizes = new int[expectedCallCount];
@@ -207,8 +208,8 @@ public class TestMsckDropPartitionsInBatches {
       }
       // all calls fail
       doThrow(MetaException.class).when(spyDb)
-          .dropPartitions(eq(table.getCatName()), eq(table.getDbName()), eq(table.getTableName()),
-            anyList(), any(PartitionDropOptions.class));
+          .dropPartitions(eq(new TableName(table.getCatName(), table.getDbName(), table.getTableName())),
+            any(RequestPartsSpec.class), any(PartitionDropOptions.class), any());
 
       Exception ex = null;
       try {
@@ -223,18 +224,19 @@ public class TestMsckDropPartitionsInBatches {
 
     // there should be expectedCallCount calls to drop partitions with each batch size of
     // actualBatchSize
-    ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
+    ArgumentCaptor<RequestPartsSpec> argument = ArgumentCaptor.forClass(RequestPartsSpec.class);
     verify(spyDb, times(expectedCallCount))
-        .dropPartitions(eq(table.getCatName()), eq(table.getDbName()), eq(table.getTableName()),
-        argument.capture(), any(PartitionDropOptions.class));
+        .dropPartitions(eq(new TableName(table.getCatName(), table.getDbName(), table.getTableName())),
+        argument.capture(), any(PartitionDropOptions.class), any());
 
-    // confirm the batch sizes were as expected
-    List<List> droppedParts = argument.getAllValues();
+    // confirm the batch sizes were as expected, the partitions are dropped by name
+    List<RequestPartsSpec> droppedParts = argument.getAllValues();
 
     assertEquals(expectedCallCount, droppedParts.size());
     for (int i = 0; i < expectedCallCount; i++) {
-      List<Pair<Integer, byte[]>> actualArgs = droppedParts.get(i);
-      int actualPartitionSize = actualArgs.get(0).getLeft();
+      RequestPartsSpec actualArgs = droppedParts.get(i);
+      Assert.assertTrue("The partitions should be dropped by name", actualArgs.isSetNames());
+      int actualPartitionSize = actualArgs.getNames().size();
       Assert.assertEquals(
         String.format("Unexpected batch size in attempt %d.  Expected: %d.  Found: %d", i + 1,
           expectedBatchSizes[i], actualPartitionSize),

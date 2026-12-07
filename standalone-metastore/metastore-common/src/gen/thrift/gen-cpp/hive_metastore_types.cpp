@@ -19510,7 +19510,8 @@ PartitionsByExprRequest::PartitionsByExprRequest() noexcept
      id(-1LL),
      skipColumnSchemaForPartition(0),
      includeParamKeyPattern(),
-     excludeParamKeyPattern() {
+     excludeParamKeyPattern(),
+     exprIsUtf8(0) {
 }
 
 void PartitionsByExprRequest::__set_dbName(const std::string& val) {
@@ -19568,6 +19569,11 @@ __isset.includeParamKeyPattern = true;
 void PartitionsByExprRequest::__set_excludeParamKeyPattern(const std::string& val) {
   this->excludeParamKeyPattern = val;
 __isset.excludeParamKeyPattern = true;
+}
+
+void PartitionsByExprRequest::__set_exprIsUtf8(const bool val) {
+  this->exprIsUtf8 = val;
+__isset.exprIsUtf8 = true;
 }
 std::ostream& operator<<(std::ostream& out, const PartitionsByExprRequest& obj)
 {
@@ -19696,6 +19702,14 @@ uint32_t PartitionsByExprRequest::read(::apache::thrift::protocol::TProtocol* ip
           xfer += iprot->skip(ftype);
         }
         break;
+      case 13:
+        if (ftype == ::apache::thrift::protocol::T_BOOL) {
+          xfer += iprot->readBool(this->exprIsUtf8);
+          this->__isset.exprIsUtf8 = true;
+        } else {
+          xfer += iprot->skip(ftype);
+        }
+        break;
       default:
         xfer += iprot->skip(ftype);
         break;
@@ -19776,6 +19790,11 @@ uint32_t PartitionsByExprRequest::write(::apache::thrift::protocol::TProtocol* o
     xfer += oprot->writeString(this->excludeParamKeyPattern);
     xfer += oprot->writeFieldEnd();
   }
+  if (this->__isset.exprIsUtf8) {
+    xfer += oprot->writeFieldBegin("exprIsUtf8", ::apache::thrift::protocol::T_BOOL, 13);
+    xfer += oprot->writeBool(this->exprIsUtf8);
+    xfer += oprot->writeFieldEnd();
+  }
   xfer += oprot->writeFieldStop();
   xfer += oprot->writeStructEnd();
   return xfer;
@@ -19795,6 +19814,7 @@ void swap(PartitionsByExprRequest &a, PartitionsByExprRequest &b) noexcept {
   swap(a.skipColumnSchemaForPartition, b.skipColumnSchemaForPartition);
   swap(a.includeParamKeyPattern, b.includeParamKeyPattern);
   swap(a.excludeParamKeyPattern, b.excludeParamKeyPattern);
+  swap(a.exprIsUtf8, b.exprIsUtf8);
   swap(a.__isset, b.__isset);
 }
 
@@ -19842,6 +19862,10 @@ bool PartitionsByExprRequest::operator==(const PartitionsByExprRequest & rhs) co
     return false;
   else if (__isset.excludeParamKeyPattern && !(excludeParamKeyPattern == rhs.excludeParamKeyPattern))
     return false;
+  if (__isset.exprIsUtf8 != rhs.__isset.exprIsUtf8)
+    return false;
+  else if (__isset.exprIsUtf8 && !(exprIsUtf8 == rhs.exprIsUtf8))
+    return false;
   return true;
 }
 
@@ -19858,6 +19882,7 @@ PartitionsByExprRequest::PartitionsByExprRequest(const PartitionsByExprRequest& 
   skipColumnSchemaForPartition = other669.skipColumnSchemaForPartition;
   includeParamKeyPattern = other669.includeParamKeyPattern;
   excludeParamKeyPattern = other669.excludeParamKeyPattern;
+  exprIsUtf8 = other669.exprIsUtf8;
   __isset = other669.__isset;
 }
 PartitionsByExprRequest& PartitionsByExprRequest::operator=(const PartitionsByExprRequest& other670) {
@@ -19873,6 +19898,7 @@ PartitionsByExprRequest& PartitionsByExprRequest::operator=(const PartitionsByEx
   skipColumnSchemaForPartition = other670.skipColumnSchemaForPartition;
   includeParamKeyPattern = other670.includeParamKeyPattern;
   excludeParamKeyPattern = other670.excludeParamKeyPattern;
+  exprIsUtf8 = other670.exprIsUtf8;
   __isset = other670.__isset;
   return *this;
 }
@@ -19891,6 +19917,7 @@ void PartitionsByExprRequest::printTo(std::ostream& out) const {
   out << ", " << "skipColumnSchemaForPartition="; (__isset.skipColumnSchemaForPartition ? (out << to_string(skipColumnSchemaForPartition)) : (out << "<null>"));
   out << ", " << "includeParamKeyPattern="; (__isset.includeParamKeyPattern ? (out << to_string(includeParamKeyPattern)) : (out << "<null>"));
   out << ", " << "excludeParamKeyPattern="; (__isset.excludeParamKeyPattern ? (out << to_string(excludeParamKeyPattern)) : (out << "<null>"));
+  out << ", " << "exprIsUtf8="; (__isset.exprIsUtf8 ? (out << to_string(exprIsUtf8)) : (out << "<null>"));
   out << ")";
 }
 
@@ -21515,7 +21542,8 @@ DropPartitionsExpr::~DropPartitionsExpr() noexcept {
 
 DropPartitionsExpr::DropPartitionsExpr() noexcept
    : expr(),
-     partArchiveLevel(0) {
+     partArchiveLevel(0),
+     exprIsUtf8(0) {
 }
 
 void DropPartitionsExpr::__set_expr(const std::string& val) {
@@ -21525,6 +21553,11 @@ void DropPartitionsExpr::__set_expr(const std::string& val) {
 void DropPartitionsExpr::__set_partArchiveLevel(const int32_t val) {
   this->partArchiveLevel = val;
 __isset.partArchiveLevel = true;
+}
+
+void DropPartitionsExpr::__set_exprIsUtf8(const bool val) {
+  this->exprIsUtf8 = val;
+__isset.exprIsUtf8 = true;
 }
 std::ostream& operator<<(std::ostream& out, const DropPartitionsExpr& obj)
 {
@@ -21571,6 +21604,14 @@ uint32_t DropPartitionsExpr::read(::apache::thrift::protocol::TProtocol* iprot) 
           xfer += iprot->skip(ftype);
         }
         break;
+      case 3:
+        if (ftype == ::apache::thrift::protocol::T_BOOL) {
+          xfer += iprot->readBool(this->exprIsUtf8);
+          this->__isset.exprIsUtf8 = true;
+        } else {
+          xfer += iprot->skip(ftype);
+        }
+        break;
       default:
         xfer += iprot->skip(ftype);
         break;
@@ -21599,6 +21640,11 @@ uint32_t DropPartitionsExpr::write(::apache::thrift::protocol::TProtocol* oprot)
     xfer += oprot->writeI32(this->partArchiveLevel);
     xfer += oprot->writeFieldEnd();
   }
+  if (this->__isset.exprIsUtf8) {
+    xfer += oprot->writeFieldBegin("exprIsUtf8", ::apache::thrift::protocol::T_BOOL, 3);
+    xfer += oprot->writeBool(this->exprIsUtf8);
+    xfer += oprot->writeFieldEnd();
+  }
   xfer += oprot->writeFieldStop();
   xfer += oprot->writeStructEnd();
   return xfer;
@@ -21608,6 +21654,7 @@ void swap(DropPartitionsExpr &a, DropPartitionsExpr &b) noexcept {
   using ::std::swap;
   swap(a.expr, b.expr);
   swap(a.partArchiveLevel, b.partArchiveLevel);
+  swap(a.exprIsUtf8, b.exprIsUtf8);
   swap(a.__isset, b.__isset);
 }
 
@@ -21619,17 +21666,23 @@ bool DropPartitionsExpr::operator==(const DropPartitionsExpr & rhs) const
     return false;
   else if (__isset.partArchiveLevel && !(partArchiveLevel == rhs.partArchiveLevel))
     return false;
+  if (__isset.exprIsUtf8 != rhs.__isset.exprIsUtf8)
+    return false;
+  else if (__isset.exprIsUtf8 && !(exprIsUtf8 == rhs.exprIsUtf8))
+    return false;
   return true;
 }
 
 DropPartitionsExpr::DropPartitionsExpr(const DropPartitionsExpr& other753) {
   expr = other753.expr;
   partArchiveLevel = other753.partArchiveLevel;
+  exprIsUtf8 = other753.exprIsUtf8;
   __isset = other753.__isset;
 }
 DropPartitionsExpr& DropPartitionsExpr::operator=(const DropPartitionsExpr& other754) {
   expr = other754.expr;
   partArchiveLevel = other754.partArchiveLevel;
+  exprIsUtf8 = other754.exprIsUtf8;
   __isset = other754.__isset;
   return *this;
 }
@@ -21638,6 +21691,7 @@ void DropPartitionsExpr::printTo(std::ostream& out) const {
   out << "DropPartitionsExpr(";
   out << "expr=" << to_string(expr);
   out << ", " << "partArchiveLevel="; (__isset.partArchiveLevel ? (out << to_string(partArchiveLevel)) : (out << "<null>"));
+  out << ", " << "exprIsUtf8="; (__isset.exprIsUtf8 ? (out << to_string(exprIsUtf8)) : (out << "<null>"));
   out << ")";
 }
 

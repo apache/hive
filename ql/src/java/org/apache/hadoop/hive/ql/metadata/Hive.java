@@ -4280,7 +4280,7 @@ private void constructOneLBLocationMap(FileStatus fSta,
         req.setMaxParts(maxParts);
       }
       req.setOrder(order);
-      req.setCatName(tbl.getCatalogName());
+      req.setCatName(tbl.getCatalogName() != null ? tbl.getCatalogName() : getDefaultCatalog(conf));
       if (AcidUtils.isTransactionalTable(tbl)) {
         ValidWriteIdList validWriteIdList = getValidWriteIdList(tbl.getDbName(), tbl.getTableName());
         req.setValidWriteIdList(validWriteIdList != null ? validWriteIdList.toString() : null);
@@ -4847,7 +4847,7 @@ private void constructOneLBLocationMap(FileStatus fSta,
     if (defaultPartitionName != null) {
       req.setDefaultPartitionName(defaultPartitionName);
     }
-    req.setCatName(getDefaultCatalog(conf));
+    req.setCatName(tbl.getCatalogName() != null ? tbl.getCatalogName() : getDefaultCatalog(conf));
     req.setValidWriteIdList(validWriteIdList);
     req.setId(tbl.getTTable().getId());
 
@@ -6234,6 +6234,7 @@ private void constructOneLBLocationMap(FileStatus fSta,
     HiveMetaStoreClientBuilder msClientBuilder = new HiveMetaStoreClientBuilder(conf, allowEmbedded)
         .enhanceWith(client ->
             HiveMetaStoreClientWithLocalCache.newClient(conf, client))
+        .enhanceWith(client -> StringPartitionFilterMetaStoreClient.newClient(conf, client))
         .enhanceWith(client ->
             SessionHiveMetaStoreClient.newClient(conf, client))
         .withHooks(hookLoader)

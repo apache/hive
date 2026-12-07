@@ -249,7 +249,7 @@ public class GetPartitionsHandler<R, T> extends AbstractRequestHandler<GetPartit
     GetPartitionsArgs args = GetPartitionsArgs.from(pber);
     if (request.isFetchPartNames()) {
       List<String> ret = rs.listPartitionNames(catName, dbName, tblName,
-          args.getDefaultPartName(), args.getExpr(), pber.getOrder(), args.getMax());
+          args.getDefaultPartName(), args.getExpr(), args.getExprIsUtf8(), pber.getOrder(), args.getMax());
       return new GetPartitionsResult(ret, true);
     } else {
       List<Partition> partitions = new LinkedList<>();
@@ -258,7 +258,7 @@ public class GetPartitionsHandler<R, T> extends AbstractRequestHandler<GetPartit
         // Since partition limit is configured, we need fetch at most (limit + 1) partition names
         int max = MetastoreConf.getIntVar(handler.getConf(), MetastoreConf.ConfVars.LIMIT_PARTITION_REQUEST) + 1;
         List<String> partNames = rs.listPartitionNames(catName, dbName, tblName, args.getDefaultPartName(),
-            args.getExpr(), null, max);
+            args.getExpr(), args.getExprIsUtf8(), null, max);
         checkLimitNumberOfPartitions(tblName, partNames.size());
         partitions = rs.getPartitionsByNames(catName, dbName, tblName,
             new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build());

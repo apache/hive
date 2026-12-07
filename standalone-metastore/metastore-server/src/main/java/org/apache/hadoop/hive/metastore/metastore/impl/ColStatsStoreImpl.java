@@ -898,7 +898,7 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
           TableStore tableStore = siblingStore(TableStore.class);
           int retrieveBatchSize = MetastoreConf.getIntVar(conf,
               MetastoreConf.ConfVars.BATCH_RETRIEVE_MAX);
-          List<String> partNames = tableStore.listPartitionNames(tn, null, null, null, -1);
+          List<String> partNames = tableStore.listPartitionNames(tn, null, null, null, null, -1);
           if (partNames.isEmpty()) {
             return 0;
           }
