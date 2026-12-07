@@ -40,7 +40,6 @@ import org.apache.hadoop.hive.metastore.handler.DropPartitionsHandler;
 import org.apache.hadoop.hive.metastore.handler.ExchangePartitionsHandler;
 import org.apache.hadoop.hive.metastore.handler.GetPartitionsHandler;
 import org.apache.hadoop.hive.metastore.handler.GetTableHandler;
-import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 import org.apache.hadoop.hive.metastore.handler.PrivilegeHandler;
 import org.apache.hadoop.hive.metastore.messaging.EventMessage.EventType;
 import org.apache.hadoop.hive.metastore.metrics.PerfLogger;
@@ -1478,21 +1477,11 @@ public class HMSHandler extends PrivilegeHandler {
         ": db=" + request.getDbName() + " tab=" + request.getTblName());
     Exception ex = null;
     try {
-      List<PartFilterExprUtil.ExprKind> exprKinds = new ArrayList<>();
-      if (request.getParts() != null && request.getParts().isSetExprs()) {
-        TableName tableName = new TableName(request.isSetCatName() ? request.getCatName() : getDefaultCatalog(conf),
-            request.getDbName(), request.getTblName());
-        for (DropPartitionsExpr dropExpr : request.getParts().getExprs()) {
-          exprKinds.add(PartitionExprRequestPolicy.admit(conf, "drop_partitions_req", tableName,
-              dropExpr.getExpr(), dropExpr.isSetExprIsUtf8() ? dropExpr.isExprIsUtf8() : null));
-        }
-      }
       DropPartitionsResult resp = new DropPartitionsResult();
       DropPartitionsHandler dropPartsOp = AbstractRequestHandler.offer(this, request);
       if (dropPartsOp.success() && request.isNeedResult()) {
         resp.setPartitions(dropPartsOp.getResult().getPartitions());
       }
-      exprKinds.forEach(PartitionExprRequestPolicy::succeeded);
       return resp;
     } catch (Exception e) {
       ex = e;
@@ -2087,15 +2076,11 @@ public class HMSHandler extends PrivilegeHandler {
     String catName = req.isSetCatName() ? req.getCatName() : getDefaultCatalog(conf);
     String dbName = req.getDbName(), tblName = req.getTblName();
     TableName tableName = new TableName(catName, dbName, tblName);
-    PartFilterExprUtil.ExprKind exprKind = PartitionExprRequestPolicy.admit(conf, "get_partition_names_req",
-        tableName, req.getExpr(), req.isSetExprIsUtf8() ? req.isExprIsUtf8() : null);
-    List<String> names = GetPartitionsHandler.getPartitionNames(
+    return GetPartitionsHandler.getPartitionNames(
         t -> startTableFunction("get_partition_names_req", catName, dbName, tblName),
         rex -> endFunction("get_partition_names_req",
             rex.getLeft() != null && rex.getLeft().success(), rex.getRight(), tableName.toString()),
         this, tableName, req).result();
-    PartitionExprRequestPolicy.succeeded(exprKind);
-    return names;
   }
 
   @Override
@@ -2274,8 +2259,6 @@ public class HMSHandler extends PrivilegeHandler {
     String dbName = req.getDbName(), tblName = req.getTblName();
     String catName = req.isSetCatName() ? req.getCatName() : getDefaultCatalog(conf);
     TableName tableName = new TableName(catName, dbName, tblName);
-    PartFilterExprUtil.ExprKind exprKind = PartitionExprRequestPolicy.admit(conf, "get_partitions_spec_by_expr",
-        tableName, req.getExpr(), req.isSetExprIsUtf8() ? req.isExprIsUtf8() : null);
     GetPartitionsHandler.GetPartitionsResult<Partition> result =
         GetPartitionsHandler.getPartitionsResult(
             t -> startTableFunction("get_partitions_spec_by_expr", catName, dbName, req.getTblName()),
@@ -2288,7 +2271,6 @@ public class HMSHandler extends PrivilegeHandler {
     Table table = get_table_core(getTableRequest);
     List<PartitionSpec> partitionSpecs =
         MetaStoreServerUtils.getPartitionspecsGroupedByStorageDescriptor(table, result.result());
-    PartitionExprRequestPolicy.succeeded(exprKind);
     return new PartitionsSpecByExprResult(partitionSpecs, result.hasUnknownPartitions());
   }
 
@@ -2298,8 +2280,6 @@ public class HMSHandler extends PrivilegeHandler {
     String dbName = req.getDbName(), tblName = req.getTblName();
     String catName = req.isSetCatName() ? req.getCatName() : getDefaultCatalog(conf);
     TableName tableName = new TableName(catName, dbName, tblName);
-    PartFilterExprUtil.ExprKind exprKind = PartitionExprRequestPolicy.admit(conf, "get_partitions_by_expr",
-        tableName, req.getExpr(), req.isSetExprIsUtf8() ? req.isExprIsUtf8() : null);
     GetPartitionsHandler.GetPartitionsResult<Partition> result =
         GetPartitionsHandler.getPartitionsResult(
             t -> startTableFunction("get_partitions_by_expr", catName, dbName, req.getTblName()),
@@ -2307,7 +2287,6 @@ public class HMSHandler extends PrivilegeHandler {
                 rex.getLeft() != null && rex.getLeft().success(), rex.getRight(),
                 TableName.getQualified(catName, req.getDbName(), req.getTblName())),
             this, tableName, req);
-    PartitionExprRequestPolicy.succeeded(exprKind);
     return new PartitionsByExprResult(result.result(), result.hasUnknownPartitions());
   }
 
