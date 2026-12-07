@@ -18,27 +18,33 @@
  */
 package org.apache.hadoop.hive.metastore;
 
+import java.util.List;
+
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.FileMetadataExprType;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 import org.apache.hadoop.hive.ql.io.sarg.SearchArgument;
 
-import java.util.List;
-
 /**
- * Default implementation of PartitionExpressionProxy.  Eventually this should use the SARGs in
- * Hive's storage-api.  For now it just throws UnsupportedOperationException.
+ * The {@link PartitionExpressionProxy} for partition filters that clients send as plain text (UTF-8), including when
+ * the metastore runs without {@code ql} on the classpath. It never deserializes anything. The filter is only parsed
+ * and pushed down to the database, see
+ * {@link PartFilterExprUtil}. Evaluating a filter in the JVM is not supported, the client is asked to do it
+ * instead, by an error whose message starts with {@link PartitionExprRequestPolicy#CLIENT_EVAL_PREFIX}.
  */
 public class DefaultPartitionExpressionProxy implements PartitionExpressionProxy {
+
   @Override
-  public String convertExprToFilter(byte[] expr, String defaultPartitionName, boolean decodeFilterExpToStr) throws MetaException {
-    throw new UnsupportedOperationException();
+  public String convertExprToFilter(byte[] exprBytes, String defaultPartitionName, boolean decodeFilterExpToStr)
+      throws MetaException {
+    return PartFilterExprUtil.decodeFilter(exprBytes);
   }
 
   @Override
-  public boolean filterPartitionsByExpr(List<FieldSchema> partColumns, byte[] expr, String
-      defaultPartitionName, List<String> partitionNames) throws MetaException {
-    throw new UnsupportedOperationException();
+  public boolean filterPartitionsByExpr(List<FieldSchema> partColumns, byte[] expr, String defaultPartitionName,
+      List<String> partitionNames) throws MetaException {
+    throw PartitionExprRequestPolicy.clientEvalRequired(PartitionExprRequestPolicy.PUSH_DOWN_FAILED_DETAIL);
   }
 
   @Override

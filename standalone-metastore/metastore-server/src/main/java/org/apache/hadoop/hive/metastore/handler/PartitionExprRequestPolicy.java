@@ -24,18 +24,27 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.hive.metastore.DefaultPartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.HMSHandler;
-import org.apache.hadoop.hive.metastore.PartFilterExprUtil;
-import org.apache.hadoop.hive.metastore.PartFilterExprUtil.ExprKind;
 import org.apache.hadoop.hive.common.TableName;
+import org.apache.hadoop.hive.metastore.PartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf.ConfVars;
 import org.apache.hadoop.hive.metastore.metrics.Metrics;
 import org.apache.hadoop.hive.metastore.metrics.MetricsConstants;
+import org.apache.hadoop.hive.metastore.parser.ExpressionTree;
+import org.apache.hadoop.hive.metastore.utils.JavaUtils;
 import org.apache.hadoop.hive.metastore.utils.SecurityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.createLegacyExpressionProxy;
+import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.decodeFilter;
+import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.makeExpressionTree;
+import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.parseFilterTree;
+import static org.apache.hadoop.hive.metastore.handler.BaseHandler.logAuditEvent;
 
 /**
  * Decides what happens to a request that prunes partitions by an expression, before anything of the
@@ -58,12 +67,150 @@ public final class PartitionExprRequestPolicy {
   private static final int MAX_TRACKED_CLIENTS = 10_000;
   // legacy client -> the last time that a warning was logged for it
   private static final ConcurrentMap<String, Long> LAST_WARNED = new ConcurrentHashMap<>();
+  /**
+   * Prefix of the message of the error that tells a client that the Metastore did not evaluate the expression and
+   * the client has to prune the partitions itself. See {@link #clientEvalRequired(String)}.
+   */
+  public static final String CLIENT_EVAL_PREFIX = "PARTITION_EXPR_CLIENT_EVAL: ";
 
   // values of metastore.expression.proxy that were already reported as ignored
   private static final Set<String> REPORTED_PROXY_VALUES = ConcurrentHashMap.newKeySet();
 
   private PartitionExprRequestPolicy() {
   }
+
+  /** How a partition filter sent by a client is going to be decoded. */
+  public enum ExprKind {
+    /** There is no filter, all partitions are requested. */
+    NO_FILTER,
+    /** The filter is a UTF-8 string, the Metastore only parses it. */
+    STRING,
+    /** The filter is a serialized object, sent by a legacy client. */
+    LEGACY
+  }
+
+  /**
+   * Result of classifying and parsing a filter once for a store request. Use {@link #requireJvmPruneAllowed()} before
+   * any fallback that lists all partition names and calls {@link PartitionExpressionProxy#filterPartitionsByExpr}.
+   */
+  public static final class PreparedFilter {
+    private final ExprKind kind;
+    private final ExpressionTree tree;
+    private final PartitionExpressionProxy expressionProxy;
+    private static final PreparedFilter NONE =
+        new PreparedFilter(ExprKind.NO_FILTER, ExpressionTree.EMPTY_TREE, new DefaultPartitionExpressionProxy());
+
+    public PreparedFilter(ExprKind kind, ExpressionTree tree, PartitionExpressionProxy expressionProxy) {
+      this.kind = kind;
+      this.tree = tree;
+      this.expressionProxy = expressionProxy;
+    }
+
+    public ExprKind kind() {
+      return kind;
+    }
+
+    public ExpressionTree tree() {
+      return tree;
+    }
+
+    public boolean isEmpty() {
+      return kind == ExprKind.NO_FILTER;
+    }
+
+    public PartitionExpressionProxy getExpressionProxy() {
+      return expressionProxy;
+    }
+
+    public void requireJvmPruneAllowed() throws MetaException {
+      if (kind == ExprKind.STRING) {
+        throw clientEvalRequired(PUSH_DOWN_FAILED_DETAIL);
+      }
+    }
+
+    public static PreparedFilter none() {
+      return NONE;
+    }
+  }
+
+  /**
+   * Tells how the expression of a request is encoded.
+   * @param api the Thrift API, for the audit of a serialized expression
+   * @param table the table, for the audit of a serialized expression
+   */
+  public static PreparedFilter prepareFilter(Configuration configuration,
+      GetPartitionsArgs args, String api, TableName table) throws MetaException {
+    byte[] expr = args.getExpr();
+    if (expr == null || expr.length == 0 || (expr.length == 1 && expr[0] == -1)) {
+      return PreparedFilter.none();
+    }
+
+    String defaultPartName = args.getDefaultPartName() == null || args.getDefaultPartName().isEmpty() ?
+        MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME) : args.getDefaultPartName();
+
+    inc(MetricsConstants.EXPR_REQ_TOTAL_COUNT);
+    // exprIsUtf8 is set by current clients.
+    if (Boolean.TRUE.equals(args.exprIsUtf8())) {
+      ExpressionTree expressionTree = tryParseFilter(expr);
+      if (expressionTree != null) {
+        return new PreparedFilter(ExprKind.STRING, expressionTree, new DefaultPartitionExpressionProxy());
+      }
+      throw clientEvalRequired("the partition filter cannot be pushed down: " + decodeFilter(expr));
+    }
+
+    // Older HS2 MSCK repair drops partitions with a UTF-8
+    // filter such as (p1='a' AND p2='b') and does not set the field, because it did not exist.
+    // Those bytes are parsed. Anything that is not a valid filter stays a serialized expression.
+    ExpressionTree expressionTree = tryParseFilter(expr);
+    if (expressionTree != null) {
+      return new PreparedFilter(ExprKind.STRING, expressionTree, new DefaultPartitionExpressionProxy());
+    }
+    // audited before deserializing, so that payloads which fail to deserialize are audited too
+    boolean allowed = isLegacyAllowed(configuration);
+    auditLegacyExpr(api, table, allowed);
+    if (!allowed) {
+      inc(MetricsConstants.EXPR_REQ_LEGACY_REJECTED);
+      throw denyLegacy();
+    }
+    inc(MetricsConstants.EXPR_REQ_LEGACY_CLIENT);
+    PartitionExpressionProxy expressionProxy = createLegacyExpressionProxy();
+    return new PreparedFilter(ExprKind.LEGACY,
+        makeExpressionTree(expressionProxy, expr, defaultPartName, configuration), expressionProxy);
+  }
+
+  /** Message when a plain-text filter parsed but cannot be pushed down or JVM-pruned in the Metastore. */
+  public static final String PUSH_DOWN_FAILED_DETAIL =
+      "the partition filter cannot be pushed down to the Metastore database";
+
+  /**
+   * Builds the error that tells a client that the Metastore did not evaluate the expression, and that the
+   * client has to list the partition names and evaluate the expression on its own. It is an
+   * IMetaStoreClient.IncompatibleMetastoreException, whose message starts with {@link #CLIENT_EVAL_PREFIX}.
+   */
+  public static MetaException clientEvalRequired(String detail) {
+    // TODO MS-SPLIT - for now we have construct this by reflection because IMetaStoreClient
+    // can't be moved until after HiveMetaStore is moved, which can't be moved until this is moved.
+    try {
+      Class<? extends MetaException> exClass = JavaUtils.getClass(
+          "org.apache.hadoop.hive.metastore.IMetaStoreClient$IncompatibleMetastoreException",
+          MetaException.class);
+      return JavaUtils.newInstance(exClass, new Class<?>[]{String.class},
+          new Object[]{CLIENT_EVAL_PREFIX + detail});
+    } catch (MetaException e) {
+      // the client classes are not available, the prefix still tells the client what to do
+      return new MetaException(CLIENT_EVAL_PREFIX + detail);
+    }
+  }
+
+  /**
+   * Builds the error for a serialized expression that this Metastore does not accept.
+   */
+  public static MetaException denyLegacy() {
+    return clientEvalRequired("serialized partition expressions are not accepted by this Metastore, "
+        + "send a plain-text filter (exprIsUtf8) or list the partition names and filter them in the client; "
+        + "see " + ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED.getVarname());
+  }
+
 
   /**
    * To call when the Metastore starts, after the metrics are initialized. Makes the counters visible from the
@@ -75,7 +222,7 @@ public final class PartitionExprRequestPolicy {
     counter(MetricsConstants.EXPR_REQ_LEGACY_CLIENT);
     counter(MetricsConstants.EXPR_REQ_LEGACY_REJECTED);
     counter(MetricsConstants.EXPR_REQ_NAMES_COUNT);
-    if (PartFilterExprUtil.isLegacyAllowed(conf)) {
+    if (isLegacyAllowed(conf)) {
       LOG.warn("{} is true: serialized partition expressions of legacy clients are accepted. They are unsafe and "
               + "deprecated, watch the {} and {} metrics and turn this off once the legacy clients are upgraded.",
           ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED.getVarname(), MetricsConstants.EXPR_REQ_LEGACY_CLIENT,
@@ -103,42 +250,20 @@ public final class PartitionExprRequestPolicy {
               + "serialized expressions of legacy clients are only handled when {} is true (currently {}).",
           ConfVars.EXPRESSION_PROXY_CLASS.getVarname(), value, fromClient ? ", set by a client," : "",
           ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED.getVarname(),
-          PartFilterExprUtil.isLegacyAllowed(conf));
+          isLegacyAllowed(conf));
     }
   }
 
-  /**
-   * Admits a request, or refuses it.
-   * @param conf Metastore configuration
-   * @param api the name of the API that was called
-   * @param table the table the request is for
-   * @param expr the expression sent by the client
-   * @param exprIsUtf8 the exprIsUtf8 field sent by the client, null if the client did not send it
-   * @return how the expression is encoded, to pass to {@link #succeeded}
-   * @throws MetaException the error that asks the client to evaluate the filter if the request is refused
-   */
-  public static ExprKind admit(Configuration conf, String api, TableName table, byte[] expr, Boolean exprIsUtf8)
-      throws MetaException {
-    ExprKind kind = PartFilterExprUtil.classify(expr, exprIsUtf8);
-    if (kind == ExprKind.NO_FILTER) {
-      return kind;
+  private static ExpressionTree tryParseFilter(byte[] expr) {
+    try {
+      return parseFilterTree(decodeFilter(expr));
+    } catch (MetaException e) {
+      return null;
     }
-    inc(MetricsConstants.EXPR_REQ_TOTAL_COUNT);
-    if (kind == ExprKind.LEGACY) {
-      inc(MetricsConstants.EXPR_REQ_LEGACY_CLIENT);
-      boolean allowed = PartFilterExprUtil.isLegacyAllowed(conf);
-      audit(api, table, allowed);
-      if (!allowed) {
-        inc(MetricsConstants.EXPR_REQ_LEGACY_REJECTED);
-        throw PartFilterExprUtil.legacyRejected();
-      }
-    }
-    return kind;
   }
 
   /**
    * Records that the Metastore answered a request, so the client did not have to evaluate the expression.
-   * @param kind what {@link #admit} returned
    */
   public static void succeeded(ExprKind kind) {
     if (kind != ExprKind.NO_FILTER) {
@@ -146,17 +271,8 @@ public final class PartitionExprRequestPolicy {
     }
   }
 
-  private static void audit(String api, TableName table, boolean allowed) {
-    try {
-      BaseHandler.logAuditEvent("partition_expr_legacy api=" + api + " table=" + table + " allowed=" + allowed);
-      warnOnce(api, allowed);
-    } catch (RuntimeException e) {
-      // auditing must not fail the request
-      LOG.debug("Failed to audit a legacy partition expression request", e);
-    }
-  }
-
-  private static void warnOnce(String api, boolean allowed) {
+  private static void auditLegacyExpr(String api, TableName table, boolean accepted) {
+    logAuditEvent("partition_expr_legacy api=" + api + " table=" + table + " accepted=" + accepted);
     String client;
     try {
       client = SecurityUtils.getUGI().getUserName() + "@" + HMSHandler.getIPAddress();
@@ -172,20 +288,20 @@ public final class PartitionExprRequestPolicy {
       LAST_WARNED.put(client, now);
       LOG.warn("Legacy client {} sent a serialized partition expression to {}, which is {}. Serialized expressions "
               + "are deprecated and unsafe, the client should be upgraded. They are controlled by {}.",
-          client, api, allowed ? "accepted" : "refused", ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED.getVarname());
+          client, api, accepted ? "accepted" : "refused", ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED.getVarname());
     }
   }
 
   private static void inc(String name) {
-    try {
-      counter(name).inc();
-    } catch (RuntimeException e) {
-      // metrics must not fail the request
-      LOG.debug("Failed to update the metric {}", name, e);
-    }
+    counter(name).inc();
   }
 
   private static com.codahale.metrics.Counter counter(String name) {
     return Metrics.getOrCreateCounter(name);
+  }
+
+  /** @return whether serialized expressions of legacy clients are accepted. */
+  public static boolean isLegacyAllowed(Configuration conf) {
+    return MetastoreConf.getBoolVar(conf, ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED);
   }
 }

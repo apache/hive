@@ -120,6 +120,7 @@ import org.apache.hadoop.hive.metastore.api.WMTrigger;
 import org.apache.hadoop.hive.metastore.api.WMValidateResourcePlanResponse;
 import org.apache.hadoop.hive.metastore.api.WriteEventInfo;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
+import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 import org.apache.hadoop.hive.metastore.metastore.iface.ColStatsStore;
 import org.apache.hadoop.hive.metastore.metastore.iface.ConstraintStore;
 import org.apache.hadoop.hive.metastore.metastore.iface.TokenStore;
@@ -728,7 +729,7 @@ public interface RawStore extends Configurable {
       String tbl_name, short max_parts) throws MetaException {
     try {
       return unwrap(TableStore.class).listPartitionNames(new TableName(catName, db_name, tbl_name),
-          null, null, null, null, max_parts);
+          new GetPartitionsArgs.GetPartitionsArgsBuilder().max(max_parts).build(), null);
     } catch (NoSuchObjectException nse) {
       // In case of NoSuchObjectException, this method returns an empty list to
       // take care of the old clients.
@@ -751,29 +752,17 @@ public interface RawStore extends Configurable {
   default List<String> listPartitionNames(String catName, String dbName, String tblName,
       String defaultPartName, byte[] exprBytes, String order,
       int maxParts) throws MetaException, NoSuchObjectException {
-    return listPartitionNames(catName, dbName, tblName, defaultPartName, exprBytes, null, order, maxParts);
+    GetPartitionsArgs args = new GetPartitionsArgs.GetPartitionsArgsBuilder()
+        .defaultPartName(defaultPartName).expr(exprBytes).max(maxParts).build();
+    PartitionExprRequestPolicy.PreparedFilter filter =
+        PartitionExprRequestPolicy.prepareFilter(getConf(), args, "listPartitionNames", new TableName(catName, dbName, tblName));
+    return listPartitionNames(catName, dbName, tblName,
+        new GetPartitionsArgs.GetPartitionsArgsBuilder(args).preparedFilter(filter).build(), order);
   }
 
-  /**
-   * Get a partial or complete list of names for partitions of a table.
-   * @param catName catalog name.
-   * @param dbName database name.
-   * @param tblName table name.
-   * @param defaultPartName default partition name.
-   * @param exprBytes expression for filtering resulting list, a UTF-8 filter string or a serialized ExprNodeDesc
-   *                  of a legacy client.
-   * @param exprIsUtf8 how exprBytes is encoded: true for a UTF-8 filter string, null or false for a serialized
-   *                   expression.
-   * @param order ordered the resulting list.
-   * @param maxParts maximum number of partitions to retrieve, -1 for all.
-   * @return list of partition names.
-   * @throws MetaException there was an error accessing the RDBMS
-   */
   default List<String> listPartitionNames(String catName, String dbName, String tblName,
-      String defaultPartName, byte[] exprBytes, Boolean exprIsUtf8, String order,
-      int maxParts) throws MetaException, NoSuchObjectException {
-    return unwrap(TableStore.class).listPartitionNames(new TableName(catName, dbName, tblName),
-        defaultPartName, exprBytes, exprIsUtf8, order, maxParts);
+      GetPartitionsArgs args, String order) throws MetaException, NoSuchObjectException {
+    return unwrap(TableStore.class).listPartitionNames(new TableName(catName, dbName, tblName), args, order);
   }
 
   /**

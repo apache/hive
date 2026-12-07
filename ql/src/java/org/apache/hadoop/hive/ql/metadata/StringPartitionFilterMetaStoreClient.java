@@ -264,14 +264,11 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         if (matched.isEmpty() && !options.ifExists) {
           throw new HiveException("Partition or table doesn't exist.");
         }
-        int archiveLevel = dropExpr.getPartArchiveLevel();
         for (org.apache.hadoop.hive.ql.metadata.Partition p : matched) {
-          try {
-            if (MetaStoreUtils.getArchivingLevel(p.getTPartition()) < archiveLevel) {
-              throw new HiveException("Cannot drop a subset of partitions in an archive, partition " + p.getName());
-            }
-          } catch (MetaException e) {
-            throw new HiveException(e);
+          Partition tPart = p.getTPartition();
+          if (dropExpr.isSetPartArchiveLevel() && MetaStoreUtils.isArchived(tPart)
+              && MetaStoreUtils.getArchivingLevel(tPart) < dropExpr.getPartArchiveLevel()) {
+            throw new HiveException("Cannot drop a subset of partitions in an archive, partition " + p.getName());
           }
           names.add(p.getName());
         }
@@ -339,7 +336,8 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     boolean hasUnknown = PartitionPruner.prunePartitionNames(tab.getPartColNames(), extractPartColTypes(tab),
         prunerExpr, defaultPartitionName, partNames);
     if (!partNames.isEmpty()) {
-      GetPartitionsByNamesRequest request = new GetPartitionsByNamesRequest(tab.getDbName(), tab.getTableName());
+      GetPartitionsByNamesRequest request = new GetPartitionsByNamesRequest(
+          MetaStoreUtils.prependCatalogToDbName(tab.getCatName(), tab.getDbName(), conf), tab.getTableName());
       request.setNames(partNames);
       List<org.apache.hadoop.hive.metastore.api.Partition> tParts =
           delegate.getPartitionsByNames(request).getPartitions();

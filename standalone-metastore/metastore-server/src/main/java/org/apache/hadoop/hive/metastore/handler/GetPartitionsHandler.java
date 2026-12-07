@@ -74,6 +74,7 @@ public class GetPartitionsHandler<R, T> extends AbstractRequestHandler<GetPartit
   private Configuration conf;
   private MetaStoreFilterHook filterHook;
   private boolean isServerFilterEnabled;
+  private PartitionExprRequestPolicy.ExprKind partitionExprKind;
 
   GetPartitionsHandler(IHMSHandler handler, GetPartitionsRequest request) {
     super(handler, false, request);
@@ -110,7 +111,12 @@ public class GetPartitionsHandler<R, T> extends AbstractRequestHandler<GetPartit
     } else if (req instanceof GetPartitionsByFilterRequest fpr) {
       return getPartitionsByFilter(fpr);
     } else if (req instanceof PartitionsByExprRequest pber) {
-      return getPartitionsByExpr(pber);
+      GetPartitionsArgs args = GetPartitionsArgs.from(pber);
+      PartitionExprRequestPolicy.PreparedFilter prepared =
+          PartitionExprRequestPolicy.prepareFilter(conf, args, "get_partitions_by_expr", request.getTableName());
+      partitionExprKind = prepared.kind();
+      args = new GetPartitionsArgs.GetPartitionsArgsBuilder(args).preparedFilter(prepared).build();
+      return getPartitionsByExpr(args, pber.getOrder());
     } else if (req instanceof GetPartitionsPsWithAuthRequest gpar) {
       return getPartitionsByVals(gpar);
     }
@@ -245,11 +251,9 @@ public class GetPartitionsHandler<R, T> extends AbstractRequestHandler<GetPartit
     }
   }
 
-  private GetPartitionsResult getPartitionsByExpr(PartitionsByExprRequest pber) throws TException {
-    GetPartitionsArgs args = GetPartitionsArgs.from(pber);
+  private GetPartitionsResult getPartitionsByExpr(GetPartitionsArgs args, String order) throws TException {
     if (request.isFetchPartNames()) {
-      List<String> ret = rs.listPartitionNames(catName, dbName, tblName,
-          args.getDefaultPartName(), args.getExpr(), args.getExprIsUtf8(), pber.getOrder(), args.getMax());
+      List<String> ret = rs.listPartitionNames(catName, dbName, tblName, args, order);
       return new GetPartitionsResult(ret, true);
     } else {
       List<Partition> partitions = new LinkedList<>();
@@ -257,8 +261,8 @@ public class GetPartitionsHandler<R, T> extends AbstractRequestHandler<GetPartit
       if (exceedsPartitionFetchLimit(args.getMax())) {
         // Since partition limit is configured, we need fetch at most (limit + 1) partition names
         int max = MetastoreConf.getIntVar(handler.getConf(), MetastoreConf.ConfVars.LIMIT_PARTITION_REQUEST) + 1;
-        List<String> partNames = rs.listPartitionNames(catName, dbName, tblName, args.getDefaultPartName(),
-            args.getExpr(), args.getExprIsUtf8(), null, max);
+        args = new GetPartitionsArgs.GetPartitionsArgsBuilder(args).max(max).build();
+        List<String> partNames = rs.listPartitionNames(catName, dbName, tblName, args, null);
         checkLimitNumberOfPartitions(tblName, partNames.size());
         partitions = rs.getPartitionsByNames(catName, dbName, tblName,
             new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build());
@@ -301,6 +305,9 @@ public class GetPartitionsHandler<R, T> extends AbstractRequestHandler<GetPartit
         ret = FilterUtils.filterPartitionsIfEnabled(isServerFilterEnabled, filterHook, ret);
       }
       result.setResult(ret);
+    }
+    if (result != null && result.success() && partitionExprKind != null) {
+      PartitionExprRequestPolicy.succeeded(partitionExprKind);
     }
   }
 

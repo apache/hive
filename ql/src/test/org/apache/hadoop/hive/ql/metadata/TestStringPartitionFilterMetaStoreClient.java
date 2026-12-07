@@ -19,6 +19,8 @@
 package org.apache.hadoop.hive.ql.metadata;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -70,6 +72,7 @@ public class TestStringPartitionFilterMetaStoreClient {
     PartitionsByExprRequest in =
         new PartitionsByExprRequest("db", "tbl", ByteBuffer.wrap(serialized));
     in.setCatName("hive");
+    assertFalse(in.isSetExprIsUtf8());
 
     when(delegate.listPartitionsByExpr(any(), any())).thenAnswer(inv -> {
       PartitionsByExprRequest sent = inv.getArgument(0);
@@ -104,5 +107,23 @@ public class TestStringPartitionFilterMetaStoreClient {
 
     List<Partition> result = new ArrayList<>();
     client.listPartitionsByExpr("hive", "db", "tbl", serialized, "__HIVE_DEFAULT_PARTITION__", -1, result);
+  }
+
+  @Test
+  public void utf8RequestPassesThroughWithoutReserializing() throws Exception {
+    byte[] utf8Filter = "(ds = '2026-08-11')".getBytes(StandardCharsets.UTF_8);
+    PartitionsByExprRequest in = new PartitionsByExprRequest("db", "tbl", ByteBuffer.wrap(utf8Filter));
+    in.setExprIsUtf8(true);
+    in.setCatName("hive");
+
+    when(delegate.listPartitionsByExpr(any(), any())).thenAnswer(inv -> {
+      PartitionsByExprRequest sent = inv.getArgument(0);
+      assertTrue(sent.isSetExprIsUtf8());
+      assertTrue(sent.isExprIsUtf8());
+      assertSame(in.getExpr(), sent.getExpr());
+      return false;
+    });
+
+    client.listPartitionsByExpr(in, new ArrayList<>());
   }
 }
