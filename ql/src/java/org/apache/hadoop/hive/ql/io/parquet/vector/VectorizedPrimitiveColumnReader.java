@@ -40,10 +40,62 @@ import static org.apache.parquet.column.ValuesType.DEFINITION_LEVEL;
 import static org.apache.parquet.column.ValuesType.VALUES;
 
 /**
- * Reads a primitive column with no repetition, a top-level column or a struct field, a batch at a time: a page's
- * definition levels decode first, straight into the vector's NULL flags, then the updater the
- * {@link ParquetVectorUpdaterFactory} picked for the column fills the non-NULL rows, from dictionary ids or from the
- * page's values.
+ * Reads a primitive column with no repetition, a top-level column or a struct field, a batch at a time.
+ *
+ * <h2>Batches and pages</h2>
+ *
+ * <p>A column chunk is an optional dictionary page followed by data pages, each holding any number of rows. Batches
+ * have the size the caller asks for and don't line up with pages, so {@link #readBatch} fills a batch in slices, one
+ * per page it touches. A page's position, and the decoders' run state, carry over from one batch to the next:
+ *
+ * <pre>{@code
+ *   row      0                               1024           1500             2048          2500              3072
+ *   pages    |------- page A: dictionary, 1500 rows --------|-- page B: dictionary, 1000 --|- page C: PLAIN ----...
+ *   batches  |----------- batch 1 -----------|----------- batch 2 -----------|----------- batch 3 -----------|
+ *   slices   |            A: 1024            |    A: 476    |     B: 548     |   B: 452    |     C: 572      |
+ * }</pre>
+ *
+ * <h2>One slice</h2>
+ *
+ * <ol>
+ *   <li>The slice's definition levels decode straight into the vector's {@code isNull}, and for a struct field also
+ *       into {@link #getDefinitionLevels}. Their NULL count gives the number of values to read. A REQUIRED column has
+ *       no levels: every row has a value.</li>
+ *   <li>The values are read according to the page's encoding:
+ *     <ul>
+ *       <li>dictionary pages: {@code dictionaryIds} decodes the ids, and the updater gathers the values from the
+ *           dictionary, converted once per column chunk;</li>
+ *       <li>PLAIN pages, when the updater reads them in bulk: {@link VectorizedPlainValuesReader} reads the values
+ *           straight from the page buffer;</li>
+ *       <li>every other encoding (DELTA_*, RLE booleans, and PLAIN for pairings without a bulk updater): parquet-mr's
+ *           reader for the encoding, read through {@link PerValueUpdater}.</li>
+ *     </ul>
+ *   </li>
+ * </ol>
+ *
+ * <p>{@link ParquetVectorUpdaterFactory} picks the updater once, at the first batch, from the Parquet type, the Hive
+ * type and the class of the vector.
+ *
+ * <h2>Page layout</h2>
+ *
+ * <p>A v1 page is one buffer: the definition levels after their 4-byte length, then the values. Levels written by
+ * parquet-mr before 1.0 may be BIT_PACKED rather than RLE; they are read one at a time. A v2 page keeps the levels and
+ * the values in separate buffers, and its levels have no length prefix. Repetition levels are never read: the
+ * constructor rejects a column that has them.
+ *
+ * <h2>Repeating batches</h2>
+ *
+ * <p>After the last slice, the batch is marked repeating only if the caller allowed it, no row is NULL, and the updater
+ * agrees. When every slice came from a dictionary page, every row reading the same id is enough; otherwise the values
+ * are compared (doubles by their bits). String batches are never repeating, and HiveDecimal batches only when they
+ * have one row.
+ *
+ * <h2>Caller contract</h2>
+ *
+ * <p>Before each call the caller resets the vector ({@code noNulls} true) and sets {@code isRepeating} to true where a
+ * repeating batch is allowed, as {@code VectorizedParquetRecordReader} and LLAP's {@code ParquetEncodedDataConsumer}
+ * do. A struct field's vector is not marked, so it is never repeating; {@code VectorizedStructColumnReader} uses the
+ * field's {@link #getDefinitionLevels} to find the rows where the struct itself is NULL.
  */
 public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
 
@@ -79,15 +131,18 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
       Type type,
       TypeInfo hiveType)
       throws IOException {
+    if (descriptor.getMaxRepetitionLevel() != 0) {
+      throw new IOException("repeated column " + descriptor + " cannot be read as a primitive column");
+    }
     this.descriptor = descriptor;
     this.pageReader = pageReader;
     this.maxDefLevel = descriptor.getMaxDefinitionLevel();
     this.levels = maxDefLevel == 0 ? null : new VectorizedRleValuesReader(BytesUtils.getWidthFromMaxInt(maxDefLevel));
     this.structField = descriptor.getPath().length > 1;
-    DictionaryPage dictionaryPage = pageReader.readDictionaryPage();
-    this.hasDictionary = dictionaryPage != null;
+    DictionaryPage dictionary = pageReader.readDictionaryPage();
+    this.hasDictionary = dictionary != null;
     this.updaterFactory = new ParquetVectorUpdaterFactory(descriptor, type.asPrimitiveType(), hiveType,
-        dictionaryPage, skipTimestampConversion, writerTimezone, skipProlepticConversion, legacyConversionEnabled);
+        dictionary, skipTimestampConversion, writerTimezone, skipProlepticConversion, legacyConversionEnabled);
   }
 
   @Override
@@ -97,7 +152,8 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
     }
     beginBatch(total, column);
     boolean dictionaryOnly = true;
-    int repeatedId = -1;
+    boolean sameIds = true;
+    int firstId = 0;
     for (int rowId = 0; rowId < total; ) {
       if (valuesLeftInPage == 0) {
         readNextPage();
@@ -105,8 +161,11 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
       int n = Math.min(total - rowId, valuesLeftInPage);
       int nonNull = n - readLevels(n, column, rowId);
       if (dictionaryPage) {
-        int id = dictionaryIds.readDictionaryIds(nonNull, ids);
-        repeatedId = rowId == 0 || id == repeatedId ? id : -1;
+        dictionaryIds.readIntegers(nonNull, ids, 0);
+        if (rowId == 0 && nonNull > 0) {
+          firstId = ids[0];
+        }
+        sameIds = sameIds && allEqual(ids, nonNull, firstId);
         updater.decodeDictionaryIds(n, nonNull, rowId, column, ids);
       } else {
         dictionaryOnly = false;
@@ -117,7 +176,17 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
     }
     // A NULL makes a batch non-repeating, as does a caller that did not allow it (a struct field).
     column.isRepeating = column.isRepeating && column.noNulls
-        && updater.isRepeating(column, total, dictionaryOnly, repeatedId >= 0);
+        && updater.isRepeating(column, total, dictionaryOnly, sameIds);
+  }
+
+  /** Whether {@code ids[0 .. n)} all equal {@code id}. */
+  private static boolean allEqual(int[] ids, int n, int id) {
+    for (int i = 0; i < n; i++) {
+      if (ids[i] != id) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /** Picks the updater at the first batch, once the vector type is known, and sizes the arrays of a batch. */

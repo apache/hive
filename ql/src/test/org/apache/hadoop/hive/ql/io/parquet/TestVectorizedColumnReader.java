@@ -197,6 +197,11 @@ public class TestVectorizedColumnReader extends VectorizedColumnReaderTestBase {
   }
 
   @Test
+  public void testRepeatedColumnRejected() {
+    repeatedColumnRejected();
+  }
+
+  @Test
   public void testStructFieldNullsAtEveryLevel() throws Exception {
     structFieldNullsAtEveryLevel(isDictionaryEncoding);
   }

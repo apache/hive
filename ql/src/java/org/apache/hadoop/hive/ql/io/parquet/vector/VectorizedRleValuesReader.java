@@ -20,15 +20,62 @@ package org.apache.hadoop.hive.ql.io.parquet.vector;
 
 import org.apache.parquet.column.values.bitpacking.BytePacker;
 import org.apache.parquet.column.values.bitpacking.Packer;
+import org.apache.parquet.io.ParquetDecodingException;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
 
 /**
- * Decoder of Parquet's RLE / bit-packed hybrid encoding, for definition levels and dictionary ids. RLE runs are
- * array fills. Bit-packed runs unpack with one 8-byte load per value, by the byte packer near the end of the stream.
- * Run state survives across calls, so a page is drained in batch slices.
+ * Decoder of Parquet's RLE / bit-packed hybrid encoding, used here for definition levels and dictionary ids. It reads
+ * the page buffer by absolute index from {@code position()} to {@code limit()}, and keeps its run state between calls,
+ * so a page can be drained in batch slices of any size.
+ *
+ * <h2>Format</h2>
+ *
+ * <p>The stream is a sequence of runs. Each starts with an unsigned varint header whose lowest bit says what follows:
+ *
+ * <pre>{@code
+ *   header = (count << 1) | 0    RLE run:        one value of ceil(bitWidth / 8) bytes, little-endian,
+ *                                                 repeated count times
+ *   header = (groups << 1) | 1   bit-packed run: groups x 8 values, each group exactly bitWidth bytes
+ * }</pre>
+ *
+ * <p>Within a bit-packed group, value {@code k} is bits {@code [k * bitWidth, (k + 1) * bitWidth)}, counting from the
+ * least significant bit of the group's first byte. With a bit width of 3, eight values fill three bytes:
+ *
+ * <pre>{@code
+ *   bit       7  6  5  4  3  2  1  0       7  6  5  4  3  2  1  0       7  6  5  4  3  2  1  0
+ *   byte 0   v2 v2 v1 v1 v1 v0 v0 v0  byte 1 v5 v4 v4 v4 v3 v3 v3 v2  byte 2 v7 v7 v7 v6 v6 v6 v5 v5
+ * }</pre>
+ *
+ * <p>A level stream is the whole buffer: a v1 page's levels after their 4-byte length, or a v2 page's level buffer. A
+ * dictionary id stream starts with one byte giving the bit width; an all-NULL page may have no bytes at all.
+ *
+ * <h2>Run state between calls</h2>
+ *
+ * <p>{@code runLeft} counts the values left in the current run, so the next call continues the run instead of
+ * reading a header. A bit-packed run can only be unpacked a group of 8 at a time, so a call that ends inside a group
+ * unpacks the whole group into {@code group[]} and leaves the rest for the next call, counted by {@code groupLeft}:
+ *
+ * <pre>{@code
+ *   bit-packed run:   [ group 0 ][ group 1 ][ group 2 ][ group 3 ] ...
+ *   call 1, n = 21:   |  16 values: whole groups  |5 |              whole = 21 & ~7 = 16, then group 2 into group[]
+ *   call 2, n = ...:                                 |3 | ...        group[5..8) first (groupLeft = 3), then the stream
+ * }</pre>
+ *
+ * <h2>Unpacking bit-packed groups</h2>
+ *
+ * <p>Whole groups unpack with one little-endian 8-byte load per value, shifted by the value's bit offset within its
+ * first byte (at most 7) and masked; a value of up to 32 bits plus that offset fits in the 64 loaded bits. The last
+ * value of {@code g} groups starts at byte {@code g * bitWidth - 1} at the latest, so its load stays inside the stream
+ * while {@code g * bitWidth + Long.BYTES <= limit - pos}, which bounds the groups unpacked this way. The groups past
+ * that bound use parquet's byte-wise {@code BytePacker}. A writer may truncate the last group of a page; its missing
+ * bytes decode as zeros. A bit width of 0, as for a dictionary of one entry, takes no bytes and decodes as zeros.
+ *
+ * <p>Definition levels of bit width 1, the levels of every optional top-level column, take a faster path in
+ * {@code readNulls}: an RLE run is one fill of the NULL flags, and each byte of a bit-packed run is 8 NULL flags at
+ * once, its NULL count being {@code 8 - bitCount(byte)}.
  */
 final class VectorizedRleValuesReader {
 
@@ -102,20 +149,6 @@ final class VectorizedRleValuesReader {
       nulls += nullValue ? 1 : 0;
     }
     return nulls;
-  }
-
-  /**
-   * Decode the next {@code n} dictionary ids into {@code ids[0 .. n)}; returns the id when they are all the same,
-   * otherwise -1. A run of one id that starts inside a bit-packed group is still one id.
-   */
-  int readDictionaryIds(int n, int[] ids) {
-    readIntegers(n, ids, 0);
-    for (int i = 1; i < n; i++) {
-      if (ids[i] != ids[0]) {
-        return -1;
-      }
-    }
-    return n > 0 ? ids[0] : -1;
   }
 
   /**
@@ -198,7 +231,8 @@ final class VectorizedRleValuesReader {
         n -= k;
         continue;
       }
-      int bytes = Math.min(k >>> 3, limit - pos);
+      // A run cut short by the end of the stream decodes its missing bytes as zeros, as parquet-mr's decoder does.
+      int bytes = Math.min(k >>> 3, Math.max(0, limit - pos));
       for (int end = pos + bytes; pos < end; pos++) {
         int b = buf.get(pos);
         for (int bit = 0; bit < 8; bit++, offset++) {
@@ -222,7 +256,11 @@ final class VectorizedRleValuesReader {
     int header = readUnsignedVarInt();
     bitPacked = (header & 1) == 1;
     if (bitPacked) {
-      runLeft = (header >>> 1) * 8;
+      int groups = header >>> 1;
+      if (groups > Integer.MAX_VALUE >>> 3) {
+        throw new ParquetDecodingException("bit-packed run of " + groups + " groups is too long");
+      }
+      runLeft = groups * 8;
     } else {
       runLeft = header >>> 1;
       rleValue = 0;
@@ -232,22 +270,20 @@ final class VectorizedRleValuesReader {
     }
   }
 
+  /** An unsigned LEB128 int, which takes at most 5 bytes. */
   private int readUnsignedVarInt() {
     int value = 0;
-    int shift = 0;
-    int b;
-    do {
-      b = buf.get(pos++);
+    for (int shift = 0; shift <= 28; shift += 7) {
+      int b = buf.get(pos++);
       value |= (b & 0x7F) << shift;
-      shift += 7;
-    } while ((b & 0x80) != 0);
-    return value;
+      if ((b & 0x80) == 0) {
+        return value;
+      }
+    }
+    throw new ParquetDecodingException("run header longer than 5 bytes");
   }
 
-  /**
-   * Unpack {@code groups} groups with one little-endian 8-byte load per value, which holds a value of
-   * up to 57 bits wherever it starts within its first byte.
-   */
+  /** Unpack {@code groups} groups with one little-endian 8-byte load per value; see the class Javadoc for the bound. */
   private void unpackWords(int[] out, int offset, int groups) {
     long mask = (1L << bitWidth) - 1;
     int n = groups * 8;

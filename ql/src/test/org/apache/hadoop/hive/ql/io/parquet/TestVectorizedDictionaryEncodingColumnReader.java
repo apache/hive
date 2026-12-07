@@ -158,6 +158,11 @@ public class TestVectorizedDictionaryEncodingColumnReader extends VectorizedColu
   }
 
   @Test
+  public void testDictionaryRepeatingAcrossPages() throws Exception {
+    dictionaryRepeatingAcrossPages();
+  }
+
+  @Test
   public void testDictionaryFallbackToPlain() throws Exception {
     dictionaryFallbackToPlainRead(WriterVersion.PARQUET_1_0);
     dictionaryFallbackToPlainRead(WriterVersion.PARQUET_2_0);
