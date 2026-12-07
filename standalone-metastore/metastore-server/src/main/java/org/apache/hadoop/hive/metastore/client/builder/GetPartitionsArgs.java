@@ -30,6 +30,7 @@ import org.apache.hadoop.hive.metastore.api.PartitionsRequest;
 public class GetPartitionsArgs {
   private String filter;
   private byte[] expr;
+  private Boolean exprIsUtf8;
   private String defaultPartName;
   private int max;
   private List<String> partNames;
@@ -50,6 +51,14 @@ public class GetPartitionsArgs {
 
   public byte[] getExpr() {
     return expr;
+  }
+
+  /**
+   * @return how {@link #getExpr()} is encoded: TRUE for a UTF-8 filter string, FALSE for an explicitly serialized
+   * expression and null if the client did not say, which means it is a legacy client sending a serialized expression.
+   */
+  public Boolean getExprIsUtf8() {
+    return exprIsUtf8;
   }
 
   public String getDefaultPartName() {
@@ -91,6 +100,7 @@ public class GetPartitionsArgs {
   public static class GetPartitionsArgsBuilder {
     private String filter;
     private byte[] expr;
+    private Boolean exprIsUtf8;
     private String defaultPartName;
     private int max = -1;
     private List<String> partNames;
@@ -108,6 +118,7 @@ public class GetPartitionsArgs {
     public GetPartitionsArgsBuilder(GetPartitionsArgs args) {
       this.filter = args.filter;
       this.expr = args.expr;
+      this.exprIsUtf8 = args.exprIsUtf8;
       this.defaultPartName = args.defaultPartName;
       this.max = args.max;
       this.partNames = args.partNames;
@@ -126,6 +137,11 @@ public class GetPartitionsArgs {
 
     public GetPartitionsArgsBuilder expr(byte[] expr) {
       this.expr = expr;
+      return this;
+    }
+
+    public GetPartitionsArgsBuilder exprIsUtf8(Boolean exprIsUtf8) {
+      this.exprIsUtf8 = exprIsUtf8;
       return this;
     }
 
@@ -178,6 +194,7 @@ public class GetPartitionsArgs {
       GetPartitionsArgs additionalArgs = new GetPartitionsArgs();
       additionalArgs.filter = filter;
       additionalArgs.expr = expr;
+      additionalArgs.exprIsUtf8 = exprIsUtf8;
       additionalArgs.defaultPartName = defaultPartName;
       additionalArgs.max = max;
       additionalArgs.partNames = partNames;
@@ -218,7 +235,8 @@ public class GetPartitionsArgs {
 
   public static GetPartitionsArgs from(PartitionsByExprRequest req) {
     return new GetPartitionsArgsBuilder()
-        .expr(req.getExpr()).defaultPartName(req.getDefaultPartitionName()).max(req.getMaxParts())
+        .expr(req.getExpr()).exprIsUtf8(req.isSetExprIsUtf8() ? req.isExprIsUtf8() : null)
+        .defaultPartName(req.getDefaultPartitionName()).max(req.getMaxParts())
         .skipColumnSchemaForPartition(req.isSkipColumnSchemaForPartition())
         .excludeParamKeyPattern(req.getExcludeParamKeyPattern())
         .includeParamKeyPattern(req.getIncludeParamKeyPattern()).build();

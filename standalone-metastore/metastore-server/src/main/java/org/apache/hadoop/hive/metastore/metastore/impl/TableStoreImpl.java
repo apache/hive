@@ -151,7 +151,8 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   private final static Logger LOG = LoggerFactory.getLogger(TableStoreImpl.class);
   protected int batchSize = NO_BATCHING;
   private boolean areTxnStatsSupported = false;
-  private PartitionExpressionProxy expressionProxy = null;
+  // Only used for serialized partition expressions of legacy clients, and only if the operator allows them
+  private PartitionExpressionProxy legacyExpressionProxy = null;
   private Configuration conf;
 
   @Override
@@ -161,8 +162,33 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
         MetastoreConf.ConfVars.RAWSTORE_PARTITION_BATCH_SIZE);
     this.areTxnStatsSupported = MetastoreConf.getBoolVar(baseStore.getConf(),
         MetastoreConf.ConfVars.HIVE_TXN_STATS_ENABLED);
-    this.expressionProxy = PartFilterExprUtil.createExpressionProxy(store.getConf());
     this.conf = store.getConf();
+  }
+
+  private synchronized PartitionExpressionProxy getLegacyExpressionProxy() {
+    if (legacyExpressionProxy == null) {
+      legacyExpressionProxy = PartFilterExprUtil.createLegacyExpressionProxy();
+    }
+    return legacyExpressionProxy;
+  }
+
+  /**
+   * The proxy for the expression that a client sent, it is chosen by the Metastore and not by the client.
+   * Throws the error that asks the client to evaluate the expression if the Metastore cannot handle it.
+   */
+  private PartitionExpressionProxy getExpressionProxy(byte[] expr, Boolean exprIsUtf8) throws MetaException {
+    return PartFilterExprUtil.getProxy(conf, expr, exprIsUtf8, this::getLegacyExpressionProxy);
+  }
+
+  /**
+   * Asks the client to prune the partitions by itself if the expression cannot be pushed down to the database and
+   * the Metastore is not allowed to evaluate it, which is the case for a plain-text filter.
+   */
+  private void ensureServerSideEvaluationAllowed(byte[] expr, Boolean exprIsUtf8) throws MetaException {
+    if (PartFilterExprUtil.classify(expr, exprIsUtf8) == PartFilterExprUtil.ExprKind.STRING) {
+      throw PartFilterExprUtil.clientEvalRequired(
+          "the partition filter cannot be pushed down to the Metastore database");
+    }
   }
 
   @Override
@@ -1563,13 +1589,14 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   }
 
   @Override
-  public List<String> listPartitionNames(TableName tableName, String defaultPartName, byte[] exprBytes, String order,
-      int maxParts) throws MetaException, NoSuchObjectException {
+  public List<String> listPartitionNames(TableName tableName, String defaultPartName, byte[] exprBytes,
+      Boolean exprIsUtf8, String order, int maxParts) throws MetaException, NoSuchObjectException {
     final String defaultPartitionName = getDefaultPartitionName(defaultPartName);
-    final boolean isEmptyFilter = exprBytes == null || (exprBytes.length == 1 && exprBytes[0] == -1);
+    final boolean isEmptyFilter =
+        PartFilterExprUtil.classify(exprBytes, exprIsUtf8) == PartFilterExprUtil.ExprKind.NO_FILTER;
     ExpressionTree tmp = null;
     if (!isEmptyFilter) {
-      tmp = PartFilterExprUtil.makeExpressionTree(expressionProxy, exprBytes,
+      tmp = PartFilterExprUtil.makeExpressionTree(getExpressionProxy(exprBytes, exprIsUtf8), exprBytes, exprIsUtf8,
           getDefaultPartitionName(defaultPartName), conf);
     }
     String catName = normalizeIdentifier(tableName.getCat());
@@ -1578,6 +1605,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     final ExpressionTree exprTree = tmp;
     return new GetListHelper<TableName, String>(this, tableName) {
       private List<String> getPartNamesPrunedByExpr(Table table, boolean isJdoQuery) throws MetaException {
+        if (!isEmptyFilter) {
+          ensureServerSideEvaluationAllowed(exprBytes, exprIsUtf8);
+        }
         int max = isEmptyFilter ? maxParts : -1;
         List<String> result;
         if (isJdoQuery) {
@@ -1591,7 +1621,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
         if (!isEmptyFilter) {
           prunePartitionNamesByExpr(catName, dbName, tblName, result,
               new GetPartitionsArgs.GetPartitionsArgsBuilder()
-                  .expr(exprBytes).defaultPartName(defaultPartName).max(maxParts).build());
+                  .expr(exprBytes).exprIsUtf8(exprIsUtf8).defaultPartName(defaultPartName).max(maxParts).build());
         }
         return result;
       }
@@ -1636,7 +1666,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       List<String> result, GetPartitionsArgs args) throws MetaException {
     MTable mTable = getMTable(catName, dbName, tblName);
     List<FieldSchema> partitionKeys = convertToFieldSchemas(mTable.getPartitionKeys());
-    boolean hasUnknownPartitions = expressionProxy.filterPartitionsByExpr(
+    boolean hasUnknownPartitions = getExpressionProxy(args.getExpr(), args.getExprIsUtf8()).filterPartitionsByExpr(
         partitionKeys,
         args.getExpr(),
         getDefaultPartitionName(args.getDefaultPartName()),
@@ -1652,8 +1682,10 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       throws TException {
     assert result != null;
     byte[] expr = args.getExpr();
-    final ExpressionTree exprTree = expr.length != 0 ? PartFilterExprUtil.makeExpressionTree(
-        expressionProxy, expr,
+    final Boolean exprIsUtf8 = args.getExprIsUtf8();
+    final ExpressionTree exprTree = PartFilterExprUtil.classify(expr, exprIsUtf8) != PartFilterExprUtil.ExprKind.NO_FILTER
+        ? PartFilterExprUtil.makeExpressionTree(
+        getExpressionProxy(expr, exprIsUtf8), expr, exprIsUtf8,
         getDefaultPartitionName(args.getDefaultPartName()), conf) : ExpressionTree.EMPTY_TREE;
     final AtomicBoolean hasUnknownPartitions = new AtomicBoolean(false);
 
@@ -1679,7 +1711,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
         // We couldn't do SQL filter pushdown. Get names via normal means.
         List<String> partNames = new LinkedList<>();
         hasUnknownPartitions.set(getPartitionNamesPrunedByExprNoTxn(
-            catName, dbName, tblName, partitionKeys, expr, args.getDefaultPartName(),
+            catName, dbName, tblName, partitionKeys, expr, exprIsUtf8, args.getDefaultPartName(),
             (short) args.getMax(), partNames));
         GetPartitionsArgs newArgs = new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build();
         return getDirectSql().getPartitionsViaPartNames(catName, dbName, tblName, newArgs);
@@ -1697,7 +1729,8 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
           // We couldn't do JDOQL filter pushdown. Get names via normal means.
           List<String> partNames = new ArrayList<>();
           hasUnknownPartitions.set(getPartitionNamesPrunedByExprNoTxn(
-              catName, dbName, tblName, partitionKeys, expr, args.getDefaultPartName(), (short) args.getMax(), partNames));
+              catName, dbName, tblName, partitionKeys, expr, exprIsUtf8, args.getDefaultPartName(),
+              (short) args.getMax(), partNames));
           GetPartitionsArgs newArgs = new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build();
           result = getPartitionsViaOrmFilter(catName, dbName, tblName, isAcidTable, newArgs);
         }
@@ -1792,12 +1825,13 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
    * @return Whether the result contains any unknown partitions.
    */
   private boolean getPartitionNamesPrunedByExprNoTxn(String catName, String dbName, String tblName,
-      List<FieldSchema> partColumns, byte[] expr,
+      List<FieldSchema> partColumns, byte[] expr, Boolean exprIsUtf8,
       String defaultPartName, short maxParts, List<String> result) throws MetaException {
+    ensureServerSideEvaluationAllowed(expr, exprIsUtf8);
     result.addAll(getPartitionNamesNoTxn(catName, dbName, tblName, (short) -1));
     return prunePartitionNamesByExpr(catName, dbName, tblName, result,
         new GetPartitionsArgs.GetPartitionsArgsBuilder()
-            .expr(expr).defaultPartName(defaultPartName).max(maxParts).build());
+            .expr(expr).exprIsUtf8(exprIsUtf8).defaultPartName(defaultPartName).max(maxParts).build());
   }
 
   private List<String> getPartitionNamesNoTxn(String catName, String dbName, String tableName, short max) {

@@ -11104,12 +11104,13 @@ class PartitionsByExprRequest(object):
      - skipColumnSchemaForPartition
      - includeParamKeyPattern
      - excludeParamKeyPattern
+     - exprIsUtf8
 
     """
     thrift_spec = None
 
 
-    def __init__(self, dbName = None, tblName = None, expr = None, defaultPartitionName = None, maxParts = -1, catName = None, order = None, validWriteIdList = None, id = -1, skipColumnSchemaForPartition = None, includeParamKeyPattern = None, excludeParamKeyPattern = None,):
+    def __init__(self, dbName = None, tblName = None, expr = None, defaultPartitionName = None, maxParts = -1, catName = None, order = None, validWriteIdList = None, id = -1, skipColumnSchemaForPartition = None, includeParamKeyPattern = None, excludeParamKeyPattern = None, exprIsUtf8 = None,):
         self.dbName = dbName
         self.tblName = tblName
         self.expr = expr
@@ -11122,6 +11123,7 @@ class PartitionsByExprRequest(object):
         self.skipColumnSchemaForPartition = skipColumnSchemaForPartition
         self.includeParamKeyPattern = includeParamKeyPattern
         self.excludeParamKeyPattern = excludeParamKeyPattern
+        self.exprIsUtf8 = exprIsUtf8
 
     def read(self, iprot):
         if iprot._fast_decode is not None and isinstance(iprot.trans, TTransport.CReadableTransport) and self.thrift_spec is not None:
@@ -11194,6 +11196,11 @@ class PartitionsByExprRequest(object):
                         self.excludeParamKeyPattern = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
                     else:
                         iprot.skip(ftype)
+                elif fid == 13:
+                    if ftype == TType.BOOL:
+                        self.exprIsUtf8 = iprot.readBool()
+                    else:
+                        iprot.skip(ftype)
                 else:
                     iprot.skip(ftype)
                 iprot.readFieldEnd()
@@ -11256,6 +11263,10 @@ class PartitionsByExprRequest(object):
             if self.excludeParamKeyPattern is not None:
                 oprot.writeFieldBegin('excludeParamKeyPattern', TType.STRING, 12)
                 oprot.writeString(self.excludeParamKeyPattern.encode('utf-8') if sys.version_info[0] == 2 else self.excludeParamKeyPattern)
+                oprot.writeFieldEnd()
+            if self.exprIsUtf8 is not None:
+                oprot.writeFieldBegin('exprIsUtf8', TType.BOOL, 13)
+                oprot.writeBool(self.exprIsUtf8)
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
             oprot.writeStructEnd()
@@ -12156,14 +12167,16 @@ class DropPartitionsExpr(object):
     Attributes:
      - expr
      - partArchiveLevel
+     - exprIsUtf8
 
     """
     thrift_spec = None
 
 
-    def __init__(self, expr = None, partArchiveLevel = None,):
+    def __init__(self, expr = None, partArchiveLevel = None, exprIsUtf8 = None,):
         self.expr = expr
         self.partArchiveLevel = partArchiveLevel
+        self.exprIsUtf8 = exprIsUtf8
 
     def read(self, iprot):
         if iprot._fast_decode is not None and isinstance(iprot.trans, TTransport.CReadableTransport) and self.thrift_spec is not None:
@@ -12184,6 +12197,11 @@ class DropPartitionsExpr(object):
                 elif fid == 2:
                     if ftype == TType.I32:
                         self.partArchiveLevel = iprot.readI32()
+                    else:
+                        iprot.skip(ftype)
+                elif fid == 3:
+                    if ftype == TType.BOOL:
+                        self.exprIsUtf8 = iprot.readBool()
                     else:
                         iprot.skip(ftype)
                 else:
@@ -12208,6 +12226,10 @@ class DropPartitionsExpr(object):
             if self.partArchiveLevel is not None:
                 oprot.writeFieldBegin('partArchiveLevel', TType.I32, 2)
                 oprot.writeI32(self.partArchiveLevel)
+                oprot.writeFieldEnd()
+            if self.exprIsUtf8 is not None:
+                oprot.writeFieldBegin('exprIsUtf8', TType.BOOL, 3)
+                oprot.writeBool(self.exprIsUtf8)
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
             oprot.writeStructEnd()
@@ -37055,6 +37077,7 @@ PartitionsByExprRequest.thrift_spec = (
     (10, TType.BOOL, 'skipColumnSchemaForPartition', None, None, ),  # 10
     (11, TType.STRING, 'includeParamKeyPattern', 'UTF8', None, ),  # 11
     (12, TType.STRING, 'excludeParamKeyPattern', 'UTF8', None, ),  # 12
+    (13, TType.BOOL, 'exprIsUtf8', None, None, ),  # 13
 )
 all_structs.append(TableStatsResult)
 TableStatsResult.thrift_spec = (
@@ -37121,6 +37144,7 @@ DropPartitionsExpr.thrift_spec = (
     None,  # 0
     (1, TType.STRING, 'expr', 'BINARY', None, ),  # 1
     (2, TType.I32, 'partArchiveLevel', None, None, ),  # 2
+    (3, TType.BOOL, 'exprIsUtf8', None, None, ),  # 3
 )
 all_structs.append(RequestPartsSpec)
 RequestPartsSpec.thrift_spec = (

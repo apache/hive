@@ -36,6 +36,7 @@ import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.HMSHandler;
 import org.apache.hadoop.hive.metastore.IHMSHandler;
 import org.apache.hadoop.hive.metastore.MetaStoreListenerNotifier;
+import org.apache.hadoop.hive.metastore.PartFilterExprUtil;
 import org.apache.hadoop.hive.metastore.RawStore;
 import org.apache.hadoop.hive.metastore.ReplChangeManager;
 import org.apache.hadoop.hive.metastore.Warehouse;
@@ -168,10 +169,16 @@ public class DropPartitionsHandler
       // Dropping by expressions.
       parts = new ArrayList<>(spec.getExprs().size());
       for (DropPartitionsExpr expr : spec.getExprs()) {
+        if (PartFilterExprUtil.classify(expr.getExpr(), expr.isSetExprIsUtf8() ? expr.isExprIsUtf8() : null)
+            == PartFilterExprUtil.ExprKind.NO_FILTER) {
+          // an empty expression must not be taken for "all partitions"
+          throw new MetaException("The expression of the partitions to drop is empty");
+        }
         List<Partition> result = new ArrayList<>();
         boolean hasUnknown = ms.getPartitionsByExpr(catName, dbName, tblName, result,
             new GetPartitionsArgs.GetPartitionsArgsBuilder()
-                .expr(expr.getExpr()).skipColumnSchemaForPartition(request.isSkipColumnSchemaForPartition())
+                .expr(expr.getExpr()).exprIsUtf8(expr.isSetExprIsUtf8() ? expr.isExprIsUtf8() : null)
+                .skipColumnSchemaForPartition(request.isSkipColumnSchemaForPartition())
                 .build());
         if (hasUnknown) {
           // Expr is built by DDLSA, it should only contain part cols and simple ops

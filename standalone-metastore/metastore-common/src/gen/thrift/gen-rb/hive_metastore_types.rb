@@ -3239,6 +3239,7 @@ class PartitionsByExprRequest
   SKIPCOLUMNSCHEMAFORPARTITION_FIELD_ID = 10
   INCLUDEPARAMKEYPATTERN_FIELD_ID = 11
   EXCLUDEPARAMKEYPATTERN_FIELD_ID = 12
+  EXPRISUTF8_FIELD_ID = 13
 
   FIELDS = {
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbName'},
@@ -3252,7 +3253,8 @@ class PartitionsByExprRequest
     ID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'id', :default => -1, :optional => true},
     SKIPCOLUMNSCHEMAFORPARTITION_FIELD_ID => {:type => ::Thrift::Types::BOOL, :name => 'skipColumnSchemaForPartition', :optional => true},
     INCLUDEPARAMKEYPATTERN_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'includeParamKeyPattern', :optional => true},
-    EXCLUDEPARAMKEYPATTERN_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'excludeParamKeyPattern', :optional => true}
+    EXCLUDEPARAMKEYPATTERN_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'excludeParamKeyPattern', :optional => true},
+    EXPRISUTF8_FIELD_ID => {:type => ::Thrift::Types::BOOL, :name => 'exprIsUtf8', :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -3445,10 +3447,12 @@ class DropPartitionsExpr
   include ::Thrift::Struct, ::Thrift::Struct_Union
   EXPR_FIELD_ID = 1
   PARTARCHIVELEVEL_FIELD_ID = 2
+  EXPRISUTF8_FIELD_ID = 3
 
   FIELDS = {
     EXPR_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'expr', :binary => true},
-    PARTARCHIVELEVEL_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'partArchiveLevel', :optional => true}
+    PARTARCHIVELEVEL_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'partArchiveLevel', :optional => true},
+    EXPRISUTF8_FIELD_ID => {:type => ::Thrift::Types::BOOL, :name => 'exprIsUtf8', :optional => true}
   }
 
   def struct_fields; FIELDS; end

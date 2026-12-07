@@ -22,7 +22,6 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
-import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.AbstractList;
 import java.util.ArrayList;
@@ -37,12 +36,11 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-import com.google.common.collect.Lists;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.StatsSetupConst;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.api.AbortTxnRequest;
 import org.apache.hadoop.hive.metastore.api.DataOperationType;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
@@ -54,6 +52,7 @@ import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.MetastoreException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.Partition;
+import org.apache.hadoop.hive.metastore.api.RequestPartsSpec;
 import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.txn.TxnErrorMsg;
@@ -121,10 +120,6 @@ public class Msck {
   public static String getProxyClass(Configuration metastoreConf) {
     return metastoreConf.get(MetastoreConf.ConfVars.EXPRESSION_PROXY_CLASS.getVarname(),
             MsckPartitionExpressionProxy.class.getCanonicalName());
-  }
-
-  public void updateExpressionProxy(String proxyClass) throws TException {
-      msc.setMetaConf(MetastoreConf.ConfVars.EXPRESSION_PROXY_CLASS.getVarname(), proxyClass);
   }
 
   /**
@@ -579,26 +574,6 @@ public class Msck {
     }.run();
   }
 
-  private static String makePartExpr(Map<String, String> spec)
-    throws MetaException {
-    StringBuilder suffixBuf = new StringBuilder("(");
-    int i = 0;
-    for (Map.Entry<String, String> e : spec.entrySet()) {
-      if (e.getValue() == null || e.getValue().length() == 0) {
-        throw new MetaException("Partition spec is incorrect. " + spec);
-      }
-      if (i > 0) {
-        suffixBuf.append(" AND ");
-      }
-      suffixBuf.append(Warehouse.escapePathName(e.getKey()));
-      suffixBuf.append('=');
-      suffixBuf.append("'").append(Warehouse.escapePathName(e.getValue())).append("'");
-      i++;
-    }
-    suffixBuf.append(")");
-    return suffixBuf.toString();
-  }
-
   // Drops partitions in batches.  partNotInFs is split into batches based on batchSize
   // and dropped.  The dropping will be through RetryUtilities which will retry when there is a
   // failure after reducing the batchSize by decayingFactor.  Retrying will cease when maxRetries
@@ -654,8 +629,12 @@ public class Msck {
             // so 3rd parameter (deleteData) is set to false
             // msck is doing a clean up of hms.  if for some reason the partition is already
             // deleted, then it is good.  So, the last parameter ifexists is set to true
-            List<Pair<Integer, byte[]>> partExprs = getPartitionExpr(dropParts);
-            metastoreClient.dropPartitions(table.getCatName(), table.getDbName(), table.getTableName(), partExprs, dropOptions);
+            // The partitions are dropped by name, no filter is sent to the Metastore.
+            RequestPartsSpec partsSpec = new RequestPartsSpec();
+            partsSpec.setNames(dropParts);
+            metastoreClient.dropPartitions(
+                new TableName(table.getCatName(), table.getDbName(), table.getTableName()), partsSpec, dropOptions,
+                null);
 
             // if last batch is successful remove it from partsNotInFs
             batchWork.removeAll(lastBatch);
@@ -665,24 +644,6 @@ public class Msck {
         } catch (TException e) {
           throw new MetastoreException(e);
         }
-      }
-
-      private List<Pair<Integer, byte[]>> getPartitionExpr(final List<String> parts) throws MetaException {
-        StringBuilder exprBuilder = new StringBuilder();
-        for (int i = 0; i < parts.size(); i++) {
-          String partName = parts.get(i);
-          Map<String, String> partSpec = Warehouse.makeSpecFromName(partName);
-          String partExpr = makePartExpr(partSpec);
-          if (LOG.isDebugEnabled()) {
-            LOG.debug("Generated partExpr: {} for partName: {}", partExpr, partName);
-          }
-          if (i > 0) {
-            exprBuilder.append(" OR ");
-          }
-          exprBuilder.append(partExpr);
-        }
-        return Lists.newArrayList(Pair.of(parts.size(),
-            exprBuilder.toString().getBytes(StandardCharsets.UTF_8)));
       }
     }.run();
   }
