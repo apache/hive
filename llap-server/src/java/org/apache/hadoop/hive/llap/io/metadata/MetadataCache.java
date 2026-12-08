@@ -239,9 +239,11 @@ public class MetadataCache implements LlapIoDebugDump, FileMetadataCache {
     while (true) { // Overwhelmingly executes once, or maybe twice (replacing stale value).
       LlapBufferOrBuffers oldVal = metadata.get(fileKey);
       if (oldVal == null) {
-        result = wrapBbForFile(result, fileKey, length, is, tag, isStopped);
-        if (!lockBuffer(result, false)) {
-          throw new AssertionError("Cannot lock a newly created value " + result);
+        if (result == null) {
+          result = wrapBbForFile(fileKey, length, is, tag, isStopped);
+          if (!lockBuffer(result, false)) {
+            throw new AssertionError("Cannot lock a newly created value " + result);
+          }
         }
         oldVal = metadata.putIfAbsent(fileKey, result);
         if (oldVal == null) {
@@ -259,11 +261,8 @@ public class MetadataCache implements LlapIoDebugDump, FileMetadataCache {
 
 
   @SuppressWarnings("unchecked")
-  private LlapBufferOrBuffers wrapBbForFile(LlapBufferOrBuffers result,
+  private LlapBufferOrBuffers wrapBbForFile(
       Object fileKey, int length, InputStream stream, CacheTag tag, AtomicBoolean isStopped) throws IOException {
-    if (result != null) {
-      return result;
-    }
     int maxAlloc = allocator.getMaxAllocation();
     // Buffers are locked and handed to the cache only after this returns, so release whatever we
     // allocated if a later read or allocation throws - otherwise it leaks (nothing else reclaims it).
