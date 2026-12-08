@@ -223,6 +223,9 @@ const string CHARACTER_MAXIMUM_LENGTH = "characterMaximumLength"
 const string PRECISION = "precision"
 const string SCALE = "scale"
 
+// Type qualifier key name for geospatial types
+const string CRS = "crs"
+
 union TTypeQualifierValue {
   1: optional i32 i32Value
   2: optional string stringValue

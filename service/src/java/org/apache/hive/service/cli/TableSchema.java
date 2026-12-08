@@ -26,6 +26,7 @@ import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.Schema;
 import org.apache.hadoop.hive.serde2.thrift.Type;
 import org.apache.hive.service.rpc.thrift.TColumnDesc;
+import org.apache.hive.service.rpc.thrift.TProtocolVersion;
 import org.apache.hive.service.rpc.thrift.TTableSchema;
 
 /**
@@ -81,6 +82,14 @@ public class TableSchema {
     TTableSchema tTableSchema = new TTableSchema();
     for (ColumnDescriptor col : columns) {
       tTableSchema.addToColumns(col.toTColumnDesc());
+    }
+    return tTableSchema;
+  }
+
+  public TTableSchema toTTableSchema(TProtocolVersion protocolVersion) {
+    TTableSchema tTableSchema = new TTableSchema();
+    for (ColumnDescriptor col : columns) {
+      tTableSchema.addToColumns(col.toTColumnDesc(protocolVersion));
     }
     return tTableSchema;
   }
