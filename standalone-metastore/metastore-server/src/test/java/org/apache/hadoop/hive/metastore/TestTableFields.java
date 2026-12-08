@@ -50,6 +50,17 @@ public class TestTableFields {
   }
 
   @Test
+  public void testParameterFieldNotProjectedWhenNullsAreEmptyStrings() throws MetaException {
+    // A projected parameter cannot tell an absent key from a SQL NULL value: when null values must be
+    // reported as empty strings, the whole table is fetched instead.
+    List<String> withParameter = Arrays.asList("tableName", "parameters.metadata_location");
+    Assert.assertNull(TableFields.getMFieldNames(withParameter, true));
+    Assert.assertNotNull(TableFields.getMFieldNames(withParameter, false));
+    Assert.assertEquals(Arrays.asList("tableName", "owner"),
+        TableFields.getMFieldNames(Arrays.asList("tableName", "owner"), true));
+  }
+
+  @Test
   public void testInvalidParameterKeyIsRejected() {
     for (String field : Arrays.asList("parameters.", "parameters.a\"b", "parameters.a b")) {
       try {

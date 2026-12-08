@@ -46,12 +46,15 @@ public class MetadataLocator {
   /**
    * Fetches only what the freshness check needs: the table type, the Iceberg table type and the metadata
    * location, each table parameter being projected on its own so that HMS reads them with a single query
-   * instead of loading the whole table. The names are kept so that server-side filter hooks can identify it.
+   * instead of loading the whole table. The names and ownership are kept for server-side filter hooks, which
+   * identify the table by name and may authorize it by owner.
    */
   private static final GetProjectionsSpec LOCATION_SPEC =
       new GetTableProjectionsSpecBuilder()
           .includeDatabase()
           .includeTableName()
+          .includeOwner()
+          .includeOwnerType()
           .includeTableType()
           .includeParameter(BaseMetastoreTableOperations.TABLE_TYPE_PROP)
           .includeParameter(BaseMetastoreTableOperations.METADATA_LOCATION_PROP)

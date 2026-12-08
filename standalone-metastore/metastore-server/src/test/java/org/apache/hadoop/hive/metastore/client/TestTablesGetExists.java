@@ -45,6 +45,7 @@ import org.junit.runners.Parameterized;
 import java.lang.reflect.Field;
 import java.util.*;
 
+import static org.apache.hadoop.hive.metastore.Warehouse.DEFAULT_CATALOG_NAME;
 import static org.apache.hadoop.hive.metastore.Warehouse.DEFAULT_DATABASE_NAME;
 
 /**
@@ -488,7 +489,8 @@ public class TestTablesGetExists extends MetaStoreClientTest {
 
     for(Table table : tables) {
       Assert.assertFalse(table.isSetDbName());
-      Assert.assertFalse(table.isSetCatName());
+      // Projected tables carry the catalog they were fetched from, for filter hooks.
+      Assert.assertEquals(DEFAULT_CATALOG_NAME, table.getCatName());
       Assert.assertFalse(table.isSetTableName());
       Assert.assertTrue(table.isSetSd());
     }
@@ -890,6 +892,15 @@ public class TestTablesGetExists extends MetaStoreClientTest {
 
     Assert.assertTrue("Table exists", client.tableExists(catName, dbName, tableNames[0]));
     Assert.assertFalse("Table not exists", client.tableExists(catName, dbName, "non_existing_table"));
+
+    // A projected table carries the catalog it was fetched from, not the default one.
+    GetProjectionsSpec projectSpec = new GetTableProjectionsSpecBuilder()
+        .includeTableName()
+        .includeParameter("metadata_location")
+        .build();
+    List<Table> projected = client.getTables(catName, dbName, Collections.singletonList(tableNames[0]), projectSpec);
+    Assert.assertEquals(1, projected.size());
+    Assert.assertEquals(catName, projected.get(0).getCatName());
   }
 
   @Test(expected = UnknownDBException.class)

@@ -94,7 +94,8 @@ class TestMetadataLocator {
 
     assertThat(locator.getLocation(IDENT)).isEqualTo(LOCATION);
     assertThat(requestedFieldLists(1).get(0)).containsExactly(
-        "dbName", "tableName", "tableType", "parameters.table_type", "parameters.metadata_location");
+        "dbName", "tableName", "owner", "ownerType", "tableType",
+        "parameters.table_type", "parameters.metadata_location");
   }
 
   @Test

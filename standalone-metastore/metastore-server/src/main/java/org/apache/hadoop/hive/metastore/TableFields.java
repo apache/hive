@@ -178,6 +178,24 @@ public class TableFields {
      */
     public static List<String> getMFieldNames(List<String> fields)
             throws MetaException {
+        return getMFieldNames(fields, false);
+    }
+
+    /**
+     * Same as {@link #getMFieldNames(List)}, aware of how null parameter values are reported.
+     * <p>A single parameter projection ({@code parameters.<key>}) cannot tell an absent key from a
+     * key whose value is stored as SQL NULL. Both are reported as absent, as when the whole
+     * parameters map is fetched and null values are trimmed. When null values must instead be
+     * reported as empty strings ({@code metastore.orm.retrieveMapNullsAsEmptyStrings}), a projection
+     * with a parameter field is not translated, so the whole table is fetched.</p>
+     *
+     * @param fields of tableFields in the projection
+     * @param mapNullsAsEmptyStrings whether null parameter values are reported as empty strings
+     * @return List of JDO field names which can be used in setResult clause
+     * of a JDO query. Returns null if input fields cannot be used in a setResult clause
+     */
+    public static List<String> getMFieldNames(List<String> fields, boolean mapNullsAsEmptyStrings)
+            throws MetaException {
         // if there are no fields requested, it means all the fields are requested which include
         // multi-valued fields.
         if (fields == null || fields.isEmpty()) {
@@ -192,8 +210,8 @@ public class TableFields {
             String jdoField = allSingleValuedFields.get(field);
             if (jdoField == null) {
                 String key = parameterKey(field);
-                if (key == null) {
-                    // a multi-valued field
+                if (key == null || mapNullsAsEmptyStrings) {
+                    // a multi-valued field, or a parameter whose null value must be reported
                     return null;
                 }
                 jdoField = "parameters.get(\"" + key + "\")";
