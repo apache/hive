@@ -112,56 +112,56 @@ final class PerValueUpdater implements ParquetVectorUpdater {
     PrimitiveTypeInfo primitiveColumnType = (PrimitiveTypeInfo) columnType;
 
     switch (primitiveColumnType.getPrimitiveCategory()) {
-    case INT:
-      readIntegers(num, (LongColumnVector) column, rowId);
-      break;
-    case BYTE:
-      readTinyInts(num, (LongColumnVector) column, rowId);
-      break;
-    case SHORT:
-      readSmallInts(num, (LongColumnVector) column, rowId);
-      break;
-    case DATE:
-      readDate(num, (DateColumnVector) column, rowId);
-      break;
-    case INTERVAL_YEAR_MONTH:
-    case LONG:
-      readLongs(num, (LongColumnVector) column, rowId);
-      break;
-    case BOOLEAN:
-      readBooleans(num, (LongColumnVector) column, rowId);
-      break;
-    case DOUBLE:
-      readDoubles(num, (DoubleColumnVector) column, rowId);
-      break;
-    case BINARY:
-      readBinaries(num, (BytesColumnVector) column, rowId);
-      break;
-    case STRING:
-      readString(num, (BytesColumnVector) column, rowId);
-      break;
-    case VARCHAR:
-      readVarchar(num, (BytesColumnVector) column, rowId);
-      break;
-    case CHAR:
-      readChar(num, (BytesColumnVector) column, rowId);
-      break;
-    case FLOAT:
-      readFloats(num, (DoubleColumnVector) column, rowId);
-      break;
-    case DECIMAL:
-      if (column instanceof Decimal64ColumnVector) {
-        readDecimal64(num, (Decimal64ColumnVector) column, rowId);
-      } else {
-        readDecimal(num, (DecimalColumnVector) column, rowId);
-      }
-      break;
-    case TIMESTAMP:
-      readTimestamp(num, (TimestampColumnVector) column, rowId);
-      break;
-    case INTERVAL_DAY_TIME:
-    default:
-      throw new IOException("Unsupported type: " + type);
+      case INT:
+        readIntegers(num, (LongColumnVector) column, rowId);
+        break;
+      case BYTE:
+        readTinyInts(num, (LongColumnVector) column, rowId);
+        break;
+      case SHORT:
+        readSmallInts(num, (LongColumnVector) column, rowId);
+        break;
+      case DATE:
+        readDate(num, (DateColumnVector) column, rowId);
+        break;
+      case INTERVAL_YEAR_MONTH:
+      case LONG:
+        readLongs(num, (LongColumnVector) column, rowId);
+        break;
+      case BOOLEAN:
+        readBooleans(num, (LongColumnVector) column, rowId);
+        break;
+      case DOUBLE:
+        readDoubles(num, (DoubleColumnVector) column, rowId);
+        break;
+      case BINARY:
+        readBinaries(num, (BytesColumnVector) column, rowId);
+        break;
+      case STRING:
+        readString(num, (BytesColumnVector) column, rowId);
+        break;
+      case VARCHAR:
+        readVarchar(num, (BytesColumnVector) column, rowId);
+        break;
+      case CHAR:
+        readChar(num, (BytesColumnVector) column, rowId);
+        break;
+      case FLOAT:
+        readFloats(num, (DoubleColumnVector) column, rowId);
+        break;
+      case DECIMAL:
+        if (column instanceof Decimal64ColumnVector) {
+          readDecimal64(num, (Decimal64ColumnVector) column, rowId);
+        } else {
+          readDecimal(num, (DecimalColumnVector) column, rowId);
+        }
+        break;
+      case TIMESTAMP:
+        readTimestamp(num, (TimestampColumnVector) column, rowId);
+        break;
+      case INTERVAL_DAY_TIME:
+      default:
+        throw new IOException("Unsupported type: " + type);
     }
   }
 
@@ -354,16 +354,16 @@ final class PerValueUpdater implements ParquetVectorUpdater {
     while (left > 0) {
       if (!c.isNull[rowId]) {
         switch (descriptor.getType()) {
-        //INT64 is not yet supported
-        case INT96:
-          c.set(rowId, dataColumn.readTimestamp().toSqlTimestamp());
-          break;
-        case INT64:
-          c.set(rowId, dataColumn.readTimestamp().toSqlTimestamp());
-          break;
-        default:
-          throw new IOException(
-              "Unsupported parquet logical type: " + type.getLogicalTypeAnnotation().toString() + " for timestamp");
+          //INT64 is not yet supported
+          case INT96:
+            c.set(rowId, dataColumn.readTimestamp().toSqlTimestamp());
+            break;
+          case INT64:
+            c.set(rowId, dataColumn.readTimestamp().toSqlTimestamp());
+            break;
+          default:
+            throw new IOException(
+                "Unsupported parquet logical type: " + type.getLogicalTypeAnnotation().toString() + " for timestamp");
         }
       }
       rowId++;
