@@ -322,4 +322,86 @@ class TestHMSCachingCatalogCache {
     hiveCatalog.createTable(TABLE_ID, SCHEMA);
     assertThat(catalog.tableExists(TABLE_ID)).isTrue();
   }
+
+  private static Table appendFile(Table table, int index) {
+    DataFile file = DataFiles.builder(PartitionSpec.unpartitioned())
+        .withPath(table.location() + "/data/file-" + index + ".parquet")
+        .withFileSizeInBytes(1024).withRecordCount(1).build();
+    table.newAppend().appendFile(file).commit();
+    return table;
+  }
+
+  @Test
+  void testMetadataTableSeesExternalCommit() throws InterruptedException {
+    hiveCatalog.createTable(TABLE_ID, SCHEMA);
+    TableIdentifier snapshotsId = TableIdentifier.of(NS, TABLE, "snapshots");
+
+    var conf = hiveCatalog.getConf();
+    int prevTtl = conf.getInt("hms.caching.catalog.l1.cache.ttl", 3_000);
+    conf.setInt("hms.caching.catalog.l1.cache.ttl", 200);
+    try {
+      HMSCachingCatalog shortL1 = new HMSCachingCatalog(hiveCatalog, CACHE_EXPIRY_MS);
+      // Loads (and caches) the base table, builds the metadata table on top of it.
+      assertThat(shortL1.loadTable(snapshotsId).currentSnapshot()).isNull();
+
+      Table raw = appendFile(hiveCatalog.loadTable(TABLE_ID), 0);
+      Thread.sleep(300);
+
+      // Loading the metadata table alone must pick up the external commit: its base table goes
+      // through the freshness check instead of being reused from the cache as is.
+      Table snapshots = shortL1.loadTable(snapshotsId);
+      assertThat(snapshots.currentSnapshot()).isNotNull();
+      assertThat(snapshots.currentSnapshot().snapshotId()).isEqualTo(raw.currentSnapshot().snapshotId());
+      assertThat(shortL1.getCacheInvalidateCount()).isEqualTo(1L);
+    } finally {
+      conf.setInt("hms.caching.catalog.l1.cache.ttl", prevTtl);
+    }
+  }
+
+  @Test
+  void testMetadataTableFollowsServedBaseTable() {
+    hiveCatalog.createTable(TABLE_ID, SCHEMA);
+    TableIdentifier snapshotsId = TableIdentifier.of(NS, TABLE, "SNAPSHOTS");
+
+    var conf = hiveCatalog.getConf();
+    int prevSize = conf.getInt("hms.caching.catalog.l1.cache.size", 32);
+    conf.setInt("hms.caching.catalog.l1.cache.size", 0);
+    try {
+      HMSCachingCatalog noL1 = new HMSCachingCatalog(hiveCatalog, CACHE_EXPIRY_MS);
+      Table base = noL1.loadTable(TABLE_ID);
+      // Metadata tables are not cached but share the cached base table's operations.
+      Table first = noL1.loadTable(snapshotsId);
+      assertThat(noL1.loadTable(snapshotsId)).isNotSameAs(first);
+      assertThat(noL1.loadTable(TABLE_ID)).isSameAs(base);
+
+      Table raw = appendFile(hiveCatalog.loadTable(TABLE_ID), 0);
+      // The base table is replaced once its HMS location changed; the metadata table follows it.
+      assertThat(noL1.loadTable(snapshotsId).currentSnapshot().snapshotId())
+          .isEqualTo(raw.currentSnapshot().snapshotId());
+      assertThat(noL1.loadTable(TABLE_ID)).isNotSameAs(base);
+      assertThat(noL1.getCacheMetaLoadCount()).isEqualTo(3L);
+    } finally {
+      conf.setInt("hms.caching.catalog.l1.cache.size", prevSize);
+    }
+  }
+
+  @Test
+  void testMetadataTableCacheHitEnforcesAuthorization() throws Exception {
+    hiveCatalog.createTable(TABLE_ID, SCHEMA);
+
+    HiveAuthorizer hiveAuthorizer = mock(HiveAuthorizer.class);
+    doThrow(new HiveAccessControlException("access denied"))
+        .when(hiveAuthorizer).checkPrivileges(any(), anyList(), anyList(), any());
+    HMSCachingCatalog authzCatalog =
+        new HMSCachingCatalog(hiveCatalog, CACHE_EXPIRY_MS, new IcebergAuthorizer(() -> hiveAuthorizer));
+
+    // Cold miss: the base table reloads through HMS, the cache authorizer is not consulted.
+    assertThat(authzCatalog.loadTable(TABLE_ID)).isNotNull();
+    verify(hiveAuthorizer, never()).checkPrivileges(any(), anyList(), anyList(), any());
+
+    // The metadata table is built on the cached base table: that cache hit must be authorized.
+    assertThatThrownBy(() -> authzCatalog.loadTable(TableIdentifier.of(NS, TABLE, "snapshots")))
+        .isInstanceOf(ForbiddenException.class);
+    verify(hiveAuthorizer, times(1)).checkPrivileges(any(), anyList(), anyList(), any());
+  }
 }
