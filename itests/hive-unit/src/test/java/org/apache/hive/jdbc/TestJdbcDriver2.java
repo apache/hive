@@ -1160,6 +1160,8 @@ public class TestJdbcDriver2 {
           assertEquals("geometry", meta.getColumnTypeName(i));
           assertEquals(byte[].class.getName(), meta.getColumnClassName(i));
         }
+        assertEquals("OGC:CRS84", ((HiveResultSetMetaData) meta).getColumnCrs(1));
+        assertEquals("EPSG:3857", ((HiveResultSetMetaData) meta).getColumnCrs(2));
 
         assertTrue(res.next());
         assertArrayEquals(point, (byte[]) res.getObject(1));

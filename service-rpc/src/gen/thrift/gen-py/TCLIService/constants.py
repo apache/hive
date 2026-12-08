@@ -75,3 +75,4 @@ TYPE_NAMES = {
 CHARACTER_MAXIMUM_LENGTH = "characterMaximumLength"
 PRECISION = "precision"
 SCALE = "scale"
+CRS = "crs"

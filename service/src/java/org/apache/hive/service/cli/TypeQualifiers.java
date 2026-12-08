@@ -24,6 +24,7 @@ import java.util.Map;
 
 import org.apache.hadoop.hive.serde2.typeinfo.CharTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.DecimalTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.GeospatialTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.VarcharTypeInfo;
 import org.apache.hive.service.rpc.thrift.TCLIServiceConstants;
@@ -32,12 +33,13 @@ import org.apache.hive.service.rpc.thrift.TTypeQualifiers;
 
 /**
  * This class holds type qualifier information for a primitive type,
- * such as char/varchar length or decimal precision/scale.
+ * such as char/varchar length, decimal precision/scale or geospatial CRS.
  */
 public class TypeQualifiers {
   private Integer characterMaximumLength;
   private Integer precision;
   private Integer scale;
+  private String crs;
 
   public TypeQualifiers() {}
 
@@ -70,6 +72,12 @@ public class TypeQualifiers {
       qMap.put(TCLIServiceConstants.SCALE, val);
     }
 
+    if (crs != null) {
+      TTypeQualifierValue val = new TTypeQualifierValue();
+      val.setStringValue(crs);
+      qMap.put(TCLIServiceConstants.CRS, val);
+    }
+
     if (qMap.size() > 0) {
       ret = new TTypeQualifiers(qMap);
     }
@@ -95,6 +103,10 @@ public class TypeQualifiers {
       if (tqMap.containsKey(TCLIServiceConstants.SCALE)) {
         ret.setScale(tqMap.get(TCLIServiceConstants.SCALE).getI32Value());
       }
+
+      if (tqMap.containsKey(TCLIServiceConstants.CRS)) {
+        ret.setCrs(tqMap.get(TCLIServiceConstants.CRS).getStringValue());
+      }
     }
     return ret;
   }
@@ -111,6 +123,9 @@ public class TypeQualifiers {
       result = new TypeQualifiers();
       result.setPrecision(((DecimalTypeInfo)pti).precision());
       result.setScale(((DecimalTypeInfo)pti).scale());
+    } else if (pti instanceof GeospatialTypeInfo) {
+      result = new TypeQualifiers();
+      result.setCrs(((GeospatialTypeInfo) pti).getCrs());
     }
     return result;
   }
@@ -129,6 +144,14 @@ public class TypeQualifiers {
 
   public void setScale(Integer scale) {
     this.scale = scale;
+  }
+
+  public String getCrs() {
+    return crs;
+  }
+
+  public void setCrs(String crs) {
+    this.crs = crs;
   }
 
 }

@@ -30,6 +30,7 @@ final class Constant extends \Thrift\Type\TConstant
     protected static $CHARACTER_MAXIMUM_LENGTH;
     protected static $PRECISION;
     protected static $SCALE;
+    protected static $CRS;
 
     protected static function init_PRIMITIVE_TYPES()
     {
@@ -119,5 +120,10 @@ final class Constant extends \Thrift\Type\TConstant
     protected static function init_SCALE()
     {
         return "scale";
+    }
+
+    protected static function init_CRS()
+    {
+        return "crs";
     }
 }

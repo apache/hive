@@ -879,8 +879,11 @@ public abstract class ThriftCLIService extends AbstractService implements TCLISe
       throws TException {
     TGetResultSetMetadataResp resp = new TGetResultSetMetadataResp();
     try {
-      TableSchema schema = cliService.getResultSetMetadata(new OperationHandle(req.getOperationHandle()));
-      resp.setSchema(schema.toTTableSchema());
+      OperationHandle opHandle = new OperationHandle(req.getOperationHandle());
+      TableSchema schema = cliService.getResultSetMetadata(opHandle);
+      TProtocolVersion protocolVersion =
+          cliService.getSessionManager().getOperationManager().getOperation(opHandle).getProtocolVersion();
+      resp.setSchema(schema.toTTableSchema(protocolVersion));
       resp.setStatus(OK_STATUS);
     } catch (Exception e) {
       LOG.error("Failed to get result set metadata [request: {}]", req, e);

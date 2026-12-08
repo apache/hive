@@ -84,4 +84,6 @@ package org.apache.hive.service.rpc.thrift;
 
   public static final java.lang.String SCALE = "scale";
 
+  public static final java.lang.String CRS = "crs";
+
 }
