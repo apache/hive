@@ -174,11 +174,11 @@ final class ParquetVectorUpdaters {
         case INT64 -> values.readLongs(nonNull, v, offset);
         default -> values.readBigEndianLongs(nonNull, width, v, offset);
       }
-      // The range check rides on the spread, which visits every value anyway; `|`, not `||`, keeps it branch-free.
+      // The range check rides on the spread, which visits every value anyway.
       boolean outOfRange = false;
       if (nonNull == total) {
         for (int i = offset; i < offset + total; i++) {
-          outOfRange |= (v[i] < -absMax) | (v[i] > absMax);
+          outOfRange |= v[i] < -absMax || v[i] > absMax;
         }
       } else {
         boolean[] isNull = column.isNull;
@@ -186,7 +186,7 @@ final class ParquetVectorUpdaters {
           if (!isNull[i]) {
             long x = v[j--];
             v[i] = x;
-            outOfRange |= (x < -absMax) | (x > absMax);
+            outOfRange |= x < -absMax || x > absMax;
           }
         }
       }

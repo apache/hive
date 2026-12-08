@@ -150,8 +150,8 @@ final class PerValueUpdater implements ParquetVectorUpdater {
         readFloats(num, (DoubleColumnVector) column, rowId);
         break;
       case DECIMAL:
-        if (column instanceof Decimal64ColumnVector) {
-          readDecimal64(num, (Decimal64ColumnVector) column, rowId);
+        if (column instanceof Decimal64ColumnVector decimal64) {
+          readDecimal64(num, decimal64, rowId);
         } else {
           readDecimal(num, (DecimalColumnVector) column, rowId);
         }
