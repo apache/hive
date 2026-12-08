@@ -137,7 +137,7 @@ public class TestCachingDeleteLoader {
     assertCounters(counters, 2, 1, 1, 0);
     Assert.assertEquals(dv.contentSizeInBytes().longValue(),
         counters.findCounter(DeleteCacheCounters.DELETE_CACHE_PUT_BYTES).getValue());
-    // a DV has no directory
+    // a DV is cached alone, with no referenced data files
     Mockito.verify(cache, Mockito.times(1)).putFileMetadata(any(), any(ByteBuffer.class), any(), any());
     assertBuffersReleased();
   }
@@ -242,7 +242,8 @@ public class TestCachingDeleteLoader {
 
   /**
    * A read caches the deletes of its data file only, not of every data file the delete file references: a daemon
-   * caches the pairs it reads, and a writer's delete file covers the data files of a whole partition.
+   * caches the deletes of the data files it reads, and a writer's delete file covers the data files of a whole
+   * partition.
    */
   @Test
   public void testPositionDeleteFileCachesOnlyTheRequestedDataFile() throws IOException {
@@ -251,8 +252,9 @@ public class TestCachingDeleteLoader {
 
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_B), 2);
 
-    Mockito.verify(cache, Mockito.times(1)).putFileMetadata(pairKey(), any(ByteBuffer.class), any(), any());
-    Mockito.verify(cache, Mockito.times(1)).putFileMetadata(directoryKey(), any(ByteBuffer.class), any(), any());
+    Mockito.verify(cache, Mockito.times(1)).putFileMetadata(deletesKey(), any(ByteBuffer.class), any(), any());
+    Mockito.verify(cache, Mockito.times(1)).putFileMetadata(
+        referencedDataFilesKey(), any(ByteBuffer.class), any(), any());
     assertBuffersReleased();
   }
 
@@ -329,7 +331,7 @@ public class TestCachingDeleteLoader {
       Mockito.doAnswer(invocation -> {
         putters.add(Thread.currentThread());
         return track(handedOut, invocation.callRealMethod());
-      }).when(cache).putFileMetadata(pairKey(), any(ByteBuffer.class), any(), any());
+      }).when(cache).putFileMetadata(deletesKey(), any(ByteBuffer.class), any(), any());
       assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(first, second), DATA_FILE_B), 3, 4);
     } finally {
       LlapProxy.setDaemon(false);
@@ -379,8 +381,8 @@ public class TestCachingDeleteLoader {
   }
 
   /**
-   * A data file the delete file does not reference gets an empty index and no entry of its own; once the delete file's
-   * directory is cached, it needs no decode either.
+   * A data file the delete file does not reference gets an empty index and no entry of its own; once the data files
+   * the delete file references are cached, it needs no decode either.
    */
   @Test
   public void testDataFileWithoutDeletesInPositionDeleteFileIsNotCached() throws IOException {
@@ -393,16 +395,18 @@ public class TestCachingDeleteLoader {
       assertDeleted(index);
       Assert.assertSame(deletes, Iterables.getOnlyElement(index.deleteFiles()));
     }
-    Assert.assertEquals("the second read finds B missing from the directory", 1, opens.get());
-    Mockito.verify(cache, Mockito.never()).putFileMetadata(pairKey(), any(ByteBuffer.class), any(), any());
-    Mockito.verify(cache, Mockito.times(1)).putFileMetadata(directoryKey(), any(ByteBuffer.class), any(), any());
+    Assert.assertEquals("the second read finds B missing from the referenced data files", 1, opens.get());
+    Mockito.verify(cache, Mockito.never()).putFileMetadata(deletesKey(), any(ByteBuffer.class), any(), any());
+    Mockito.verify(cache, Mockito.times(1)).putFileMetadata(
+        referencedDataFilesKey(), any(ByteBuffer.class), any(), any());
     assertCounters(counters, 0, 0, 0, 0);
     Assert.assertEquals(2, counters.findCounter(DeleteCacheCounters.DELETE_CACHE_UNREFERENCED).getValue());
     assertBuffersReleased();
   }
 
   /**
-   * The directory outlives the query: a later query reads an unreferenced data file without opening the delete file.
+   * The referenced data files outlive the query: a later query reads an unreferenced data file without opening the
+   * delete file.
    */
   @Test
   public void testUnreferencedDataFileOpensNothingInLaterQueries() throws IOException {
@@ -420,71 +424,73 @@ public class TestCachingDeleteLoader {
     }
     Assert.assertEquals("only the first query decodes the delete file", 1, opens.get());
     Assert.assertEquals(2, counters.findCounter(DeleteCacheCounters.DELETE_CACHE_UNREFERENCED).getValue());
-    Mockito.verify(cache, Mockito.never()).putFileMetadata(pairKey(), any(ByteBuffer.class), any(), any());
+    Mockito.verify(cache, Mockito.never()).putFileMetadata(deletesKey(), any(ByteBuffer.class), any(), any());
     assertBuffersReleased();
   }
 
   @Test
-  public void testDirectoryEvictedWhilePairsRemain() throws IOException {
+  public void testReferencedDataFilesEvictedWhileDeletesRemain() throws IOException {
     DeleteFile deletes =
         writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A), 1);
-    Mockito.doReturn(null).when(cache).getFileMetadata(directoryKey());
+    Mockito.doReturn(null).when(cache).getFileMetadata(referencedDataFilesKey());
 
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A), 1);
-    Assert.assertEquals("the pair still serves", 1, opens.get());
+    Assert.assertEquals("the data file's entry still serves", 1, opens.get());
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_B));
-    Assert.assertEquals("an unknown directory decodes the delete file", 2, opens.get());
+    Assert.assertEquals("unknown referenced data files decode the delete file", 2, opens.get());
   }
 
   @Test
-  public void testPairsEvictedWhileDirectoryRemains() throws IOException {
+  public void testDeletesEvictedWhileReferencedDataFilesRemain() throws IOException {
     DeleteFile deletes =
         writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A), 1);
-    Mockito.doReturn(null).when(cache).getFileMetadata(pairKey());
+    Mockito.doReturn(null).when(cache).getFileMetadata(deletesKey());
 
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_B));
-    Assert.assertEquals("the directory answers for an unreferenced data file", 1, opens.get());
+    Assert.assertEquals("the referenced data files answer for an unreferenced data file", 1, opens.get());
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_C), 3);
     Assert.assertEquals("a referenced data file without its entry decodes the delete file", 2, opens.get());
   }
 
   @Test
-  public void testFailedDirectoryPutIsCountedAndDecodesAgain() throws IOException {
+  public void testFailedReferencedDataFilesPutIsCountedAndDecodesAgain() throws IOException {
     DeleteFile deletes =
         writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     Mockito.doThrow(new RuntimeException("Cannot reserve memory"))
-        .when(cache).putFileMetadata(directoryKey(), any(ByteBuffer.class), any(), any());
+        .when(cache).putFileMetadata(referencedDataFilesKey(), any(ByteBuffer.class), any(), any());
 
     for (int i = 0; i < 2; i++) {
       assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_B));
     }
-    Assert.assertEquals("without a directory every read decodes the delete file", 2, opens.get());
+    Assert.assertEquals("without the referenced data files every read decodes the delete file", 2, opens.get());
     assertCounters(counters, 0, 0, 0, 2);
     Assert.assertEquals(2, counters.findCounter(DeleteCacheCounters.DELETE_CACHE_UNREFERENCED).getValue());
   }
 
   /**
-   * A file-scoped delete file is attached to its one data file only: it has no directory.
+   * A file-scoped delete file is attached to its one data file only: its referenced data files are not cached.
    */
   @Test
-  public void testFileScopedDeleteFileHasNoDirectory() throws IOException {
+  public void testFileScopedDeleteFileCachesNoReferencedDataFiles() throws IOException {
     DeleteFile deletes = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
     Assert.assertNotNull(ContentFileUtil.referencedDataFile(deletes));
 
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_A), 1);
 
-    Mockito.verify(cache, Mockito.never()).putFileMetadata(directoryKey(), any(ByteBuffer.class), any(), any());
-    Mockito.verify(cache, Mockito.never()).getFileMetadata(directoryKey());
+    Mockito.verify(cache, Mockito.never()).putFileMetadata(
+        referencedDataFilesKey(), any(ByteBuffer.class), any(), any());
+    Mockito.verify(cache, Mockito.never()).getFileMetadata(referencedDataFilesKey());
   }
 
   /**
-   * A read that does not cover every row of the delete file publishes no directory: one that missed a data file the
-   * delete file references would drop its deletes. Every lookup then decodes the delete file, with exact results.
+   * A read that does not cover every row of the delete file publishes no referenced data files: a set that missed a
+   * data file the delete file references would drop its deletes. Every lookup then decodes the delete file, with
+   * exact results.
    */
   @Test
-  public void testShortReadPublishesNoDirectory() throws IOException {
+  public void testShortReadPublishesNoReferencedDataFiles() throws IOException {
     DeleteFile written =
         writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_C, new long[] { 3 }));
     // the reader reads 2 rows of a file that claims 3, as a filtered or truncated read would
@@ -496,8 +502,9 @@ public class TestCachingDeleteLoader {
     }
     assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(deletes), DATA_FILE_C), 3);
 
-    Assert.assertEquals("without a directory every unreferenced lookup decodes", 3, opens.get());
-    Mockito.verify(cache, Mockito.never()).putFileMetadata(directoryKey(), any(ByteBuffer.class), any(), any());
+    Assert.assertEquals("without the referenced data files every unreferenced lookup decodes", 3, opens.get());
+    Mockito.verify(cache, Mockito.never()).putFileMetadata(
+        referencedDataFilesKey(), any(ByteBuffer.class), any(), any());
     Assert.assertEquals(2, counters.findCounter(DeleteCacheCounters.DELETE_CACHE_UNREFERENCED).getValue());
   }
 
@@ -529,9 +536,10 @@ public class TestCachingDeleteLoader {
       ObjectCacheFactory.removeLlapQueryCache("query1");
     }
     Assert.assertEquals("Data files the delete file does not reference must not decode it again", 1, opens.get());
-    // the data files the delete file references are cached, and its directory
-    Mockito.verify(cache, Mockito.times(2)).putFileMetadata(pairKey(), any(ByteBuffer.class), any(), any());
-    Mockito.verify(cache, Mockito.times(1)).putFileMetadata(directoryKey(), any(ByteBuffer.class), any(), any());
+    // the deletes of the data files the delete file references are cached, and the referenced data files
+    Mockito.verify(cache, Mockito.times(2)).putFileMetadata(deletesKey(), any(ByteBuffer.class), any(), any());
+    Mockito.verify(cache, Mockito.times(1)).putFileMetadata(
+        referencedDataFilesKey(), any(ByteBuffer.class), any(), any());
     assertCounters(counters, 0, 2, 2, 0);
     Assert.assertEquals(1, counters.findCounter(DeleteCacheCounters.DELETE_CACHE_UNREFERENCED).getValue());
     assertBuffersReleased();
@@ -592,8 +600,9 @@ public class TestCachingDeleteLoader {
     DeleteFile dv = writeDVs(ImmutableMap.of(DATA_FILE_A, new long[] { 4 })).get(0);
     DeleteFile wrongCount = FileMetadata.deleteFileBuilder(table.spec()).copy(dv).withRecordCount(2).build();
 
+    CachingDeleteLoader loader = loader(cache);
     Assert.assertThrows(IllegalArgumentException.class,
-        () -> loader(cache).loadPositionDeletes(ImmutableList.of(wrongCount), DATA_FILE_A));
+        () -> loader.loadPositionDeletes(ImmutableList.of(wrongCount), DATA_FILE_A));
     Mockito.verify(cache, Mockito.never()).putFileMetadata(any(), any(ByteBuffer.class), any(), any());
   }
 
@@ -601,8 +610,9 @@ public class TestCachingDeleteLoader {
   public void testDVOfAnotherDataFileIsRejected() throws IOException {
     DeleteFile dv = writeDVs(ImmutableMap.of(DATA_FILE_A, new long[] { 4 })).get(0);
 
+    CachingDeleteLoader loader = loader(cache);
     IllegalArgumentException thrown = Assert.assertThrows(IllegalArgumentException.class,
-        () -> loader(cache).loadPositionDeletes(ImmutableList.of(dv), DATA_FILE_B));
+        () -> loader.loadPositionDeletes(ImmutableList.of(dv), DATA_FILE_B));
     Assert.assertTrue(thrown.getMessage(),
         thrown.getMessage().startsWith("DV is expected to reference " + DATA_FILE_B));
     Mockito.verifyNoInteractions(cache);
@@ -621,16 +631,17 @@ public class TestCachingDeleteLoader {
 
   /**
    * As above, with a metadata cache too small for the entries, so that they are evicted while other tasks read and put
-   * them, and with every 7th put throwing and every 4th directory lookup finding nothing.
+   * them, and with every 7th put throwing and every 4th lookup of referenced data files finding nothing.
    */
   @Test
   public void testConcurrentReadsAreExactUnderEvictionAndFailedPuts() throws Exception {
     AtomicInteger evictions = new AtomicInteger();
     MetadataCache tinyCache = trackingMetadataCache(conf, handedOut, 512, evictions);
     AtomicInteger puts = new AtomicInteger();
-    AtomicInteger directoryLookups = new AtomicInteger();
-    Mockito.doAnswer(invocation -> invocation.getArgument(0) instanceof CachingDeleteLoader.DirectoryKey &&
-            directoryLookups.incrementAndGet() % 4 == 0 ? null : track(handedOut, invocation.callRealMethod()))
+    AtomicInteger referencedDataFilesLookups = new AtomicInteger();
+    Mockito.doAnswer(invocation -> invocation.getArgument(0) instanceof CachingDeleteLoader.ReferencedDataFilesKey &&
+            referencedDataFilesLookups.incrementAndGet() % 4 == 0 ? null :
+            track(handedOut, invocation.callRealMethod()))
         .when(tinyCache).getFileMetadata(any());
     Mockito.doAnswer(invocation -> {
       if (puts.incrementAndGet() % 7 == 0) {
@@ -753,12 +764,13 @@ public class TestCachingDeleteLoader {
     return HiveConf.getVar(query, HiveConf.ConfVars.HIVE_QUERY_ID);
   }
 
-  private static Object directoryKey() {
-    return argThat(key -> key instanceof CachingDeleteLoader.DirectoryKey);
+  private static Object referencedDataFilesKey() {
+    return argThat(key -> key instanceof CachingDeleteLoader.ReferencedDataFilesKey);
   }
 
-  private static Object pairKey() {
-    return argThat(key -> !(key instanceof CachingDeleteLoader.DirectoryKey));
+  // the key of a data file's deletes, private to the loader
+  private static Object deletesKey() {
+    return argThat(key -> !(key instanceof CachingDeleteLoader.ReferencedDataFilesKey));
   }
 
   private CachingDeleteLoader loader(MetadataCache metadataCache) {

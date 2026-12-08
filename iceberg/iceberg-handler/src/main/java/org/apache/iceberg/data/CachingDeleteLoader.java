@@ -75,16 +75,16 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
   private static final Logger LOG = LoggerFactory.getLogger(CachingDeleteLoader.class);
   // A put that finds the cache full evicts while that frees memory, then fails instead of waiting for memory.
   private static final AtomicBoolean DO_NOT_WAIT = new AtomicBoolean(true);
-  private static final String DIRECTORIES = CachingDeleteLoader.class.getName() + "#directories";
-  // the key suffix of a decoded delete file in the query's cache
-  private static final String DECODED = "#serialized";
+  // A delete file decoded once per query, the serialized deletes of each data file it references, is kept in the
+  // query's cache under its location plus this suffix
+  private static final String DECODED_KEY_SUFFIX = "#decoded";
 
   private final ObjectCache queryCache;
   private final Function<DeleteFile, InputFile> loadInputFile;
   // null without the LLAP metadata cache, or at cache level none
   private final LlapDeleteCache llapCache;
   private final boolean cachePositionDeleteFiles;
-  private final Map<String, Set<String>> directories;
+  private final Map<String, Set<String>> referencedDataFiles;
 
   /**
    * A loader without the LLAP metadata cache: decoded deletes are shared only through the query's object cache.
@@ -114,7 +114,8 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
     this.loadInputFile = loadInputFile;
     this.llapCache = llapCache;
     this.cachePositionDeleteFiles = DeleteCacheLevel.of(conf) == DeleteCacheLevel.ALL;
-    this.directories = llapCache != null && cachePositionDeleteFiles ? queryDirectories() : null;
+    this.referencedDataFiles =
+        llapCache != null && cachePositionDeleteFiles ? referencedDataFilesByDeleteFile() : null;
   }
 
   @Override
@@ -132,10 +133,11 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
   }
 
   /**
-   * Loads the deletes of a data file through the LLAP metadata cache, when one is injected. Every entry is a
-   * deletion vector in its serialized form, deserialized on every hit. A DV is keyed by its Puffin file and offset,
+   * Loads the deletes of a data file through the LLAP metadata cache, when one is injected. Deletes are cached as
+   * deletion vectors in their serialized form, deserialized on every hit. A DV is keyed by its Puffin file and offset,
    * the blob the spec identifies it by. Position delete files are cached in the same form, split per data file and
-   * keyed by the delete file and the data file. Delete files are immutable.
+   * keyed by the delete file and the data file; a partition-scoped delete file also has an entry listing the data
+   * files it references. Delete files are immutable.
    */
   @Override
   public PositionDeleteIndex loadPositionDeletes(Iterable<DeleteFile> deleteFiles, CharSequence filePath) {
@@ -185,17 +187,18 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
 
   /**
    * Loads the deletes of a data file from position delete files. The cache holds an entry per delete file and data
-   * file it references, and, for a partition-scoped delete file, its directory: the locations of the data files it
-   * references. A data file the directory does not list gets an empty index without a cache lookup, a decode or an
-   * entry of its own; the lookup is counted as UNREFERENCED. Otherwise the deletes come from the data file's entry, or
-   * the whole delete file is decoded, once per query on a daemon, and the data file's entry and the directory are
-   * cached.
+   * file it references. A partition-scoped delete file applies to every data file of its partition but references only
+   * some of them, so the data files it references are cached too: a data file it does not reference gets an empty
+   * index without a cache lookup, a decode or an entry of its own; the lookup is counted as UNREFERENCED. Otherwise
+   * the deletes come from the data file's entry, or the whole delete file is decoded, once per query on a daemon, and
+   * the data file's entry and the referenced data files are cached.
    * <p>
-   * A file-scoped delete file is attached to its one data file only, so it has no directory. The query's directories
-   * are one map in the query's cache, fetched once per loader. The decoded file has a key of its own in the query's
-   * cache: a reader without the metadata cache (BaseDeleteLoader) caches its indexes under the location. Without the
-   * LLAP object cache (hive.llap.object.cache.enabled=false) the query's cache keeps nothing: each loader reads the
-   * directories from the metadata cache, and a referenced data file decodes the delete file on every miss.
+   * A file-scoped delete file is attached to its one data file only, so its referenced data files are not cached. The
+   * query's referenced data files are one map in the query's cache, fetched once per loader. The decoded file has a
+   * key of its own in the query's cache: a reader without the metadata cache (BaseDeleteLoader) caches its indexes
+   * under the location. Without the LLAP object cache (hive.llap.object.cache.enabled=false) the query's cache keeps
+   * nothing: each loader reads the referenced data files from the metadata cache, and a referenced data file decodes
+   * the delete file on every miss.
    * <p>
    * The lookups run on the task's thread. Delete files that neither cache holds are read on Iceberg's delete worker
    * pool when there are several, as BaseDeleteLoader reads them.
@@ -222,11 +225,11 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
     return PositionDeleteIndexUtil.merge(indexes);
   }
 
-  // The deletes from the data file's entry, or an empty index for a data file the directory does not list; null when
-  // the entry is not cached
+  // The deletes from the data file's entry, or an empty index for a data file the delete file does not reference;
+  // null when the entry is not cached
   private PositionDeleteIndex getCachedPositionDeletes(DeleteFile deleteFile, String dataFile) {
-    Set<String> directory = findDirectory(deleteFile);
-    if (directory != null && !directory.contains(dataFile)) {
+    Set<String> referenced = findReferencedDataFiles(deleteFile);
+    if (referenced != null && !referenced.contains(dataFile)) {
       llapCache.incrCounter(DeleteCacheCounters.DELETE_CACHE_UNREFERENCED);
       return emptyIndex(deleteFile, dataFile);
     }
@@ -241,7 +244,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
   // whether the query's cache holds the decoded delete file
   private boolean isDecoded(DeleteFile deleteFile) {
     try {
-      return canCache(deleteFile.recordCount()) && queryCache.retrieve(deleteFile.location() + DECODED) != null;
+      return queryCache != null && queryCache.retrieve(deleteFile.location() + DECODED_KEY_SUFFIX) != null;
     } catch (HiveException e) {
       throw new RuntimeException(e);
     }
@@ -251,7 +254,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
   private PositionDeleteIndex readPositionDeletes(DeleteFile deleteFile, String dataFile) {
     byte[] bytes = getOrDecodePositionDeletes(deleteFile).get(dataFile);
     if (bytes == null) {
-      // the directory was unknown
+      // the delete file does not reference the data file, which was unknown before the decode
       llapCache.incrCounter(DeleteCacheCounters.DELETE_CACHE_UNREFERENCED);
       return emptyIndex(deleteFile, dataFile);
     }
@@ -273,35 +276,38 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
     return output;
   }
 
-  // The directories of the query's partition-scoped delete files, by delete file location. A delete file without one
-  // has not been decoded on this daemon in this query, or its directory was evicted from the metadata cache.
-  private Map<String, Set<String>> queryDirectories() {
-    return canCache(0) ? getOrLoad(DIRECTORIES, ConcurrentHashMap::new, 0) : new ConcurrentHashMap<>();
+  // The referenced data files of the query's partition-scoped delete files on this daemon, by delete file location:
+  // one map in the query's cache, filled by lookups and decodes
+  private Map<String, Set<String>> referencedDataFilesByDeleteFile() {
+    return queryCache != null ?
+        getOrLoad(CachingDeleteLoader.class.getName() + "#referencedDataFiles", ConcurrentHashMap::new, 0) :
+        new ConcurrentHashMap<>();
   }
 
-  // A partition-scoped delete file's directory: from the query's directories, else from the metadata cache and then
-  // kept in the query's directories. Null for a file-scoped delete file, or when the directory is unknown.
-  private Set<String> findDirectory(DeleteFile deleteFile) {
+  // A partition-scoped delete file's referenced data files: from the query's map, else from the metadata cache and
+  // then kept in the query's map. Null for a file-scoped delete file, or when unknown: null never means that the
+  // delete file references no data file.
+  private Set<String> findReferencedDataFiles(DeleteFile deleteFile) {
     if (!isPartitionScoped(deleteFile)) {
       return null;
     }
-    Set<String> directory = directories.get(deleteFile.location());
-    if (directory != null) {
-      return directory;
+    Set<String> referenced = referencedDataFiles.get(deleteFile.location());
+    if (referenced != null) {
+      return referenced;
     }
-    byte[] bytes = llapCache.get(new DirectoryKey(deleteFile.location()));
+    byte[] bytes = llapCache.get(new ReferencedDataFilesKey(deleteFile.location()));
     if (bytes == null) {
       return null;
     }
-    directory = SerializationUtil.deserializeFromBytes(bytes);
-    directories.putIfAbsent(deleteFile.location(), directory);
-    return directory;
+    referenced = SerializationUtil.deserializeFromBytes(bytes);
+    referencedDataFiles.putIfAbsent(deleteFile.location(), referenced);
+    return referenced;
   }
 
   // the whole delete file, decoded once per query on a daemon
   private CharSequenceMap<byte[]> getOrDecodePositionDeletes(DeleteFile deleteFile) {
-    return canCache(deleteFile.recordCount()) ?
-        getOrLoad(deleteFile.location() + DECODED, () -> decodePositionDeletes(deleteFile),
+    return queryCache != null ?
+        getOrLoad(deleteFile.location() + DECODED_KEY_SUFFIX, () -> decodePositionDeletes(deleteFile),
             deleteFile.recordCount()) :
         decodePositionDeletes(deleteFile);
   }
@@ -310,9 +316,9 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
    * Decodes a whole position delete file. Serializing optimizes the bitmaps in place, so it has to happen before the
    * indexes are shared.
    * <p>
-   * A directory is only published from a complete read, one that read every row of the delete file (its record
-   * count): a directory that missed a data file the delete file references would drop that data file's deletes. The
-   * reader filters no rows, so a read that does not fail is complete; a read that fails throws before the directory is
+   * The referenced data files are only published from a complete read, one that read every row of the delete file
+   * (its record count): a set that missed a data file the delete file references would drop that data file's deletes.
+   * The reader filters no rows, so a read that does not fail is complete; a read that fails throws before the set is
    * built.
    */
   private CharSequenceMap<byte[]> decodePositionDeletes(DeleteFile deleteFile) {
@@ -320,10 +326,11 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
     CharSequenceMap<byte[]> serialized = CharSequenceMap.create();
     decoded.indexes().forEach((dataFile, index) -> serialized.put(dataFile, index.serialize().array()));
     if (isPartitionScoped(deleteFile) && decoded.rows() == deleteFile.recordCount()) {
-      Set<String> directory =
+      Set<String> referenced =
           serialized.keySet().stream().map(CharSequence::toString).collect(Collectors.toUnmodifiableSet());
-      directories.putIfAbsent(deleteFile.location(), directory);
-      llapCache.put(new DirectoryKey(deleteFile.location()), SerializationUtil.serializeToBytes(directory), deleteFile);
+      referencedDataFiles.putIfAbsent(deleteFile.location(), referenced);
+      llapCache.put(new ReferencedDataFilesKey(deleteFile.location()), SerializationUtil.serializeToBytes(referenced),
+          deleteFile);
     }
     return serialized;
   }
@@ -430,8 +437,8 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
   private record DeletesKey(String deleteFile, String dataFile) {
   }
 
-  // the data files a partition-scoped delete file references
+  // the metadata cache's key of the data files a partition-scoped delete file references
   @VisibleForTesting
-  record DirectoryKey(String deleteFile) {
+  record ReferencedDataFilesKey(String deleteFile) {
   }
 }

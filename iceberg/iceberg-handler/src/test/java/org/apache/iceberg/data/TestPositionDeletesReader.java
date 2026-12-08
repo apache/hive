@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.Path;
 import org.apache.iceberg.DeleteFile;
@@ -211,13 +210,13 @@ public class TestPositionDeletesReader {
   }
 
   private static List<ColumnChunkMetaData> pathChunks(DeleteFile deleteFile) throws IOException {
-    return rowGroups(deleteFile).stream().map(TestPositionDeletesReader::pathChunk).collect(Collectors.toList());
+    return rowGroups(deleteFile).stream().map(TestPositionDeletesReader::pathChunk).toList();
   }
 
   private static ColumnChunkMetaData pathChunk(BlockMetaData rowGroup) {
     List<ColumnChunkMetaData> chunks = rowGroup.getColumns().stream()
         .filter(chunk -> chunk.getPath().toDotString().equals("file_path"))
-        .collect(Collectors.toList());
+        .toList();
     Assert.assertEquals(1, chunks.size());
     return chunks.iterator().next();
   }

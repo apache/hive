@@ -77,6 +77,7 @@ import static org.apache.iceberg.mr.hive.vector.TestHiveIcebergVectorization.pre
 import static org.apache.iceberg.types.Types.NestedField.required;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 public class TestHiveVectorizedReader {
 
@@ -164,8 +165,8 @@ public class TestHiveVectorizedReader {
     TestCachingDeleteLoader.assertCounters(counters, 1, 1, 1, 0);
 
     ArgumentCaptor<CacheTag> tag = ArgumentCaptor.forClass(CacheTag.class);
-    Mockito.verify(cache, times(3)).getFileMetadata(any());
-    Mockito.verify(cache, times(1)).putFileMetadata(any(), any(ByteBuffer.class), tag.capture(), any());
+    verify(cache, times(3)).getFileMetadata(any());
+    verify(cache, times(1)).putFileMetadata(any(), any(ByteBuffer.class), tag.capture(), any());
     Assert.assertNotNull(tag.getValue());
     TestCachingDeleteLoader.assertReleased(handedOut);
 
