@@ -20,6 +20,7 @@
 package org.apache.hadoop.hive.ql.exec.vector.ptf;
 
 import java.util.List;
+import java.util.function.IntUnaryOperator;
 import java.util.stream.IntStream;
 
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector.Type;
@@ -207,11 +208,11 @@ public abstract class VectorPTFEvaluatorBase {
   }
 
   /**
-   * VectorPTFGroupBatches class works on a subset of columns, which are mapped by an array of
-   * changed indices. Some evaluators might refer to column indices, so they can adapt to the
-   * changed column layout by this call.
+   * Rewrites column numbers read from buffered batches to indexes in the packed buffer.
+   * A column number below 0 is left unchanged.
    */
-  public void mapCustomColumns(int[] bufferedColumnMap) {
+  public void remapBufferedInputColumns(IntUnaryOperator toBufferedIndex) {
+    inputColumnNum = toBufferedIndex.applyAsInt(inputColumnNum);
   }
 
   public boolean doesRespectNulls() {

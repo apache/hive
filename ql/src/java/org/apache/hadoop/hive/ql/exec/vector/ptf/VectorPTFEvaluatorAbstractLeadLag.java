@@ -19,6 +19,7 @@
 
 package org.apache.hadoop.hive.ql.exec.vector.ptf;
 
+import java.util.function.IntUnaryOperator;
 import java.util.stream.IntStream;
 
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
@@ -122,11 +123,8 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
   }
 
   @Override
-  public void mapCustomColumns(int[] bufferedColumnMap) {
-    if (defaultValueColumn > -1) {
-      defaultValueColumn = IntStream.range(0, bufferedColumnMap.length)
-          .filter(j -> bufferedColumnMap[j] == defaultValueColumn).findFirst()
-          .orElseGet(() -> defaultValueColumn);
-    }
+  public void remapBufferedInputColumns(IntUnaryOperator toBufferedIndex) {
+    super.remapBufferedInputColumns(toBufferedIndex);
+    defaultValueColumn = toBufferedIndex.applyAsInt(defaultValueColumn);
   }
 }

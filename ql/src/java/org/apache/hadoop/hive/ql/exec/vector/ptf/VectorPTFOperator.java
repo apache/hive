@@ -66,6 +66,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.base.Preconditions;
 import com.google.common.primitives.Ints;
 
 /**
@@ -566,15 +567,19 @@ public class VectorPTFOperator extends Operator<PTFDesc>
        * on the original batch before any packing occurs, so their absolute indices remain perfectly valid.
        */
       if (!evaluator.streamsResult()) {
-        evaluator.inputColumnNum =
-            IntStream.range(0, bufferedColumnMap.length)
-                .filter(j -> bufferedColumnMap[j] == evaluator.inputColumnNum)
-                .findFirst()
-                .orElseGet(() -> evaluator.inputColumnNum);
-
-        evaluator.mapCustomColumns(bufferedColumnMap);
+        evaluator.remapBufferedInputColumns(this::toBufferedIndex);
       }
     }
+  }
+
+  private int toBufferedIndex(int columnNum) {
+    if (columnNum < 0) {
+      return columnNum;
+    }
+    int index = Ints.indexOf(bufferedColumnMap, columnNum);
+    Preconditions.checkState(index >= 0, "Window function input column %s is not buffered: %s",
+        columnNum, Arrays.toString(bufferedColumnMap));
+    return index;
   }
 
   /**
