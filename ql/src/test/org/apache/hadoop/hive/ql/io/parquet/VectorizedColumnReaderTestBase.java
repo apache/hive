@@ -1505,7 +1505,7 @@ public class VectorizedColumnReaderTestBase {
    * Struct fields at definition levels 2 and 3, with NULLs at every level: the outer struct, the inner struct and
    * each field. The struct readers find their NULLs in the levels the first field records.
    */
-  protected void structFieldNullsAtEveryLevel(boolean dictionaryEncoding) throws Exception {
+  protected void assertStructFieldNullsAtEveryLevel(boolean dictionaryEncoding) throws Exception {
     MessageType writeSchema = parseMessageType("message hive_schema { optional group outer { "
         + "optional group inner { optional int32 x; } optional int32 y; } }");
     Path path = new Path(System.getProperty("java.io.tmpdir"), "testStructNullsParquetFile");
@@ -1659,7 +1659,7 @@ public class VectorizedColumnReaderTestBase {
   // size: batches span pages and NULLs fall on batch edges.
 
   protected static final int FLAT_ROWS = 20_000;
-  protected static final int[] FLAT_BATCH_SIZES = { 1000, 1024, 333 };
+  protected static final int[] FLAT_BATCH_SIZES = {1000, 1024, 333};
   protected static final MessageType FLAT_SCHEMA = Types.buildMessage()
       .optional(PrimitiveTypeName.INT32).named("i32")
       .required(PrimitiveTypeName.INT32).named("i32r")
@@ -1686,8 +1686,8 @@ public class VectorizedColumnReaderTestBase {
       .required(PrimitiveTypeName.BOOLEAN).named("br")
       .named("m");
 
-  protected static final String[] FLAT_COLUMNS = { "i32", "i32r", "i64", "f", "d", "dec72", "dec18", "dec11",
-      "allnull", "constant", "constant_plain", "dec32", "dec64" };
+  protected static final String[] FLAT_COLUMNS = {"i32", "i32r", "i64", "f", "d", "dec72", "dec18", "dec11",
+      "allnull", "constant", "constant_plain", "dec32", "dec64"};
 
   /** Written values per column (unscaled longs for decimals, raw bits for float/double). */
   private static final long[][] FLAT_VALUES = new long[FLAT_COLUMNS.length][FLAT_ROWS];
@@ -1800,7 +1800,7 @@ public class VectorizedColumnReaderTestBase {
       return null;
     }
     int v = r < 5000 ? r % 50 : r;
-    return new byte[] { (byte) 0xFF, (byte) v, (byte) (v >>> 8), (byte) 0x80 };
+    return new byte[] {(byte) 0xFF, (byte) v, (byte) (v >>> 8), (byte) 0x80};
   }
 
   /** Day numbers either side of the 1582 switchover, so the hybrid to proleptic shift is exercised. */
@@ -1860,13 +1860,13 @@ public class VectorizedColumnReaderTestBase {
     List<Batch> batches = new ArrayList<>();
     try (ParquetFileReader reader = ParquetFileReader.open(HadoopInputFile.fromPath(path, conf))) {
       MessageType fileSchema = reader.getFooter().getFileMetaData().getSchema();
-      ColumnDescriptor descriptor = fileSchema.getColumnDescription(new String[] { column });
+      ColumnDescriptor descriptor = fileSchema.getColumnDescription(new String[] {column});
       PageReadStore pages;
       while ((pages = reader.readNextRowGroup()) != null) {
         VectorizedPrimitiveColumnReader columnReader = new VectorizedPrimitiveColumnReader(descriptor,
             pages.getPageReader(descriptor), false, writerZone, skipProleptic, legacyConversion,
             fileSchema.getType(column), hiveType);
-        for (long left = pages.getRowCount(); left > 0; ) {
+        for (long left = pages.getRowCount(); left > 0;) {
           int n = (int) Math.min(batchSize, left);
           ColumnVector cv = newVector(hiveType, decimal64, batchSize);
           cv.reset();
@@ -1966,7 +1966,7 @@ public class VectorizedColumnReaderTestBase {
   }
 
   /** Every flat column in batches of each size, decimals into decimal64 and HiveDecimal vectors. */
-  protected void flatColumnsRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
+  protected void assertFlatColumnsRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
     Path path = flatFile(version, dictionaryEncoding);
     for (int batchSize : FLAT_BATCH_SIZES) {
       for (int c = 0; c < FLAT_COLUMNS.length; c++) {
@@ -1987,7 +1987,7 @@ public class VectorizedColumnReaderTestBase {
    * Precision narrowing, DECIMAL(7,2) read as DECIMAL(5,2): decimal64 NULLs the values out of range, HiveDecimal
    * enforces the precision per value.
    */
-  protected void flatDecimalNarrowingRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
+  protected void assertFlatDecimalNarrowingRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
     Path path = flatFile(version, dictionaryEncoding);
     DecimalTypeInfo narrow = TypeInfoFactory.getDecimalTypeInfo(5, 2);
     for (int batchSize : FLAT_BATCH_SIZES) {
@@ -2001,7 +2001,7 @@ public class VectorizedColumnReaderTestBase {
    * A dictionary that falls back to PLAIN within the chunk: both encodings are in the chunk, a batch spans the switch,
    * and the values read across it.
    */
-  protected void dictionaryFallbackToPlainRead(WriterVersion version) throws IOException {
+  protected void assertDictionaryFallbackToPlainRead(WriterVersion version) throws IOException {
     Path path = flatFile(version, true);
     try (ParquetFileReader reader = ParquetFileReader.open(HadoopInputFile.fromPath(path, conf))) {
       for (String column : List.of("i32r", "s")) {
@@ -2020,7 +2020,7 @@ public class VectorizedColumnReaderTestBase {
   }
 
   /** DATE from INT32 into a DateColumnVector, shifted out of the hybrid calendar unless the file is proleptic. */
-  protected void flatDateRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
+  protected void assertFlatDateRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
     Path path = flatFile(version, dictionaryEncoding);
     for (int batchSize : FLAT_BATCH_SIZES) {
       for (String column : List.of("dt", "dtr")) {
@@ -2045,7 +2045,7 @@ public class VectorizedColumnReaderTestBase {
   }
 
   /** BOOLEAN: bit-packed on a PLAIN page, a bit-width-1 hybrid stream on a page v2 one. */
-  protected void flatBooleanRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
+  protected void assertFlatBooleanRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
     Path path = flatFile(version, dictionaryEncoding);
     for (int batchSize : FLAT_BATCH_SIZES) {
       for (String column : List.of("b", "br")) {
@@ -2066,7 +2066,7 @@ public class VectorizedColumnReaderTestBase {
   }
 
   /** A zero-row batch decodes nothing and leaves the flags the caller set, whatever the type. */
-  protected void emptyBatchRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
+  protected void assertEmptyBatchRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
     Path path = flatFile(version, dictionaryEncoding);
     Map<String, TypeInfo> columns = Map.of("i32", TypeInfoFactory.intTypeInfo,
         "dec72", TypeInfoFactory.getDecimalTypeInfo(7, 2), "s", TypeInfoFactory.stringTypeInfo,
@@ -2076,7 +2076,7 @@ public class VectorizedColumnReaderTestBase {
       MessageType fileSchema = reader.getFooter().getFileMetaData().getSchema();
       PageReadStore pages = reader.readNextRowGroup();
       for (Map.Entry<String, TypeInfo> c : columns.entrySet()) {
-        ColumnDescriptor descriptor = fileSchema.getColumnDescription(new String[] { c.getKey() });
+        ColumnDescriptor descriptor = fileSchema.getColumnDescription(new String[] {c.getKey()});
         VectorizedPrimitiveColumnReader columnReader = new VectorizedPrimitiveColumnReader(descriptor,
             pages.getPageReader(descriptor), false, null, false, true, fileSchema.getType(c.getKey()), c.getValue());
         ColumnVector cv = newVector(c.getValue(), false, 16);
@@ -2093,7 +2093,7 @@ public class VectorizedColumnReaderTestBase {
    * UTF8 BINARY into STRING and BINARY whole, into CHAR and VARCHAR truncated to a character count; an unannotated
    * BINARY never truncates, not even into a CHAR.
    */
-  protected void flatStringRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
+  protected void assertFlatStringRead(WriterVersion version, boolean dictionaryEncoding) throws IOException {
     Path path = flatFile(version, dictionaryEncoding);
     List<TypeInfo> asText = List.of(TypeInfoFactory.stringTypeInfo, TypeInfoFactory.getCharTypeInfo(5),
         TypeInfoFactory.getVarcharTypeInfo(5), TypeInfoFactory.binaryTypeInfo);
@@ -2155,11 +2155,11 @@ public class VectorizedColumnReaderTestBase {
    * Values the Hive type cannot hold read as NULL with value 0: BIGINT read as INT, DOUBLE as FLOAT, UINT_32 as INT and
    * INT32 as TINYINT.
    */
-  protected void rangeNullsRead(boolean dictionaryEncoding) throws IOException {
-    long[] longs = { 1, Integer.MAX_VALUE + 1L, -5, Long.MIN_VALUE };
-    double[] doubles = { 1.5, Double.MAX_VALUE, -2.25, -1e300 };
-    int[] unsigned = { 7, -1, 100, Integer.MIN_VALUE };
-    int[] ints = { 1, 200, -128, -129 };
+  protected void assertRangeNullsRead(boolean dictionaryEncoding) throws IOException {
+    long[] longs = {1, Integer.MAX_VALUE + 1L, -5, Long.MIN_VALUE};
+    double[] doubles = {1.5, Double.MAX_VALUE, -2.25, -1e300};
+    int[] unsigned = {7, -1, 100, Integer.MIN_VALUE};
+    int[] ints = {1, 200, -128, -129};
     MessageType writeSchema = parseMessageType("message m { required int64 l; required double d; "
         + "required int32 u (UINT_32); required int32 t; }");
     Path path = writeSmallFile("testRangeNulls", writeSchema, dictionaryEncoding, 200, (r, g) -> g
@@ -2200,7 +2200,7 @@ public class VectorizedColumnReaderTestBase {
   };
 
   private static long[] instant(String utc, int nanos) {
-    return new long[] { LocalDateTime.parse(utc).toEpochSecond(ZoneOffset.UTC), nanos };
+    return new long[] {LocalDateTime.parse(utc).toEpochSecond(ZoneOffset.UTC), nanos};
   }
 
   private static NanoTime int96NanoTime(long[] instant) {
@@ -2212,7 +2212,7 @@ public class VectorizedColumnReaderTestBase {
    * INT96 into a writer zone with daylight saving, legacy conversion on and off, against the conversion of each row on
    * its own.
    */
-  protected void int96WriterZoneRead(boolean dictionaryEncoding) throws IOException {
+  protected void assertInt96WriterZoneRead(boolean dictionaryEncoding) throws IOException {
     MessageType writeSchema = parseMessageType("message m { optional int96 ts; }");
     Path path = writeSmallFile("testInt96WriterZone", writeSchema, dictionaryEncoding, 2000, (r, g) -> {
       if (r % 11 != 0) {
@@ -2222,7 +2222,7 @@ public class VectorizedColumnReaderTestBase {
     try {
       for (ZoneId zone : List.of(ZoneId.of("America/Los_Angeles"), ZoneId.of("Europe/Amsterdam"))) {
         for (boolean legacy : List.of(false, true)) {
-          for (int batchSize : new int[] { 1024, 333 }) {
+          for (int batchSize : new int[] {1024, 333}) {
             String label = zone + " legacy " + legacy + " batch " + batchSize;
             int row = 0;
             for (Batch b : readColumn(path, "ts", TypeInfoFactory.timestampTypeInfo, false, batchSize, false, zone,
@@ -2249,7 +2249,7 @@ public class VectorizedColumnReaderTestBase {
    * An INT96 value the conversion rejects, a Julian 1500-02-29 that java.time has no day for, fails only the batch
    * that reads it, as the per-value conversion does.
    */
-  protected void rejectedTimestampRead(boolean dictionaryEncoding) throws IOException {
+  protected void assertRejectedTimestampRead(boolean dictionaryEncoding) throws IOException {
     MessageType writeSchema = parseMessageType("message m { required int96 ts; }");
     NanoTime bad = new NanoTime(2_268_992, 0);
     Path path = writeSmallFile("testRejectedTimestamp", writeSchema, dictionaryEncoding, 2000, (r, g) ->
@@ -2263,7 +2263,7 @@ public class VectorizedColumnReaderTestBase {
     assertNotNull("the conversion rejects " + bad, expected);
     TypeInfo timestamp = TypeInfoFactory.timestampTypeInfo;
     try (ParquetFileReader reader = ParquetFileReader.open(HadoopInputFile.fromPath(path, conf))) {
-      ColumnDescriptor descriptor = writeSchema.getColumnDescription(new String[] { "ts" });
+      ColumnDescriptor descriptor = writeSchema.getColumnDescription(new String[] {"ts"});
       PageReadStore pages = reader.readNextRowGroup();
       VectorizedPrimitiveColumnReader columnReader = new VectorizedPrimitiveColumnReader(descriptor,
           pages.getPageReader(descriptor), false, ZoneOffset.UTC, false, false, writeSchema.getType("ts"), timestamp);
@@ -2288,7 +2288,7 @@ public class VectorizedColumnReaderTestBase {
   /**
    * A constant struct field is not flagged repeating, which only the caller allows; a constant top-level column is.
    */
-  protected void structFieldNotRepeating(boolean dictionaryEncoding) throws Exception {
+  protected void assertStructFieldNotRepeating(boolean dictionaryEncoding) throws Exception {
     MessageType writeSchema = parseMessageType("message hive_schema { optional group s { required int32 c; } "
         + "required int32 k; }");
     Path path = writeSmallFile("testStructFieldNotRepeating", writeSchema, dictionaryEncoding, nElements,
@@ -2325,13 +2325,13 @@ public class VectorizedColumnReaderTestBase {
    * 7 and 8, read in batches of 450: the first batch reads 7 from two pages and repeats; the second reads 7 from one
    * page and 8 from the next, each page constant on its own, and doesn't.
    */
-  protected void dictionaryRepeatingAcrossPages() throws IOException {
-    MessageType schema = parseMessageType("message m { required int32 k; }");
+  protected void assertDictionaryRepeatingAcrossPages() throws IOException {
+    MessageType fileSchema = parseMessageType("message m { required int32 k; }");
     Path path = new Path(System.getProperty("java.io.tmpdir"), "testDictionaryRepeatingAcrossPages");
     path.getFileSystem(conf).delete(path, false);
-    try (ParquetWriter<Group> writer = ExampleParquetWriter.builder(path).withConf(conf).withType(schema)
+    try (ParquetWriter<Group> writer = ExampleParquetWriter.builder(path).withConf(conf).withType(fileSchema)
         .withDictionaryEncoding(true).withPageRowCountLimit(300).build()) {
-      SimpleGroupFactory f = new SimpleGroupFactory(schema);
+      SimpleGroupFactory f = new SimpleGroupFactory(fileSchema);
       for (int r = 0; r < 900; r++) {
         writer.write(f.newGroup().append("k", r < 600 ? 7 : 8));
       }
@@ -2339,7 +2339,7 @@ public class VectorizedColumnReaderTestBase {
     try {
       try (ParquetFileReader reader = ParquetFileReader.open(HadoopInputFile.fromPath(path, conf))) {
         PageReadStore pages = reader.readNextRowGroup();
-        ColumnDescriptor descriptor = schema.getColumnDescription(new String[] { "k" });
+        ColumnDescriptor descriptor = fileSchema.getColumnDescription(new String[] {"k"});
         for (int page = 0; page < 3; page++) {
           assertEquals("rows of page " + page, 300, pages.getPageReader(descriptor).readPage().getValueCount());
         }
@@ -2356,9 +2356,9 @@ public class VectorizedColumnReaderTestBase {
   }
 
   /** A repeated column read as a Hive primitive fails, rather than read its repetition levels as definition levels. */
-  protected void repeatedColumnRejected() {
+  protected void assertRepeatedColumnRejected() {
     PrimitiveType type = Types.repeated(PrimitiveTypeName.INT32).named("x");
-    ColumnDescriptor descriptor = new ColumnDescriptor(new String[] { "x" }, type, 1, 1);
+    ColumnDescriptor descriptor = new ColumnDescriptor(new String[] {"x"}, type, 1, 1);
     IOException e = assertThrows(IOException.class, () -> new VectorizedPrimitiveColumnReader(descriptor, null, false,
         null, false, false, type, TypeInfoFactory.intTypeInfo));
     assertTrue(e.getMessage(), e.getMessage().startsWith("repeated column"));

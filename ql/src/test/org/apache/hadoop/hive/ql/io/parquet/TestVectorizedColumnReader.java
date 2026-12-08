@@ -138,72 +138,72 @@ public class TestVectorizedColumnReader extends VectorizedColumnReaderTestBase {
 
   @Test
   public void testFlatColumnsPageV1() throws Exception {
-    flatColumnsRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertFlatColumnsRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
   }
 
   @Test
   public void testFlatColumnsPageV2() throws Exception {
-    flatColumnsRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+    assertFlatColumnsRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
   }
 
   @Test
   public void testFlatDecimalPrecisionNarrowing() throws Exception {
-    flatDecimalNarrowingRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
-    flatDecimalNarrowingRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+    assertFlatDecimalNarrowingRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertFlatDecimalNarrowingRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
   }
 
   @Test
   public void testDateRead() throws Exception {
-    flatDateRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
-    flatDateRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+    assertFlatDateRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertFlatDateRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
   }
 
   @Test
   public void testStringAndBinaryRead() throws Exception {
-    flatStringRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
-    flatStringRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+    assertFlatStringRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertFlatStringRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
   }
 
   @Test
   public void testFlatBooleanRead() throws Exception {
-    flatBooleanRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
-    flatBooleanRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+    assertFlatBooleanRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertFlatBooleanRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
   }
 
   @Test
   public void testEmptyBatch() throws Exception {
-    emptyBatchRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
-    emptyBatchRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+    assertEmptyBatchRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertEmptyBatchRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
   }
 
   @Test
   public void testRangeNulls() throws Exception {
-    rangeNullsRead(isDictionaryEncoding);
+    assertRangeNullsRead(isDictionaryEncoding);
   }
 
   @Test
   public void testInt96WriterZone() throws Exception {
-    int96WriterZoneRead(isDictionaryEncoding);
+    assertInt96WriterZoneRead(isDictionaryEncoding);
   }
 
   @Test
   public void testRejectedTimestamp() throws Exception {
-    rejectedTimestampRead(isDictionaryEncoding);
+    assertRejectedTimestampRead(isDictionaryEncoding);
   }
 
   @Test
   public void testStructFieldNotRepeating() throws Exception {
-    structFieldNotRepeating(isDictionaryEncoding);
+    assertStructFieldNotRepeating(isDictionaryEncoding);
   }
 
   @Test
   public void testRepeatedColumnRejected() {
-    repeatedColumnRejected();
+    assertRepeatedColumnRejected();
   }
 
   @Test
   public void testStructFieldNullsAtEveryLevel() throws Exception {
-    structFieldNullsAtEveryLevel(isDictionaryEncoding);
+    assertStructFieldNullsAtEveryLevel(isDictionaryEncoding);
   }
 
   @Test
@@ -255,7 +255,7 @@ public class TestVectorizedColumnReader extends VectorizedColumnReaderTestBase {
   public void testBitPackedDefinitionLevels() throws Exception {
     MessageType schema = parseMessageType("message m { optional int32 x; optional group s { optional int32 y; } }");
     int rows = 3000;
-    for (String[] path : new String[][] { { "x" }, { "s", "y" } }) {
+    for (String[] path : new String[][] {{"x"}, {"s", "y"}}) {
       ColumnDescriptor descriptor = schema.getColumnDescription(path);
       int maxLevel = descriptor.getMaxDefinitionLevel();
       ByteBitPackingValuesWriter levels = new ByteBitPackingValuesWriter(maxLevel, Packer.BIG_ENDIAN);
@@ -290,7 +290,7 @@ public class TestVectorizedColumnReader extends VectorizedColumnReaderTestBase {
           return p;
         }
       }, false, null, false, true, schema.getType(path), TypeInfoFactory.intTypeInfo);
-      for (int row = 0; row < rows; ) {
+      for (int row = 0; row < rows;) {
         LongColumnVector vector = new LongColumnVector(1000);
         reader.readBatch(1000, vector, TypeInfoFactory.intTypeInfo);
         for (int i = 0; i < 1000; i++, row++) {

@@ -57,7 +57,7 @@ public class TestVectorizedRleValuesReader {
         VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
         reader.initFromPage(ByteBuffer.wrap(bytes));
         int[] out = new int[n];
-        for (int pos = 0; pos < n; ) {
+        for (int pos = 0; pos < n;) {
           int slice = Math.min(n - pos, 1 + rnd.nextInt(300));
           reader.readIntegers(slice, out, pos);
           pos += slice;
@@ -76,7 +76,7 @@ public class TestVectorizedRleValuesReader {
   public void testDictionaryIds() throws IOException {
     Random rnd = new Random(3);
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(0);
-    for (int bitWidth : new int[] { 3, 11, 1, 0, 20 }) {
+    for (int bitWidth : new int[] {3, 11, 1, 0, 20}) {
       int[] values = randomRuns(rnd, bitWidth, 3000);
       byte[] encoded = encode(bitWidth, values);
       byte[] page = new byte[encoded.length + 1];
@@ -110,13 +110,13 @@ public class TestVectorizedRleValuesReader {
         }
         byte[] bytes = encode(bitWidth, written);
         // Only a one-bit stream may come without the struct field's level array.
-        for (boolean withLevels : bitWidth == 1 ? new boolean[] { false, true } : new boolean[] { true }) {
+        for (boolean withLevels : bitWidth == 1 ? new boolean[] {false, true} : new boolean[] {true}) {
           VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
           reader.initFromPage(ByteBuffer.wrap(bytes));
           boolean[] isNull = new boolean[n];
           int[] levels = withLevels ? new int[n] : null;
           String label = "maxLevel " + maxLevel + " round " + round + " levels " + withLevels;
-          for (int pos = 0; pos < n; ) {
+          for (int pos = 0; pos < n;) {
             int slice = Math.min(n - pos, 1 + rnd.nextInt(300));
             int expectedNulls = 0;
             for (int k = pos; k < pos + slice; k++) {
@@ -141,7 +141,7 @@ public class TestVectorizedRleValuesReader {
   @Test
   public void testTruncatedGroup() {
     // Two groups announced, one byte present: eight non-NULLs, then the missing group.
-    byte[] bytes = { (2 << 1) | 1, (byte) 0xFF };
+    byte[] bytes = {(2 << 1) | 1, (byte) 0xFF};
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(1);
     reader.initFromPage(ByteBuffer.wrap(bytes));
     boolean[] isNull = new boolean[16];
@@ -156,7 +156,7 @@ public class TestVectorizedRleValuesReader {
   @Test
   public void testMissingGroups() throws IOException {
     // Four groups announced, one byte present.
-    byte[] bytes = { (4 << 1) | 1, (byte) 0xFF };
+    byte[] bytes = {(4 << 1) | 1, (byte) 0xFF};
     RunLengthBitPackingHybridDecoder reference =
         new RunLengthBitPackingHybridDecoder(1, new ByteArrayInputStream(bytes));
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(1);
@@ -198,7 +198,7 @@ public class TestVectorizedRleValuesReader {
   @Test
   public void testKnownBytes() {
     // values 0..7 as one bit-packed group of width 3, then an RLE run of 20 x 5
-    byte[] bytes = { 0x03, (byte) 0x88, (byte) 0xC6, (byte) 0xFA, 0x28, 0x05 };
+    byte[] bytes = {0x03, (byte) 0x88, (byte) 0xC6, (byte) 0xFA, 0x28, 0x05};
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(3);
     reader.initFromPage(ByteBuffer.wrap(bytes));
     int[] out = new int[28];
@@ -227,8 +227,8 @@ public class TestVectorizedRleValuesReader {
         levels[k] = values[k] & 1;
       }
       byte[] levelBytes = encode(1, levels);
-      for (boolean direct : new boolean[] { false, true }) {
-        for (boolean readOnly : new boolean[] { false, true }) {
+      for (boolean direct : new boolean[] {false, true}) {
+        for (boolean readOnly : new boolean[] {false, true}) {
           String label = "bitWidth " + bitWidth + " direct " + direct + " readOnly " + readOnly;
           VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
           reader.initFromPage(embed(bytes, direct, readOnly));
@@ -237,7 +237,7 @@ public class TestVectorizedRleValuesReader {
           VectorizedRleValuesReader nulls = new VectorizedRleValuesReader(1);
           nulls.initFromPage(embed(levelBytes, direct, readOnly));
           boolean[] isNull = new boolean[n];
-          for (int pos = 0; pos < n; ) {
+          for (int pos = 0; pos < n;) {
             int slice = Math.min(n - pos, 1 + rnd.nextInt(300));
             nulls.readDefinitionLevels(slice, 1, isNull, null, pos);
             pos += slice;
@@ -256,7 +256,7 @@ public class TestVectorizedRleValuesReader {
    */
   @Test
   public void testMultiByteRunHeaders() throws IOException {
-    for (int bitWidth : new int[] { 1, 5, 17, 32 }) {
+    for (int bitWidth : new int[] {1, 5, 17, 32}) {
       Random rnd = new Random(bitWidth);
       int groups = 100;
       int rle = 100_000;
@@ -289,7 +289,7 @@ public class TestVectorizedRleValuesReader {
    * misread a value. The bytes after the run and past the limit are 0xFF.
    */
   @Test
-  public void testWordLoadBoundary() throws IOException {
+  public void testWordLoadBoundary() {
     Random rnd = new Random(17);
     for (int bitWidth = 1; bitWidth <= 32; bitWidth++) {
       for (int groups = 1; groups <= 10; groups++) {
@@ -317,7 +317,7 @@ public class TestVectorizedRleValuesReader {
   @Test
   public void testRunLengthOverflow() {
     // varint (2^28 << 1) | 1: a bit-packed run of 2^28 groups, 2^31 values
-    byte[] bytes = { (byte) 0x81, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x02, 1, 2, 3, 4, 5, 6, 7, 8 };
+    byte[] bytes = {(byte) 0x81, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x02, 1, 2, 3, 4, 5, 6, 7, 8};
     VectorizedRleValuesReader ids = new VectorizedRleValuesReader(4);
     ids.initFromPage(ByteBuffer.wrap(bytes));
     assertThrows(ParquetDecodingException.class, () -> ids.readIntegers(16, new int[16], 0));
@@ -330,7 +330,7 @@ public class TestVectorizedRleValuesReader {
   /** A run header longer than the 5 bytes an int takes fails rather than wrapping around. */
   @Test
   public void testRunHeaderTooLong() {
-    byte[] bytes = { (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x01, 0x05 };
+    byte[] bytes = {(byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x01, 0x05};
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(3);
     reader.initFromPage(ByteBuffer.wrap(bytes));
     assertThrows(ParquetDecodingException.class, () -> reader.readIntegers(4, new int[4], 0));
@@ -354,7 +354,7 @@ public class TestVectorizedRleValuesReader {
 
   private static int[] readInSlices(VectorizedRleValuesReader reader, int n, Random rnd) {
     int[] out = new int[n];
-    for (int pos = 0; pos < n; ) {
+    for (int pos = 0; pos < n;) {
       int slice = Math.min(n - pos, 1 + rnd.nextInt(300));
       reader.readIntegers(slice, out, pos);
       pos += slice;

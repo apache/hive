@@ -154,7 +154,8 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
     boolean dictionaryOnly = true;
     boolean sameIds = true;
     int firstId = 0;
-    for (int rowId = 0; rowId < total; ) {
+    int rowId = 0;
+    while (rowId < total) {
       if (valuesLeftInPage == 0) {
         readNextPage();
       }
