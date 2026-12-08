@@ -116,9 +116,9 @@ final class ParquetVectorUpdaters {
         VectorizedPlainValuesReader values) {
       long[] v = ((LongColumnVector) column).vector;
       switch (physical) {
-      case INT32 -> values.readIntegers(nonNull, v, offset);
-      case INT64 -> values.readLongs(nonNull, v, offset);
-      default -> values.readBooleans(nonNull, v, offset);
+        case INT32 -> values.readIntegers(nonNull, v, offset);
+        case INT64 -> values.readLongs(nonNull, v, offset);
+        default -> values.readBooleans(nonNull, v, offset);
       }
       for (int i = offset; prolepticDates && i < offset + nonNull; i++) {
         v[i] = CalendarUtils.convertDateToProleptic((int) v[i]);
@@ -170,9 +170,9 @@ final class ParquetVectorUpdaters {
         VectorizedPlainValuesReader values) {
       long[] v = ((LongColumnVector) column).vector;
       switch (physical) {
-      case INT32 -> values.readIntegers(nonNull, v, offset);
-      case INT64 -> values.readLongs(nonNull, v, offset);
-      default -> values.readBigEndianLongs(nonNull, width, v, offset);
+        case INT32 -> values.readIntegers(nonNull, v, offset);
+        case INT64 -> values.readLongs(nonNull, v, offset);
+        default -> values.readBigEndianLongs(nonNull, width, v, offset);
       }
       // The range check rides on the spread, which visits every value anyway.
       boolean outOfRange = false;

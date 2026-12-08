@@ -1740,12 +1740,12 @@ public class VectorizedColumnReaderTestBase {
           }
           long v = FLAT_VALUES[c][r];
           switch (c) {
-          case 0, 1, 9, 10, 11 -> g.append(FLAT_COLUMNS[c], (int) v);
-          case 2, 12 -> g.append(FLAT_COLUMNS[c], v);
-          case 3 -> g.append(FLAT_COLUMNS[c], Float.intBitsToFloat((int) v));
-          case 4 -> g.append(FLAT_COLUMNS[c], Double.longBitsToDouble(v));
-          default -> g.append(FLAT_COLUMNS[c], Binary.fromConstantByteArray(
-              toFixedLenBytes(v, FLAT_SCHEMA.getType(c).asPrimitiveType().getTypeLength())));
+            case 0, 1, 9, 10, 11 -> g.append(FLAT_COLUMNS[c], (int) v);
+            case 2, 12 -> g.append(FLAT_COLUMNS[c], v);
+            case 3 -> g.append(FLAT_COLUMNS[c], Float.intBitsToFloat((int) v));
+            case 4 -> g.append(FLAT_COLUMNS[c], Double.longBitsToDouble(v));
+            default -> g.append(FLAT_COLUMNS[c], Binary.fromConstantByteArray(
+                toFixedLenBytes(v, FLAT_SCHEMA.getType(c).asPrimitiveType().getTypeLength())));
           }
         }
         if (flatString(r) != null) {
@@ -1815,14 +1815,14 @@ public class VectorizedColumnReaderTestBase {
 
   protected static TypeInfo flatHiveType(String column) {
     return switch (column) {
-    case "i32r", "i64" -> TypeInfoFactory.longTypeInfo;
-    case "f" -> TypeInfoFactory.floatTypeInfo;
-    case "d" -> TypeInfoFactory.doubleTypeInfo;
-    case "dec72", "dec32" -> TypeInfoFactory.getDecimalTypeInfo(7, 2);
-    case "dec18" -> TypeInfoFactory.getDecimalTypeInfo(18, 4);
-    case "dec11" -> TypeInfoFactory.getDecimalTypeInfo(11, 3);
-    case "dec64" -> TypeInfoFactory.getDecimalTypeInfo(15, 3);
-    default -> TypeInfoFactory.intTypeInfo;
+      case "i32r", "i64" -> TypeInfoFactory.longTypeInfo;
+      case "f" -> TypeInfoFactory.floatTypeInfo;
+      case "d" -> TypeInfoFactory.doubleTypeInfo;
+      case "dec72", "dec32" -> TypeInfoFactory.getDecimalTypeInfo(7, 2);
+      case "dec18" -> TypeInfoFactory.getDecimalTypeInfo(18, 4);
+      case "dec11" -> TypeInfoFactory.getDecimalTypeInfo(11, 3);
+      case "dec64" -> TypeInfoFactory.getDecimalTypeInfo(15, 3);
+      default -> TypeInfoFactory.intTypeInfo;
     };
   }
 
@@ -1837,15 +1837,15 @@ public class VectorizedColumnReaderTestBase {
           : new DecimalColumnVector(size, d.getPrecision(), d.getScale());
     }
     return switch (((PrimitiveTypeInfo) hiveType).getPrimitiveCategory()) {
-    case FLOAT, DOUBLE -> new DoubleColumnVector(size);
-    case STRING, CHAR, VARCHAR, BINARY -> {
-      BytesColumnVector bytes = new BytesColumnVector(size);
-      bytes.init();
-      yield bytes;
-    }
-    case DATE -> new DateColumnVector(size);
-    case TIMESTAMP -> new TimestampColumnVector(size);
-    default -> new LongColumnVector(size);
+      case FLOAT, DOUBLE -> new DoubleColumnVector(size);
+      case STRING, CHAR, VARCHAR, BINARY -> {
+        BytesColumnVector bytes = new BytesColumnVector(size);
+        bytes.init();
+        yield bytes;
+      }
+      case DATE -> new DateColumnVector(size);
+      case TIMESTAMP -> new TimestampColumnVector(size);
+      default -> new LongColumnVector(size);
     };
   }
 
