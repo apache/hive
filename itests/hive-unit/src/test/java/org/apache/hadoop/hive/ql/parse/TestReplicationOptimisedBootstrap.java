@@ -27,8 +27,14 @@ import org.apache.hadoop.fs.QuotaUsage;
 import org.apache.hadoop.hdfs.DistributedFileSystem;
 import org.apache.hadoop.hive.common.repl.ReplConst;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.metastore.ReplChangeManager;
+import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.AbortTxnsRequest;
+import org.apache.hadoop.hive.metastore.api.CompactionRequest;
+import org.apache.hadoop.hive.metastore.api.CompactionType;
+import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.api.Partition;
 import org.apache.hadoop.hive.metastore.api.TxnType;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.messaging.json.gzip.GzipJSONMessageEncoder;
@@ -61,6 +67,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+import static org.apache.hadoop.hive.ql.TxnCommandsBaseForTests.runCleaner;
+import static org.apache.hadoop.hive.ql.TxnCommandsBaseForTests.runWorker;
 
 import static org.apache.hadoop.hdfs.protocol.HdfsConstants.QUOTA_DONT_SET;
 import static org.apache.hadoop.hdfs.protocol.HdfsConstants.QUOTA_RESET;
@@ -1508,6 +1518,227 @@ public class TestReplicationOptimisedBootstrap extends BaseReplicationScenariosA
 
     assertFalse(primary.getDatabase(primaryDbName).getParameters().containsKey(REPL_FAILOVER_ENDPOINT));
     assertFalse(replica.getDatabase(replicatedDbName).getParameters().containsKey(REPL_FAILOVER_ENDPOINT));
+  }
+
+  private void runMajorCompactionAndClean(WarehouseInstance wh, String dbName, String tableName, String partName)
+      throws Exception {
+    HiveConf whConf = new HiveConf(wh.getConf());
+    TxnStore whTxnHandler = TxnUtils.getTxnStore(whConf);
+    CompactionRequest rqst = new CompactionRequest(dbName, tableName, CompactionType.MAJOR);
+    if (partName != null) {
+      rqst.setPartitionname(partName);
+    }
+    whTxnHandler.compact(rqst);
+    whConf.setBoolVar(HiveConf.ConfVars.COMPACTOR_CRUD_QUERY_BASED, false);
+    whConf.setTimeVar(HiveConf.ConfVars.HIVE_COMPACTOR_CLEANER_RETENTION_TIME, 0, TimeUnit.SECONDS);
+    runWorker(whConf);
+    runCleaner(whConf);
+  }
+
+  private void assertTableHasOnlyCompactedBase(WarehouseInstance wh, String dbName, String tableName,
+      String partName) throws Exception {
+    Path targetLoc;
+    if (partName == null) {
+      targetLoc = new Path(wh.getTable(dbName, tableName).getSd().getLocation());
+    } else {
+      Map<String, String> partSpec = Warehouse.makeSpecFromName(partName);
+      Partition part = wh.getPartition(dbName, tableName, new ArrayList<>(partSpec.values()));
+      targetLoc = new Path(part.getSd().getLocation());
+    }
+    FileSystem fs = targetLoc.getFileSystem(wh.getConf());
+    FileStatus[] statuses = fs.listStatus(targetLoc, EximUtil.getDirectoryFilter(fs));
+    boolean hasBase = false;
+    for (FileStatus status : statuses) {
+      String name = status.getPath().getName();
+      assertFalse(name.startsWith("delta_") || name.startsWith("delete_delta_"));
+      if (name.startsWith("base_")) {
+        hasBase = true;
+      }
+    }
+    assertTrue(hasBase);
+  }
+
+  private void setupAcidFailoverBaseline(boolean plannedFailover) throws Throwable {
+    primary.run("use " + primaryDbName)
+        .run("create table t1 (id int) stored as orc tblproperties (\"transactional\"=\"true\")")
+        .run("insert into t1 values (1)")
+        .run("create table t2 (id int, val string) partitioned by (p string) stored as orc "
+            + "tblproperties (\"transactional\"=\"true\")")
+        .run("insert into t2 partition (p='p1') values (10, 'init_a'), (20, 'init_b')")
+        .dump(primaryDbName);
+    replica.load(replicatedDbName, primaryDbName);
+
+    List<String> configs = plannedFailover
+        ? Arrays.asList("'" + HiveConf.ConfVars.HIVE_REPL_FAILOVER_START + "'='true'")
+        : new ArrayList<>();
+    primary.run("use " + primaryDbName)
+        .run("insert into t1 values (2), (3)")
+        .dump(primaryDbName, configs);
+    replica.load(replicatedDbName, primaryDbName, configs);
+  }
+
+  // Planned failover promotion sets repl.source.for so compaction/cleaning before reverse dump #1 recycles deltas.
+  @Test
+  public void testPlannedFailoverAcidCompactionBeforeFirstReverseDump() throws Throwable {
+    setupAcidFailoverBaseline(true);
+
+    Database promotedDb = replica.getDatabase(replicatedDbName);
+    assertTrue(MetaStoreUtils.isDbBeingPlannedFailedOverAtEndpoint(promotedDb,
+        MetaStoreUtils.FailoverEndpoint.TARGET));
+    assertTrue(ReplChangeManager.isSourceOfReplication(promotedDb));
+
+    replica.run("use " + replicatedDbName)
+        .run("insert into t1 values (4)")
+        .run("insert into t1 values (5)");
+
+    runMajorCompactionAndClean(replica, replicatedDbName, "t1", null);
+    assertTableHasOnlyCompactedBase(replica, replicatedDbName, "t1", null);
+
+    WarehouseInstance.Tuple reverseDump1 = replica.dump(replicatedDbName);
+    FileSystem fs = new Path(reverseDump1.dumpLocation).getFileSystem(conf);
+    assertTrue(fs.exists(new Path(reverseDump1.dumpLocation, EVENT_ACK_FILE)));
+
+    primary.load(primaryDbName, replicatedDbName);
+    assertTrue(getTablesFromTableDiffFile(new Path(reverseDump1.dumpLocation), conf).isEmpty());
+
+    replica.dump(replicatedDbName);
+    primary.load(primaryDbName, replicatedDbName);
+
+    primary.run("use " + primaryDbName)
+        .run("select id from t1 order by id")
+        .verifyResults(new String[]{"1", "2", "3", "4", "5"})
+        .run("select id, val from t2 order by id")
+        .verifyResults(new String[]{"10\tinit_a", "20\tinit_b"});
+
+    assertFalse(ReplChangeManager.isSourceOfReplication(primary.getDatabase(primaryDbName)));
+    assertTrue(ReplChangeManager.isSourceOfReplication(replica.getDatabase(replicatedDbName)));
+    assertFalse(primary.getDatabase(primaryDbName).getParameters().containsKey(REPL_FAILOVER_ENDPOINT));
+    assertFalse(replica.getDatabase(replicatedDbName).getParameters().containsKey(REPL_FAILOVER_ENDPOINT));
+  }
+
+  // Compaction and cleaning between reverse dump #1 and #2 still preserve deltas in CM for failback.
+  @Test
+  public void testPlannedFailoverAcidCompactionBetweenReverseDumps() throws Throwable {
+    setupAcidFailoverBaseline(true);
+
+    replica.run("use " + replicatedDbName)
+        .run("insert into t1 values (4)")
+        .run("insert into t1 values (5)")
+        .run("update t2 set val='upd_a' where id=10")
+        .run("delete from t2 where id=20")
+        .run("insert into t2 partition (p='p1') values (30, 'ins_c')");
+
+    WarehouseInstance.Tuple reverseDump1 = replica.dump(replicatedDbName);
+    FileSystem fs = new Path(reverseDump1.dumpLocation).getFileSystem(conf);
+    assertTrue(fs.exists(new Path(reverseDump1.dumpLocation, EVENT_ACK_FILE)));
+    assertTrue(ReplChangeManager.isSourceOfReplication(replica.getDatabase(replicatedDbName)));
+
+    runMajorCompactionAndClean(replica, replicatedDbName, "t1", null);
+    runMajorCompactionAndClean(replica, replicatedDbName, "t2", "p=p1");
+    assertTableHasOnlyCompactedBase(replica, replicatedDbName, "t1", null);
+    assertTableHasOnlyCompactedBase(replica, replicatedDbName, "t2", "p=p1");
+
+    primary.load(primaryDbName, replicatedDbName);
+    assertTrue(getTablesFromTableDiffFile(new Path(reverseDump1.dumpLocation), conf).isEmpty());
+
+    replica.dump(replicatedDbName);
+    primary.load(primaryDbName, replicatedDbName);
+
+    primary.run("use " + primaryDbName)
+        .run("select id from t1 order by id")
+        .verifyResults(new String[]{"1", "2", "3", "4", "5"})
+        .run("select val from t2 order by id")
+        .verifyResults(new String[]{"upd_a", "ins_c"});
+  }
+
+  // Unplanned failover sets repl.source.for during reverse dump #1 (PreOptimizedBootstrap).
+  @Test
+  public void testUnplannedFailoverAcidCompactionAfterFirstReverseDump() throws Throwable {
+    setupAcidFailoverBaseline(false);
+    assertFalse(ReplChangeManager.isSourceOfReplication(replica.getDatabase(replicatedDbName)));
+
+    replica.run("use " + replicatedDbName)
+        .run("insert into t1 values (4)")
+        .run("insert into t1 values (5)");
+
+    WarehouseInstance.Tuple reverseDump1 = replica.dump(replicatedDbName);
+    FileSystem fs = new Path(reverseDump1.dumpLocation).getFileSystem(conf);
+    assertTrue(fs.exists(new Path(reverseDump1.dumpLocation, EVENT_ACK_FILE)));
+    assertTrue(ReplChangeManager.isSourceOfReplication(replica.getDatabase(replicatedDbName)));
+
+    runMajorCompactionAndClean(replica, replicatedDbName, "t1", null);
+    assertTableHasOnlyCompactedBase(replica, replicatedDbName, "t1", null);
+
+    primary.load(primaryDbName, replicatedDbName);
+    assertTrue(getTablesFromTableDiffFile(new Path(reverseDump1.dumpLocation), conf).isEmpty());
+
+    replica.dump(replicatedDbName);
+    primary.load(primaryDbName, replicatedDbName);
+
+    primary.run("use " + primaryDbName)
+        .run("select id from t1 order by id")
+        .verifyResults(new String[]{"1", "2", "3", "4", "5"});
+    assertFalse(ReplChangeManager.isSourceOfReplication(primary.getDatabase(primaryDbName)));
+    assertTrue(ReplChangeManager.isSourceOfReplication(replica.getDatabase(replicatedDbName)));
+  }
+
+  // Rolling back planned failover clears repl.source.for alongside repl.failover.endpoint on the target.
+  @Test
+  public void testPlannedFailoverRollbackClearsSourceOfReplication() throws Throwable {
+    setupAcidFailoverBaseline(true);
+
+    Database promotedDb = replica.getDatabase(replicatedDbName);
+    assertTrue(MetaStoreUtils.isDbBeingPlannedFailedOverAtEndpoint(promotedDb,
+        MetaStoreUtils.FailoverEndpoint.TARGET));
+    assertTrue(ReplChangeManager.isSourceOfReplication(promotedDb));
+
+    primary.run("use " + primaryDbName)
+        .run("insert into t1 values (4)")
+        .dump(primaryDbName);
+    replica.load(replicatedDbName, primaryDbName);
+
+    Database rolledBackDb = replica.getDatabase(replicatedDbName);
+    assertFalse(MetaStoreUtils.isDbBeingPlannedFailedOver(rolledBackDb));
+    assertFalse(ReplChangeManager.isSourceOfReplication(rolledBackDb));
+    replica.run("use " + replicatedDbName)
+        .run("select id from t1 order by id")
+        .verifyResults(new String[]{"1", "2", "3", "4"});
+  }
+
+  // Combined failback and immediate failover must not remove SOURCE_OF_REPLICATION set by failover-start.
+  @Test
+  public void testFailbackWithImmediateFailoverPreservesSourceOfReplication() throws Throwable {
+    setupAcidFailoverBaseline(true);
+    List<String> failoverConfigs = Arrays.asList("'" + HiveConf.ConfVars.HIVE_REPL_FAILOVER_START + "'='true'");
+
+    replica.run("use " + replicatedDbName)
+        .run("insert into t1 values (4)");
+    replica.dump(replicatedDbName, failoverConfigs);
+    primary.load(primaryDbName, replicatedDbName, failoverConfigs);
+    replica.dump(replicatedDbName, failoverConfigs);
+    primary.load(primaryDbName, replicatedDbName, failoverConfigs);
+
+    Database primaryAsNewSource = primary.getDatabase(primaryDbName);
+    assertTrue(MetaStoreUtils.isDbBeingPlannedFailedOverAtEndpoint(primaryAsNewSource,
+        MetaStoreUtils.FailoverEndpoint.TARGET));
+    assertTrue(ReplChangeManager.isSourceOfReplication(primaryAsNewSource));
+    assertTrue(MetaStoreUtils.isDbBeingPlannedFailedOverAtEndpoint(replica.getDatabase(replicatedDbName),
+        MetaStoreUtils.FailoverEndpoint.SOURCE));
+
+    primary.run("use " + primaryDbName)
+        .run("insert into t1 values (5)")
+        .run("insert into t1 values (6)");
+    runMajorCompactionAndClean(primary, primaryDbName, "t1", null);
+    assertTableHasOnlyCompactedBase(primary, primaryDbName, "t1", null);
+
+    primary.dump(primaryDbName);
+    replica.load(replicatedDbName, primaryDbName);
+    primary.dump(primaryDbName);
+    replica.load(replicatedDbName, primaryDbName);
+
+    replica.run("use " + replicatedDbName)
+        .run("select id from t1 order by id")
+        .verifyResults(new String[]{"1", "2", "3", "4", "5", "6"});
   }
 
   private void verifyReplicationMetricsStatistics(Map<String, String> dbParams, int expectedFailbackCount, int expectedFailoverCount, String expectedFailoverType) {

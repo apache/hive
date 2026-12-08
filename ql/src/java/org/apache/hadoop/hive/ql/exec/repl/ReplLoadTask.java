@@ -40,6 +40,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.common.repl.ReplScope;
+import org.apache.hadoop.hive.conf.Constants;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.TableType;
@@ -633,6 +634,14 @@ public class ReplLoadTask extends Task<ReplLoadWork> implements Serializable {
               LOG.info("Replication Metrics: Setting replication metrics failover count for database: {} to: {} ", db.getName(), failoverCount);
               params.put(ReplConst.REPL_METRICS_FAILOVER_COUNT, Integer.toString(failoverCount));
 
+              // Enable CM on the promoted target before the first reverse dump runs.
+              if (!ReplChangeManager.isSourceOfReplication(db)) {
+                String fallback = "default_"
+                    + (getQueryState() != null ? getQueryState().getQueryString() : work.getTargetDatabase());
+                String value = conf.get(Constants.SCHEDULED_QUERY_SCHEDULENAME, fallback);
+                params.put(SOURCE_OF_REPLICATION, value);
+              }
+
               db.setParameters(params);
               getHive().alterDatabase(work.getTargetDatabase(), db);
             } catch (HiveException e) {
@@ -653,13 +662,13 @@ public class ReplLoadTask extends Task<ReplLoadWork> implements Serializable {
               HashMap<String, String> params = new HashMap<>(db.getParameters());
               LOG.debug("Database {} properties before removal {}", work.getTargetDatabase(), params);
               params.remove(REPL_RESUME_STARTED_AFTER_FAILOVER);
-              params.remove(SOURCE_OF_REPLICATION);
+              // Preserve SOURCE_OF_REPLICATION if failover-start also promoted this DB in the same load.
               if (!work.shouldFailover()) {
+                params.remove(SOURCE_OF_REPLICATION);
                 params.remove(REPL_FAILOVER_ENDPOINT);
+                LOG.info("Removed {} property from database {} after successful optimised bootstrap load.",
+                    SOURCE_OF_REPLICATION, work.getTargetDatabase());
               }
-
-              LOG.info("Removed {} property from database {} after successful optimised bootstrap load.",
-                  SOURCE_OF_REPLICATION, work.getTargetDatabase());
 
               int failbackCount = 1 + NumberUtils.toInt(params.getOrDefault(ReplConst.REPL_METRICS_FAILBACK_COUNT, "0"), 0);
               LOG.info("Replication Metrics: Setting replication metrics failback count for database: {} to: {} ", db.getName(), failbackCount);
@@ -883,6 +892,10 @@ public class ReplLoadTask extends Task<ReplLoadWork> implements Serializable {
     }
     if (!work.shouldFailover() && MetaStoreUtils.isDbBeingPlannedFailedOver(targetDb)) {
       props.put(ReplConst.REPL_FAILOVER_ENDPOINT, "");
+      // Clear repl.source.for set during planned failover promotion if failover was rolled back.
+      if (ReplChangeManager.isSourceOfReplication(targetDb)) {
+        props.put(SOURCE_OF_REPLICATION, "");
+      }
     }
     if (!props.isEmpty()) {
       // TODO catalog. Need to double check the actual catalog here. Depend on HIVE-29278
