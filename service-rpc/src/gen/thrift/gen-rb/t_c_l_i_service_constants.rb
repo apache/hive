@@ -76,3 +76,5 @@ CHARACTER_MAXIMUM_LENGTH = %q"characterMaximumLength"
 PRECISION = %q"precision"
 
 SCALE = %q"scale"
+
+CRS = %q"crs"

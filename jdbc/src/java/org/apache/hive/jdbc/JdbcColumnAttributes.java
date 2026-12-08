@@ -22,6 +22,7 @@ package org.apache.hive.jdbc;
 class JdbcColumnAttributes {
   public int precision = 0;
   public int scale = 0;
+  public String crs = null;
 
   public JdbcColumnAttributes() {
   }
@@ -29,6 +30,10 @@ class JdbcColumnAttributes {
   public JdbcColumnAttributes(int precision, int scale) {
     this.precision = precision;
     this.scale = scale;
+  }
+
+  public JdbcColumnAttributes(String crs) {
+    this.crs = crs;
   }
 
   @Override

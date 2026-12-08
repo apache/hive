@@ -265,6 +265,12 @@ public class HiveQueryResultSet extends HiveBaseResultSet {
           ret = new JdbcColumnAttributes(prec == null ? HiveDecimal.USER_DEFAULT_PRECISION : prec.getI32Value(),
               scale == null ? HiveDecimal.USER_DEFAULT_SCALE : scale.getI32Value());
           break;
+        case GEOMETRY_TYPE:
+          TTypeQualifierValue crs = tq.getQualifiers().get(TCLIServiceConstants.CRS);
+          if (crs != null) {
+            ret = new JdbcColumnAttributes(crs.getStringValue());
+          }
+          break;
         default:
           break;
       }
