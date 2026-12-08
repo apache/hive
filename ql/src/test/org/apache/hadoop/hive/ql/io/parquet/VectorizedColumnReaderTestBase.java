@@ -2355,6 +2355,44 @@ public class VectorizedColumnReaderTestBase {
     }
   }
 
+  /**
+   * A decimal64 read narrower than the file NULLs the values beyond the Hive precision even when every one of them is
+   * on the positive side: in a slice without NULLs (a) and in one with NULLs (b).
+   */
+  protected void assertDecimal64PositiveOverflowRead() throws IOException {
+    MessageType fileSchema = parseMessageType(
+        "message m { required int64 a (DECIMAL(10,2)); optional int64 b (DECIMAL(10,2)); }");
+    Path path = new Path(System.getProperty("java.io.tmpdir"), "testDecimal64PositiveOverflow");
+    path.getFileSystem(conf).delete(path, false);
+    try (ParquetWriter<Group> writer = ExampleParquetWriter.builder(path).withConf(conf).withType(fileSchema)
+        .withDictionaryEncoding(false).build()) {
+      SimpleGroupFactory f = new SimpleGroupFactory(fileSchema);
+      for (int r = 0; r < 100; r++) {
+        long v = r % 2 == 0 ? 99_999L : 100_000L;
+        Group g = f.newGroup().append("a", v);
+        if (r % 3 != 0) {
+          g.append("b", v);
+        }
+        writer.write(g);
+      }
+    }
+    try {
+      DecimalTypeInfo narrow = TypeInfoFactory.getDecimalTypeInfo(5, 2);
+      for (String column : new String[] {"a", "b"}) {
+        Batch batch = readColumn(path, column, narrow, true, 100, false).get(0);
+        for (int r = 0; r < 100; r++) {
+          boolean expectNull = r % 2 == 1 || ("b".equals(column) && r % 3 == 0);
+          assertEquals(column + " row " + r + " is NULL", expectNull, batch.isNull()[r]);
+          if (!expectNull) {
+            assertEquals(column + " row " + r, 99_999L, batch.longs()[r]);
+          }
+        }
+      }
+    } finally {
+      path.getFileSystem(conf).delete(path, false);
+    }
+  }
+
   /** A repeated column read as a Hive primitive fails, rather than read its repetition levels as definition levels. */
   protected void assertRepeatedColumnRejected() {
     PrimitiveType type = Types.repeated(PrimitiveTypeName.INT32).named("x");

@@ -152,50 +152,31 @@ final class VectorizedRleValuesReader {
   }
 
   /**
-   * Decode the next {@code n} values into {@code out[offset .. offset + n)}.
+   * Decode the next {@code n} values into {@code out[offset .. offset + n)}. Each step takes one source: the rest of
+   * the buffered group, a run header, an RLE run, the whole groups of a bit-packed run, or its next group, buffered
+   * when fewer than 8 values are left.
    */
   void readIntegers(int n, int[] out, int offset) {
-    while (n > 0) {
+    int end = offset + n;
+    while (offset < end) {
+      int left = end - offset;
+      int k = 0;
       if (groupLeft > 0) {
-        int k = Math.min(n, groupLeft);
+        k = Math.min(left, groupLeft);
         System.arraycopy(group, 8 - groupLeft, out, offset, k);
         groupLeft -= k;
-        offset += k;
-        n -= k;
-        continue;
-      }
-      if (runLeft == 0) {
+      } else if (runLeft == 0) {
         readRunHeader();
-        continue;
-      }
-      int k = Math.min(n, runLeft);
-      if (!bitPacked) {
+      } else if (!bitPacked) {
+        k = Math.min(left, runLeft);
         Arrays.fill(out, offset, offset + k, rleValue);
         runLeft -= k;
-        offset += k;
-        n -= k;
-        continue;
+      } else if (left >= 8) {
+        k = unpackGroups(out, offset, Math.min(left, runLeft) >>> 3);
+      } else {
+        bufferGroup();
       }
-      int whole = k & ~7;
-      // Groups whose 8-byte loads stay inside the stream unpack a word per value; the rest byte-wise.
-      int wordGroups = bitWidth == 0 ? 0
-          : Math.clamp((limit - pos - Long.BYTES) / bitWidth, 0, whole >>> 3);
-      unpackWords(out, offset, wordGroups);
-      for (int i = wordGroups * 8; i < whole; i += 8) {
-        unpack(out, offset + i);
-      }
-      runLeft -= whole;
-      offset += whole;
-      n -= whole;
-      k -= whole;
-      if (k > 0) {
-        unpack(group, 0);
-        runLeft -= 8;
-        System.arraycopy(group, 0, out, offset, k);
-        groupLeft = 8 - k;
-        offset += k;
-        n -= k;
-      }
+      offset += k;
     }
   }
 
@@ -244,12 +225,29 @@ final class VectorizedRleValuesReader {
       n -= bytes * 8;
       if (bytes * 8 < k) {
         // A partial or truncated last group goes through the group buffer.
-        unpack(group, 0);
-        runLeft -= 8;
-        groupLeft = 8;
+        bufferGroup();
       }
     }
     return nulls;
+  }
+
+  /** Unpack {@code groups} whole groups of the bit-packed run into {@code out[offset ..)}; returns the value count. */
+  private int unpackGroups(int[] out, int offset, int groups) {
+    // Groups whose 8-byte loads stay inside the stream unpack a word per value; the rest byte-wise.
+    int wordGroups = bitWidth == 0 ? 0 : Math.clamp((limit - pos - Long.BYTES) / bitWidth, 0, groups);
+    unpackWords(out, offset, wordGroups);
+    for (int g = wordGroups; g < groups; g++) {
+      unpack(out, offset + g * 8);
+    }
+    runLeft -= groups * 8;
+    return groups * 8;
+  }
+
+  /** Unpack the next group of the bit-packed run into {@code group}, for a slice that ends inside it. */
+  private void bufferGroup() {
+    unpack(group, 0);
+    runLeft -= 8;
+    groupLeft = 8;
   }
 
   private void readRunHeader() {

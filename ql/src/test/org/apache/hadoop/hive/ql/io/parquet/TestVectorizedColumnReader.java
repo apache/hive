@@ -202,6 +202,11 @@ public class TestVectorizedColumnReader extends VectorizedColumnReaderTestBase {
   }
 
   @Test
+  public void testDecimal64PositiveOverflow() throws Exception {
+    assertDecimal64PositiveOverflowRead();
+  }
+
+  @Test
   public void testStructFieldNullsAtEveryLevel() throws Exception {
     assertStructFieldNullsAtEveryLevel(isDictionaryEncoding);
   }
