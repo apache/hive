@@ -113,6 +113,16 @@ public class MetadataLocator {
     }
   }
 
+  /**
+   * Whether the identifier names a metadata table of a valid base table (e.g. {@code db.table.snapshots}),
+   * following the same rule as the catalog: it is not itself a valid table identifier.
+   * @param identifier the identifier
+   * @return true if it is a metadata table identifier
+   */
+  public boolean isMetadataTableIdentifier(TableIdentifier identifier) {
+    return !catalog.isValidIdentifier(identifier) && isValidMetadataIdentifier(identifier);
+  }
+
   private boolean isValidMetadataIdentifier(TableIdentifier identifier) {
     return MetadataTableType.from(identifier.name()) != null
         && catalog.isValidIdentifier(TableIdentifier.of(identifier.namespace().levels()));
