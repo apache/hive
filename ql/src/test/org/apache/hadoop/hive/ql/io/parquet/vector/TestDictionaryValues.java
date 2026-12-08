@@ -54,12 +54,12 @@ public class TestDictionaryValues {
         Types.required(PrimitiveTypeName.INT96).named("ts"), TypeInfoFactory.stringTypeInfo);
 
     BytesColumnVector column = new BytesColumnVector(2);
-    values.decodeDictionaryIds(2, 2, 0, column, new int[] { 0, 2 });
+    values.decodeDictionaryIds(2, 2, 0, column, new int[] {0, 2});
     assertArrayEquals(bytes("a"), row(column, 0));
     assertArrayEquals(bytes("c"), row(column, 1));
 
     BytesColumnVector failing = new BytesColumnVector(1);
-    int[] badId = { 1 };
+    int[] badId = {1};
     assertSame(error, assertThrows(DateTimeException.class, () -> values.decodeDictionaryIds(1, 1, 0, failing, badId)));
   }
 

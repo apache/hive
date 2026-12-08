@@ -179,7 +179,7 @@ final class VectorizedRleValuesReader {
       int whole = k & ~7;
       // Groups whose 8-byte loads stay inside the stream unpack a word per value; the rest byte-wise.
       int wordGroups = bitWidth == 0 ? 0
-          : Math.min(whole >>> 3, Math.max(0, (limit - pos - Long.BYTES) / bitWidth));
+          : Math.clamp((limit - pos - Long.BYTES) / bitWidth, 0, whole >>> 3);
       unpackWords(out, offset, wordGroups);
       for (int i = wordGroups * 8; i < whole; i += 8) {
         unpack(out, offset + i);
@@ -232,7 +232,7 @@ final class VectorizedRleValuesReader {
         continue;
       }
       // A run cut short by the end of the stream decodes its missing bytes as zeros, as parquet-mr's decoder does.
-      int bytes = Math.min(k >>> 3, Math.max(0, limit - pos));
+      int bytes = Math.clamp(limit - pos, 0, k >>> 3);
       for (int end = pos + bytes; pos < end; pos++) {
         int b = buf.get(pos);
         for (int bit = 0; bit < 8; bit++, offset++) {
