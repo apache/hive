@@ -180,3 +180,43 @@ select p_long, o, a,
   sum(p_long) over(partition by p_long order by o) as s,
   lag(a, 1, p_long) over(partition by p_long order by o) as lag_p
 from vector_ptf_part_only_col order by p_long, o;
+
+-- Case 15: one query, three windows. Each PARTITION BY column is disjoint from its ORDER BY
+-- column, and the three windows share no columns, so each is its own operator.
+-- first_value is pure streaming and reads only p_pure from the batch it is given.
+-- ntile is group-aggregated streaming and reads only p_grp from the forwarded batch.
+-- sum is not streaming and reads only p_buf from the packed buffer.
+set hive.vectorized.ptf.max.memory.buffering.batch.count=25;
+set hive.vectorized.testing.reducer.batch.size=-1;
+
+create table vector_ptf_evaluator_kinds (
+  p_pure bigint,
+  o_pure int,
+  p_grp int,
+  o_grp int,
+  p_buf bigint,
+  o_buf int
+) stored as orc;
+
+insert into vector_ptf_evaluator_kinds values
+  (10, 1, 2, 1, 100, 1),
+  (10, 2, 2, 2, 100, 2),
+  (10, 3, 2, 3, 100, 3),
+  (20, 1, 3, 1, 200, 1),
+  (20, 2, 3, 2, 200, 2),
+  (20, 3, 3, 3, 200, 3);
+
+explain vectorization detail
+select p_pure, o_pure, p_grp, o_grp, p_buf, o_buf,
+  first_value(p_pure) over(partition by p_pure order by o_pure) as pure_s,
+  ntile(p_grp) over(partition by p_grp order by o_grp) as grp_s,
+  sum(p_buf) over(partition by p_buf order by o_buf) as buf_s
+from vector_ptf_evaluator_kinds
+order by p_pure, o_pure, p_grp, o_grp, p_buf, o_buf;
+
+select p_pure, o_pure, p_grp, o_grp, p_buf, o_buf,
+  first_value(p_pure) over(partition by p_pure order by o_pure) as pure_s,
+  ntile(p_grp) over(partition by p_grp order by o_grp) as grp_s,
+  sum(p_buf) over(partition by p_buf order by o_buf) as buf_s
+from vector_ptf_evaluator_kinds
+order by p_pure, o_pure, p_grp, o_grp, p_buf, o_buf;
