@@ -23,7 +23,6 @@ import org.apache.calcite.jdbc.JavaTypeFactoryImpl;
 import org.apache.calcite.rel.type.RelDataType;
 import org.apache.calcite.rel.type.RelDataTypeFactory;
 import org.apache.calcite.rex.RexBuilder;
-import org.apache.calcite.rex.RexLiteral;
 import org.apache.calcite.rex.RexNode;
 import org.apache.calcite.sql.SqlBinaryOperator;
 import org.apache.calcite.sql.fun.SqlStdOperatorTable;
@@ -36,7 +35,6 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 
 public class TestHiveRexExecutor {
 
@@ -54,23 +52,21 @@ public class TestHiveRexExecutor {
 
   @Test
   public void testReduceAndWithDuplicateConstantOperands() {
-    assertSpecifiedOperatorWithDuplicateConstantOperands(SqlStdOperatorTable.AND);
+    assertReduce(SqlStdOperatorTable.AND);
   }
 
   @Test
   public void testReduceOrWithDuplicateConstantOperands() {
-    assertSpecifiedOperatorWithDuplicateConstantOperands(SqlStdOperatorTable.OR);
+    assertReduce(SqlStdOperatorTable.OR);
   }
 
-  private void assertSpecifiedOperatorWithDuplicateConstantOperands(SqlBinaryOperator operator) {
+  private void assertReduce(SqlBinaryOperator operator) {
     RexNode eq = equalsCall(intLiteral(1), intLiteral(1));
     RexNode and = rexBuilder.makeCall(operator, eq, eq);
     List<RexNode> reduced = new ArrayList<>();
 
     new HiveRexExecutorImpl().reduce(rexBuilder, Collections.singletonList(and), reduced);
 
-    assertEquals(1, reduced.size());
-    assertTrue(reduced.get(0) instanceof RexLiteral);
-    assertEquals(Boolean.TRUE, ((RexLiteral) reduced.get(0)).getValueAs(Boolean.class));
+    assertEquals("[true]", reduced.toString());
   }
 }
