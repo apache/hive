@@ -220,3 +220,73 @@ select p_pure, o_pure, p_grp, o_grp, p_buf, o_buf,
   sum(p_buf) over(partition by p_buf order by o_buf) as buf_s
 from vector_ptf_evaluator_kinds
 order by p_pure, o_pure, p_grp, o_grp, p_buf, o_buf;
+
+-- Same SELECT results with vectorized execution disabled. Explains are omitted.
+set hive.vectorized.execution.enabled=false;
+
+select key, sum(c_float) over(partition by c_float order by c_float) as s
+from cbo_t1 order by key, s;
+
+select key, sum(c_float) over(partition by c_float, key order by c_float, value) as s
+from cbo_t1 order by key, s;
+
+select key, sum(c_float) over(partition by c_float order by key) as s
+from cbo_t1 order by key, s;
+
+select key, sum(c_float + 1) over(partition by c_float order by key) as s
+from cbo_t1 order by key, s;
+
+select key, sum(c_float) over(partition by c_float + 1 order by key) as s
+from cbo_t1 order by key, s;
+
+select key, sum(c_int) over(partition by c_int order by key) as s
+from cbo_t1 order by key, s;
+
+select p_dec, o, sum(p_dec) over(partition by p_dec order by o) as s
+from vector_ptf_part_only_col order by p_dec, o;
+
+select p_str, o,
+  count(p_str) over(partition by p_str order by o) as c,
+  count(distinct p_str) over(partition by p_str order by o) as cd
+from vector_ptf_part_only_col order by p_str, o;
+
+select p_long, o,
+  avg(p_long) over(partition by p_long order by o) as a,
+  count(p_long) over(partition by p_long order by o) as c,
+  min(p_long) over(partition by p_long order by o) as mn,
+  max(p_long) over(partition by p_long order by o) as mx,
+  first_value(p_long) over(partition by p_long order by o) as fv,
+  last_value(p_long) over(partition by p_long order by o) as lv
+from vector_ptf_part_only_col order by p_long, o;
+
+select p_long, o, a,
+  lag(a, 1, p_long) over(partition by p_long order by o) as lag_p,
+  lead(a, 1, p_long) over(partition by p_long order by o) as lead_p
+from vector_ptf_part_only_col order by p_long, o;
+
+select p1, p2, o, a,
+  lag(p1, 1, a) over(partition by p1, p2 order by o) as lag_p,
+  lead(p1, 1, a) over(partition by p1, p2 order by o) as lead_p
+from vector_ptf_part_only_lead_lag order by p1, o;
+
+select p1, p2, o,
+  lag(p1, 1, p2) over(partition by p1, p2 order by o) as lag_p,
+  lead(p1, 1, p2) over(partition by p1, p2 order by o) as lead_p
+from vector_ptf_part_only_lead_lag order by p1, o;
+
+select p_long, o, a,
+  sum(p_long) over(partition by p_long order by o rows between unbounded preceding and current row) as s,
+  lag(a, 1, 0) over(partition by p_long order by o) as lag_a
+from vector_ptf_part_only_col order by p_long, o;
+
+select p_long, o, a,
+  sum(p_long) over(partition by p_long order by o) as s,
+  lag(a, 1, p_long) over(partition by p_long order by o) as lag_p
+from vector_ptf_part_only_col order by p_long, o;
+
+select p_pure, o_pure, p_grp, o_grp, p_buf, o_buf,
+  first_value(p_pure) over(partition by p_pure order by o_pure) as pure_s,
+  ntile(p_grp) over(partition by p_grp order by o_grp) as grp_s,
+  sum(p_buf) over(partition by p_buf order by o_buf) as buf_s
+from vector_ptf_evaluator_kinds
+order by p_pure, o_pure, p_grp, o_grp, p_buf, o_buf;
