@@ -437,14 +437,14 @@ public class VectorPTFOperator extends Operator<PTFDesc>
      * If we have more than one group key batch, we will buffer their contents.
      * Partition columns that are also ORDER BY columns are covered by (1). A partition-only
      * column (PARTITION BY but not ORDER BY) is constant within the partition and is normally
-     * omitted from the buffer. We add it under (5) when a window evaluator's argument column
-     * (inputColumnNum) is such a partition-only column.
+     * omitted from the buffer. We add it under (5) when an evaluator reads it: the argument
+     * column, or a lead/lag default column.
      * We buffer:
      * 1. order columns
      * 2. the non-key input columns
      * 3. any streaming columns that will already have their output values
      * 4. scratch columns holding the results of evaluator input expressions
-     * 5. partition-only columns referenced by an evaluator argument
+     * 5. partition-only columns an evaluator reads, including a lead/lag default column
      */
     final int[] bufferedScratchIndices = getEvaluatorInputScratchIndices();
     final int[] partitionOnlyInputColumns = getPartitionOnlyEvaluatorColumns(bufferedScratchIndices);
@@ -528,7 +528,7 @@ public class VectorPTFOperator extends Operator<PTFDesc>
         .collect(Collectors.toCollection(HashSet::new));
 
     return Arrays.stream(evaluators)
-        .mapToInt(evaluator -> evaluator.inputColumnNum)
+        .flatMapToInt(VectorPTFEvaluatorBase::getBufferedInputColumns)
         .filter(partitionOnlyColumns::contains)
         .filter(alreadyBuffered::add)
         .toArray();

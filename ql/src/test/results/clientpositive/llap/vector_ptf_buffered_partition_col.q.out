@@ -2240,12 +2240,12 @@ from vector_ptf_part_only_col order by p_long, o
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@vector_ptf_part_only_col
 #### A masked pattern was here ####
-10	1	100	1	200
+10	1	100	10	200
 10	2	200	100	300
-10	3	300	200	3
-20	1	600	1	400
+10	3	300	200	10
+20	1	600	20	400
 20	4	400	600	500
-20	5	500	400	5
+20	5	500	400	20
 PREHOOK: query: create table vector_ptf_part_only_lead_lag(p1 bigint, p2 bigint, o int, a bigint) stored as orc
 PREHOOK: type: CREATETABLE
 PREHOOK: Output: database:default
@@ -2708,12 +2708,12 @@ from vector_ptf_part_only_lead_lag order by p1, o
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@vector_ptf_part_only_lead_lag
 #### A masked pattern was here ####
-10	100	1	10	10
+10	100	1	100	10
 10	100	2	10	10
-10	100	3	10	10
-20	200	1	20	20
+10	100	3	10	100
+20	200	1	200	20
 20	200	4	20	20
-20	200	5	20	20
+20	200	5	20	200
 PREHOOK: query: explain vectorization detail
 select p_long, o, a,
   sum(p_long) over(partition by p_long order by o rows between unbounded preceding and current row) as s,

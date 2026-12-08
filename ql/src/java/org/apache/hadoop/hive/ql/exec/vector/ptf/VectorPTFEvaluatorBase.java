@@ -20,6 +20,7 @@
 package org.apache.hadoop.hive.ql.exec.vector.ptf;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector.Type;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
@@ -195,6 +196,14 @@ public abstract class VectorPTFEvaluatorBase {
    */
   public boolean isCacheableForRange() {
     return true;
+  }
+
+  /**
+   * Columns this evaluator reads from buffered batches. {@code -1} means the evaluator has no such
+   * column.
+   */
+  public IntStream getBufferedInputColumns() {
+    return IntStream.of(inputColumnNum);
   }
 
   /**

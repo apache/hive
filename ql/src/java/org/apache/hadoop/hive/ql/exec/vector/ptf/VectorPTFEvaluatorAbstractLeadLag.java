@@ -26,8 +26,6 @@ import org.apache.hadoop.hive.ql.exec.vector.ColumnVector.Type;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.ConstantVectorExpression;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.IdentityExpression;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.VectorExpression;
-import org.apache.hadoop.hive.ql.exec.vector.ptf.VectorPTFEvaluatorBase;
-import org.apache.hadoop.hive.ql.exec.vector.ptf.VectorPTFGroupBatches;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.ql.plan.ptf.WindowFrameDef;
 import org.apache.hadoop.hive.ql.udf.ptf.Range;
@@ -113,6 +111,14 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
   @Override
   public boolean isCacheableForRange() {
     return false;
+  }
+
+  @Override
+  public IntStream getBufferedInputColumns() {
+    if (defaultValueColumn < 0) {
+      return super.getBufferedInputColumns();
+    }
+    return IntStream.of(inputColumnNum, defaultValueColumn);
   }
 
   @Override
