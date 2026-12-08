@@ -153,30 +153,42 @@ final class VectorizedRleValuesReader {
 
   /**
    * Decode the next {@code n} values into {@code out[offset .. offset + n)}. Each step takes one source: the rest of
-   * the buffered group, a run header, an RLE run, the whole groups of a bit-packed run, or its next group, buffered
-   * when fewer than 8 values are left.
+   * the buffered group, an RLE run, or the whole groups of a bit-packed run; {@link #refill} first starts the next run
+   * or buffers a group the slice ends inside.
    */
   void readIntegers(int n, int[] out, int offset) {
     int end = offset + n;
     while (offset < end) {
       int left = end - offset;
-      int k = 0;
+      if (groupLeft == 0) {
+        refill(left);
+      }
+      int k;
       if (groupLeft > 0) {
         k = Math.min(left, groupLeft);
         System.arraycopy(group, 8 - groupLeft, out, offset, k);
         groupLeft -= k;
-      } else if (runLeft == 0) {
-        readRunHeader();
       } else if (!bitPacked) {
         k = Math.min(left, runLeft);
         Arrays.fill(out, offset, offset + k, rleValue);
         runLeft -= k;
-      } else if (left >= 8) {
-        k = unpackGroups(out, offset, Math.min(left, runLeft) >>> 3);
       } else {
-        bufferGroup();
+        k = unpackGroups(out, offset, Math.min(left, runLeft) >>> 3);
       }
       offset += k;
+    }
+  }
+
+  /**
+   * With no buffered values: read the next run header if the run is used up, then buffer the next group of a
+   * bit-packed run when the slice ends inside it.
+   */
+  private void refill(int left) {
+    if (runLeft == 0) {
+      readRunHeader();
+    }
+    if (bitPacked && left < 8 && runLeft > 0) {
+      bufferGroup();
     }
   }
 
@@ -185,48 +197,46 @@ final class VectorizedRleValuesReader {
    * {@code isNull[offset .. offset + n)}; returns how many are NULL. A bit-packed group is one byte.
    */
   private int readNulls(boolean[] isNull, int offset, int n) {
+    int end = offset + n;
     int nulls = 0;
-    while (n > 0) {
+    while (offset < end) {
+      int left = end - offset;
+      if (groupLeft == 0) {
+        refill(left);
+      }
+      int k;
       if (groupLeft > 0) {
-        int k = Math.min(n, groupLeft);
-        for (int i = 8 - groupLeft, end = i + k; i < end; i++, offset++) {
+        k = Math.min(left, groupLeft);
+        for (int i = 8 - groupLeft, j = offset; j < offset + k; i++, j++) {
           boolean nullValue = group[i] == 0;
-          isNull[offset] = nullValue;
+          isNull[j] = nullValue;
           nulls += nullValue ? 1 : 0;
         }
         groupLeft -= k;
-        n -= k;
-        continue;
-      }
-      if (runLeft == 0) {
-        readRunHeader();
-        continue;
-      }
-      int k = Math.min(n, runLeft);
-      if (!bitPacked) {
+      } else if (!bitPacked) {
+        k = Math.min(left, runLeft);
         boolean nullRun = rleValue == 0;
         Arrays.fill(isNull, offset, offset + k, nullRun);
         nulls += nullRun ? k : 0;
         runLeft -= k;
-        offset += k;
-        n -= k;
-        continue;
-      }
-      // A run cut short by the end of the stream decodes its missing bytes as zeros, as parquet-mr's decoder does.
-      int bytes = Math.clamp(limit - pos, 0, k >>> 3);
-      for (int end = pos + bytes; pos < end; pos++) {
-        int b = buf.get(pos);
-        for (int bit = 0; bit < 8; bit++, offset++) {
-          isNull[offset] = (b & (1 << bit)) == 0;
+      } else {
+        // A run cut short by the end of the stream decodes its missing bytes as zeros, as parquet-mr's decoder does.
+        int bytes = Math.clamp(limit - pos, 0, Math.min(left, runLeft) >>> 3);
+        for (int j = offset, stop = pos + bytes; pos < stop; pos++) {
+          int b = buf.get(pos);
+          for (int bit = 0; bit < 8; bit++, j++) {
+            isNull[j] = (b & (1 << bit)) == 0;
+          }
+          nulls += 8 - Integer.bitCount(b & 0xFF);
         }
-        nulls += 8 - Integer.bitCount(b & 0xFF);
+        k = bytes * 8;
+        runLeft -= k;
+        if (k == 0 && runLeft > 0) {
+          // A truncated last group goes through the group buffer.
+          bufferGroup();
+        }
       }
-      runLeft -= bytes * 8;
-      n -= bytes * 8;
-      if (bytes * 8 < k) {
-        // A partial or truncated last group goes through the group buffer.
-        bufferGroup();
-      }
+      offset += k;
     }
     return nulls;
   }
@@ -256,7 +266,7 @@ final class VectorizedRleValuesReader {
     if (bitPacked) {
       int groups = header >>> 1;
       if (groups > Integer.MAX_VALUE >>> 3) {
-        throw new ParquetDecodingException("bit-packed run of " + groups + " groups is too long");
+        throw runTooLong(groups);
       }
       runLeft = groups * 8;
     } else {
@@ -268,10 +278,15 @@ final class VectorizedRleValuesReader {
     }
   }
 
-  /** An unsigned LEB128 int, which takes at most 5 bytes. */
+  /** An unsigned LEB128 int, which takes at most 5 bytes; most run headers take one. */
   private int readUnsignedVarInt() {
-    int value = 0;
-    for (int shift = 0; shift <= 28; shift += 7) {
+    byte b = buf.get(pos++);
+    return b >= 0 ? b : readMultiByteVarInt(b & 0x7F);
+  }
+
+  /** The rest of a header longer than one byte, whose low 7 bits are {@code value}; kept out of the common path. */
+  private int readMultiByteVarInt(int value) {
+    for (int shift = 7; shift <= 28; shift += 7) {
       int b = buf.get(pos++);
       value |= (b & 0x7F) << shift;
       if ((b & 0x80) == 0) {
@@ -279,6 +294,11 @@ final class VectorizedRleValuesReader {
       }
     }
     throw new ParquetDecodingException("run header longer than 5 bytes");
+  }
+
+  /** Built out of line, so the header check stays small. */
+  private static ParquetDecodingException runTooLong(int groups) {
+    return new ParquetDecodingException("bit-packed run of " + groups + " groups is too long");
   }
 
   /** Unpack {@code groups} groups with one little-endian 8-byte load per value; see the class Javadoc for the bound. */
