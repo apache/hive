@@ -928,7 +928,8 @@ class DoublePrimitiveValueBoundaryScanner extends SinglePrimitiveValueBoundarySc
   @Override
   public boolean isEqualPrimitive(Double d1, Double d2) {
     if (d1 != null && d2 != null) {
-      return d1 == d2;
+      // Unbox so == compares the numbers. Double.equals treats NaN as equal and +0.0 as different from -0.0.
+      return d1.doubleValue() == d2.doubleValue();
     }
 
     return d1 == null && d2 == null; // True if both are null
