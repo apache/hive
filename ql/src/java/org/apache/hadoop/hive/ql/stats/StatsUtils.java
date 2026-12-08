@@ -706,12 +706,12 @@ public class StatsUtils {
           max = Math.max(max, value);
         }
       }
-      range = new Range(min, max);
+      range = min <= max ? new Range(min, max) : null;
     } else if (colTypeLowerCase.equals(serdeConstants.FLOAT_TYPE_NAME)
         || colTypeLowerCase.equals(serdeConstants.DOUBLE_TYPE_NAME)
         || colTypeLowerCase.startsWith(serdeConstants.DECIMAL_TYPE_NAME)) {
       double min = Double.MAX_VALUE;
-      double max = Double.MIN_VALUE;
+      double max = -Double.MAX_VALUE;
       for (Partition partition : partitions) {
         partVal = partition.getSpec().get(partColName);
         if (NumberUtils.isCreatable(partVal)) {
@@ -720,7 +720,7 @@ public class StatsUtils {
           max = Math.max(max, value);
         }
       }
-      range = new Range(min, max);
+      range = min <= max ? new Range(min, max) : null;
     } else {
       // Columns statistics for complex datatypes are not supported yet
       return null;
@@ -1031,10 +1031,10 @@ public class StatsUtils {
       cs.setRange(Long.MIN_VALUE, Long.MAX_VALUE);
     } else if (colTypeLowerCase.equals(serdeConstants.FLOAT_TYPE_NAME)) {
       cs.setAvgColLen(JavaDataModel.get().primitive1());
-      cs.setRange(Float.MIN_VALUE, Float.MAX_VALUE);
+      cs.setRange(-Float.MAX_VALUE, Float.MAX_VALUE);
     } else if (colTypeLowerCase.equals(serdeConstants.DOUBLE_TYPE_NAME)) {
       cs.setAvgColLen(JavaDataModel.get().primitive2());
-      cs.setRange(Double.MIN_VALUE, Double.MAX_VALUE);
+      cs.setRange(-Double.MAX_VALUE, Double.MAX_VALUE);
     } else if (colTypeLowerCase.equals(serdeConstants.STRING_TYPE_NAME)
         || colTypeLowerCase.startsWith(serdeConstants.BINARY_TYPE_NAME)
         || colTypeLowerCase.startsWith(serdeConstants.CHAR_TYPE_NAME)
@@ -1053,7 +1053,7 @@ public class StatsUtils {
       cs.setAvgColLen(JavaDataModel.get().lengthOfTimestamp());
     } else if (colTypeLowerCase.startsWith(serdeConstants.DECIMAL_TYPE_NAME)) {
       cs.setAvgColLen(JavaDataModel.get().lengthOfDecimal());
-      cs.setRange(Float.MIN_VALUE, Float.MAX_VALUE);
+      cs.setRange(-Float.MAX_VALUE, Float.MAX_VALUE);
     } else if (colTypeLowerCase.equals(serdeConstants.DATE_TYPE_NAME)) {
       cs.setAvgColLen(JavaDataModel.get().lengthOfDate());
       // epoch, days since epoch

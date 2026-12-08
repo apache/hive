@@ -52,6 +52,7 @@ import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPEqualOrLessThan;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPGreaterThan;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFOPLessThan;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hadoop.hive.ql.plan.AggregationDesc;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDAFEvaluator;
@@ -544,6 +545,36 @@ class TestStatsRulesProcFactory {
         stats, exprNodeDesc, STATS_PROC_CTX, Collections.emptyList(), null, values.length + numNulls);
 
     assertEquals(2, numRows);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("comparisonRowCountOnWidestRangeCases")
+  void testComparisonRowCountOnWidestRange(String name, PrimitiveTypeInfo type, Number min, Number max, Object zero)
+      throws SemanticException {
+    ColStatistics colStatistics = new ColStatistics(COL_NAME, type.getTypeName());
+    colStatistics.setRange(min, max);
+    Statistics stats = new Statistics(1000, 100, 100, 100);
+    stats.addToColumnStats(Collections.singletonList(colStatistics));
+    ExprNodeDesc column = new ExprNodeColumnDesc(type, COL_NAME, "table", false);
+    // STATS_PROC_CTX does not scale ranges
+    AnnotateStatsProcCtx ctx = spy(new AnnotateStatsProcCtx(null));
+    when(ctx.isUniformWithinRange()).thenReturn(true);
+
+    for (GenericUDF comparison : Arrays.asList(new GenericUDFOPLessThan(), new GenericUDFOPGreaterThan())) {
+      ExprNodeDesc predicate = new ExprNodeGenericFuncDesc(TypeInfoFactory.booleanTypeInfo,
+          comparison, Arrays.asList(column, new ExprNodeConstantDesc(type, zero)));
+      long numRows = new StatsRulesProcFactory.FilterStatsRule().evaluateExpression(
+          stats, predicate, ctx, Collections.emptyList(), null, 1000);
+
+      assertEquals(500, numRows);
+    }
+  }
+
+  private static Stream<Arguments> comparisonRowCountOnWidestRangeCases() {
+    return Stream.of(
+        Arguments.of("float", TypeInfoFactory.floatTypeInfo, -Float.MAX_VALUE, Float.MAX_VALUE, 0f),
+        Arguments.of("double", TypeInfoFactory.doubleTypeInfo, -Double.MAX_VALUE, Double.MAX_VALUE, 0d)
+    );
   }
 
   @Test
