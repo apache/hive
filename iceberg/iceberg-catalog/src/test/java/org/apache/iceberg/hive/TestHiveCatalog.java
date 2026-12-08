@@ -160,7 +160,6 @@ public class TestHiveCatalog extends CatalogTests<HiveCatalog> {
   @AfterEach
   public void cleanup() throws Exception {
     BeforeRenameListener.ACTION.set(null);
-    BeforeRenameListener.REMAINING_RUNS.set(0);
     HIVE_METASTORE_EXTENSION.metastore().reset();
   }
 
@@ -215,8 +214,8 @@ public class TestHiveCatalog extends CatalogTests<HiveCatalog> {
         .create();
     AtomicInteger concurrentCommitRuns = new AtomicInteger();
     AtomicReference<Long> concurrentSnapshotId = new AtomicReference<>();
-    BeforeRenameListener.REMAINING_RUNS.set(1);
     BeforeRenameListener.ACTION.set(() -> {
+      BeforeRenameListener.ACTION.set(null);
       Table table = catalog.loadTable(from);
       appendFile(table);
       concurrentSnapshotId.set(table.currentSnapshot().snapshotId());
@@ -243,7 +242,6 @@ public class TestHiveCatalog extends CatalogTests<HiveCatalog> {
 
     int maxAttempts = TableProperties.COMMIT_NUM_RETRIES_DEFAULT + 1;
     AtomicInteger concurrentCommitRuns = new AtomicInteger();
-    BeforeRenameListener.REMAINING_RUNS.set(Integer.MAX_VALUE);
     BeforeRenameListener.ACTION.set(() -> {
       appendFile(catalog.loadTable(from));
       concurrentCommitRuns.incrementAndGet();
@@ -1355,12 +1353,11 @@ public class TestHiveCatalog extends CatalogTests<HiveCatalog> {
   }
 
   /**
-   * Runs the registered action a configurable number of times on the HMS side of a rename, after the
+   * Runs the registered action on the HMS side of a rename, after the
    * renaming client read the table and before HMS applies the alter.
    */
   public static class BeforeRenameListener extends MetaStorePreEventListener {
     static final AtomicReference<Runnable> ACTION = new AtomicReference<>();
-    static final AtomicInteger REMAINING_RUNS = new AtomicInteger();
 
     public BeforeRenameListener(Configuration config) {
       super(config);
@@ -1375,11 +1372,9 @@ public class TestHiveCatalog extends CatalogTests<HiveCatalog> {
       if (event.getOldTable().getTableName().equalsIgnoreCase(event.getNewTable().getTableName())) {
         return;
       }
-      if (REMAINING_RUNS.getAndDecrement() > 0) {
-        Runnable action = ACTION.get();
-        if (action != null) {
-          action.run();
-        }
+      Runnable action = ACTION.get();
+      if (action != null) {
+        action.run();
       }
     }
   }
