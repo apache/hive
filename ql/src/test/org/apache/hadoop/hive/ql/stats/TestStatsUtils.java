@@ -25,37 +25,59 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.hadoop.hive.common.StatsSetupConst;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.metastore.api.AggrStats;
+import org.apache.hadoop.hive.metastore.api.BinaryColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.BooleanColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.ColumnStatisticsData;
 import org.apache.hadoop.hive.metastore.api.ColumnStatisticsObj;
 import org.apache.hadoop.hive.metastore.api.Date;
 import org.apache.hadoop.hive.metastore.api.DateColumnStatsData;
+import org.apache.hadoop.hive.metastore.api.DecimalColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.DoubleColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.LongColumnStatsData;
+import org.apache.hadoop.hive.metastore.api.StringColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.Timestamp;
 import org.apache.hadoop.hive.metastore.api.TimestampColumnStatsData;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
+import org.apache.hadoop.hive.ql.metadata.Hive;
+import org.apache.hadoop.hive.ql.metadata.Partition;
+import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.metadata.VirtualColumn;
+import org.apache.hadoop.hive.ql.parse.PrunedPartitionList;
 import org.apache.hadoop.hive.ql.plan.ColStatistics;
 import org.apache.hadoop.hive.ql.plan.ColStatistics.Range;
 import org.apache.hadoop.hive.ql.plan.ExprNodeColumnDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeConstantDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
 import org.apache.hadoop.hive.ql.plan.Statistics;
+import org.apache.hadoop.hive.ql.udf.generic.GenericUDFConcatWS;
 import org.apache.hadoop.hive.serde.serdeConstants;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.MockedStatic;
 
 import com.google.common.collect.Sets;
 
@@ -293,6 +315,345 @@ class TestStatsUtils {
     assertEquals(-1, merged.getNumNulls(), "Unknown numNulls (-1) should be propagated when existing is unknown");
   }
 
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("addToColumnStatsCountDistinctCases")
+  void testStatisticsAddToColumnStatsCountDistinctMerge(
+      String scenarioName, long existingNdv, long incomingNdv, long expectedMergedNdv) {
+    Statistics stats = new Statistics(1000, 8000, 0, 0);
+    ColStatistics existing = createColStats("col1", existingNdv, 0);
+    stats.setColumnStats(Collections.singletonList(existing));
+
+    ColStatistics incoming = createColStats("col1", incomingNdv, 0);
+    stats.addToColumnStats(Collections.singletonList(incoming));
+
+    ColStatistics merged = stats.getColumnStatisticsFromColName("col1");
+    assertEquals(expectedMergedNdv, merged.getCountDistint(),
+        "countDistinct after merge");
+  }
+
+  private static Stream<Arguments> addToColumnStatsCountDistinctCases() {
+    return Stream.of(
+        Arguments.of("incomingUnknownPropagates",   5L, -1L, -1L),
+        Arguments.of("existingUnknownPropagates", -1L,  5L, -1L),
+        Arguments.of("bothUnknownStaysUnknown",   -1L, -1L, -1L),
+        Arguments.of("maxPicksIncomingWhenHigher", 3L,  7L,  7L),
+        Arguments.of("maxPicksExistingWhenHigher", 7L,  3L,  7L)
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("containsUnknownNDVCases")
+  void testContainsUnknownNDV(String scenarioName, List<Long> input, boolean expected) {
+    assertEquals(expected, StatsUtils.containsUnknownNDV(input),
+        "containsUnknownNDV(" + input + ")");
+  }
+
+  private static Stream<Arguments> containsUnknownNDVCases() {
+    return Stream.of(
+        Arguments.of("allPositive",                Arrays.asList(1L, 2L, 3L),   false),
+        Arguments.of("containsZero_NotUnknown",    Arrays.asList(1L, 0L, 3L),   false),
+        Arguments.of("singleUnknown",              Arrays.asList(1L, -1L, 3L),  true),
+        Arguments.of("allUnknown",                 Arrays.asList(-1L, -1L, -1L), true),
+        Arguments.of("firstIsUnknown_ShortCircuit", Arrays.asList(-1L, 2L, 3L),  true),
+        Arguments.of("emptyList",                  Collections.emptyList(),     false)
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("maxOrUnknownCases")
+  void testMaxPropagatingUnknown(String name, long a, long b, long expected) {
+    assertEquals(expected, StatsUtils.maxOrUnknown(a, b));
+  }
+
+  private static Stream<Arguments> maxOrUnknownCases() {
+    return Stream.of(
+        Arguments.of("bothKnownPicksMax",   3L,  7L,  7L),
+        Arguments.of("firstUnknown",       -1L,  7L, -1L),
+        Arguments.of("secondUnknown",       7L, -1L, -1L),
+        Arguments.of("bothUnknown",        -1L, -1L, -1L),
+        Arguments.of("verifiedZeroIsKnown", 0L,  0L,  0L)
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("scaleDownNDVCases")
+  void testScaleDownNDV(String name, long ndv, double ratio, long expected) {
+    assertEquals(expected, StatsUtils.scaleDownNDV(ndv, ratio));
+  }
+
+  private static Stream<Arguments> scaleDownNDVCases() {
+    return Stream.of(
+        Arguments.of("shrinksByRatio",           100L, 0.5, 50L),
+        Arguments.of("ratioOneKeepsNdv",         100L, 1.0, 100L),
+        Arguments.of("ratioAboveOneKeepsNdv",    100L, 2.0, 100L),
+        Arguments.of("hugeNdvExactAtRatioOne",   (1L << 53) + 1, 1.0, (1L << 53) + 1),
+        Arguments.of("zeroRatioZeroesNdv",       100L, 0.0, 0L)
+    );
+  }
+
+  @Test
+  void testAddWithExpDecayReturnsUnknownWhenAnyInputIsUnknown() {
+    Long result = StatsUtils.addWithExpDecay(Arrays.asList(10L, -1L, 5L));
+    assertEquals(-1L, result, "addWithExpDecay should propagate unknown NDV (-1) when present");
+  }
+
+  @Test
+  void testAddWithExpDecayComputesWhenAllInputsKnown() {
+    Long result = StatsUtils.addWithExpDecay(Arrays.asList(100L, 25L));
+    // Exponential decay: 100 * 25^(1/2) = 100 * 5 = 500.
+    assertEquals(500L, result, "addWithExpDecay should return the exponential-decay denominator for known inputs");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("functionNdvFromInputNdvCases")
+  void testGetColStatisticsFromExpressionFunctionNdv(String scenarioName, long numRows, long ndvA, long ndvB,
+      long expectedNdv) throws Exception {
+    Statistics stats = new Statistics(numRows, numRows * 8, 0, 0);
+    stats.setColumnStats(Arrays.asList(createColStats("a", ndvA, 0), createColStats("b", ndvB, 0)));
+    // concat_ws has no StatEstimator, so its NDV comes from the input column NDVs
+    ExprNodeDesc concatWs = ExprNodeGenericFuncDesc.newInstance(new GenericUDFConcatWS(), "concat_ws",
+        Arrays.asList(new ExprNodeConstantDesc(","),
+            new ExprNodeColumnDesc(TypeInfoFactory.stringTypeInfo, "a", "t", false),
+            new ExprNodeColumnDesc(TypeInfoFactory.stringTypeInfo, "b", "t", false)));
+
+    ColStatistics cs = StatsUtils.getColStatisticsFromExpression(new HiveConf(), stats, concatWs);
+
+    assertEquals(expectedNdv, cs.getCountDistint());
+  }
+
+  private static Stream<Arguments> functionNdvFromInputNdvCases() {
+    return Stream.of(
+        // 100 * 25^(1/2)
+        Arguments.of("knownInputs",        1000L, 100L, 25L,  500L),
+        // concat_ws skips the all-NULL a, so the output NDV is b's; a zero input cannot bound it
+        Arguments.of("verifiedZeroInput",  1000L, 0L,   100L, -1L),
+        Arguments.of("unknownInput",       1000L, -1L,  100L, -1L),
+        Arguments.of("emptyInputStaysZero", 0L,    0L,   0L,   0L)
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("partitionedColumnNdvCases")
+  void testCollectStatisticsPartitionedColumnNdv(String scenarioName, long partsFound, long storedNdv,
+      long expectedNdv, boolean expectedPartialAggregate) throws Exception {
+    Table table = mock(Table.class);
+    when(table.isPartitioned()).thenReturn(true);
+    List<Partition> partitions = Arrays.asList(mockPartition("ds=1"), mockPartition("ds=2"));
+    PrunedPartitionList partList = mock(PrunedPartitionList.class);
+    when(partList.getNotDeniedPartns()).thenReturn(partitions);
+
+    StringColumnStatsData stringStats = new StringColumnStatsData();
+    stringStats.setNumDVs(storedNdv);
+    stringStats.setNumNulls(500);
+    ColumnStatisticsData statsData = new ColumnStatisticsData();
+    statsData.setStringStats(stringStats);
+    ColumnStatisticsObj cso = new ColumnStatisticsObj("a", "string", statsData);
+    Hive hive = mock(Hive.class);
+    // partsFound below the two scanned partitions means only some partitions have column stats
+    when(hive.getAggrColStatsFor(any(Table.class), any(), any(), anyBoolean()))
+        .thenReturn(new AggrStats(Collections.singletonList(cso), partsFound));
+
+    List<ColumnInfo> schema =
+        Collections.singletonList(new ColumnInfo("a", TypeInfoFactory.stringTypeInfo, "p", false));
+    List<String> cols = Collections.singletonList("a");
+    Statistics stats;
+    try (MockedStatic<Hive> hiveStatic = mockStatic(Hive.class)) {
+      hiveStatic.when(Hive::get).thenReturn(hive);
+      stats = StatsUtils.collectStatistics(new HiveConf(), partList, table, schema, cols, null, cols, true);
+    }
+
+    ColStatistics cs = stats.getColumnStatisticsFromColName("a");
+    assertEquals(expectedNdv, cs.getCountDistint());
+    assertEquals(expectedPartialAggregate, cs.isPartialAggregate());
+  }
+
+  private static Stream<Arguments> partitionedColumnNdvCases() {
+    return Stream.of(
+        // the zero covers only the partition with stats, so it is unknown for the scan
+        Arguments.of("partialZeroIsUnknown",  1L, 0L,  -1L, true),
+        Arguments.of("partialPositiveKept",   1L, 10L, 10L, true),
+        // every scanned partition has stats, so the zero is verified
+        Arguments.of("completeZeroKept",      2L, 0L,  0L,  false)
+    );
+  }
+
+  private static Partition mockPartition(String name) {
+    Map<String, String> params = new HashMap<>();
+    params.put(StatsSetupConst.ROW_COUNT, "500");
+    params.put(StatsSetupConst.RAW_DATA_SIZE, "5000");
+    params.put(StatsSetupConst.TOTAL_SIZE, "5000");
+    org.apache.hadoop.hive.metastore.api.Partition tPartition = new org.apache.hadoop.hive.metastore.api.Partition();
+    tPartition.setParameters(params);
+    Partition partition = mock(Partition.class);
+    when(partition.getName()).thenReturn(name);
+    when(partition.getParameters()).thenReturn(params);
+    when(partition.getTPartition()).thenReturn(tPartition);
+    return partition;
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("computeNDVGroupingColumnsCases")
+  void testComputeNDVGroupingColumns(String scenarioName, List<ColStatistics> colStats,
+      Statistics.State parentColStatsState, boolean expDecay, long expected) {
+    Statistics parentStats = new Statistics(1000, 8000, 0, 0);
+    parentStats.setColumnStatsState(parentColStatsState);
+
+    long result = StatsUtils.computeNDVGroupingColumns(colStats, parentStats, expDecay);
+
+    assertEquals(expected, result, scenarioName);
+  }
+
+  private static Stream<Arguments> computeNDVGroupingColumnsCases() {
+    return Stream.of(
+        Arguments.of("allKnownReturnsProduct",
+            Arrays.asList(makeColStat("c1", 10), makeColStat("c2", 20)),
+            Statistics.State.COMPLETE, false, 200L),
+        Arguments.of("unknownColumnReturnsMinusOne",
+            Arrays.asList(makeColStat("c1", 10), makeColStat("c2", -1)),
+            Statistics.State.COMPLETE, false, -1L),
+        Arguments.of("emptyColumnsReturnsOne",
+            Collections.<ColStatistics>emptyList(),
+            Statistics.State.COMPLETE, false, 1L),
+        Arguments.of("nullColStatWithCompleteParentSkipped",
+            Arrays.asList(null, makeColStat("c2", 10)),
+            Statistics.State.COMPLETE, false, 10L),
+        Arguments.of("nullColStatWithPartialParentReturnsMinusOne",
+            Arrays.asList((ColStatistics) null),
+            Statistics.State.PARTIAL, false, -1L),
+        Arguments.of("expDecayWithKnownInputs",
+            Arrays.asList(makeColStat("c1", 100), makeColStat("c2", 25)),
+            Statistics.State.COMPLETE, true, 500L),
+        Arguments.of("expDecayWithUnknownPropagates",
+            Arrays.asList(makeColStat("c1", 100), makeColStat("c2", -1)),
+            Statistics.State.COMPLETE, true, -1L)
+    );
+  }
+
+  private static ColStatistics makeColStat(String name, long ndv) {
+    ColStatistics cs = new ColStatistics(name, "string");
+    cs.setCountDistint(ndv);
+    cs.setNumNulls(0);
+    return cs;
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("getColStatisticsUnsetNumDVsCases")
+  void testGetColStatisticsReturnsUnknownNDVWhenNumDVsNotSet(
+      String typeName, ColumnStatisticsData data) {
+    ColumnStatisticsObj cso = new ColumnStatisticsObj();
+    cso.setColName("test_col");
+    cso.setColType(typeName);
+    cso.setStatsData(data);
+
+    ColStatistics cs = StatsUtils.getColStatistics(cso, "test_col");
+
+    assertNotNull(cs, "ColStatistics should not be null for " + typeName);
+    assertEquals(-1, cs.getCountDistint(),
+        "When numDVs is unset for " + typeName + ", NDV should be -1");
+  }
+
+  private static Stream<Arguments> getColStatisticsUnsetNumDVsCases() {
+    LongColumnStatsData longStats = new LongColumnStatsData();
+    longStats.setNumNulls(10);
+    // numDVs NOT set
+
+    DoubleColumnStatsData doubleStats = new DoubleColumnStatsData();
+    doubleStats.setNumNulls(10);
+
+    StringColumnStatsData stringStats = new StringColumnStatsData();
+    stringStats.setNumNulls(10);
+    stringStats.setAvgColLen(5.0);
+    stringStats.setMaxColLen(20);
+
+    BinaryColumnStatsData binaryStats = new BinaryColumnStatsData();
+    binaryStats.setNumNulls(10);
+    binaryStats.setAvgColLen(5.0);
+    binaryStats.setMaxColLen(20);
+
+    TimestampColumnStatsData timestampStats = new TimestampColumnStatsData();
+    timestampStats.setNumNulls(10);
+
+    DecimalColumnStatsData decimalStats = new DecimalColumnStatsData();
+    decimalStats.setNumNulls(10);
+
+    DateColumnStatsData dateStats = new DateColumnStatsData();
+    dateStats.setNumNulls(10);
+
+    return Stream.of(
+        Arguments.of(serdeConstants.BIGINT_TYPE_NAME,    wrapLong(longStats)),
+        Arguments.of(serdeConstants.DOUBLE_TYPE_NAME,    wrapDouble(doubleStats)),
+        Arguments.of(serdeConstants.STRING_TYPE_NAME,    wrapString(stringStats)),
+        Arguments.of(serdeConstants.BINARY_TYPE_NAME,    wrapBinary(binaryStats)),
+        Arguments.of(serdeConstants.TIMESTAMP_TYPE_NAME, wrapTimestamp(timestampStats)),
+        Arguments.of(serdeConstants.DECIMAL_TYPE_NAME,   wrapDecimal(decimalStats)),
+        Arguments.of(serdeConstants.DATE_TYPE_NAME,      wrapDate(dateStats))
+    );
+  }
+
+  @Test
+  void testGetColStatisticsTimestampLocalTzHasUnknownNDVAndNumNulls() {
+    // ANALYZE maps TIMESTAMPLOCALTZ to LONG column stats (ColStatsProcessor), but the
+    // read path ignores the stats data for this type, so NDV and numNulls must surface
+    // as unknown (-1) rather than the field defaults of 0 ("verified zero" / "no nulls").
+    LongColumnStatsData longStats = new LongColumnStatsData();
+    longStats.setNumNulls(2);
+    longStats.setNumDVs(42);
+    ColumnStatisticsObj cso = new ColumnStatisticsObj();
+    cso.setColName("test_col");
+    cso.setColType(serdeConstants.TIMESTAMPLOCALTZ_TYPE_NAME);
+    cso.setStatsData(wrapLong(longStats));
+
+    ColStatistics cs = StatsUtils.getColStatistics(cso, "test_col");
+
+    assertNotNull(cs, "ColStatistics should not be null for timestamplocaltz");
+    assertEquals(-1, cs.getCountDistint(),
+        "NDV is not read for timestamplocaltz, so it should be -1 (unknown)");
+    assertEquals(-1, cs.getNumNulls(),
+        "numNulls is not read for timestamplocaltz, so it should be -1 (unknown)");
+  }
+
+  private static ColumnStatisticsData wrapLong(LongColumnStatsData s) {
+    ColumnStatisticsData d = new ColumnStatisticsData();
+    d.setLongStats(s);
+    return d;
+  }
+
+  private static ColumnStatisticsData wrapDouble(DoubleColumnStatsData s) {
+    ColumnStatisticsData d = new ColumnStatisticsData();
+    d.setDoubleStats(s);
+    return d;
+  }
+
+  private static ColumnStatisticsData wrapString(StringColumnStatsData s) {
+    ColumnStatisticsData d = new ColumnStatisticsData();
+    d.setStringStats(s);
+    return d;
+  }
+
+  private static ColumnStatisticsData wrapBinary(BinaryColumnStatsData s) {
+    ColumnStatisticsData d = new ColumnStatisticsData();
+    d.setBinaryStats(s);
+    return d;
+  }
+
+  private static ColumnStatisticsData wrapTimestamp(TimestampColumnStatsData s) {
+    ColumnStatisticsData d = new ColumnStatisticsData();
+    d.setTimestampStats(s);
+    return d;
+  }
+
+  private static ColumnStatisticsData wrapDecimal(DecimalColumnStatsData s) {
+    ColumnStatisticsData d = new ColumnStatisticsData();
+    d.setDecimalStats(s);
+    return d;
+  }
+
+  private static ColumnStatisticsData wrapDate(DateColumnStatsData s) {
+    ColumnStatisticsData d = new ColumnStatisticsData();
+    d.setDateStats(s);
+    return d;
+  }
+
   @Test
   void testGetColStatisticsBooleanWithUnknownNumTrues() {
     ColumnStatisticsObj cso = new ColumnStatisticsObj();
@@ -471,6 +832,94 @@ class TestStatsUtils {
 
     ColStatistics updated = stats.getColumnStats().get(0);
     assertEquals(-1, updated.getNumNulls(), "Unknown numNulls (-1) should be preserved after scaling");
+  }
+
+  @Test
+  void testUpdateStatsMarksFilteredColumnEvenWhenNDVUnknown() {
+    // HIVE-29625: setFilterColumn() is now called unconditionally for affected columns,
+    // even when NDV is unknown (-1). The NDV math is skipped but the filter mark applies.
+    Statistics stats = new Statistics(1000, 8000, 0, 0);
+    ColStatistics cs = createColStats("col1", -1, 0); // unknown NDV
+    stats.setColumnStats(Collections.singletonList(cs));
+
+    StatsUtils.updateStats(stats, 500, true, null, Collections.singleton("col1"));
+
+    ColStatistics updated = stats.getColumnStats().get(0);
+    assertEquals(true, updated.isFilteredColumn(),
+        "Filter-column flag should be set even when NDV is unknown");
+    assertEquals(-1, updated.getCountDistint(),
+        "Unknown NDV (-1) should be preserved when affected column has no NDV");
+  }
+
+  @Test
+  void testUpdateStatsRecomputesNDVWhenAffectedAndKnown() {
+    // when NDV is known and ratio < 1.0, the NDV math still runs inside the oldDV >= 0 guard
+    Statistics stats = new Statistics(1000, 8000, 0, 0);
+    ColStatistics cs = createColStats("col1", 100, 0); // known NDV
+    stats.setColumnStats(Collections.singletonList(cs));
+
+    StatsUtils.updateStats(stats, 500, true, null, Collections.singleton("col1"));
+
+    ColStatistics updated = stats.getColumnStats().get(0);
+    assertEquals(true, updated.isFilteredColumn(),
+        "Filter-column flag should be set for affected column with known NDV");
+    // ratio = 500/1000 = 0.5 -> newDV = ceil(0.5 * 100) = 50
+    assertEquals(50, updated.getCountDistint(),
+        "Known NDV should be scaled by the row-count ratio");
+  }
+
+  @Test
+  void testUpdateStatsRatioOneKeepsNDV() {
+    // at ratio == 1.0 the row count did not shrink, so the NDV must not change
+    Statistics stats = new Statistics(1000, 8000, 0, 0);
+    ColStatistics cs = createColStats("col1", 100, 0);
+    stats.setColumnStats(Collections.singletonList(cs));
+
+    StatsUtils.updateStats(stats, 1000, true, null, Collections.singleton("col1"));
+
+    assertEquals(100, stats.getColumnStats().get(0).getCountDistint(),
+        "NDV should be unchanged when the row count is unchanged");
+  }
+
+  @Test
+  void testUpdateStatsRatioOnePreservesHugeNDVExactly() {
+    // at ratio == 1.0 the scaling must be skipped, not computed: ceil(1.0 * oldDV)
+    // round-trips through double and corrupts NDVs above 2^53
+    long hugeNdv = (1L << 53) + 1;
+    Statistics stats = new Statistics(hugeNdv, 8000, 0, 0);
+    ColStatistics cs = createColStats("col1", hugeNdv, 0);
+    stats.setColumnStats(Collections.singletonList(cs));
+
+    StatsUtils.updateStats(stats, hugeNdv, true, null, Collections.singleton("col1"));
+
+    assertEquals(hugeNdv, stats.getColumnStats().get(0).getCountDistint(),
+        "NDV above 2^53 must survive a ratio == 1.0 update bit-exactly");
+  }
+
+  @Test
+  void testScaleColStatisticsScalesDownKnownNDV() {
+    ColStatistics cs = createColStats("col1", 100, 0);
+    StatsUtils.scaleColStatistics(Collections.singletonList(cs), 0.5);
+    assertEquals(50, cs.getCountDistint(), "Known NDV should scale with the factor");
+  }
+
+  @Test
+  void testScaleColStatisticsKeepsNDVWhenFactorAboveOne() {
+    ColStatistics cs = createColStats("col1", 100, 0);
+    StatsUtils.scaleColStatistics(Collections.singletonList(cs), 2.0);
+    assertEquals(100, cs.getCountDistint(), "Row growth cannot add distinct values");
+  }
+
+  @Test
+  void testScaleColStatisticsPreservesUnknownCountDistint() {
+    // HIVE-29625: when factor < 1.0 and NDV is unknown (-1), the sentinel is preserved.
+    ColStatistics cs = createColStats("col1", -1, 0); // unknown NDV
+    List<ColStatistics> colStats = Collections.singletonList(cs);
+
+    StatsUtils.scaleColStatistics(colStats, 0.5);
+
+    assertEquals(-1, colStats.get(0).getCountDistint(),
+        "Unknown NDV (-1) should be preserved when factor < 1.0");
   }
 
   @Test
