@@ -21,6 +21,7 @@ package org.apache.iceberg.data;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
@@ -35,8 +36,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.stream.LongStream;
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.hive.common.io.CacheTag;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBuffer;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.llap.cache.BuddyAllocator;
@@ -50,6 +53,8 @@ import org.apache.hadoop.hive.llap.io.metadata.MetadataCache;
 import org.apache.hadoop.hive.llap.io.metadata.MetadataCache.LlapBufferOrBuffers;
 import org.apache.hadoop.hive.llap.metrics.LlapDaemonCacheMetrics;
 import org.apache.hadoop.hive.ql.exec.ObjectCacheFactory;
+import org.apache.hadoop.hive.ql.exec.Utilities;
+import org.apache.hadoop.hive.ql.plan.MapWork;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.iceberg.DeleteFile;
 import org.apache.iceberg.FileFormat;
@@ -73,6 +78,7 @@ import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.Iterables;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
+import org.apache.iceberg.relocated.com.google.common.util.concurrent.Uninterruptibles;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.ContentFileUtil;
 import org.apache.iceberg.util.Pair;
@@ -83,6 +89,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import static org.apache.iceberg.types.Types.NestedField.required;
@@ -260,6 +267,115 @@ public class TestCachingDeleteLoader {
     }
     Assert.assertEquals(2, opens.get());
     assertBuffersReleased();
+  }
+
+  /** Delete files that neither cache holds are read in parallel: each read waits until the other one has started. */
+  @Test
+  public void testPositionDeleteFilesOfOneDataFileAreReadInParallel() throws IOException {
+    DeleteFile first = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
+    DeleteFile second = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 2 }));
+    CountDownLatch reading = new CountDownLatch(2);
+    CachingDeleteLoader loader = loader(cache, deleteFile -> {
+      reading.countDown();
+      Assert.assertTrue("the other delete file is not read meanwhile",
+          Uninterruptibles.awaitUninterruptibly(reading, 30, TimeUnit.SECONDS));
+      return countingInputFile(deleteFile);
+    });
+
+    assertDeleted(loader.loadPositionDeletes(ImmutableList.of(first, second), DATA_FILE_A), 1, 2);
+    assertBuffersReleased();
+  }
+
+  /**
+   * In a daemon every thread keeps the plans it reads in a map of its own, and this plan is only in the test thread's.
+   * The puts made on pool threads are tagged from the MapWork the loader found on the task's thread.
+   */
+  @Test
+  public void testPutsOnPoolThreadsAreTaggedFromTheTasksPlan() throws IOException {
+    DeleteFile first = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
+    DeleteFile second = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 2 }));
+    HiveConf.setVar(conf, HiveConf.ConfVars.PLAN, temp.newFolder().toString());
+    HiveConf.setVar(conf, HiveConf.ConfVars.HIVE_QUERY_ID, "query1");
+    LlapProxy.setDaemon(true);
+    try {
+      Utilities.setMapWork(conf, new MapWork());
+      assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(first, second), DATA_FILE_A), 1, 2);
+    } finally {
+      Utilities.clearWorkMapForConf(conf);
+      LlapProxy.setDaemon(false);
+      ObjectCacheFactory.removeLlapQueryCache("query1");
+    }
+    ArgumentCaptor<CacheTag> tags = ArgumentCaptor.forClass(CacheTag.class);
+    Mockito.verify(cache, Mockito.times(2)).putFileMetadata(any(), any(ByteBuffer.class), tags.capture(), any());
+    tags.getAllValues().forEach(Assert::assertNotNull);
+    assertBuffersReleased();
+  }
+
+  /**
+   * Delete files the query has decoded are read on the task's thread, as they need no storage read. After A's read
+   * decodes both delete files, B's entries are put by the reading thread.
+   */
+  @Test
+  public void testDecodedPositionDeleteFilesAreReadOnTheTasksThread() throws IOException {
+    DeleteFile first =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_B, new long[] { 3 }));
+    DeleteFile second =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 2 }, DATA_FILE_B, new long[] { 4 }));
+    Queue<Thread> putters = new ConcurrentLinkedQueue<>();
+    HiveConf.setVar(conf, HiveConf.ConfVars.HIVE_QUERY_ID, "query1");
+    LlapProxy.setDaemon(true);
+    try {
+      assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(first, second), DATA_FILE_A), 1, 2);
+      Mockito.doAnswer(invocation -> {
+        putters.add(Thread.currentThread());
+        return track(handedOut, invocation.callRealMethod());
+      }).when(cache).putFileMetadata(pairKey(), any(ByteBuffer.class), any(), any());
+      assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(first, second), DATA_FILE_B), 3, 4);
+    } finally {
+      LlapProxy.setDaemon(false);
+      ObjectCacheFactory.removeLlapQueryCache("query1");
+    }
+    Assert.assertEquals(2, opens.get());
+    Assert.assertEquals(List.of(Thread.currentThread(), Thread.currentThread()), List.copyOf(putters));
+    assertCounters(counters, 0, 4, 4, 0);
+    assertBuffersReleased();
+  }
+
+  /** A daemon without the LLAP object cache shares no decoded delete file between loaders: every miss decodes. */
+  @Test
+  public void testDaemonWithoutObjectCacheDecodesOnEveryMiss() throws IOException {
+    DeleteFile first =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_B, new long[] { 3 }));
+    DeleteFile second =
+        writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 2 }, DATA_FILE_B, new long[] { 4 }));
+    HiveConf.setBoolVar(conf, HiveConf.ConfVars.LLAP_OBJECT_CACHE_ENABLED, false);
+    LlapProxy.setDaemon(true);
+    try {
+      assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(first, second), DATA_FILE_A), 1, 2);
+      assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(first, second), DATA_FILE_B), 3, 4);
+    } finally {
+      LlapProxy.setDaemon(false);
+    }
+    Assert.assertEquals(4, opens.get());
+    assertCounters(counters, 0, 4, 4, 0);
+    assertBuffersReleased();
+  }
+
+  /** A failed read of one of several delete files fails the load: dropping its deletes would return deleted rows. */
+  @Test
+  public void testFailedReadOfOneOfSeveralDeleteFilesFailsTheLoad() throws IOException {
+    DeleteFile first = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }));
+    DeleteFile second = writePositionDeletes(ImmutableMap.of(DATA_FILE_A, new long[] { 2 }));
+    UncheckedIOException failure = new UncheckedIOException(new IOException("Injected read failure"));
+    CachingDeleteLoader loader = loader(cache, deleteFile -> {
+      if (deleteFile.location().equals(second.location())) {
+        throw failure;
+      }
+      return countingInputFile(deleteFile);
+    });
+
+    Assert.assertSame(failure, Assert.assertThrows(UncheckedIOException.class,
+        () -> loader.loadPositionDeletes(ImmutableList.of(first, second), DATA_FILE_A)));
   }
 
   /**
@@ -646,7 +762,11 @@ public class TestCachingDeleteLoader {
   }
 
   private CachingDeleteLoader loader(MetadataCache metadataCache) {
-    return new CachingDeleteLoader(this::countingInputFile,
+    return loader(metadataCache, this::countingInputFile);
+  }
+
+  private CachingDeleteLoader loader(MetadataCache metadataCache, Function<DeleteFile, InputFile> loadInputFile) {
+    return new CachingDeleteLoader(loadInputFile,
         MapredIcebergInputFormat.newTaskAttemptContext(conf, new MRReporter(counters)), metadataCache, conf);
   }
 
