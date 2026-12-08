@@ -123,9 +123,9 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
 
   /**
    * Loads the deletes of a data file through the LLAP metadata cache, when one is injected. Every entry is a
-   * deletion vector in its serialized form, keyed by the delete file location and the data file it applies to (delete
-   * files are immutable), and deserialized on every hit. Position delete files are cached in the same form, split per
-   * data file.
+   * deletion vector in its serialized form, deserialized on every hit. A DV is keyed by its Puffin file and offset,
+   * the blob the spec identifies it by. Position delete files are cached in the same form, split per data file and
+   * keyed by the delete file and the data file. Delete files are immutable.
    */
   @Override
   public PositionDeleteIndex loadPositionDeletes(Iterable<DeleteFile> deleteFiles, CharSequence filePath) {
@@ -144,7 +144,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
 
   private PositionDeleteIndex getOrReadDV(DeleteFile dv, CharSequence filePath) {
     validateDV(dv, filePath);
-    DeletesKey key = new DeletesKey(dv.location(), filePath.toString());
+    DVKey key = new DVKey(dv.location(), dv.contentOffset());
     byte[] bytes = llapCache.get(key);
     if (bytes != null) {
       llapCache.incrCounter(DeleteCacheCounters.DELETE_CACHE_HIT);
@@ -276,7 +276,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
   }
 
   // PUT and PUT_BYTES count the entries of data files
-  private void putDeletes(DeletesKey key, byte[] bytes, DeleteFile deleteFile) {
+  private void putDeletes(Object key, byte[] bytes, DeleteFile deleteFile) {
     if (llapCache.put(key, bytes, deleteFile)) {
       llapCache.incrCounter(DeleteCacheCounters.DELETE_CACHE_PUT);
       llapCache.incrCounter(DeleteCacheCounters.DELETE_CACHE_PUT_BYTES, bytes.length);
@@ -357,6 +357,9 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
       return VectorizedParquetRecordReader.cacheTagOfParquetFile(
           new Path(deleteFile.location()), cacheConf, (JobConf) context.getConfiguration());
     }
+  }
+
+  private record DVKey(String puffinFile, long offset) {
   }
 
   private record DeletesKey(String deleteFile, String dataFile) {

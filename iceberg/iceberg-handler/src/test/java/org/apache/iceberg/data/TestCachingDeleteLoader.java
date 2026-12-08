@@ -165,6 +165,25 @@ public class TestCachingDeleteLoader {
     assertBuffersReleased();
   }
 
+  /**
+   * The spec identifies a DV by its blob, and nothing keeps a Puffin file from holding two DVs of one data file.
+   * BaseDVFileWriter writes one blob per data file, so the second DV is DATA_FILE_B's blob, attributed to DATA_FILE_A.
+   */
+  @Test
+  public void testDVsOfOneDataFileInOnePuffinFileDoNotCollide() throws IOException {
+    List<DeleteFile> dvs = writeDVs(ImmutableMap.of(DATA_FILE_A, new long[] { 1 }, DATA_FILE_B, new long[] { 2 }));
+    DeleteFile first = dvs.stream().filter(dv -> DATA_FILE_A.equals(dv.referencedDataFile())).findFirst().get();
+    DeleteFile blobOfB = dvs.stream().filter(dv -> DATA_FILE_B.equals(dv.referencedDataFile())).findFirst().get();
+    DeleteFile second =
+        FileMetadata.deleteFileBuilder(table.spec()).copy(blobOfB).withReferencedDataFile(DATA_FILE_A).build();
+    Assert.assertEquals(first.contentSizeInBytes(), second.contentSizeInBytes());
+    Assert.assertEquals(first.recordCount(), second.recordCount());
+
+    assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(first), DATA_FILE_A), 1);
+    assertDeleted(loader(cache).loadPositionDeletes(ImmutableList.of(second), DATA_FILE_A), 2);
+    assertBuffersReleased();
+  }
+
   @Test
   public void testCacheLevelNoneBypassesCache() throws IOException {
     DeleteFile dv = writeDVs(ImmutableMap.of(DATA_FILE_A, new long[] { 4 })).get(0);
