@@ -98,3 +98,23 @@ POSTHOOK: Input: default@pz_dict
 #### A masked pattern was here ####
 -0.0	-0.0	1000
 0.0	0.0	1000
+PREHOOK: query: select cast(d as string), cast(f as string), count(*) from pz_plain group by cast(d as string), cast(f as string)
+PREHOOK: type: QUERY
+PREHOOK: Input: default@pz_plain
+#### A masked pattern was here ####
+POSTHOOK: query: select cast(d as string), cast(f as string), count(*) from pz_plain group by cast(d as string), cast(f as string)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@pz_plain
+#### A masked pattern was here ####
+-0.0	-0.0	1000
+0.0	0.0	1000
+PREHOOK: query: select cast(d as string), cast(f as string), count(*) from pz_dict group by cast(d as string), cast(f as string)
+PREHOOK: type: QUERY
+PREHOOK: Input: default@pz_dict
+#### A masked pattern was here ####
+POSTHOOK: query: select cast(d as string), cast(f as string), count(*) from pz_dict group by cast(d as string), cast(f as string)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@pz_dict
+#### A masked pattern was here ####
+-0.0	-0.0	1000
+0.0	0.0	1000
