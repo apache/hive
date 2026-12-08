@@ -3048,12 +3048,9 @@ public class CalcitePlanner extends SemanticAnalyzer {
         // 3.3 Add column info corresponding to virtual columns
         List<VirtualColumn> virtualCols = tabMetaData.getVirtualColumns();
 
-        virtualCols
-            .forEach(vc ->
-                rr.put(tableAlias, vc.getName().toLowerCase(),
-                    new ColumnInfo(vc.getName(), vc.getTypeInfo(), tableAlias, true, vc.getIsHidden())
-                )
-            );
+        for (VirtualColumn vc : virtualCols) {
+          rr.putVirtualColumn(tableAlias, vc);
+        }
 
         // 4. Build operator
         final TableType tableType = obtainTableType(tabMetaData);
@@ -4648,7 +4645,8 @@ public class CalcitePlanner extends SemanticAnalyzer {
       List<RexNode> originalInputRefs = Lists.transform(srcRel.getRowType().getFieldList(),
               input -> new RexInputRef(input.getIndex(), input.getType()));
       for (int i = 0; i < inputRR.getColumnInfos().size(); i++) {
-        ColumnInfo colInfo = new ColumnInfo(inputRR.getColumnInfos().get(i));
+        ColumnInfo srcInfo = inputRR.getColumnInfos().get(i);
+        ColumnInfo colInfo = new ColumnInfo(srcInfo);
         String internalName = SemanticAnalyzer.getColumnInternalName(outputRR.getColumnInfos().size());
         colInfo.setInternalName(internalName);
         // if there is any conflict, then we do not generate it in the new select
@@ -4658,6 +4656,11 @@ public class CalcitePlanner extends SemanticAnalyzer {
           LOG.trace("Column already present in RR. skipping.");
         } else {
           columnList.add(originalInputRefs.get(i));
+          // Query aliases such as _row_id are not ColumnInfo.getAlias().
+          String[] alternate = inputRR.getAlternateMappings(srcInfo.getInternalName());
+          if (alternate != null) {
+            outputRR.addMappingOnly(alternate[0], alternate[1], colInfo);
+          }
         }
       }
     }

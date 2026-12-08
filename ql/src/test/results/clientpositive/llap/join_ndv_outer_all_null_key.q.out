@@ -1,0 +1,287 @@
+PREHOOK: query: create table join_ndv_null_key stored as orc as select cast(null as boolean) as b from src
+PREHOOK: type: CREATETABLE_AS_SELECT
+PREHOOK: Input: default@src
+PREHOOK: Output: database:default
+PREHOOK: Output: default@join_ndv_null_key
+POSTHOOK: query: create table join_ndv_null_key stored as orc as select cast(null as boolean) as b from src
+POSTHOOK: type: CREATETABLE_AS_SELECT
+POSTHOOK: Input: default@src
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@join_ndv_null_key
+POSTHOOK: Lineage: join_ndv_null_key.b SIMPLE []
+PREHOOK: query: create table join_ndv_val_key stored as orc as select (cast(key as int) > 250) as b, value from src
+PREHOOK: type: CREATETABLE_AS_SELECT
+PREHOOK: Input: default@src
+PREHOOK: Output: database:default
+PREHOOK: Output: default@join_ndv_val_key
+POSTHOOK: query: create table join_ndv_val_key stored as orc as select (cast(key as int) > 250) as b, value from src
+POSTHOOK: type: CREATETABLE_AS_SELECT
+POSTHOOK: Input: default@src
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@join_ndv_val_key
+POSTHOOK: Lineage: join_ndv_val_key.b EXPRESSION [(src)src.FieldSchema(name:key, type:string, comment:default), ]
+POSTHOOK: Lineage: join_ndv_val_key.value SIMPLE [(src)src.FieldSchema(name:value, type:string, comment:default), ]
+PREHOOK: query: explain select v.b, count(*)
+from join_ndv_val_key v left join join_ndv_null_key n on v.b = n.b
+group by v.b
+PREHOOK: type: QUERY
+PREHOOK: Input: default@join_ndv_null_key
+PREHOOK: Input: default@join_ndv_val_key
+#### A masked pattern was here ####
+POSTHOOK: query: explain select v.b, count(*)
+from join_ndv_val_key v left join join_ndv_null_key n on v.b = n.b
+group by v.b
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@join_ndv_null_key
+POSTHOOK: Input: default@join_ndv_val_key
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (SIMPLE_EDGE), Map 4 (SIMPLE_EDGE)
+        Reducer 3 <- Reducer 2 (SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: v
+                  Statistics: Num rows: 500 Data size: 2000 Basic stats: COMPLETE Column stats: COMPLETE
+                  Select Operator
+                    expressions: b (type: boolean)
+                    outputColumnNames: _col0
+                    Statistics: Num rows: 500 Data size: 2000 Basic stats: COMPLETE Column stats: COMPLETE
+                    Reduce Output Operator
+                      key expressions: _col0 (type: boolean)
+                      null sort order: z
+                      sort order: +
+                      Map-reduce partition columns: _col0 (type: boolean)
+                      Statistics: Num rows: 500 Data size: 2000 Basic stats: COMPLETE Column stats: COMPLETE
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Map 4 
+            Map Operator Tree:
+                TableScan
+                  alias: n
+                  filterExpr: b is not null (type: boolean)
+                  Statistics: Num rows: 500 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: b is not null (type: boolean)
+                    Statistics: Num rows: 500 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: b (type: boolean)
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 500 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        key expressions: _col0 (type: boolean)
+                        null sort order: z
+                        sort order: +
+                        Map-reduce partition columns: _col0 (type: boolean)
+                        Statistics: Num rows: 500 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: llap
+            Reduce Operator Tree:
+              Merge Join Operator
+                condition map:
+                     Left Outer Join 0 to 1
+                keys:
+                  0 _col0 (type: boolean)
+                  1 _col0 (type: boolean)
+                outputColumnNames: _col0
+                Statistics: Num rows: 125500 Data size: 502000 Basic stats: COMPLETE Column stats: COMPLETE
+                Group By Operator
+                  aggregations: count()
+                  keys: _col0 (type: boolean)
+                  minReductionHashAggr: 0.99
+                  mode: hash
+                  outputColumnNames: _col0, _col1
+                  Statistics: Num rows: 2 Data size: 24 Basic stats: COMPLETE Column stats: COMPLETE
+                  Reduce Output Operator
+                    key expressions: _col0 (type: boolean)
+                    null sort order: z
+                    sort order: +
+                    Map-reduce partition columns: _col0 (type: boolean)
+                    Statistics: Num rows: 2 Data size: 24 Basic stats: COMPLETE Column stats: COMPLETE
+                    value expressions: _col1 (type: bigint)
+        Reducer 3 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                keys: KEY._col0 (type: boolean)
+                mode: mergepartial
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 2 Data size: 24 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 2 Data size: 24 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select v.b, count(*)
+from join_ndv_val_key v left join join_ndv_null_key n on v.b = n.b
+group by v.b order by v.b
+PREHOOK: type: QUERY
+PREHOOK: Input: default@join_ndv_null_key
+PREHOOK: Input: default@join_ndv_val_key
+#### A masked pattern was here ####
+POSTHOOK: query: select v.b, count(*)
+from join_ndv_val_key v left join join_ndv_null_key n on v.b = n.b
+group by v.b order by v.b
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@join_ndv_null_key
+POSTHOOK: Input: default@join_ndv_val_key
+#### A masked pattern was here ####
+false	246
+true	254
+PREHOOK: query: explain select s.b, s.value from
+(select v.b, v.value from join_ndv_val_key v left join join_ndv_null_key n on v.b = n.b limit 1000) s
+where s.b <=> true
+PREHOOK: type: QUERY
+PREHOOK: Input: default@join_ndv_null_key
+PREHOOK: Input: default@join_ndv_val_key
+#### A masked pattern was here ####
+POSTHOOK: query: explain select s.b, s.value from
+(select v.b, v.value from join_ndv_val_key v left join join_ndv_null_key n on v.b = n.b limit 1000) s
+where s.b <=> true
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@join_ndv_null_key
+POSTHOOK: Input: default@join_ndv_val_key
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (SIMPLE_EDGE), Map 4 (SIMPLE_EDGE)
+        Reducer 3 <- Reducer 2 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: v
+                  Statistics: Num rows: 500 Data size: 47500 Basic stats: COMPLETE Column stats: COMPLETE
+                  Limit
+                    Number of rows: 1000
+                    Statistics: Num rows: 500 Data size: 47500 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: b (type: boolean), value (type: string)
+                      outputColumnNames: _col0, _col1
+                      Statistics: Num rows: 500 Data size: 47500 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        key expressions: _col0 (type: boolean)
+                        null sort order: z
+                        sort order: +
+                        Map-reduce partition columns: _col0 (type: boolean)
+                        Statistics: Num rows: 500 Data size: 47500 Basic stats: COMPLETE Column stats: COMPLETE
+                        value expressions: _col1 (type: string)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Map 4 
+            Map Operator Tree:
+                TableScan
+                  alias: n
+                  filterExpr: b is not null (type: boolean)
+                  Statistics: Num rows: 500 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: b is not null (type: boolean)
+                    Statistics: Num rows: 500 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: b (type: boolean)
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 500 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        key expressions: _col0 (type: boolean)
+                        null sort order: z
+                        sort order: +
+                        Map-reduce partition columns: _col0 (type: boolean)
+                        Statistics: Num rows: 500 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: llap
+            Reduce Operator Tree:
+              Merge Join Operator
+                condition map:
+                     Left Outer Join 0 to 1
+                keys:
+                  0 _col0 (type: boolean)
+                  1 _col0 (type: boolean)
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 125500 Data size: 11922500 Basic stats: COMPLETE Column stats: COMPLETE
+                Limit
+                  Number of rows: 1000
+                  Statistics: Num rows: 1000 Data size: 95000 Basic stats: COMPLETE Column stats: COMPLETE
+                  Reduce Output Operator
+                    null sort order: 
+                    sort order: 
+                    Statistics: Num rows: 1000 Data size: 95000 Basic stats: COMPLETE Column stats: COMPLETE
+                    TopN Hash Memory Usage: 0.1
+                    value expressions: _col0 (type: boolean), _col1 (type: string)
+        Reducer 3 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Limit
+                Number of rows: 1000
+                Statistics: Num rows: 1000 Data size: 95000 Basic stats: COMPLETE Column stats: COMPLETE
+                Select Operator
+                  expressions: VALUE._col0 (type: boolean), VALUE._col1 (type: string)
+                  outputColumnNames: _col0, _col1
+                  Statistics: Num rows: 1000 Data size: 95000 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: (_col0 IS NOT DISTINCT FROM true) (type: boolean)
+                    Statistics: Num rows: 500 Data size: 47500 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: true (type: boolean), _col1 (type: string)
+                      outputColumnNames: _col0, _col1
+                      Statistics: Num rows: 500 Data size: 47500 Basic stats: COMPLETE Column stats: COMPLETE
+                      File Output Operator
+                        compressed: false
+                        Statistics: Num rows: 500 Data size: 47500 Basic stats: COMPLETE Column stats: COMPLETE
+                        table:
+                            input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                            output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                            serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select count(*) from
+(select v.b, v.value from join_ndv_val_key v left join join_ndv_null_key n on v.b = n.b limit 1000) s
+where s.b <=> true
+PREHOOK: type: QUERY
+PREHOOK: Input: default@join_ndv_null_key
+PREHOOK: Input: default@join_ndv_val_key
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*) from
+(select v.b, v.value from join_ndv_val_key v left join join_ndv_null_key n on v.b = n.b limit 1000) s
+where s.b <=> true
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@join_ndv_null_key
+POSTHOOK: Input: default@join_ndv_val_key
+#### A masked pattern was here ####
+254

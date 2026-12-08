@@ -75,10 +75,12 @@ import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.directsql.DirectSqlAggrStats;
 import org.apache.hadoop.hive.metastore.directsql.DirectSqlDeleteStats;
 import org.apache.hadoop.hive.metastore.directsql.MetaStoreDirectSql;
+import org.apache.hadoop.hive.metastore.metastore.DirectSqlOnlyHelper;
 import org.apache.hadoop.hive.metastore.metastore.GetHelper;
 import org.apache.hadoop.hive.metastore.metastore.GetListHelper;
 import org.apache.hadoop.hive.metastore.metastore.RawStoreBundle;
 import org.apache.hadoop.hive.metastore.metastore.iface.ColStatsStore;
+import org.apache.hadoop.hive.metastore.metastore.PartitionsIterable;
 import org.apache.hadoop.hive.metastore.metastore.iface.TableStore;
 import org.apache.hadoop.hive.metastore.model.MPartition;
 import org.apache.hadoop.hive.metastore.model.MPartitionColumnStatistics;
@@ -125,20 +127,15 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
   
   @Override
   public List<TableName> getTableNamesWithStats() throws MetaException, NoSuchObjectException {
-    return new GetListHelper<TableName, TableName>(this, null) {
+    return new DirectSqlOnlyHelper<TableName, List<TableName>>(this, null) {
       @Override
       protected List<TableName> getSqlResult() throws MetaException {
         return getDirectSql().getTableNamesWithStats();
       }
 
       @Override
-      protected boolean canUseJdoQuery() throws MetaException {
-        return false;
-      }
-
-      @Override
-      protected List<TableName> getJdoResult() throws MetaException {
-        throw new UnsupportedOperationException("UnsupportedOperationException"); // TODO: implement?
+      protected String describeResult() {
+        return (results != null ? results.size() : 0) + " tables with column statistics";
       }
     }.run(false);
   }
@@ -149,7 +146,7 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
     String catName = normalizeIdentifier(tableName.getCat());
     String dbName = normalizeIdentifier(tableName.getDb());
     String tblName = normalizeIdentifier(tableName.getTable());
-    return new GetHelper<TableName, Map<String, List<String>>>(this, null) {
+    return new DirectSqlOnlyHelper<TableName, Map<String, List<String>>>(this, null) {
       @Override
       protected Map<String, List<String>> getSqlResult() throws MetaException {
         try {
@@ -158,16 +155,6 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
           LOG.error("DirectSQL failed", ex);
           throw new MetaException(ex.getMessage());
         }
-      }
-
-      @Override
-      protected boolean canUseJdoQuery() throws MetaException {
-        return false;
-      }
-
-      @Override
-      protected Map<String, List<String>> getJdoResult() throws MetaException {
-        throw new UnsupportedOperationException("UnsupportedOperationException"); // TODO: implement?
       }
 
       @Override
@@ -447,7 +434,7 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
       String validWriteIds, long writeId)
       throws NoSuchObjectException, MetaException, InvalidObjectException, InvalidInputException {
 
-    return new GetHelper<TableName, Map<String, Map<String, String>>>(this, null) {
+    return new DirectSqlOnlyHelper<TableName, Map<String, Map<String, String>>>(this, null) {
       @Override
       protected String describeResult() {
         return "Map of partition key to column stats if successful";
@@ -457,17 +444,6 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
           throws MetaException {
         return getDirectSql().updatePartitionColumnStatisticsBatch(partColStatsMap, tbl,
             listeners, validWriteIds, writeId);
-      }
-
-      @Override
-      protected boolean canUseJdoQuery() throws MetaException {
-        return false;
-      }
-
-      @Override
-      protected Map<String, Map<String, String>> getJdoResult()
-          throws MetaException, NoSuchObjectException, InvalidObjectException, InvalidInputException {
-        throw new UnsupportedOperationException("Cannot update partition column statistics with JDO, make sure direct SQL is enabled");
       }
     }.run(false);
   }
@@ -803,7 +779,7 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
     final double ndvTuner = MetastoreConf.getDoubleVar(conf, MetastoreConf.ConfVars.STATS_NDV_TUNER);
     final boolean enableBitVector = MetastoreConf.getBoolVar(conf, MetastoreConf.ConfVars.STATS_FETCH_BITVECTOR);
     final boolean enableKll = MetastoreConf.getBoolVar(conf, MetastoreConf.ConfVars.STATS_FETCH_KLL);
-    return new GetHelper<TableName, AggrStats>(this, tableName) {
+    return new DirectSqlOnlyHelper<TableName, AggrStats>(this, tableName) {
       @Override
       protected AggrStats getSqlResult()
           throws MetaException {
@@ -815,21 +791,8 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
       }
 
       @Override
-      protected boolean canUseJdoQuery() throws MetaException {
-        return false;
-      }
-
-      @Override
-      protected AggrStats getJdoResult()
-          throws MetaException, NoSuchObjectException {
-        // This is fast path for query optimizations, if we can find this info
-        // quickly using
-        // directSql, do it. No point in failing back to slow path here.
-        throw new MetaException("Jdo path is not implemented for stats aggr.");
-      }
-      @Override
       protected String describeResult() {
-        return null;
+        return (results != null ? results.getColStatsSize() : 0) + " aggregated column statistics";
       }
     }.run(true);
   }
@@ -839,7 +802,7 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
       throws MetaException, NoSuchObjectException {
     final boolean enableBitVector = MetastoreConf.getBoolVar(conf, MetastoreConf.ConfVars.STATS_FETCH_BITVECTOR);
     final boolean enableKll = MetastoreConf.getBoolVar(conf, MetastoreConf.ConfVars.STATS_FETCH_KLL);
-    return new GetHelper<TableName, List<MetaStoreServerUtils.ColStatsObjWithSourceInfo>>(this, null) {
+    return new DirectSqlOnlyHelper<TableName, List<MetaStoreServerUtils.ColStatsObjWithSourceInfo>>(this, null) {
       @Override
       protected List<MetaStoreServerUtils.ColStatsObjWithSourceInfo> getSqlResult() throws MetaException {
         return new DirectSqlAggrStats(pm, conf, schema)
@@ -847,22 +810,8 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
       }
 
       @Override
-      protected boolean canUseJdoQuery() throws MetaException {
-        return false;
-      }
-
-      @Override
-      protected List<MetaStoreServerUtils.ColStatsObjWithSourceInfo> getJdoResult()
-          throws MetaException, NoSuchObjectException {
-        // This is fast path for query optimizations, if we can find this info
-        // quickly using directSql, do it. No point in failing back to slow path
-        // here.
-        throw new MetaException("Jdo path is not implemented for getPartitionColStatsForDatabase.");
-      }
-
-      @Override
       protected String describeResult() {
-        return null;
+        return (results != null ? results.size() : 0) + " partition column statistics";
       }
     }.run(false);
   }
@@ -948,13 +897,24 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
       protected Integer getJdoResult() throws MetaException, NoSuchObjectException {
         try {
           TableStore tableStore = siblingStore(TableStore.class);
-          List<Partition> parts = tableStore.getPartitions(tn, GetPartitionsArgs.getAllPartitions());
-          for (Partition part : parts) {
-            Partition newPart = new Partition(part);
-            StatsSetupConst.clearColumnStatsState(newPart.getParameters());
-            tableStore.alterPartition(tn, part.getValues(), newPart, writeIdList);
+          int retrieveBatchSize = MetastoreConf.getIntVar(conf,
+              MetastoreConf.ConfVars.BATCH_RETRIEVE_MAX);
+          List<String> partNames = tableStore.listPartitionNames(tn, null, null, null, -1);
+          if (partNames.isEmpty()) {
+            return 0;
           }
-          return parts.size();
+          PartitionsIterable partitionBatches = PartitionsIterable.create(
+              tableStore, tn, retrieveBatchSize, partNames);
+          int count = 0;
+          for (List<Partition> parts : partitionBatches) {
+            for (Partition part : parts) {
+              Partition newPart = new Partition(part);
+              StatsSetupConst.clearColumnStatsState(newPart.getParameters());
+              tableStore.alterPartition(tn, part.getValues(), newPart, writeIdList);
+            }
+            count += parts.size();
+          }
+          return count;
         } catch (InvalidObjectException e) {
           LOG.error("error updating parts", e);
           return -1;
@@ -1186,17 +1146,15 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
   }
 
   private GetHelper<TableName, String> createSubTransactionHelper(TableName tableName) throws MetaException {
-    return new GetHelper<TableName, String>(this, tableName) {
+    return new GetHelper<>(this, tableName) {
       @Override
       protected String describeResult() {
         return "A helper for managing sub-transaction";
       }
-
       @Override
       protected String getSqlResult() {
         throw new UnsupportedOperationException();
       }
-
       @Override
       protected String getJdoResult() {
         throw new UnsupportedOperationException();

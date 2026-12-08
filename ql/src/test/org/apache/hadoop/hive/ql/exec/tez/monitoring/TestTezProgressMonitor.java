@@ -33,6 +33,7 @@ import org.mockito.junit.MockitoJUnitRunner;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -44,6 +45,8 @@ import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -87,7 +90,7 @@ public class TestTezProgressMonitor {
 
   @Test
   public void setupInternalStateOnObjectCreation() throws IOException, TezException {
-    when(dagStatus.getState()).thenReturn(DAGStatus.State.RUNNING);
+    when(dagStatus.getState()).thenReturn(DAGStatus.State.KILLED);
     when(dagClient.getVertexStatus(eq(MAPPER), any())).thenReturn(succeeded);
     when(dagClient.getVertexStatus(eq(REDUCER), any())).thenReturn(running);
 
@@ -105,14 +108,64 @@ public class TestTezProgressMonitor {
 
     assertThat(monitor.progressCountsMap.keySet(), hasItems(MAPPER, REDUCER));
     TezProgressMonitor.VertexProgress expectedMapperState =
-        new TezProgressMonitor.VertexProgress(2, 1, 3, 4, 5, DAGStatus.State.RUNNING);
+        new TezProgressMonitor.VertexProgress(2, 1, 3, 4, 5, DAGStatus.State.KILLED);
     assertThat(monitor.progressCountsMap.get(MAPPER), is(equalTo(expectedMapperState)));
 
     TezProgressMonitor.VertexProgress expectedReducerState =
-        new TezProgressMonitor.VertexProgress(3, 2, 1, 0, 1, DAGStatus.State.RUNNING);
+        new TezProgressMonitor.VertexProgress(3, 2, 1, 0, 1, DAGStatus.State.KILLED);
     assertThat(monitor.progressCountsMap.get(REDUCER), is(equalTo(expectedReducerState)));
-
-
   }
 
+  @Test
+  public void skipVertexStatusFetchWhenRunning() throws IOException, TezException {
+    when(dagStatus.getState()).thenReturn(DAGStatus.State.RUNNING);
+
+    for (int i = 0; i < 5; i++) {
+      TezProgressMonitor monitor =
+          new TezProgressMonitor(dagClient, dagStatus, new ArrayList<>(), progressMap(), console,
+              Long.MAX_VALUE, NoOpQueueMetricsCollector.INSTANCE);
+      assertThat(monitor.vertexStatusMap.isEmpty(), is(true));
+    }
+
+    verify(dagClient, never()).getVertexStatus(any(), any());
+    verifyNoMoreInteractions(dagClient);
+  }
+
+  @Test
+  public void skipVertexStatusFetchWhenSucceeded() throws IOException, TezException {
+    when(dagStatus.getState()).thenReturn(DAGStatus.State.SUCCEEDED);
+
+    TezProgressMonitor monitor =
+        new TezProgressMonitor(dagClient, dagStatus, new ArrayList<>(), progressMap(), console,
+            Long.MAX_VALUE, NoOpQueueMetricsCollector.INSTANCE);
+
+    assertThat(monitor.vertexStatusMap.isEmpty(), is(true));
+    verify(dagClient, never()).getVertexStatus(any(), any());
+    verifyNoMoreInteractions(dagClient);
+  }
+
+  @Test
+  public void fetchVertexStatusOnFailedAndErrorStates() throws IOException, TezException {
+    when(dagClient.getVertexStatus(eq(MAPPER), any())).thenReturn(succeeded);
+    when(dagClient.getVertexStatus(eq(REDUCER), any())).thenReturn(running);
+    when(succeeded.getState()).thenReturn(VertexStatus.State.FAILED);
+    when(running.getState()).thenReturn(VertexStatus.State.KILLED);
+
+    for (DAGStatus.State state : Arrays.asList(DAGStatus.State.FAILED, DAGStatus.State.ERROR)) {
+      when(dagStatus.getState()).thenReturn(state);
+      TezProgressMonitor monitor =
+          new TezProgressMonitor(dagClient, dagStatus, new ArrayList<>(), progressMap(), console,
+              Long.MAX_VALUE, NoOpQueueMetricsCollector.INSTANCE);
+      assertThat(monitor.vertexStatusMap.get(MAPPER), is(sameInstance(succeeded)));
+      assertThat(monitor.vertexStatusMap.get(REDUCER), is(sameInstance(running)));
+      assertThat(monitor.progressCountsMap.get(MAPPER).vertexStatus(monitor.vertexStatusMap.get(MAPPER)),
+          is(equalTo(VertexStatus.State.FAILED.toString())));
+      assertThat(monitor.progressCountsMap.get(REDUCER).vertexStatus(monitor.vertexStatusMap.get(REDUCER)),
+          is(equalTo(VertexStatus.State.KILLED.toString())));
+    }
+
+    verify(dagClient, times(2)).getVertexStatus(eq(MAPPER), isNull());
+    verify(dagClient, times(2)).getVertexStatus(eq(REDUCER), isNull());
+    verifyNoMoreInteractions(dagClient);
+  }
 }
