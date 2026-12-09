@@ -790,8 +790,9 @@ import org.junit.Test;
         "set hive.support.concurrency = false;\n"
             + "set hive.server2.logging.operation.level=execution;\n"
             + "select count(*) from " + tableName + ";\n";
-    // Check for part of log message as well as part of progress information
-    final String EXPECTED_PATTERN = "ELAPSED TIME";
+    // With operation.level=execution, HS2 logs the query summary (including Run DAG timing)
+    // rather than the in-place ELAPSED TIME progress line.
+    final String EXPECTED_PATTERN = "Query Execution Summary";
     final String UNEXPECTED_PATTERN = "(?=Reducer 2\\:).*(?=Map 1\\:)";
     testScriptFile(SCRIPT_TEXT, getBaseArgs(miniHS2.getBaseJdbcURL()), OutStream.ERR,
         Arrays.asList(
