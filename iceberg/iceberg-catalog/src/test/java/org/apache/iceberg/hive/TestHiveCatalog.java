@@ -25,10 +25,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.metastore.MetaStorePreEventListener;
 import org.apache.hadoop.hive.metastore.api.Database;
+import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.PrincipalType;
+import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
+import org.apache.hadoop.hive.metastore.events.PreAlterTableEvent;
+import org.apache.hadoop.hive.metastore.events.PreEventContext;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.CachingCatalog;
 import org.apache.iceberg.CatalogProperties;
@@ -54,6 +61,7 @@ import org.apache.iceberg.catalog.CatalogTests;
 import org.apache.iceberg.catalog.Namespace;
 import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.iceberg.exceptions.AlreadyExistsException;
+import org.apache.iceberg.exceptions.CommitFailedException;
 import org.apache.iceberg.exceptions.NamespaceNotEmptyException;
 import org.apache.iceberg.exceptions.NoSuchNamespaceException;
 import org.apache.iceberg.exceptions.NoSuchTableException;
@@ -108,7 +116,10 @@ public class TestHiveCatalog extends CatalogTests<HiveCatalog> {
 
   @RegisterExtension
   private static final HiveMetastoreExtension HIVE_METASTORE_EXTENSION =
-      HiveMetastoreExtension.builder().build();
+      HiveMetastoreExtension.builder()
+          .withConfig(ImmutableMap.of(
+              MetastoreConf.ConfVars.PRE_EVENT_LISTENERS.getVarname(), BeforeRenameListener.class.getName()))
+          .build();
 
   @BeforeEach
   public void before() throws TException {
@@ -148,6 +159,7 @@ public class TestHiveCatalog extends CatalogTests<HiveCatalog> {
 
   @AfterEach
   public void cleanup() throws Exception {
+    BeforeRenameListener.ACTION.set(null);
     HIVE_METASTORE_EXTENSION.metastore().reset();
   }
 
@@ -190,6 +202,70 @@ public class TestHiveCatalog extends CatalogTests<HiveCatalog> {
     assertThatThrownBy(() -> catalog.renameTable(validFrom, invalidTo))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("Invalid identifier: " + invalidTo);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  public void testRenameRetriesOnConcurrentCommit(boolean hiveLockEnabled) {
+    TableIdentifier from = TableIdentifier.of(DB_NAME, "tbl");
+    TableIdentifier to = TableIdentifier.of(DB_NAME, "tbl_renamed");
+    catalog.buildTable(from, getTestSchema())
+        .withProperty(TableProperties.HIVE_LOCK_ENABLED, String.valueOf(hiveLockEnabled))
+        .create();
+    AtomicInteger concurrentCommitRuns = new AtomicInteger();
+    AtomicReference<Long> concurrentSnapshotId = new AtomicReference<>();
+    BeforeRenameListener.ACTION.set(() -> {
+      BeforeRenameListener.ACTION.set(null);
+      Table table = catalog.loadTable(from);
+      appendFile(table);
+      concurrentSnapshotId.set(table.currentSnapshot().snapshotId());
+      concurrentCommitRuns.incrementAndGet();
+    });
+
+    catalog.renameTable(from, to);
+
+    assertThat(concurrentCommitRuns).as("Concurrent commit must run exactly once").hasValue(1);
+    assertThat(concurrentSnapshotId.get()).as("Concurrent commit snapshot was not recorded").isNotNull();
+    assertThat(catalog.tableExists(to)).isTrue();
+    assertThat(catalog.tableExists(from)).isFalse();
+    assertThat(catalog.loadTable(to).currentSnapshot().snapshotId()).isEqualTo(concurrentSnapshotId.get());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  public void testRenameGivesUpAfterRepeatedConcurrentCommits(boolean hiveLockEnabled) {
+    TableIdentifier from = TableIdentifier.of(DB_NAME, "tbl");
+    TableIdentifier to = TableIdentifier.of(DB_NAME, "tbl_renamed");
+    catalog.buildTable(from, getTestSchema())
+        .withProperty(TableProperties.HIVE_LOCK_ENABLED, String.valueOf(hiveLockEnabled))
+        .create();
+
+    int maxAttempts = TableProperties.COMMIT_NUM_RETRIES_DEFAULT + 1;
+    AtomicInteger concurrentCommitRuns = new AtomicInteger();
+    BeforeRenameListener.ACTION.set(() -> {
+      appendFile(catalog.loadTable(from));
+      concurrentCommitRuns.incrementAndGet();
+    });
+
+    assertThatThrownBy(() -> catalog.renameTable(from, to))
+        .isInstanceOf(CommitFailedException.class)
+        .hasMessageContaining("modified concurrently");
+
+    assertThat(concurrentCommitRuns).as("Concurrent commit runs must match max rename attempts")
+        .hasValue(maxAttempts);
+    assertThat(catalog.tableExists(to)).isFalse();
+    Table table = catalog.loadTable(from);
+    assertThat(table.currentSnapshot()).as("Concurrent commits should stay on source table").isNotNull();
+    assertThat(table.snapshots()).as("Concurrent snapshots must not be lost").hasSize(maxAttempts);
+  }
+
+  private static void appendFile(Table table) {
+    DataFile file = DataFiles.builder(table.spec())
+        .withPath(FileFormat.PARQUET.addExtension(UUID.randomUUID().toString()))
+        .withRecordCount(1)
+        .withFileSizeInBytes(0)
+        .build();
+    table.newFastAppend().appendFile(file).commit();
   }
 
   @Test
@@ -1274,5 +1350,32 @@ public class TestHiveCatalog extends CatalogTests<HiveCatalog> {
     Database database = hiveCatalog.convertToDatabase(Namespace.of("database"), ImmutableMap.of());
 
     assertThat(database.getLocationUri()).isEqualTo("s3://bucket/database.db");
+  }
+
+  /**
+   * Runs the registered action on the HMS side of a rename, after the
+   * renaming client read the table and before HMS applies the alter.
+   */
+  public static class BeforeRenameListener extends MetaStorePreEventListener {
+    static final AtomicReference<Runnable> ACTION = new AtomicReference<>();
+
+    public BeforeRenameListener(Configuration config) {
+      super(config);
+    }
+
+    @Override
+    public void onEvent(PreEventContext context) throws MetaException {
+      if (context.getEventType() != PreEventContext.PreEventType.ALTER_TABLE) {
+        return;
+      }
+      PreAlterTableEvent event = (PreAlterTableEvent) context;
+      if (event.getOldTable().getTableName().equalsIgnoreCase(event.getNewTable().getTableName())) {
+        return;
+      }
+      Runnable action = ACTION.get();
+      if (action != null) {
+        action.run();
+      }
+    }
   }
 }
