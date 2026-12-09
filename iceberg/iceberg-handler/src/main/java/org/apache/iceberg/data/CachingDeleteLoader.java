@@ -314,7 +314,8 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
 
   /**
    * Decodes a whole position delete file. Serializing optimizes the bitmaps in place, so it has to happen before the
-   * indexes are shared.
+   * indexes are shared. Each index is released once serialized: the decode holds no more than the indexes and one
+   * data file's serialized copy.
    * <p>
    * The referenced data files are only published from a complete read, one that read every row of the delete file
    * (its record count): a set that missed a data file the delete file references would drop that data file's deletes.
@@ -323,8 +324,11 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
    */
   private CharSequenceMap<byte[]> decodePositionDeletes(DeleteFile deleteFile) {
     PositionDeletesReader.Decoded decoded = PositionDeletesReader.read(deleteFile, loadInputFile.apply(deleteFile));
+    CharSequenceMap<PositionDeleteIndex> indexes = decoded.indexes();
     CharSequenceMap<byte[]> serialized = CharSequenceMap.create();
-    decoded.indexes().forEach((dataFile, index) -> serialized.put(dataFile, index.serialize().array()));
+    for (CharSequence dataFile : List.copyOf(indexes.keySet())) {
+      serialized.put(dataFile, indexes.remove(dataFile).serialize().array());
+    }
     if (isPartitionScoped(deleteFile) && decoded.rows() == deleteFile.recordCount()) {
       Set<String> referenced =
           serialized.keySet().stream().map(CharSequence::toString).collect(Collectors.toUnmodifiableSet());
