@@ -21,13 +21,41 @@ POSTHOOK: query: INSERT INTO ice_dv VALUES (1), (2), (3), (4), (5)
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@ice_dv
-PREHOOK: query: DELETE FROM ice_dv WHERE id IN (2, 4)
+PREHOOK: query: DELETE FROM ice_dv WHERE id = 2
 PREHOOK: type: QUERY
 PREHOOK: Input: default@ice_dv
 PREHOOK: Output: default@ice_dv
-POSTHOOK: query: DELETE FROM ice_dv WHERE id IN (2, 4)
+POSTHOOK: query: DELETE FROM ice_dv WHERE id = 2
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@ice_dv
+POSTHOOK: Output: default@ice_dv
+PREHOOK: query: ALTER TABLE ice_dv CREATE TAG before_update
+PREHOOK: type: ALTERTABLE_CREATETAG
+PREHOOK: Input: default@ice_dv
+POSTHOOK: query: ALTER TABLE ice_dv CREATE TAG before_update
+POSTHOOK: type: ALTERTABLE_CREATETAG
+POSTHOOK: Input: default@ice_dv
+PREHOOK: query: SELECT * FROM ice_dv ORDER BY id
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dv
+#### A masked pattern was here ####
+POSTHOOK: query: SELECT * FROM ice_dv ORDER BY id
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dv
+#### A masked pattern was here ####
+1
+3
+4
+5
+PREHOOK: query: UPDATE ice_dv SET id = 40 WHERE id = 4
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dv
+PREHOOK: Output: default@ice_dv
+PREHOOK: Output: default@ice_dv
+POSTHOOK: query: UPDATE ice_dv SET id = 40 WHERE id = 4
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dv
+POSTHOOK: Output: default@ice_dv
 POSTHOOK: Output: default@ice_dv
 PREHOOK: query: SELECT * FROM ice_dv ORDER BY id
 PREHOOK: type: QUERY
@@ -40,6 +68,7 @@ POSTHOOK: Input: default@ice_dv
 1
 3
 5
+40
 #### A masked pattern was here ####
 PREHOOK: query: SELECT * FROM ice_dv ORDER BY id
 PREHOOK: type: QUERY
@@ -51,6 +80,19 @@ POSTHOOK: Input: default@ice_dv
 #### A masked pattern was here ####
 1
 3
+5
+40
+PREHOOK: query: SELECT * FROM ice_dv FOR SYSTEM_VERSION AS OF 'before_update' ORDER BY id
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dv
+#### A masked pattern was here ####
+POSTHOOK: query: SELECT * FROM ice_dv FOR SYSTEM_VERSION AS OF 'before_update' ORDER BY id
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dv
+#### A masked pattern was here ####
+1
+3
+4
 5
 PREHOOK: query: CREATE EXTERNAL TABLE ice_pos (id INT) STORED BY ICEBERG STORED AS PARQUET
 #### A masked pattern was here ####
@@ -90,6 +132,12 @@ POSTHOOK: query: DELETE FROM ice_pos WHERE id IN (2, 5)
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@ice_pos
 POSTHOOK: Output: default@ice_pos
+PREHOOK: query: ALTER TABLE ice_pos CREATE TAG before_delete
+PREHOOK: type: ALTERTABLE_CREATETAG
+PREHOOK: Input: default@ice_pos
+POSTHOOK: query: ALTER TABLE ice_pos CREATE TAG before_delete
+POSTHOOK: type: ALTERTABLE_CREATETAG
+POSTHOOK: Input: default@ice_pos
 PREHOOK: query: SELECT * FROM ice_pos ORDER BY id
 PREHOOK: type: QUERY
 PREHOOK: Input: default@ice_pos
@@ -102,12 +150,42 @@ POSTHOOK: Input: default@ice_pos
 3
 4
 6
+PREHOOK: query: DELETE FROM ice_pos WHERE id = 6
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_pos
+PREHOOK: Output: default@ice_pos
+POSTHOOK: query: DELETE FROM ice_pos WHERE id = 6
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_pos
+POSTHOOK: Output: default@ice_pos
+PREHOOK: query: SELECT * FROM ice_pos ORDER BY id
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_pos
+#### A masked pattern was here ####
+POSTHOOK: query: SELECT * FROM ice_pos ORDER BY id
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_pos
+#### A masked pattern was here ####
+1
+3
+4
 #### A masked pattern was here ####
 PREHOOK: query: SELECT * FROM ice_pos ORDER BY id
 PREHOOK: type: QUERY
 PREHOOK: Input: default@ice_pos
 #### A masked pattern was here ####
 POSTHOOK: query: SELECT * FROM ice_pos ORDER BY id
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_pos
+#### A masked pattern was here ####
+1
+3
+4
+PREHOOK: query: SELECT * FROM ice_pos FOR SYSTEM_VERSION AS OF 'before_delete' ORDER BY id
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_pos
+#### A masked pattern was here ####
+POSTHOOK: query: SELECT * FROM ice_pos FOR SYSTEM_VERSION AS OF 'before_delete' ORDER BY id
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@ice_pos
 #### A masked pattern was here ####
