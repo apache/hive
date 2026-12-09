@@ -102,7 +102,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
       FileMetadataCache metadataCache, Configuration cacheConf) {
     this(loadInputFile, context.getConfiguration(),
         metadataCache == null || DeleteCacheLevel.of(context.getConfiguration()) == DeleteCacheLevel.NONE ? null :
-            new LlapDeleteCache(metadataCache, cacheConf, context));
+            new LlapDeleteCache(context, metadataCache, cacheConf));
   }
 
   private CachingDeleteLoader(Function<DeleteFile, InputFile> loadInputFile, Configuration conf,
@@ -233,7 +233,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
       llapCache.incrCounter(DeleteCacheCounters.DELETE_CACHE_UNREFERENCED);
       return emptyIndex(deleteFile, dataFile);
     }
-    byte[] bytes = llapCache.get(new DeletesKey(deleteFile.location(), dataFile));
+    byte[] bytes = llapCache.get(new PositionDeletesKey(deleteFile.location(), dataFile));
     if (bytes == null) {
       return null;
     }
@@ -259,7 +259,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
       return emptyIndex(deleteFile, dataFile);
     }
     llapCache.incrCounter(DeleteCacheCounters.DELETE_CACHE_MISS);
-    putDeletes(new DeletesKey(deleteFile.location(), dataFile), bytes, deleteFile);
+    putDeletes(new PositionDeletesKey(deleteFile.location(), dataFile), bytes, deleteFile);
     return DeletionVectors.deserialize(bytes, deleteFile);
   }
 
@@ -360,17 +360,17 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
    * lookups and puts are counted in.
    */
   private static final class LlapDeleteCache {
+    private final TaskAttemptContext context;
     private final FileMetadataCache metadataCache;
     private final Configuration cacheConf;
-    private final TaskAttemptContext context;
     // Found on the task's thread: in an LLAP daemon every thread keeps the plans it reads in a map of its own, so a
     // pool thread would deserialize the plan again and keep it
     private final MapWork mapWork;
 
-    LlapDeleteCache(FileMetadataCache metadataCache, Configuration cacheConf, TaskAttemptContext context) {
+    LlapDeleteCache(TaskAttemptContext context, FileMetadataCache metadataCache, Configuration cacheConf) {
+      this.context = context;
       this.metadataCache = metadataCache;
       this.cacheConf = cacheConf;
-      this.context = context;
       this.mapWork = LlapHiveUtils.findMapWork((JobConf) context.getConfiguration());
     }
 
@@ -438,7 +438,7 @@ public class CachingDeleteLoader extends BaseDeleteLoader {
   private record DVKey(String puffinFile, long offset) {
   }
 
-  private record DeletesKey(String deleteFile, String dataFile) {
+  private record PositionDeletesKey(String deleteFile, String dataFile) {
   }
 
   // the metadata cache's key of the data files a partition-scoped delete file references
