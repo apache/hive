@@ -249,10 +249,11 @@ public class HiveIcebergInputFormat extends MapredIcebergInputFormat<Record>
   }
 
   @Override
-  public void injectCaches(FileMetadataCache fileMetadataCache, DataCache dataCache, Configuration daemonConf) {
+  @SuppressWarnings("checkstyle:HiddenField")
+  public void injectCaches(FileMetadataCache metadataCache, DataCache dataCache, Configuration cacheConf) {
     // Used for deletes; data file readers get the LLAP caches in HiveVectorizedReader.
-    this.metadataCache = fileMetadataCache;
-    this.cacheConf = daemonConf;
+    this.metadataCache = metadataCache;
+    this.cacheConf = cacheConf;
   }
 
   @Override
