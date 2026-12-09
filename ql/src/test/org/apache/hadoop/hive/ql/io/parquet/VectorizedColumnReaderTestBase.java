@@ -1735,17 +1735,16 @@ public class VectorizedColumnReaderTestBase {
       for (int r = 0; r < FLAT_ROWS; r++) {
         Group g = f.newGroup();
         for (int c = 0; c < FLAT_COLUMNS.length; c++) {
-          if (FLAT_NULLS[c][r]) {
-            continue;
-          }
-          long v = FLAT_VALUES[c][r];
-          switch (c) {
-            case 0, 1, 9, 10, 11 -> g.append(FLAT_COLUMNS[c], (int) v);
-            case 2, 12 -> g.append(FLAT_COLUMNS[c], v);
-            case 3 -> g.append(FLAT_COLUMNS[c], Float.intBitsToFloat((int) v));
-            case 4 -> g.append(FLAT_COLUMNS[c], Double.longBitsToDouble(v));
-            default -> g.append(FLAT_COLUMNS[c], Binary.fromConstantByteArray(
-                toFixedLenBytes(v, FLAT_SCHEMA.getType(c).asPrimitiveType().getTypeLength())));
+          if (!FLAT_NULLS[c][r]) {
+            long v = FLAT_VALUES[c][r];
+            switch (c) {
+              case 0, 1, 9, 10, 11 -> g.append(FLAT_COLUMNS[c], (int) v);
+              case 2, 12 -> g.append(FLAT_COLUMNS[c], v);
+              case 3 -> g.append(FLAT_COLUMNS[c], Float.intBitsToFloat((int) v));
+              case 4 -> g.append(FLAT_COLUMNS[c], Double.longBitsToDouble(v));
+              default -> g.append(FLAT_COLUMNS[c], Binary.fromConstantByteArray(
+                  toFixedLenBytes(v, FLAT_SCHEMA.getType(c).asPrimitiveType().getTypeLength())));
+            }
           }
         }
         if (flatString(r) != null) {
@@ -1927,15 +1926,14 @@ public class VectorizedColumnReaderTestBase {
         boolean isNull = FLAT_NULLS[col][row] || (absMax > 0 && (v < -absMax || v > absMax));
         sawNull |= isNull;
         assertEquals(label + " isNull at " + row, isNull, b.isNull[i]);
-        if (isNull) {
-          continue;
-        }
-        if (b.longs != null) {
-          assertEquals(label + " at " + row, v, b.longs[i]);
-        } else if (col == 3) {
-          assertEquals(label + " at " + row, Float.intBitsToFloat((int) v), b.doubles[i], 0.0);
-        } else {
-          assertEquals(label + " at " + row, Double.longBitsToDouble(v), b.doubles[i], 0.0);
+        if (!isNull) {
+          if (b.longs != null) {
+            assertEquals(label + " at " + row, v, b.longs[i]);
+          } else if (col == 3) {
+            assertEquals(label + " at " + row, Float.intBitsToFloat((int) v), b.doubles[i], 0.0);
+          } else {
+            assertEquals(label + " at " + row, Double.longBitsToDouble(v), b.doubles[i], 0.0);
+          }
         }
       }
       assertEquals(label + " noNulls", !sawNull, b.noNulls);
