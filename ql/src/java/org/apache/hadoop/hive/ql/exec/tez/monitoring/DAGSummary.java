@@ -29,17 +29,18 @@ import org.apache.tez.common.counters.TaskCounter;
 import org.apache.tez.common.counters.TezCounter;
 import org.apache.tez.common.counters.TezCounters;
 import org.apache.tez.dag.api.DAG;
-import org.apache.tez.dag.api.TezException;
 import org.apache.tez.dag.api.Vertex;
-import org.apache.tez.dag.api.client.DAGClient;
 import org.apache.tez.dag.api.client.Progress;
-import org.apache.tez.dag.api.client.StatusGetOpts;
-import org.apache.tez.dag.api.client.VertexStatus;
 
-import java.io.IOException;
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
-import java.util.*;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.SortedSet;
+import java.util.TreeSet;
+
+import static org.apache.hadoop.hive.ql.exec.tez.monitoring.TezJobMonitor.getCounterValueByGroupName;
 
 
 class DAGSummary implements PrintSummary {
@@ -63,25 +64,26 @@ class DAGSummary implements PrintSummary {
   private final TezCounters hiveCounters;
 
   private Map<String, Progress> progressMap;
-  private DAGClient dagClient;
+  private final DagSummaryCounters summaryCounters;
   private DAG dag;
   private PerfLogger perfLogger;
 
-  DAGSummary(Map<String, Progress> progressMap, HiveConf hiveConf, DAGClient dagClient,
-             DAG dag, PerfLogger perfLogger) {
+  DAGSummary(Map<String, Progress> progressMap, HiveConf hiveConf, DAG dag,
+             PerfLogger perfLogger, DagSummaryCounters summaryCounters) {
     this.progressMap = progressMap;
-    this.dagClient = dagClient;
+    this.summaryCounters = summaryCounters;
     this.dag = dag;
     this.perfLogger = perfLogger;
     this.hiveCountersGroup = HiveConf.getVar(hiveConf, HiveConf.ConfVars.HIVE_COUNTER_GROUP);
-    this.hiveCounters = hiveCounters(dagClient);
+    this.hiveCounters = summaryCounters.dagCounters();
   }
 
   private long hiveInputRecordsFromTezCounters(String vertexName, String inputVertexName) {
     // Get the counters for the input vertex.
-    Set<StatusGetOpts> statusOptions = Collections.singleton(StatusGetOpts.GET_COUNTERS);
-    VertexStatus inputVertexStatus = vertexStatus(statusOptions, inputVertexName);
-    final TezCounters inputVertexCounters = inputVertexStatus.getVertexCounters();
+    TezCounters inputVertexCounters = summaryCounters.vertexCounters(inputVertexName);
+    if (inputVertexCounters == null) {
+      return -1;
+    }
 
     // eg, group name TaskCounter_Map_7_OUTPUT_Reducer_8, counter name OUTPUT_RECORDS
     String groupName = formattedName("TaskCounter", inputVertexName, vertexName);
@@ -90,11 +92,7 @@ class DAGSummary implements PrintSummary {
     // Do not create counter if it does not exist -
     // instead fall back to default behavior for determining input records.
     TezCounter tezCounter = inputVertexCounters.getGroup(groupName).findCounter(counterName, false);
-    if (tezCounter == null) {
-      return -1;
-    } else {
-      return tezCounter.getValue();
-    }
+    return tezCounter != null ? tezCounter.getValue() : -1;
   }
 
   private long hiveInputRecordsFromHiveCounters(String inputVertexName) {
@@ -132,22 +130,8 @@ class DAGSummary implements PrintSummary {
     return String.format("%s_", counterName) + vertexName.replace(" ", "_");
   }
 
-  private long getCounterValueByGroupName(TezCounters counters, String pattern, String counterName) {
-    TezCounter tezCounter = counters.getGroup(pattern).findCounter(counterName);
-    return (tezCounter == null) ? 0 : tezCounter.getValue();
-  }
-
   private long hiveCounterValue(String counterName) {
     return getCounterValueByGroupName(hiveCounters, hiveCountersGroup, counterName);
-  }
-
-  private TezCounters hiveCounters(DAGClient dagClient) {
-    try {
-      return dagClient.getDAGStatus(EnumSet.of(StatusGetOpts.GET_COUNTERS)).getDAGCounters();
-    } catch (IOException | TezException e) {
-      // best attempt, shouldn't really kill DAG for this
-    }
-    return null;
   }
 
   @Override
@@ -162,22 +146,18 @@ class DAGSummary implements PrintSummary {
   /* Print the per Vertex summary */
     printHeader(console);
     SortedSet<String> keys = new TreeSet<>(progressMap.keySet());
-    Set<StatusGetOpts> statusOptions = new HashSet<>(1);
-    statusOptions.add(StatusGetOpts.GET_COUNTERS);
     for (String vertexName : keys) {
       Progress progress = progressMap.get(vertexName);
       if (progress == null) continue;
-
-      VertexStatus vertexStatus = vertexStatus(statusOptions, vertexName);
-      if (vertexStatus == null) {
-        continue;
+      TezCounters vertexCounters = summaryCounters.vertexCounters(vertexName);
+      if (vertexCounters != null) {
+        console.printInfo(vertexSummary(vertexName, vertexCounters));
       }
-      console.printInfo(vertexSummary(vertexName, progress, vertexStatus));
     }
     console.printInfo(FILE_HEADER_SEPARATOR);
   }
 
-  private String vertexSummary(String vertexName, Progress progress, VertexStatus vertexStatus) {
+  private String vertexSummary(String vertexName, TezCounters vertexCounters) {
   /*
    * Get the CPU & GC
    *
@@ -185,7 +165,6 @@ class DAGSummary implements PrintSummary {
    *  GC_TIME_MILLIS=37712
    *  CPU_MILLISECONDS=2774230
    */
-    final TezCounters vertexCounters = vertexStatus.getVertexCounters();
     final double cpuTimeMillis = getCounterValueByGroupName(vertexCounters,
         TaskCounter.class.getName(),
         TaskCounter.CPU_MILLISECONDS.name());
@@ -221,15 +200,6 @@ class DAGSummary implements PrintSummary {
         commaFormatter.format(gcTimeMillis),
         commaFormatter.format(hiveInputRecords),
         commaFormatter.format(hiveOutputRecords));
-  }
-
-  private VertexStatus vertexStatus(Set<StatusGetOpts> statusOptions, String vertexName) {
-    try {
-      return dagClient.getVertexStatus(vertexName, statusOptions);
-    } catch (IOException | TezException e) {
-      // best attempt, shouldn't really kill DAG for this
-    }
-    return null;
   }
 
   private void printHeader(SessionState.LogHelper console) {
