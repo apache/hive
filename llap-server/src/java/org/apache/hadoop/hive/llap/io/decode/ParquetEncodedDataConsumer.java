@@ -77,7 +77,7 @@ public class ParquetEncodedDataConsumer
   private ParquetMetadata footer;
   private MessageType requestedSchema;
   private Path path;
-  private Map<String, Object> initialDefaults;
+  private final Map<String, Object> initialDefaults;
 
   // Derived lazily (once) from the footer + job conf, then reused across row groups.
   private List<TypeInfo> columnTypesList;
@@ -91,6 +91,7 @@ public class ParquetEncodedDataConsumer
       QueryFragmentCounters counters, LlapDaemonIOMetrics ioMetrics, Configuration jobConf) {
     super(consumer, includes.getPhysicalColumnIds().size(), ioMetrics, counters);
     this.jobConf = jobConf;
+    this.initialDefaults = includes.getInitialDefaults();
     ParquetReadOptions options = HadoopReadOptions.builder(jobConf).build();
     this.codecFactory = options.getCodecFactory();
     this.converter = new ParquetMetadataConverter(options);
@@ -112,10 +113,6 @@ public class ParquetEncodedDataConsumer
     this.footer = footer;
     this.requestedSchema = requestedSchema;
     this.path = path;
-  }
-
-  public void setInitialDefaults(Map<String, Object> initialDefaults) {
-    this.initialDefaults = initialDefaults;
   }
 
   /**
@@ -171,11 +168,14 @@ public class ParquetEncodedDataConsumer
           pages, requestedSchema, columnTypesList, colsToInclude, readAllColumns, conversions);
 
       long rowsLeft = pages.getRowCount();
+      // position deletes are matched against the position of each batch's first row in the file
+      long startRowInFile = footer.getBlocks().get(batch.rowGroupIx()).getRowIndexOffset();
       int batches = 0;
       while (rowsLeft > 0) {
         int batchSize = (int) Math.min(VectorizedRowBatch.DEFAULT_SIZE, rowsLeft);
 
         ColumnVectorBatch cvb = takeBatch(batchSize);
+        cvb.setStartRowInFile(startRowInFile);
 
         // columnReaders[i] is requestedSchema field i, i.e. the i-th projected column.
         for (int i = 0; i < columnReaders.length; ++i) {
@@ -191,6 +191,7 @@ public class ParquetEncodedDataConsumer
         downstreamConsumer.consumeData(cvb);
         counters.incrCounter(LlapIOCounters.ROWS_EMITTED, batchSize);
         rowsLeft -= batchSize;
+        startRowInFile += batchSize;
         ++batches;
       }
       counters.incrWallClockCounter(LlapIOCounters.DECODE_TIME_NS, startTime);
