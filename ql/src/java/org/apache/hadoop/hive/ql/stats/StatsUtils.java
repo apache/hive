@@ -691,6 +691,7 @@ public class StatsUtils {
       String colType) {
     Range range = null;
     String partVal;
+    boolean found = false;
     String colTypeLowerCase = colType.toLowerCase();
     if (colTypeLowerCase.equals(serdeConstants.TINYINT_TYPE_NAME)
         || colTypeLowerCase.equals(serdeConstants.SMALLINT_TYPE_NAME)
@@ -704,9 +705,10 @@ public class StatsUtils {
           long value = Long.parseLong(partVal);
           min = Math.min(min, value);
           max = Math.max(max, value);
+          found = true;
         }
       }
-      range = min <= max ? new Range(min, max) : null;
+      range = found ? new Range(min, max) : null;
     } else if (colTypeLowerCase.equals(serdeConstants.FLOAT_TYPE_NAME)
         || colTypeLowerCase.equals(serdeConstants.DOUBLE_TYPE_NAME)
         || colTypeLowerCase.startsWith(serdeConstants.DECIMAL_TYPE_NAME)) {
@@ -718,9 +720,10 @@ public class StatsUtils {
           double value = Double.parseDouble(partVal);
           min = Math.min(min, value);
           max = Math.max(max, value);
+          found = true;
         }
       }
-      range = min <= max ? new Range(min, max) : null;
+      range = found ? new Range(min, max) : null;
     } else {
       // Columns statistics for complex datatypes are not supported yet
       return null;
