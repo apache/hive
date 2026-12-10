@@ -902,7 +902,7 @@ class DoubleValueBoundaryScanner extends SingleValueBoundaryScanner {
           (PrimitiveObjectInspector) expressionDef.getOI());
       double d2 = PrimitiveObjectInspectorUtils.getDouble(v2,
           (PrimitiveObjectInspector) expressionDef.getOI());
-      return d1 == d2;
+      return PTFRangeUtil.isPeer(d1, d2);
     }
 
     return v1 == null && v2 == null; // True if both are null
@@ -928,8 +928,7 @@ class DoublePrimitiveValueBoundaryScanner extends SinglePrimitiveValueBoundarySc
   @Override
   public boolean isEqualPrimitive(Double d1, Double d2) {
     if (d1 != null && d2 != null) {
-      // Unbox so == compares the numbers. Double.equals treats NaN as equal and +0.0 as different from -0.0.
-      return d1.doubleValue() == d2.doubleValue();
+      return PTFRangeUtil.isPeer(d1.doubleValue(), d2.doubleValue());
     }
 
     return d1 == null && d2 == null; // True if both are null
