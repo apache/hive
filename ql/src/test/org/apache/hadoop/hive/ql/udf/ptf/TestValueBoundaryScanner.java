@@ -28,6 +28,7 @@ import org.apache.hadoop.hive.common.type.TimestampTZ;
 import org.apache.hadoop.hive.ql.plan.ptf.OrderExpressionDef;
 import org.apache.hadoop.hive.ql.plan.ptf.PTFExpressionDef;
 import org.apache.hadoop.hive.serde2.io.DateWritableV2;
+import org.apache.hadoop.hive.serde2.io.DoubleWritable;
 import org.apache.hadoop.hive.serde2.io.HiveCharWritable;
 import org.apache.hadoop.hive.serde2.io.HiveDecimalWritable;
 import org.apache.hadoop.hive.serde2.io.HiveVarcharWritable;
@@ -35,6 +36,7 @@ import org.apache.hadoop.hive.serde2.io.TimestampLocalTZWritable;
 import org.apache.hadoop.hive.serde2.io.TimestampWritableV2;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorFactory;
 import org.apache.hadoop.io.BooleanWritable;
+import org.apache.hadoop.io.FloatWritable;
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
 import org.junit.Assert;
@@ -60,6 +62,93 @@ public class TestValueBoundaryScanner {
     Assert.assertFalse(scanner.isEqual(null, w2));
     Assert.assertFalse(scanner.isEqual(w1, null));
 
+    Assert.assertTrue(scanner.isEqual(null, null));
+  }
+
+  @Test
+  public void testDoubleEquals() {
+    PTFExpressionDef argDef = new PTFExpressionDef();
+    argDef.setOI(PrimitiveObjectInspectorFactory.writableDoubleObjectInspector);
+
+    DoubleValueBoundaryScanner scanner =
+        new DoubleValueBoundaryScanner(null, null, new OrderExpressionDef(argDef), false);
+    DoubleWritable same1 = new DoubleWritable(1.25);
+    DoubleWritable same2 = new DoubleWritable(1.25);
+    DoubleWritable other = new DoubleWritable(2.5);
+    // A non-canonical NaN payload. doubleToLongBits collapses every NaN to one value.
+    DoubleWritable nan1 = new DoubleWritable(Double.NaN);
+    DoubleWritable nan2 = new DoubleWritable(Double.longBitsToDouble(0x7ff8000000000001L));
+    DoubleWritable negativeZero = new DoubleWritable(-0.0d);
+    DoubleWritable positiveZero = new DoubleWritable(0.0d);
+
+    Assert.assertTrue(scanner.isEqual(same1, same2));
+    Assert.assertTrue(scanner.isEqual(nan1, nan1));
+    Assert.assertTrue(scanner.isEqual(nan1, nan2));
+    Assert.assertTrue(scanner.isEqual(negativeZero, positiveZero));
+    Assert.assertTrue(scanner.isEqual(positiveZero, negativeZero));
+
+    Assert.assertFalse(scanner.isEqual(same1, other));
+    Assert.assertFalse(scanner.isEqual(nan1, same1));
+    Assert.assertFalse(scanner.isEqual(nan1, positiveZero));
+
+    Assert.assertFalse(scanner.isEqual(null, same1));
+    Assert.assertFalse(scanner.isEqual(same1, null));
+    Assert.assertTrue(scanner.isEqual(null, null));
+  }
+
+  @Test
+  public void testFloatEquals() {
+    PTFExpressionDef argDef = new PTFExpressionDef();
+    argDef.setOI(PrimitiveObjectInspectorFactory.writableFloatObjectInspector);
+
+    // Row mode promotes float order keys through the double scanner.
+    DoubleValueBoundaryScanner scanner =
+        new DoubleValueBoundaryScanner(null, null, new OrderExpressionDef(argDef), false);
+    FloatWritable same1 = new FloatWritable(1.25f);
+    FloatWritable same2 = new FloatWritable(1.25f);
+    FloatWritable other = new FloatWritable(2.5f);
+    FloatWritable nan1 = new FloatWritable(Float.NaN);
+    FloatWritable nan2 = new FloatWritable(Float.intBitsToFloat(0x7fc00001));
+    FloatWritable negativeZero = new FloatWritable(-0.0f);
+    FloatWritable positiveZero = new FloatWritable(0.0f);
+
+    Assert.assertTrue(scanner.isEqual(same1, same2));
+    Assert.assertTrue(scanner.isEqual(nan1, nan2));
+    Assert.assertTrue(scanner.isEqual(negativeZero, positiveZero));
+
+    Assert.assertFalse(scanner.isEqual(same1, other));
+    Assert.assertFalse(scanner.isEqual(nan1, positiveZero));
+
+    Assert.assertFalse(scanner.isEqual(null, same1));
+    Assert.assertFalse(scanner.isEqual(same1, null));
+    Assert.assertTrue(scanner.isEqual(null, null));
+  }
+
+  @Test
+  public void testDoublePrimitiveEquals() {
+    PTFExpressionDef argDef = new PTFExpressionDef();
+    argDef.setOI(PrimitiveObjectInspectorFactory.javaDoubleObjectInspector);
+
+    DoublePrimitiveValueBoundaryScanner scanner =
+        new DoublePrimitiveValueBoundaryScanner(null, null, new OrderExpressionDef(argDef), false);
+    Double same1 = Double.valueOf(1.25);
+    Double same2 = Double.valueOf(1.25);
+    Double nan1 = Double.valueOf(Double.NaN);
+    Double nan2 = Double.valueOf(Double.longBitsToDouble(0x7ff8000000000001L));
+
+    Assert.assertNotSame(same1, same2);
+    Assert.assertTrue(scanner.isEqual(same1, same2));
+    Assert.assertTrue(scanner.isEqual(nan1, nan1));
+    Assert.assertTrue(scanner.isEqual(nan1, nan2));
+    Assert.assertTrue(scanner.isEqual(-0.0d, 0.0d));
+    Assert.assertTrue(scanner.isEqual(0.0d, -0.0d));
+
+    Assert.assertFalse(scanner.isEqual(same1, Double.valueOf(2.5)));
+    Assert.assertFalse(scanner.isEqual(nan1, 0.0d));
+    Assert.assertFalse(scanner.isEqual(nan1, 1.25d));
+
+    Assert.assertFalse(scanner.isEqual(null, same1));
+    Assert.assertFalse(scanner.isEqual(same1, null));
     Assert.assertTrue(scanner.isEqual(null, null));
   }
 
