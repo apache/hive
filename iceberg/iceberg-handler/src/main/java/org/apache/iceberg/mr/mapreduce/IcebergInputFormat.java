@@ -22,6 +22,7 @@ package org.apache.iceberg.mr.mapreduce;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import org.apache.commons.lang3.StringUtils;
@@ -39,6 +40,7 @@ import org.apache.hadoop.mapreduce.InputSplit;
 import org.apache.hadoop.mapreduce.JobContext;
 import org.apache.hadoop.mapreduce.RecordReader;
 import org.apache.hadoop.mapreduce.TaskAttemptContext;
+import org.apache.iceberg.BaseMetadataTable;
 import org.apache.iceberg.CombinedScanTask;
 import org.apache.iceberg.DataTableScan;
 import org.apache.iceberg.FileScanTask;
@@ -47,6 +49,7 @@ import org.apache.iceberg.Partitioning;
 import org.apache.iceberg.Scan;
 import org.apache.iceberg.ScanTaskGroup;
 import org.apache.iceberg.Schema;
+import org.apache.iceberg.SerializableTable;
 import org.apache.iceberg.SnapshotRef;
 import org.apache.iceberg.SystemConfigs;
 import org.apache.iceberg.Table;
@@ -64,9 +67,12 @@ import org.apache.iceberg.mr.hive.HiveTableUtil;
 import org.apache.iceberg.mr.hive.writer.RewritableDeletes;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.types.Types.StructType;
+import org.apache.iceberg.util.PropertyUtil;
 import org.apache.iceberg.util.SerializationUtil;
 import org.apache.iceberg.util.TableScanUtil;
 import org.apache.iceberg.util.ThreadPools;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Generic Mrv2 InputFormat API for Iceberg.
@@ -74,6 +80,10 @@ import org.apache.iceberg.util.ThreadPools;
  * @param <T> T is the in memory data model which can either be Pig tuples, Hive rows. Default is Iceberg records
  */
 public class IcebergInputFormat<T> extends InputFormat<Void, T> {
+  private static final Logger LOG = LoggerFactory.getLogger(IcebergInputFormat.class);
+  // TezMapReduceSplitsGrouper.TEZ_GROUPING_SPLIT_MAX_SIZE and its default (Tez is not a compile dependency)
+  private static final String TEZ_GROUPING_SPLIT_MAX_SIZE = "tez.grouping.max-size";
+  private static final long TEZ_GROUPING_SPLIT_MAX_SIZE_DEFAULT = 1024 * 1024 * 1024L;
 
   private static TableScan createTableScan(Table table, Configuration conf, Table serverSidePinTable) {
     TableScan scan = table.newScan();
@@ -118,6 +128,13 @@ public class IcebergInputFormat<T> extends InputFormat<Void, T> {
     return table.newIncrementalAppendScan().fromSnapshotExclusive(fromSnapshot);
   }
 
+  // In case of LLAP-based execution we ask Iceberg not to combine multiple fileScanTasks into one split.
+  // This is so that cache affinity can work, and each file(split) is executed/cached on always the same LLAP daemon.
+  private static boolean cacheAffinity(Configuration conf) {
+    MapWork mapWork = LlapHiveUtils.findMapWork((JobConf) conf);
+    return mapWork != null && mapWork.getCacheAffinity();
+  }
+
   private static <T extends Scan<T, FileScanTask, CombinedScanTask>> T applyConfig(
       Configuration conf, T scanToConfigure) {
 
@@ -129,10 +146,7 @@ public class IcebergInputFormat<T> extends InputFormat<Void, T> {
       scan = scan.option(TableProperties.SPLIT_SIZE, String.valueOf(splitSize));
     }
 
-    // In case of LLAP-based execution we ask Iceberg not to combine multiple fileScanTasks into one split.
-    // This is so that cache affinity can work, and each file(split) is executed/cached on always the same LLAP daemon.
-    MapWork mapWork = LlapHiveUtils.findMapWork((JobConf) conf);
-    if (mapWork != null && mapWork.getCacheAffinity()) {
+    if (cacheAffinity(conf)) {
       // Iceberg splits logically consist of buckets, where the bucket size equals to openFileCost setting if the files
       // assigned to such bucket are smaller. This is how Iceberg would combine multiple files into one split, so here
       // we need to enforce the bucket size to be equal to split size to avoid file combination.
@@ -241,8 +255,7 @@ public class IcebergInputFormat<T> extends InputFormat<Void, T> {
             HiveConf.ConfVars.HIVE_ICEBERG_ALLOW_DATAFILES_IN_TABLE_LOCATION_ONLY.defaultBoolVal);
     Path tableLocation = new Path(conf.get(InputFormatConfig.TABLE_LOCATION));
 
-    String[] groupingPartitionColumns = conf.getStrings(InputFormatConfig.GROUPING_PARTITION_COLUMNS);
-    generateInputSplits(scan, table, groupingPartitionColumns, taskGroup -> {
+    generateInputSplits(scan, table, conf, taskGroup -> {
       if (applyResidual && model == InputFormatConfig.InMemoryDataModel.HIVE) {
         // TODO: We do not support residual evaluation for HIVE and PIG in memory data model yet
         checkResiduals(taskGroup);
@@ -277,30 +290,75 @@ public class IcebergInputFormat<T> extends InputFormat<Void, T> {
   }
 
   private static void generateInputSplits(Scan<?, FileScanTask, CombinedScanTask> scan, Table table,
-      String[] groupingPartitionColumns, Consumer<ScanTaskGroup<FileScanTask>> consumer) {
-    if (groupingPartitionColumns == null) {
+      Configuration conf, Consumer<ScanTaskGroup<FileScanTask>> consumer) {
+    String[] groupingPartitionColumns = conf.getStrings(InputFormatConfig.GROUPING_PARTITION_COLUMNS);
+    int parallelism = adaptiveSplitParallelism(table, conf);
+    if (groupingPartitionColumns == null && parallelism == 0) {
       try (CloseableIterable<CombinedScanTask> tasksIterable = scan.planTasks()) {
         tasksIterable.forEach(consumer);
       } catch (IOException e) {
         throw new UncheckedIOException(String.format("Failed to close table scan: %s", scan), e);
       }
-    } else {
-      final StructType groupingKeyType = Partitioning.groupingKeyType(
-          table.schema().select(groupingPartitionColumns), table.specs().values());
-      try (CloseableIterable<FileScanTask> taskIterable = scan.planFiles()) {
-        final List<FileScanTask> tasks = Lists.newArrayList(taskIterable);
-        final List<ScanTaskGroup<FileScanTask>> partitionScanTaskGroups =
-            TableScanUtil.planTaskGroups(
-                tasks,
-                scan.targetSplitSize(),
-                scan.splitLookback(),
-                scan.splitOpenFileCost(),
-                groupingKeyType);
-        partitionScanTaskGroups.forEach(consumer);
-      } catch (IOException e) {
-        throw new UncheckedIOException(String.format("Failed to close table scan: %s", scan), e);
-      }
+      return;
     }
+    try (CloseableIterable<FileScanTask> taskIterable = scan.planFiles()) {
+      final List<FileScanTask> tasks = Lists.newArrayList(taskIterable);
+      long splitSize = scan.targetSplitSize();
+      long openFileCost = scan.splitOpenFileCost();
+      if (parallelism > 0) {
+        splitSize = adaptiveSplitSize(tasks, parallelism, splitSize, conf);
+        openFileCost = cacheAffinity(conf) ? splitSize : openFileCost;
+      }
+      if (groupingPartitionColumns == null) {
+        // what scan.planTasks() does, at the adapted split size
+        TableScanUtil.planTasks(TableScanUtil.splitFiles(CloseableIterable.withNoopClose(tasks), splitSize),
+            splitSize, scan.splitLookback(), openFileCost).forEach(consumer);
+      } else {
+        final StructType groupingKeyType = Partitioning.groupingKeyType(
+            table.schema().select(groupingPartitionColumns), table.specs().values());
+        TableScanUtil.planTaskGroups(tasks, splitSize, scan.splitLookback(), openFileCost, groupingKeyType)
+            .forEach(consumer);
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(String.format("Failed to close table scan: %s", scan), e);
+    }
+  }
+
+  /**
+   * The number of slots the split size of a scan adapts to, or 0 to keep the scan's own split size: the split size of a
+   * data table adapts unless it is configured (iceberg.mr.split.size or the table's read.split.target-size), or
+   * adaptive sizing is disabled (iceberg.mr.split.adaptive-size.enabled, else the table's
+   * read.split.adaptive-size.enabled).
+   */
+  private static int adaptiveSplitParallelism(Table table, Configuration conf) {
+    Map<String, String> properties = table.properties();
+    boolean enabled = conf.getBoolean(InputFormatConfig.ADAPTIVE_SPLIT_SIZE_ENABLED, PropertyUtil.propertyAsBoolean(
+        properties, TableProperties.ADAPTIVE_SPLIT_SIZE_ENABLED, TableProperties.ADAPTIVE_SPLIT_SIZE_ENABLED_DEFAULT));
+    boolean configured =
+        conf.getLong(InputFormatConfig.SPLIT_SIZE, 0) > 0 || properties.containsKey(TableProperties.SPLIT_SIZE);
+    // a metadata table arrives serialized from Hive, or loaded by name (e.g. "db.tbl.files") otherwise
+    boolean metadataTable =
+        table instanceof SerializableTable.SerializableMetadataTable || table instanceof BaseMetadataTable;
+    if (!enabled || configured || metadataTable) {
+      return 0;
+    }
+    return Math.max(conf.getInt(InputFormatConfig.SPLIT_PARALLELISM, 0), 0);
+  }
+
+  /**
+   * The split size of a scan whose splits Tez groups into tasks of up to tez.grouping.max-size. Tez fills a task to a
+   * bound somewhat below that size, so two splits of half of it never share a task, and a file without split offsets,
+   * cut into splits of the scan's split size, runs as many tasks as splits. The split is therefore the task size,
+   * shrunk by Iceberg's adaptive rule until the scan fills its slots, and never smaller than the scan's own split size.
+   */
+  private static long adaptiveSplitSize(List<FileScanTask> tasks, int parallelism, long scanSplitSize,
+      Configuration conf) {
+    long scanSize = tasks.stream().mapToLong(FileScanTask::sizeBytes).sum();
+    long taskSize = conf.getLong(TEZ_GROUPING_SPLIT_MAX_SIZE, TEZ_GROUPING_SPLIT_MAX_SIZE_DEFAULT);
+    long splitSize = Math.max(scanSplitSize, TableScanUtil.adjustSplitSize(scanSize, parallelism, taskSize));
+    LOG.debug("Split size {} for {} bytes over {} slots (task size {}, scan split size {})", splitSize, scanSize,
+        parallelism, taskSize, scanSplitSize);
+    return splitSize;
   }
 
   private static void checkResiduals(ScanTaskGroup<FileScanTask> task) {
