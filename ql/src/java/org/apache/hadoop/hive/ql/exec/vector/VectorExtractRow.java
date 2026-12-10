@@ -19,16 +19,11 @@
 
 package org.apache.hadoop.hive.ql.exec.vector;
 
-import java.nio.charset.CharacterCodingException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
-import org.apache.hadoop.hive.common.type.Date;
-import org.apache.hadoop.hive.common.type.HiveIntervalDayTime;
-import org.apache.hadoop.hive.common.type.HiveIntervalYearMonth;
 import org.apache.hadoop.hive.common.type.Timestamp;
 import org.apache.hadoop.hive.serde2.io.DateWritableV2;
 import org.apache.hadoop.hive.serde2.io.TimestampWritableV2;
@@ -98,8 +93,6 @@ public class VectorExtractRow {
 
   private static final byte[] EMPTY_BYTES = new byte[0];
   private static final String EMPTY_STRING = "";
-
-  public enum OutputType { WRITABLES, POJO };
 
   /*
    * Allocate the various arrays.
@@ -192,13 +185,14 @@ public class VectorExtractRow {
    * @return
    */
   private Object extractRowColumn(VectorizedRowBatch batch, int batchIndex,
-      int logicalColumnIndex, OutputType outputType) {
+      int logicalColumnIndex) {
 
     final int projectionColumnNum = projectionColumnNums[logicalColumnIndex];
     final ColumnVector colVector = batch.cols[projectionColumnNum];
     final TypeInfo typeInfo = typeInfos[logicalColumnIndex];
     // try {
-      return extractRowColumn(colVector, typeInfo, objectInspectors[logicalColumnIndex], batchIndex, outputType);
+      return extractRowColumn(
+          colVector, typeInfo, objectInspectors[logicalColumnIndex], batchIndex);
     // } catch (Exception e){
     //   throw new RuntimeException("Error evaluating column number " + projectionColumnNum +
     //       ", typeInfo " + typeInfo.toString() + ", batchIndex " + batchIndex);
@@ -207,12 +201,6 @@ public class VectorExtractRow {
 
   public Object extractRowColumn(
       ColumnVector colVector, TypeInfo typeInfo, ObjectInspector objectInspector, int batchIndex) {
-    return extractRowColumn(colVector, typeInfo, objectInspector, batchIndex, OutputType.WRITABLES);
-  }
-
-  public Object extractRowColumn(
-      ColumnVector colVector, TypeInfo typeInfo, ObjectInspector objectInspector, int batchIndex,
-      OutputType outputType) {
 
     if (colVector == null) {
       // The planner will not include unneeded columns for reading but other parts of execution
@@ -230,89 +218,51 @@ public class VectorExtractRow {
       {
         final PrimitiveTypeInfo primitiveTypeInfo = (PrimitiveTypeInfo) typeInfo;
         final PrimitiveCategory primitiveCategory = primitiveTypeInfo.getPrimitiveCategory();
-        final Writable primitiveWritable = outputType == OutputType.WRITABLES ?
-            VectorizedBatchUtil.getPrimitiveWritable(primitiveCategory) :
-            null;
+        final Writable primitiveWritable =
+            VectorizedBatchUtil.getPrimitiveWritable(primitiveCategory);
         switch (primitiveCategory) {
         case VOID:
           return null;
         case BOOLEAN:
-          boolean boolValue = ((LongColumnVector) colVector).vector[adjustedIndex] == 0 ? false : true;
-          if (outputType == OutputType.WRITABLES) {
-            ((BooleanWritable) primitiveWritable).set(boolValue);
-            return primitiveWritable;
-          } else {
-            return boolValue;
-          }
+          ((BooleanWritable) primitiveWritable).set(
+              ((LongColumnVector) colVector).vector[adjustedIndex] == 0 ?
+                  false : true);
+          return primitiveWritable;
         case BYTE:
-          byte byteValue = (byte) ((LongColumnVector) colVector).vector[adjustedIndex];
-          if (outputType == OutputType.WRITABLES) {
-            ((ByteWritable) primitiveWritable).set(byteValue);
-            return primitiveWritable;
-          } else {
-            return byteValue;
-          }
+          ((ByteWritable) primitiveWritable).set(
+              (byte) ((LongColumnVector) colVector).vector[adjustedIndex]);
+          return primitiveWritable;
         case SHORT:
-          short shortValue = (short) ((LongColumnVector) colVector).vector[adjustedIndex];
-          if (outputType == OutputType.WRITABLES) {
-            ((ShortWritable) primitiveWritable).set(shortValue);
-            return primitiveWritable;
-          } else {
-            return shortValue;
-          }
+          ((ShortWritable) primitiveWritable).set(
+              (short) ((LongColumnVector) colVector).vector[adjustedIndex]);
+          return primitiveWritable;
         case INT:
-          int intValue = (int) ((LongColumnVector) colVector).vector[adjustedIndex];
-          if (outputType == OutputType.WRITABLES) {
-            ((IntWritable) primitiveWritable).set(intValue);
-            return primitiveWritable;
-          } else {
-            return intValue;
-          }
+          ((IntWritable) primitiveWritable).set(
+              (int) ((LongColumnVector) colVector).vector[adjustedIndex]);
+          return primitiveWritable;
         case LONG:
-          long longValue = ((LongColumnVector) colVector).vector[adjustedIndex];
-          if (outputType == OutputType.WRITABLES) {
-            ((LongWritable) primitiveWritable).set(longValue);
-            return primitiveWritable;
-          } else {
-            return longValue;
-          }
+          ((LongWritable) primitiveWritable).set(
+              ((LongColumnVector) colVector).vector[adjustedIndex]);
+          return primitiveWritable;
         case TIMESTAMP:
           // From java.sql.Timestamp used by vectorization to serializable org.apache.hadoop.hive.common.type.Timestamp
           java.sql.Timestamp ts =
               ((TimestampColumnVector) colVector).asScratchTimestamp(adjustedIndex);
           Timestamp serializableTS = Timestamp.ofEpochMilli(ts.getTime(), ts.getNanos());
-          if (outputType == OutputType.WRITABLES) {
-            ((TimestampWritableV2) primitiveWritable).set(serializableTS);
-            return primitiveWritable;
-          } else {
-            // return Hive Timestamp object
-            return serializableTS;
-          }
+          ((TimestampWritableV2) primitiveWritable).set(serializableTS);
+          return primitiveWritable;
         case DATE:
-          Date dateValue = Date.ofEpochDay((int) ((LongColumnVector) colVector).vector[adjustedIndex]);
-          if (outputType == OutputType.WRITABLES) {
-            ((DateWritableV2) primitiveWritable).set(dateValue);
-            return primitiveWritable;
-          } else {
-            // return Hive Date object
-            return dateValue;
-          }
+          ((DateWritableV2) primitiveWritable).set(
+              (int) ((LongColumnVector) colVector).vector[adjustedIndex]);
+          return primitiveWritable;
         case FLOAT:
-          float floatValue = (float) ((DoubleColumnVector) colVector).vector[adjustedIndex];
-          if (outputType == OutputType.WRITABLES) {
-            ((FloatWritable) primitiveWritable).set(floatValue);
-            return primitiveWritable;
-          } else {
-            return floatValue;
-          }
+          ((FloatWritable) primitiveWritable).set(
+              (float) ((DoubleColumnVector) colVector).vector[adjustedIndex]);
+          return primitiveWritable;
         case DOUBLE:
-          double doubleValue = ((DoubleColumnVector) colVector).vector[adjustedIndex];
-          if (outputType == OutputType.WRITABLES) {
-            ((DoubleWritable) primitiveWritable).set(doubleValue);
-            return primitiveWritable;
-          } else {
-            return doubleValue;
-          }
+          ((DoubleWritable) primitiveWritable).set(
+              ((DoubleColumnVector) colVector).vector[adjustedIndex]);
+          return primitiveWritable;
         case BINARY:
           {
             final BytesColumnVector bytesColVector =
@@ -321,22 +271,16 @@ public class VectorExtractRow {
             final int start = bytesColVector.start[adjustedIndex];
             final int length = bytesColVector.length[adjustedIndex];
 
-            if (outputType == OutputType.WRITABLES) {
-              BytesWritable bytesWritable = (BytesWritable) primitiveWritable;
-              if (bytes == null || length == 0) {
-                if (length > 0) {
-                  nullBytesReadError(primitiveCategory, batchIndex);
-                }
-                bytesWritable.set(EMPTY_BYTES, 0, 0);
-              } else {
-                bytesWritable.set(bytes, start, length);
+            BytesWritable bytesWritable = (BytesWritable) primitiveWritable;
+            if (bytes == null || length == 0) {
+              if (length > 0) {
+                nullBytesReadError(primitiveCategory, batchIndex);
               }
-              return bytesWritable;
+              bytesWritable.set(EMPTY_BYTES, 0, 0);
             } else {
-              byte[] ret = new byte[length];
-              System.arraycopy(bytes, start, ret, 0, length);
-              return ret;
+              bytesWritable.set(bytes, start, length);
             }
+            return primitiveWritable;
           }
         case STRING:
           {
@@ -346,32 +290,17 @@ public class VectorExtractRow {
             final int start = bytesColVector.start[adjustedIndex];
             final int length = bytesColVector.length[adjustedIndex];
 
-            String result = null;
             if (bytes == null || length == 0) {
               if (length > 0) {
                 nullBytesReadError(primitiveCategory, batchIndex);
               }
-              result = EMPTY_STRING;
-              if (outputType == OutputType.WRITABLES) {
-                ((Text) primitiveWritable).set(EMPTY_BYTES, 0, 0);
-              }
+              ((Text) primitiveWritable).set(EMPTY_BYTES, 0, 0);
             } else {
+
               // Use org.apache.hadoop.io.Text as our helper to go from byte[] to String.
-              if (outputType == OutputType.WRITABLES) {
-                ((Text) primitiveWritable).set(bytes, start, length);
-              } else {
-                try {
-                  result = Text.decode(bytes, start, length);
-                } catch (CharacterCodingException e) {
-                  throw new RuntimeException("Could not decode to String object.", e);
-                }
-              }
+              ((Text) primitiveWritable).set(bytes, start, length);
             }
-            if (outputType == OutputType.WRITABLES) {
-              return primitiveWritable;
-            } else {
-              return result;
-            }
+            return primitiveWritable;
           }
         case VARCHAR:
           {
@@ -381,9 +310,7 @@ public class VectorExtractRow {
             final int start = bytesColVector.start[adjustedIndex];
             final int length = bytesColVector.length[adjustedIndex];
 
-            // TODO: maybe not create writable for POJO case
-            final HiveVarcharWritable hiveVarcharWritable =
-                (HiveVarcharWritable) VectorizedBatchUtil.getPrimitiveWritable(primitiveCategory);
+            final HiveVarcharWritable hiveVarcharWritable = (HiveVarcharWritable) primitiveWritable;
             if (bytes == null || length == 0) {
               if (length > 0) {
                 nullBytesReadError(primitiveCategory, batchIndex);
@@ -400,11 +327,7 @@ public class VectorExtractRow {
                     new String(bytes, start, adjustedLength, Charsets.UTF_8), -1);
               }
             }
-            if (outputType == OutputType.WRITABLES) {
-              return hiveVarcharWritable;
-            } else {
-              return hiveVarcharWritable.getHiveVarchar();
-            }
+            return primitiveWritable;
           }
         case CHAR:
           {
@@ -414,9 +337,7 @@ public class VectorExtractRow {
             final int start = bytesColVector.start[adjustedIndex];
             final int length = bytesColVector.length[adjustedIndex];
 
-            // TODO: maybe not create writable for POJO case
-            final HiveCharWritable hiveCharWritable =
-                (HiveCharWritable) VectorizedBatchUtil.getPrimitiveWritable(primitiveCategory);
+            final HiveCharWritable hiveCharWritable = (HiveCharWritable) primitiveWritable;
             final int maxLength = ((CharTypeInfo) primitiveTypeInfo).getLength();
             if (bytes == null || length == 0) {
               if (length > 0) {
@@ -434,46 +355,27 @@ public class VectorExtractRow {
                     new String(bytes, start, adjustedLength, Charsets.UTF_8), maxLength);
               }
             }
-            if (outputType == OutputType.WRITABLES) {
-              return hiveCharWritable;
-            } else {
-              return hiveCharWritable.getHiveChar();
-            }
+            return primitiveWritable;
           }
         case DECIMAL:
-          // decimal code is deep within HiveDecimalWritable, probably can't avoid creating it
-          HiveDecimalWritable decimalWritable =
-              (HiveDecimalWritable) VectorizedBatchUtil.getPrimitiveWritable(primitiveCategory);
           if (colVector instanceof Decimal64ColumnVector) {
             Decimal64ColumnVector dec32ColVector = (Decimal64ColumnVector) colVector;
-            decimalWritable.deserialize64(dec32ColVector.vector[adjustedIndex], dec32ColVector.scale);
+            ((HiveDecimalWritable) primitiveWritable).deserialize64(
+                dec32ColVector.vector[adjustedIndex], dec32ColVector.scale);
           } else {
             // The HiveDecimalWritable set method will quickly copy the deserialized decimal writable fields.
-            decimalWritable.set(((DecimalColumnVector) colVector).vector[adjustedIndex]);
+            ((HiveDecimalWritable) primitiveWritable).set(
+                ((DecimalColumnVector) colVector).vector[adjustedIndex]);
           }
-          if (outputType == OutputType.WRITABLES) {
-            return decimalWritable;
-          } else {
-            return decimalWritable.getHiveDecimal();
-          }
+          return primitiveWritable;
         case INTERVAL_YEAR_MONTH:
-          HiveIntervalYearMonth hiveIntervalYearMonthValue =
-              new HiveIntervalYearMonth((int) ((LongColumnVector) colVector).vector[adjustedIndex]);
-          if (outputType == OutputType.WRITABLES) {
-            ((HiveIntervalYearMonthWritable) primitiveWritable).set(hiveIntervalYearMonthValue);
-            return primitiveWritable;
-          } else {
-            return hiveIntervalYearMonthValue;
-          }
+          ((HiveIntervalYearMonthWritable) primitiveWritable).set(
+              (int) ((LongColumnVector) colVector).vector[adjustedIndex]);
+          return primitiveWritable;
         case INTERVAL_DAY_TIME:
-          HiveIntervalDayTime hiveIntervalDayTimeValue =
-              ((IntervalDayTimeColumnVector) colVector).asScratchIntervalDayTime(adjustedIndex);
-          if (outputType == OutputType.WRITABLES) {
-            ((HiveIntervalDayTimeWritable) primitiveWritable).set(hiveIntervalDayTimeValue);
-            return primitiveWritable;
-          } else {
-            return hiveIntervalDayTimeValue;
-          }
+          ((HiveIntervalDayTimeWritable) primitiveWritable).set(
+              ((IntervalDayTimeColumnVector) colVector).asScratchIntervalDayTime(adjustedIndex));
+          return primitiveWritable;
         default:
           throw new RuntimeException("Primitive category " + primitiveCategory.name() +
               " not supported");
@@ -575,40 +477,14 @@ public class VectorExtractRow {
   /**
    * Extract an row object from a VectorizedRowBatch at batchIndex.
    *
-   * @param batch VRB instance to lookup the row from
-   * @param batchIndex index of the row within this batch
-   * @param objects output
+   * @param batch
+   * @param batchIndex
+   * @param objects
    */
   public void extractRow(VectorizedRowBatch batch, int batchIndex, Object[] objects) {
     for (int i = 0; i < projectionColumnNums.length; i++) {
-      objects[i] = extractRowColumn(batch, batchIndex, i, OutputType.WRITABLES);
+      objects[i] = extractRowColumn(batch, batchIndex, i);
     }
-  }
-
-
-  /**
-   * Extract an row object from a VectorizedRowBatch at batchIndex.
-   *
-   * @param batch VRB instance to lookup the row from
-   * @param batchIndex index of the row within this batch
-   * @param objects output
-   */
-  public void extractRow(VectorizedRowBatch batch, int batchIndex, Object[] objects, OutputType outputType) {
-    for (int i = 0; i < projectionColumnNums.length; i++) {
-      objects[i] = extractRowColumn(batch, batchIndex, i, outputType);
-    }
-  }
-
-  /**
-   * Returns an accessor function construct that can return data from a VRB batch instance.
-   * The outer function would take a batch index to select the row inside the batch, and an inner function
-   * would select the data/item inside the row based on the provided row index.
-   *
-   * @param batch VRB instance
-   * @return function construct
-   */
-  public Function<Integer, Function<Integer, Object>> accessor(VectorizedRowBatch batch) {
-    return batchIndex -> rowIndex -> extractRowColumn(batch, batchIndex, rowIndex, OutputType.POJO);
   }
 
   private void nullBytesReadError(PrimitiveCategory primitiveCategory, int batchIndex) {
