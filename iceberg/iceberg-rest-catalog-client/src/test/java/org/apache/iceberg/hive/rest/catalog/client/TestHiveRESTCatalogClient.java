@@ -248,4 +248,26 @@ class TestHiveRESTCatalogClient {
                 HiveOperationsBase.ICEBERG_VIEW_TYPE_VALUE)));
     return view;
   }
+
+  @Test
+  public void testCompatibleWithTheSameCatalogOnly() {
+    Configuration conf = new Configuration();
+    conf.set("metastore.catalog.default", "ice01");
+    conf.set("iceberg.catalog.ice01.uri", "http://localhost");
+    HiveRESTCatalogClient client = new HiveRESTCatalogClient(conf);
+
+    Configuration other = new Configuration(conf);
+    assertThat(client.isCompatibleWith(other)).isTrue();
+
+    other.set("iceberg.catalog.ice01.uri", "http://elsewhere");
+    assertThat(client.isCompatibleWith(other)).isFalse();
+
+    other = new Configuration(conf);
+    other.set("metastore.catalog.default", "ice02");
+    assertThat(client.isCompatibleWith(other)).isFalse();
+
+    other = new Configuration(conf);
+    other.set("metastore.client.impl", "org.example.OtherMetaStoreClient");
+    assertThat(client.isCompatibleWith(other)).isFalse();
+  }
 }
