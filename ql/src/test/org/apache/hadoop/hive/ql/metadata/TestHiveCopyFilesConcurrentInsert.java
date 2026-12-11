@@ -247,11 +247,7 @@ public class TestHiveCopyFilesConcurrentInsert {
     for (String name : alreadyPublished) {
       local.create(new Path(tableDir, name)).close();
     }
-    Path[] stagingDirs = new Path[WRITERS];
-    for (int i = 0; i < WRITERS; i++) {
-      stagingDirs[i] = new Path(tmp.newFolder("staging" + i).getAbsolutePath());
-      local.create(new Path(stagingDirs[i], stagedFileName)).close();
-    }
+    Path[] stagingDirs = stage(local, stagedFileName);
 
     SessionState parentSession = SessionState.get();
     ExecutorService pool = Executors.newFixedThreadPool(WRITERS);
@@ -341,8 +337,12 @@ public class TestHiveCopyFilesConcurrentInsert {
 
   private Path[] stage(FileSystem fs, String stagedFileName) throws IOException {
     Path[] stagingDirs = new Path[WRITERS];
+    boolean nonAtomic = FileUtils.isNonAtomicRenameFs(fs);
     for (int i = 0; i < WRITERS; i++) {
-      stagingDirs[i] = nonAtomicDir("staging" + i);
+      String name = "staging" + i;
+      stagingDirs[i] = nonAtomic
+          ? nonAtomicDir(name)
+          : new Path(tmp.newFolder(name).getAbsolutePath());
       fs.create(new Path(stagingDirs[i], stagedFileName)).close();
     }
     return stagingDirs;
