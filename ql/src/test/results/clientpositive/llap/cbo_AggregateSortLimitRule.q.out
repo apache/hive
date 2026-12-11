@@ -15,7 +15,7 @@ POSTHOOK: type: QUERY
 POSTHOOK: Input: default@person
 #### A masked pattern was here ####
 CBO PLAN:
-HiveSortLimit(sort0=[$1], dir0=[ASC-nulls-first], fetch=[5])
+HiveSortLimit(sort0=[$0], dir0=[ASC-nulls-first], fetch=[5])
   HiveProject(country=[$0], _c1=[$1])
     HiveAggregate(group=[{1}], agg#0=[count()])
       HiveTableScan(table=[[default, person]], table:alias=[person])
@@ -29,8 +29,58 @@ POSTHOOK: type: QUERY
 POSTHOOK: Input: default@person
 #### A masked pattern was here ####
 CBO PLAN:
-HiveSortLimit(sort0=[$1], dir0=[ASC], fetch=[5])
+HiveSortLimit(sort0=[$0], dir0=[ASC], fetch=[5])
   HiveProject(country=[$0], _c1=[$1])
     HiveAggregate(group=[{1}], agg#0=[count()])
       HiveTableScan(table=[[default, person]], table:alias=[person])
+
+PREHOOK: query: CREATE TABLE cbo_repro (id INT, name STRING, city STRING) STORED AS ORC
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@cbo_repro
+POSTHOOK: query: CREATE TABLE cbo_repro (id INT, name STRING, city STRING) STORED AS ORC
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@cbo_repro
+PREHOOK: query: EXPLAIN CBO SELECT city, COUNT(*) AS c FROM cbo_repro GROUP BY city LIMIT 100
+PREHOOK: type: QUERY
+PREHOOK: Input: default@cbo_repro
+#### A masked pattern was here ####
+POSTHOOK: query: EXPLAIN CBO SELECT city, COUNT(*) AS c FROM cbo_repro GROUP BY city LIMIT 100
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@cbo_repro
+#### A masked pattern was here ####
+CBO PLAN:
+HiveSortLimit(sort0=[$0], dir0=[ASC], fetch=[100])
+  HiveProject(city=[$0], c=[$1])
+    HiveAggregate(group=[{2}], agg#0=[count()])
+      HiveTableScan(table=[[default, cbo_repro]], table:alias=[cbo_repro])
+
+PREHOOK: query: EXPLAIN CBO SELECT name, COUNT(*) AS c FROM cbo_repro GROUP BY name LIMIT 100
+PREHOOK: type: QUERY
+PREHOOK: Input: default@cbo_repro
+#### A masked pattern was here ####
+POSTHOOK: query: EXPLAIN CBO SELECT name, COUNT(*) AS c FROM cbo_repro GROUP BY name LIMIT 100
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@cbo_repro
+#### A masked pattern was here ####
+CBO PLAN:
+HiveSortLimit(sort0=[$0], dir0=[ASC], fetch=[100])
+  HiveProject(name=[$0], c=[$1])
+    HiveAggregate(group=[{1}], agg#0=[count()])
+      HiveTableScan(table=[[default, cbo_repro]], table:alias=[cbo_repro])
+
+PREHOOK: query: EXPLAIN CBO SELECT name, city, COUNT(*) AS c FROM cbo_repro GROUP BY name, city LIMIT 100
+PREHOOK: type: QUERY
+PREHOOK: Input: default@cbo_repro
+#### A masked pattern was here ####
+POSTHOOK: query: EXPLAIN CBO SELECT name, city, COUNT(*) AS c FROM cbo_repro GROUP BY name, city LIMIT 100
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@cbo_repro
+#### A masked pattern was here ####
+CBO PLAN:
+HiveSortLimit(sort0=[$0], sort1=[$1], dir0=[ASC], dir1=[ASC], fetch=[100])
+  HiveProject(name=[$0], city=[$1], c=[$2])
+    HiveAggregate(group=[{1, 2}], agg#0=[count()])
+      HiveTableScan(table=[[default, cbo_repro]], table:alias=[cbo_repro])
 
