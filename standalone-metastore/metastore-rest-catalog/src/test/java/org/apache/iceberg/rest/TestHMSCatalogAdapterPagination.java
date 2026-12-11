@@ -26,10 +26,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.apache.iceberg.catalog.Catalog;
 import org.apache.iceberg.catalog.Namespace;
-import org.apache.iceberg.catalog.SupportsNamespaces;
-import org.apache.iceberg.catalog.ViewCatalog;
+import org.apache.iceberg.hive.HiveCatalog;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.rest.responses.ListNamespacesResponse;
 import org.apache.iceberg.rest.HTTPRequest.HTTPMethod;
@@ -48,11 +46,8 @@ class TestHMSCatalogAdapterPagination {
 
   @BeforeEach
   void setup() throws Exception {
-    Catalog catalog =
-        Mockito.mock(
-            Catalog.class,
-            Mockito.withSettings().extraInterfaces(SupportsNamespaces.class, ViewCatalog.class));
-    SupportsNamespaces nsCatalog = (SupportsNamespaces) catalog;
+    // HMSCatalogAdapter serves a HiveCatalog
+    HiveCatalog catalog = Mockito.mock(HiveCatalog.class);
     List<Namespace> fakeNamespaces =
         Arrays.asList(
             Namespace.of("db1"),
@@ -60,8 +55,8 @@ class TestHMSCatalogAdapterPagination {
             Namespace.of("db3"),
             Namespace.of("db4"),
             Namespace.of("db5"));
-    Mockito.when(nsCatalog.listNamespaces()).thenReturn(fakeNamespaces);
-    Mockito.when(nsCatalog.listNamespaces(Mockito.any())).thenReturn(fakeNamespaces);
+    Mockito.when(catalog.listNamespaces()).thenReturn(fakeNamespaces);
+    Mockito.when(catalog.listNamespaces(Mockito.any())).thenReturn(fakeNamespaces);
 
     adapter = new HMSCatalogAdapter("test", catalog, null, null, Collections.emptyList());
 
@@ -82,7 +77,7 @@ class TestHMSCatalogAdapterPagination {
     // Missing pageSize (should call unpaginated and succeed without NumberFormatException)
     Map<String, String> vars = ImmutableMap.of("pageToken", "0");
     ListNamespacesResponse res =
-        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), vars, null, response);
+        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), null, vars, null, response);
 
     if (res == null) {
       System.err.println("Error output: " + stringWriter);
@@ -96,7 +91,7 @@ class TestHMSCatalogAdapterPagination {
     // Both pageToken and pageSize (should call paginated and slice without errors)
     Map<String, String> vars = ImmutableMap.of("pageToken", "0", "pageSize", "2");
     ListNamespacesResponse res =
-        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), vars, null, response);
+        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), null, vars, null, response);
 
     Assertions.assertNotNull(res, "Response should not be null");
     Assertions.assertEquals(2, res.namespaces().size(), "Should return exactly 2 paginated items");
@@ -107,7 +102,7 @@ class TestHMSCatalogAdapterPagination {
     // pageSize without pageToken
     Map<String, String> vars = ImmutableMap.of("pageSize", "2");
     ListNamespacesResponse res =
-        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), vars, null, response);
+        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), null, vars, null, response);
 
     Assertions.assertNotNull(res, "Response should not be null");
     Assertions.assertEquals(2, res.namespaces().size(), "Should return exactly 2 paginated items");
@@ -118,7 +113,7 @@ class TestHMSCatalogAdapterPagination {
     // Invalid pageSize (should return null and write error to response)
     Map<String, String> vars = ImmutableMap.of("pageSize", "invalid");
     ListNamespacesResponse res =
-        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), vars, null, response);
+        adapter.execute(HTTPMethod.GET, "v1/namespaces", Set.of(), null, vars, null, response);
 
     Assertions.assertNull(res, "Response should be null because it encountered an error");
     Assertions.assertTrue(
