@@ -62,13 +62,23 @@ import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.cache.results.QueryResultsCache;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
 import org.apache.hadoop.hive.ql.exec.FileSinkOperator;
+import org.apache.hadoop.hive.ql.exec.LateralViewJoinOperator;
 import org.apache.hadoop.hive.ql.exec.Operator;
+import org.apache.hadoop.hive.ql.exec.ReduceSinkOperator;
+import org.apache.hadoop.hive.ql.exec.ScriptOperator;
+import org.apache.hadoop.hive.ql.exec.TableScanOperator;
+import org.apache.hadoop.hive.ql.exec.UDTFOperator;
 import org.apache.hadoop.hive.ql.lockmgr.DbTxnManager;
 import org.apache.hadoop.hive.ql.lockmgr.HiveTxnManager;
 import org.apache.hadoop.hive.ql.metadata.Hive;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.ql.metadata.MaterializedViewMetadata;
 import org.apache.hadoop.hive.ql.metadata.Table;
+import org.apache.hadoop.hive.ql.plan.ExprNodeColumnDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeConstantDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
+import org.apache.hadoop.hive.ql.plan.ExprNodeDescUtils;
+import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
 import org.apache.hadoop.hive.ql.security.HadoopDefaultAuthenticator;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.hive.serde2.io.DateWritableV2;
@@ -726,5 +736,346 @@ public class TestSemanticAnalyzer {
         new HashSet<>(), colSrcRR, colSrcRR, 0, output, new ArrayList<>(Arrays.asList("l", "r")), false);
 
     assertTrue(output.get("l", "c").hasAmbiguousName());
+  }
+
+  // ==== HIVE-19255: an INSERT column list is applied after ORDER/SORT/DISTRIBUTE/CLUSTER BY and LIMIT ====
+
+  /** How a statement is planned: legacy planner only, CBO, or CBO with the return path. */
+  private enum Planner {
+    CBO_OFF, CBO_ON, RETURN_PATH
+  }
+
+  /** Analyzes a statement without translating it to tasks, so the operator tree stays connected. */
+  private static SemanticAnalyzer analyzeLogical(String query, Planner planner) throws Exception {
+    HiveConf planConf = new HiveConf(conf);
+    planConf.setBoolVar(HiveConf.ConfVars.HIVE_CBO_ENABLED, planner != Planner.CBO_OFF);
+    planConf.setBoolVar(HiveConf.ConfVars.HIVE_CBO_RETPATH_HIVEOP, planner == Planner.RETURN_PATH);
+    // column statistics gathering adds a sort step of its own
+    planConf.setBoolVar(HiveConf.ConfVars.HIVE_STATS_COL_AUTOGATHER, false);
+    SessionState.start(planConf);
+    Context ctx = new Context(planConf);
+    ExplainConfiguration explainConfig = new ExplainConfiguration();
+    explainConfig.setLogical(true);
+    ctx.setExplainConfig(explainConfig);
+    ASTNode astNode = ParseUtils.parse(query, ctx);
+    QueryState queryState = new QueryState.Builder().withHiveConf(planConf).build();
+    SemanticAnalyzer analyzer = (SemanticAnalyzer) SemanticAnalyzerFactory.get(queryState, astNode);
+    analyzer.initCtx(ctx);
+    try {
+      analyzer.analyze(astNode, ctx);
+    } finally {
+      analyzer.endAnalysis(astNode);
+    }
+    return analyzer;
+  }
+
+  private static <T extends Operator<?>> List<T> operators(SemanticAnalyzer analyzer, Class<T> type) {
+    List<T> found = new ArrayList<>();
+    Set<Operator<?>> seen = new HashSet<>();
+    List<Operator<?>> pending = new ArrayList<>(analyzer.getParseContext().getTopOps().values());
+    while (!pending.isEmpty()) {
+      Operator<?> op = pending.remove(pending.size() - 1);
+      if (seen.add(op)) {
+        if (type.isInstance(op)) {
+          found.add(type.cast(op));
+        }
+        pending.addAll(op.getChildOperators());
+      }
+    }
+    return found;
+  }
+
+  private static FileSinkOperator fileSinkFor(SemanticAnalyzer analyzer, String table) {
+    for (FileSinkOperator fs : operators(analyzer, FileSinkOperator.class)) {
+      if (fs.getConf().getTableInfo() != null && table.equals(fs.getConf().getTableInfo().getTableName())) {
+        return fs;
+      }
+    }
+    throw new AssertionError("no file sink for " + table);
+  }
+
+  /** The table written by the only file sink below {@code op}. */
+  private static String downstreamTable(Operator<?> op) {
+    while (!(op instanceof FileSinkOperator)) {
+      assertEquals(op.toString(), 1, op.getChildOperators().size());
+      op = op.getChildOperators().get(0);
+    }
+    return ((FileSinkOperator) op).getConf().getTableInfo().getTableName();
+  }
+
+  private static ReduceSinkOperator sortStep(SemanticAnalyzer analyzer) {
+    List<ReduceSinkOperator> sinks = operators(analyzer, ReduceSinkOperator.class);
+    assertEquals(sinks.toString(), 1, sinks.size());
+    return sinks.get(0);
+  }
+
+  /**
+   * Names what an expression over the input of {@code current} is made of, traced back to the output of the nearest
+   * table scan, script, UDTF or lateral view join: a column name of that output, or "null" for a NULL constant.
+   */
+  private static String source(ExprNodeDesc expr, Operator<?> current) throws SemanticException {
+    // backtrack applies the column map of its terminal operator too, so stop at the operator below the origin
+    Operator<?> below = current;
+    Operator<?> origin = current.getParentOperators().get(0);
+    while (!(origin instanceof TableScanOperator || origin instanceof ScriptOperator
+        || origin instanceof UDTFOperator || origin instanceof LateralViewJoinOperator)) {
+      below = origin;
+      origin = origin.getParentOperators().get(0);
+    }
+    return describe(ExprNodeDescUtils.backtrack(expr, current, below));
+  }
+
+  private static String describe(ExprNodeDesc expr) {
+    if (expr instanceof ExprNodeColumnDesc) {
+      return ((ExprNodeColumnDesc) expr).getColumn();
+    }
+    if (expr instanceof ExprNodeConstantDesc) {
+      return String.valueOf(((ExprNodeConstantDesc) expr).getValue());
+    }
+    if (expr instanceof ExprNodeGenericFuncDesc && expr.getChildren().size() == 1) {
+      // a cast to the target column type
+      return describe(expr.getChildren().get(0));
+    }
+    return expr.getExprString();
+  }
+
+  private static List<String> sources(List<ExprNodeDesc> exprs, Operator<?> current) throws SemanticException {
+    List<String> names = new ArrayList<>();
+    for (ExprNodeDesc expr : exprs) {
+      names.add(source(expr, current));
+    }
+    return names;
+  }
+
+  /** The source of each column the file sink writes, in target table order. */
+  private static List<String> written(FileSinkOperator fs) throws SemanticException {
+    List<ExprNodeDesc> columns = new ArrayList<>();
+    for (ColumnInfo column : fs.getParentOperators().get(0).getSchema().getSignature()) {
+      columns.add(new ExprNodeColumnDesc(column));
+    }
+    return sources(columns, fs);
+  }
+
+  private static List<String> sortKeys(ReduceSinkOperator rs) throws SemanticException {
+    return sources(rs.getConf().getKeyCols(), rs);
+  }
+
+  private static List<String> partitionKeys(ReduceSinkOperator rs) throws SemanticException {
+    return sources(rs.getConf().getPartitionCols(), rs);
+  }
+
+  @Test
+  public void testInsertColumnListWithDistributeBySortByNames() throws Exception {
+    // table2 (key string, value int); the list names the columns in another order than the table
+    for (Planner planner : Planner.values()) {
+      SemanticAnalyzer analyzer = analyzeLogical("insert into table2 (value, key) select value, key from table1 "
+          + "distribute by key sort by value desc", planner);
+      ReduceSinkOperator rs = sortStep(analyzer);
+      assertEquals(planner.name(), Arrays.asList("key"), partitionKeys(rs));
+      assertEquals(planner.name(), Arrays.asList("value"), sortKeys(rs));
+      assertEquals(planner.name(), "-", rs.getConf().getOrder());
+      assertEquals(planner.name(), Arrays.asList("key", "value"), written(fileSinkFor(analyzer, "default.table2")));
+    }
+  }
+
+  @Test
+  public void testInsertColumnListWithClusterBy() throws Exception {
+    for (Planner planner : Planner.values()) {
+      SemanticAnalyzer analyzer = analyzeLogical(
+          "insert into table2 (value, key) select value, key from table1 cluster by key", planner);
+      ReduceSinkOperator rs = sortStep(analyzer);
+      assertEquals(planner.name(), Arrays.asList("key"), partitionKeys(rs));
+      assertEquals(planner.name(), Arrays.asList("key"), sortKeys(rs));
+      assertEquals(planner.name(), Arrays.asList("key", "value"), written(fileSinkFor(analyzer, "default.table2")));
+    }
+  }
+
+  @Test
+  public void testInsertColumnListWithOrderByNameAndPosition() throws Exception {
+    for (Planner planner : Planner.values()) {
+      for (String orderBy : new String[] {"value", "1"}) {
+        SemanticAnalyzer analyzer = analyzeLogical(
+            "insert into table2 (value, key) select value, key from table1 order by " + orderBy, planner);
+        String context = planner + " order by " + orderBy;
+        assertEquals(context, Arrays.asList("value"), sortKeys(sortStep(analyzer)));
+        assertEquals(context, Arrays.asList("key", "value"), written(fileSinkFor(analyzer, "default.table2")));
+      }
+    }
+  }
+
+  @Test
+  public void testInsertColumnListSortByWithLimitSortsBothStepsOnSameColumn() throws Exception {
+    // the LIMIT adds a second sort step; both must sort on the select list column, including when a name repeats
+    for (Planner planner : Planner.values()) {
+      for (String select : new String[] {"value, key", "value, key as value"}) {
+        SemanticAnalyzer analyzer = analyzeLogical("insert into table2 (value, key) select " + select
+            + " from table1 sort by value desc limit 3", planner);
+        List<ReduceSinkOperator> sinks = operators(analyzer, ReduceSinkOperator.class);
+        String context = planner + " select " + select;
+        assertEquals(context, 2, sinks.size());
+        String first = sortKeys(sinks.get(0)).get(0);
+        assertEquals(context, Arrays.asList(first), sortKeys(sinks.get(1)));
+        if ("value, key".equals(select)) {
+          assertEquals(context, "value", first);
+        }
+      }
+    }
+  }
+
+  @Test
+  public void testInsertColumnListFillsOmittedColumnsAfterSort() throws Exception {
+    for (Planner planner : Planner.values()) {
+      SemanticAnalyzer analyzer = analyzeLogical(
+          "insert into table2 (value) select value from table1 sort by value", planner);
+      assertEquals(planner.name(), Arrays.asList("value"), sortKeys(sortStep(analyzer)));
+      assertEquals(planner.name(), Arrays.asList("null", "value"), written(fileSinkFor(analyzer, "default.table2")));
+    }
+  }
+
+  @Test
+  public void testInsertColumnListWithOrderByColumnNotSelected() throws Exception {
+    // not CBO_OFF: without CBO, ORDER BY cannot name a column outside the select list, also without an INSERT
+    for (Planner planner : new Planner[] {Planner.CBO_ON, Planner.RETURN_PATH}) {
+      SemanticAnalyzer analyzer = analyzeLogical(
+          "insert into table2 (value) select key from table1 order by value limit 2", planner);
+      for (ReduceSinkOperator rs : operators(analyzer, ReduceSinkOperator.class)) {
+        assertEquals(planner.name(), Arrays.asList("value"), sortKeys(rs));
+      }
+      // the sort column is not written: key gets NULL and value gets the selected key
+      assertEquals(planner.name(), Arrays.asList("null", "key"), written(fileSinkFor(analyzer, "default.table2")));
+    }
+  }
+
+  @Test
+  public void testInsertColumnListSortsBeforeTypeConversion() throws Exception {
+    // the int column value goes to the string column key; the rows are ordered as ints, then converted
+    for (Planner planner : Planner.values()) {
+      SemanticAnalyzer analyzer = analyzeLogical(
+          "insert into table2 (key) select value from table1 order by value limit 2", planner);
+      List<ReduceSinkOperator> sinks = operators(analyzer, ReduceSinkOperator.class);
+      assertFalse(planner.name(), sinks.isEmpty());
+      for (ReduceSinkOperator rs : sinks) {
+        assertEquals(planner.name(), Arrays.asList("value"), sortKeys(rs));
+        assertEquals(planner.name(), "int", rs.getConf().getKeyCols().get(0).getTypeString());
+      }
+      FileSinkOperator fs = fileSinkFor(analyzer, "default.table2");
+      assertEquals(planner.name(), Arrays.asList("value", "null"), written(fs));
+      assertEquals(planner.name(), "string",
+          fs.getParentOperators().get(0).getSchema().getSignature().get(0).getType().getTypeName());
+    }
+  }
+
+  @Test
+  public void testInsertColumnListWithSelectStar() throws Exception {
+    // * and t.* output (key, value); the list sends key to value and value to key
+    for (Planner planner : Planner.values()) {
+      for (String select : new String[] {"* from table1", "t.* from table1 t"}) {
+        SemanticAnalyzer analyzer = analyzeLogical(
+            "insert into table2 (value, key) select " + select + " order by key", planner);
+        String context = planner + " select " + select;
+        assertEquals(context, Arrays.asList("key"), sortKeys(sortStep(analyzer)));
+        assertEquals(context, Arrays.asList("value", "key"), written(fileSinkFor(analyzer, "default.table2")));
+      }
+    }
+  }
+
+  @Test
+  public void testInsertColumnListWidthMismatchIsRejected() {
+    for (Planner planner : Planner.values()) {
+      SemanticException e = assertThrows(planner.name(), SemanticException.class, () -> analyzeLogical(
+          "insert into table2 (key, value) select key from table1 sort by key", planner));
+      assertTrue(e.getMessage(), e.getMessage().contains("select produces 1 columns"));
+    }
+  }
+
+  @Test
+  public void testInsertWithoutColumnListAddsNoProjection() throws Exception {
+    SemanticAnalyzer analyzer = analyzeLogical("insert into table2 select key, value from table1", Planner.CBO_OFF);
+    String dest = analyzer.getQB().getParseInfo().getClauseNames().iterator().next();
+    Operator<?> input = fileSinkFor(analyzer, "default.table2").getParentOperators().get(0);
+    assertTrue(input == analyzer.genInsertColumnListPlan(dest, analyzer.getQB(), input));
+  }
+
+  @Test
+  public void testMultiInsertAppliesEachColumnList() throws Exception {
+    for (Planner planner : Planner.values()) {
+      SemanticAnalyzer analyzer = analyzeLogical("from table1 "
+          + "insert into table2 (value, key) select value, key sort by value "
+          + "insert into table3 (key) select key sort by key", planner);
+      assertEquals(planner.name(), Arrays.asList("key", "value"), written(fileSinkFor(analyzer, "default.table2")));
+      assertEquals(planner.name(), Arrays.asList("key", "null"), written(fileSinkFor(analyzer, "default.table3")));
+      Map<String, List<String>> sortKeysByTable = new HashMap<>();
+      for (ReduceSinkOperator rs : operators(analyzer, ReduceSinkOperator.class)) {
+        sortKeysByTable.put(downstreamTable(rs), sortKeys(rs));
+      }
+      assertEquals(planner.name(), Arrays.asList("value"), sortKeysByTable.get("default.table2"));
+      assertEquals(planner.name(), Arrays.asList("key"), sortKeysByTable.get("default.table3"));
+    }
+  }
+
+  @Test
+  public void testInsertColumnListWithSelectDistinctStar() throws Exception {
+    // select distinct * outputs (key, value); the list sends key to value and value to key
+    for (Planner planner : Planner.values()) {
+      SemanticAnalyzer analyzer = analyzeLogical(
+          "insert into table2 (value, key) select distinct * from table1 order by key", planner);
+      assertEquals(planner.name(), Arrays.asList("value", "key"), written(fileSinkFor(analyzer, "default.table2")));
+    }
+  }
+
+  @Test
+  public void testInsertColumnListMapsScriptOutputNotArguments() throws Exception {
+    // the script reads its arguments as written; the list then maps x to value and y to key
+    SemanticAnalyzer analyzer = analyzeLogical("insert into table2 (value, key) "
+        + "select transform(key, value) using 'cat' as (x string, y int) from table1 order by x", Planner.CBO_ON);
+    ScriptOperator script = operators(analyzer, ScriptOperator.class).get(0);
+    Operator<?> arguments = script.getParentOperators().get(0);
+    List<ExprNodeDesc> argumentColumns = new ArrayList<>();
+    for (ColumnInfo column : arguments.getSchema().getSignature()) {
+      argumentColumns.add(new ExprNodeColumnDesc(column));
+    }
+    assertEquals(Arrays.asList("key", "value"), sources(argumentColumns, script));
+    List<String> scriptOutputs = new ArrayList<>();
+    for (ColumnInfo column : script.getSchema().getSignature()) {
+      scriptOutputs.add(column.getInternalName());
+    }
+    assertEquals(Arrays.asList(scriptOutputs.get(1), scriptOutputs.get(0)),
+        written(fileSinkFor(analyzer, "default.table2")));
+    assertEquals(Arrays.asList(scriptOutputs.get(0)), sortKeys(sortStep(analyzer)));
+  }
+
+  @Test
+  public void testInsertColumnListCountsScriptOutputColumns() throws Exception {
+    // two arguments, one output column for one listed target column
+    SemanticAnalyzer analyzer = analyzeLogical("insert into table2 (key) "
+        + "select transform(key, value) using 'cat' as (x string) from table1", Planner.CBO_ON);
+    List<String> written = written(fileSinkFor(analyzer, "default.table2"));
+    assertEquals(2, written.size());
+    assertEquals("null", written.get(1));
+  }
+
+  @Test
+  public void testInsertColumnListMapsUdtfOutput() throws Exception {
+    // not RETURN_PATH: it fails on a UDTF under ORDER BY in PlanModifierUtil.fixTopOBSchema, also without an INSERT
+    for (Planner planner : new Planner[] {Planner.CBO_OFF, Planner.CBO_ON}) {
+      SemanticAnalyzer analyzer = analyzeLogical("insert into table2 (value, key) "
+          + "select inline(array(struct(value, key))) as (v, k) from table1 order by k", planner);
+      List<String> written = written(fileSinkFor(analyzer, "default.table2"));
+      List<String> sortKeys = sortKeys(sortStep(analyzer));
+      // the column list sends k to key and v to value, and ORDER BY k sorts on the column written to key
+      assertEquals(planner.name(), 2, written.size());
+      assertEquals(planner.name(), sortKeys.get(0), written.get(0));
+    }
+  }
+
+  @Test
+  public void testInsertColumnListWithLateralView() throws Exception {
+    for (Planner planner : Planner.values()) {
+      SemanticAnalyzer analyzer = analyzeLogical("insert into table2 (value, key) select t.c, key from table1 "
+          + "lateral view explode(array(value)) t as c order by key", planner);
+      List<String> written = written(fileSinkFor(analyzer, "default.table2"));
+      assertEquals(planner.name(), 2, written.size());
+      assertEquals(planner.name(), Arrays.asList(written.get(0)), sortKeys(sortStep(analyzer)));
+    }
   }
 }
