@@ -218,6 +218,54 @@ class TestRESTViewDeferredAuthorization {
   }
 
   /**
+   * Removing HMS-managed properties neither clears the HMS state nor changes the reported one. The view is registered
+   * from a metadata file holding them, so that the file has them to remove; the removals are dropped, so the file
+   * keeps them, while other removals of the same update apply.
+   */
+  @DisplayName("Remove view properties: owner and Authorized state cannot be cleared")
+  @Test
+  void removeViewPropertiesCannotChangeOwnerOrMarker() throws Exception {
+    TableIdentifier source = TableIdentifier.of(DB, "remove_source_view");
+    TableIdentifier registered = TableIdentifier.of(DB, "remove_registered_view");
+    serverCatalog.buildView(source)
+        .withQuery("hive", "SELECT * FROM db2.t1")
+        .withSchema(new Schema())
+        .withDefaultNamespace(Namespace.of(DB))
+        .withProperty(HiveCatalog.HMS_TABLE_OWNER, SUPERUSER)
+        .withProperty(HiveCatalog.VIEW_AUTHORIZED_PROPERTY, "true")
+        .withProperty(AUTHORIZED, "true")
+        .withProperty("comment", "removed")
+        .create();
+    try {
+      String metadataLocation = hmsClient.getTable(DB, "remove_source_view").getParameters()
+          .get(BaseMetastoreTableOperations.METADATA_LOCATION_PROP);
+      catalog.registerView(registered, metadataLocation);
+      catalog.loadView(registered).updateProperties()
+          .remove(HiveCatalog.HMS_TABLE_OWNER)
+          .remove(HiveCatalog.VIEW_AUTHORIZED_PROPERTY)
+          .remove(AUTHORIZED)
+          .remove("comment")
+          .commit();
+
+      Table hmsView = hmsClient.getTable(DB, "remove_registered_view");
+      assertThat(hmsView.getOwner()).isEqualTo(USER);
+      assertThat(hmsView.getParameters())
+          .containsEntry(AUTHORIZED, "false")
+          .doesNotContainKey("comment");
+      assertThat(catalog.loadView(registered).properties())
+          .containsEntry(HiveCatalog.VIEW_AUTHORIZED_PROPERTY, "false")
+          .containsEntry(HiveCatalog.HMS_TABLE_OWNER, USER)
+          .doesNotContainKey("comment");
+      // The removals of HMS-managed properties were dropped: the metadata file written by the update keeps them
+      assertThat(serverCatalog.loadView(registered).properties()).containsKeys(RESERVED_PROPERTIES);
+    } finally {
+      // Both views share the first metadata file: drop the registered one from HMS only
+      hmsClient.dropTable(DB, "remove_registered_view", false, true);
+      serverCatalog.dropView(source);
+    }
+  }
+
+  /**
    * A registered metadata file may hold HMS-managed properties: HMS state and the REST response do not
    * take them from the file.
    */

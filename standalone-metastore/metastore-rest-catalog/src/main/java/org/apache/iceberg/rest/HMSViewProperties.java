@@ -21,6 +21,7 @@ package org.apache.iceberg.rest;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -65,27 +66,19 @@ final class HMSViewProperties {
     this.metadataLocator = new MetadataLocator(hiveCatalog);
   }
 
-  /**
-   * Whether a view property is reserved for state HMS manages: the owner and the authorization marker, under
-   * either name.
-   */
-  private boolean isReservedViewProperty(String key) {
-    return HiveCatalog.isHmsOwnedViewProperty(key);
-  }
-
   private Map<String, String> withoutReservedProperties(Map<String, String> properties) {
     Map<String, String> kept = new HashMap<>(properties);
-    kept.keySet().removeIf(this::isReservedViewProperty);
+    kept.keySet().removeIf(HiveCatalog::isHmsOwnedViewProperty);
     return kept;
   }
 
   /**
-   * Drops the reserved properties (see {@link #isReservedViewProperty}) from a view creation, so that they are not
-   * stored in the Iceberg view metadata file. Dropping rather than rejecting keeps clients that send back the
-   * properties of a loaded view working.
+   * Drops the reserved properties (see {@link HiveCatalog#isHmsOwnedViewProperty}) from a view creation, so that
+   * they are not stored in the Iceberg view metadata file. Dropping rather than rejecting keeps clients that send
+   * back the properties of a loaded view working.
    */
   CreateViewRequest withoutReservedProperties(CreateViewRequest request) {
-    if (request.properties().keySet().stream().noneMatch(this::isReservedViewProperty)) {
+    if (request.properties().keySet().stream().noneMatch(HiveCatalog::isHmsOwnedViewProperty)) {
       return request;
     }
     return ImmutableCreateViewRequest.builder()
@@ -94,17 +87,29 @@ final class HMSViewProperties {
         .build();
   }
 
-  /** Drops the reserved properties from the property updates of a view update; see the creation overload. */
+  /**
+   * Drops the reserved properties from the property updates of a view update, whether set or removed; see the
+   * creation overload. Removals could not change the HMS state anyway (the HMS commit never removes these
+   * parameters), but dropping them leaves a metadata file holding them, e.g. a registered one, untouched.
+   */
   UpdateTableRequest withoutReservedProperties(UpdateTableRequest request) {
     List<MetadataUpdate> updates = new ArrayList<>(request.updates().size());
     boolean stripped = false;
     for (MetadataUpdate update : request.updates()) {
       if (update instanceof MetadataUpdate.SetProperties setProperties &&
-          setProperties.updated().keySet().stream().anyMatch(this::isReservedViewProperty)) {
+          setProperties.updated().keySet().stream().anyMatch(HiveCatalog::isHmsOwnedViewProperty)) {
         stripped = true;
         Map<String, String> kept = withoutReservedProperties(setProperties.updated());
         if (!kept.isEmpty()) {
           updates.add(new MetadataUpdate.SetProperties(kept));
+        }
+      } else if (update instanceof MetadataUpdate.RemoveProperties removeProperties &&
+          removeProperties.removed().stream().anyMatch(HiveCatalog::isHmsOwnedViewProperty)) {
+        stripped = true;
+        Set<String> kept = new HashSet<>(removeProperties.removed());
+        kept.removeIf(HiveCatalog::isHmsOwnedViewProperty);
+        if (!kept.isEmpty()) {
+          updates.add(new MetadataUpdate.RemoveProperties(kept));
         }
       } else {
         updates.add(update);
