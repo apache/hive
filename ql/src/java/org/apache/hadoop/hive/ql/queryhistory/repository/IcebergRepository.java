@@ -133,8 +133,9 @@ public class IcebergRepository extends AbstractRepository implements QueryHistor
       return;
     }
 
+    String queryHistoryId = null;
     try {
-      prepareConfForWrite();
+      queryHistoryId = prepareConfForWrite();
       JobConf jobConf = new JobConf(conf);
 
       RecordWriter writer = outputFormat.getHiveRecordWriter(jobConf, null, null, false, null, null);
@@ -152,6 +153,13 @@ public class IcebergRepository extends AbstractRepository implements QueryHistor
 
     } catch (Exception e) {
       throw new RuntimeException(e);
+    } finally {
+      if (queryHistoryId != null) {
+        SessionState sessionState = SessionState.get();
+        if (sessionState != null) {
+          sessionState.removeQueryState(queryHistoryId);
+        }
+      }
     }
   }
 
@@ -160,7 +168,7 @@ public class IcebergRepository extends AbstractRepository implements QueryHistor
     writer.write(w);
   }
 
-  private void prepareConfForWrite() {
+  private String prepareConfForWrite() {
     GregorianCalendar gc = new GregorianCalendar();
     String queryHistoryId = "queryhistory_" + String.format("%1$4d%2$02d%3$02d%4$02d%5$02d%6$02d",
         gc.get(Calendar.YEAR), gc.get(Calendar.MONTH) + 1, gc.get(Calendar.DAY_OF_MONTH), gc.get(Calendar.HOUR_OF_DAY),
@@ -179,5 +187,6 @@ public class IcebergRepository extends AbstractRepository implements QueryHistor
     String jobId = String.format("job_%s", jobIdPostFix);
     SessionStateUtil.addCommitInfo(SessionState.getSessionConf(), tableDesc.getTableName(), jobId, 1,
         Maps.fromProperties(tableDesc.getProperties()));
+    return queryHistoryId;
   }
 }
