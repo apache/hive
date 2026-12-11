@@ -48,7 +48,6 @@ import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.types.Types;
-import org.apache.iceberg.util.PropertyUtil;
 import org.apache.iceberg.view.BaseView;
 import org.apache.iceberg.view.SQLViewRepresentation;
 import org.apache.iceberg.view.View;
@@ -218,14 +217,9 @@ public class MetastoreUtil {
 
     hmsTable.setCreateTime((int) (metadata.version(1).timestampMillis() / 1000));
     hmsTable.setLastAccessTime((int) (metadata.currentVersion().timestampMillis() / 1000));
-    // Keep the owner HMS recorded. Only a view built without HMS (REST catalog client) takes it from the property,
-    // which then holds the owner the HMS REST catalog reports (the one HMS recorded), not a client-requested owner:
-    // HiveHadoopUtil.resolveTableOwner and its client-supplied-owner setting apply to creation only.
-    if (StringUtils.isEmpty(hmsTable.getOwner())) {
-      hmsTable.setOwner(
-          PropertyUtil.propertyAsString(
-              metadata.properties(), HiveCatalog.HMS_TABLE_OWNER, HiveHadoopUtil.currentUser()));
-    }
+    // The owner is left as given: the one HMS recorded, or for a view loaded through HiveRESTCatalogClient, the one
+    // the catalog proved it reports (see HiveCatalogHandshake), or none. It is never taken from the view properties,
+    // which any client may write in a catalog that stores them, nor from the current user.
 
     String catalogType = IcebergCatalogProperties.getCatalogType(conf);
     if (!StringUtils.isEmpty(catalogType) && !IcebergCatalogProperties.NO_CATALOG_TYPE.equals(catalogType)) {

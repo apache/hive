@@ -51,6 +51,9 @@ import org.apache.iceberg.catalog.ViewCatalog;
 import org.apache.iceberg.exceptions.NoSuchTableException;
 import org.apache.iceberg.exceptions.NoSuchViewException;
 import org.apache.iceberg.hive.HMSTablePropertyHelper;
+import org.apache.iceberg.hive.HiveCatalog;
+import org.apache.iceberg.hive.HiveCatalogHandshake;
+import org.apache.iceberg.hive.HiveCatalogHandshake.Capability;
 import org.apache.iceberg.hive.HiveOperationsBase;
 import org.apache.iceberg.hive.HiveSchemaUtil;
 import org.apache.iceberg.hive.IcebergCatalogProperties;
@@ -76,6 +79,8 @@ public class HiveRESTCatalogClient extends BaseMetaStoreClient {
   private static final Logger LOG = LoggerFactory.getLogger(HiveRESTCatalogClient.class);
 
   private RESTCatalog restCatalog;
+  // The guarantees the catalog proved when connecting, see HiveCatalogHandshake
+  private Set<Capability> capabilities = Collections.emptySet();
 
   public HiveRESTCatalogClient(Configuration conf) {
     super(conf);
@@ -85,9 +90,21 @@ public class HiveRESTCatalogClient extends BaseMetaStoreClient {
   @Override
   public void reconnect()  {
     close();
+    // Nothing is proven until the new catalog answers, e.g. if building it fails
+    capabilities = Collections.emptySet();
     String catName = MetaStoreUtils.getDefaultCatalog(conf);
-    Map<String, String> properties = IcebergCatalogProperties.getCatalogProperties(conf);
+    Map<String, String> properties = Maps.newHashMap(IcebergCatalogProperties.getCatalogProperties(conf));
+    // Sent on the config request; a catalog implementing the handshake signs it back with its guarantees
+    String nonce = HiveCatalogHandshake.newNonce();
+    properties.put(HiveCatalogHandshake.NONCE_PROPERTY, nonce);
     restCatalog = (RESTCatalog) CatalogUtil.buildIcebergCatalog(catName, properties, null);
+    capabilities = HiveCatalogHandshake.verify(nonce, restCatalog.properties());
+    if (capabilities.isEmpty()) {
+      LOG.info("REST catalog {} proved no guarantees: views are authorized on their underlying tables, " +
+          "owners are unknown", catName);
+    } else {
+      LOG.info("REST catalog {} proved the guarantees {}", catName, capabilities);
+    }
   }
 
   @Override
@@ -217,9 +234,15 @@ public class HiveRESTCatalogClient extends BaseMetaStoreClient {
         }
         Table hmsView = MetastoreUtil.buildMinimalHMSView(
             tableRequest.getCatName(), tableRequest.getDbName(), tableRequest.getTblName());
-        // Carry the server-reported Authorized state as the HMS view parameter; when the server reports none, the
-        // view is treated as a deferred-authorization view.
-        MetastoreUtil.applyReportedViewAuthorization(view, hmsView, true);
+        // Trust a view property only if the catalog proved it manages it; any client may write it otherwise
+        if (capabilities.contains(Capability.VIEW_AUTHORIZATION)) {
+          MetastoreUtil.applyReportedViewAuthorization(view, hmsView, true);
+        } else {
+          hmsView.getParameters().put(HiveCatalog.HMS_VIEW_AUTHORIZED, "false");
+        }
+        if (capabilities.contains(Capability.OWNER)) {
+          hmsView.setOwner(view.properties().get(HiveCatalog.HMS_TABLE_OWNER));
+        }
         return hmsView;
       }
       throw new NoSuchObjectException();

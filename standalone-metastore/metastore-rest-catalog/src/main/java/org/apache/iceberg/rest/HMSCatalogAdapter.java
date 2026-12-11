@@ -25,6 +25,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -55,6 +56,7 @@ import org.apache.iceberg.exceptions.NotAuthorizedException;
 import org.apache.iceberg.exceptions.NotFoundException;
 import org.apache.iceberg.exceptions.UnprocessableEntityException;
 import org.apache.iceberg.exceptions.ValidationException;
+import org.apache.iceberg.hive.HiveCatalogHandshake;
 import org.apache.iceberg.relocated.com.google.common.base.Splitter;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
@@ -127,6 +129,10 @@ public class HMSCatalogAdapter implements Closeable {
   private final SupportsNamespaces asNamespaceCatalog;
   private final ViewCatalog asViewCatalog;
   private final HMSViewProperties viewProperties;
+  // Proves to HiveRESTCatalogClient the guarantees this catalog enforces, see config(). HMSViewProperties reports
+  // the Authorized state and owner HMS recorded, and drops both from client requests.
+  private final HiveCatalogHandshake.Signer signer = HiveCatalogHandshake.newSigner(
+      EnumSet.of(HiveCatalogHandshake.Capability.VIEW_AUTHORIZATION, HiveCatalogHandshake.Capability.OWNER));
   private final IcebergAuthorizer icebergAuthorizer;
   private final IcebergVendedCredentialProvider credentialProvider;
   private final List<IcebergMetricsReporter> metricsReporters;
@@ -293,10 +299,17 @@ public class HMSCatalogAdapter implements Closeable {
     }
   }
 
-  private ConfigResponse config() {
+  /**
+   * @param handshakeNonce the {@link HiveCatalogHandshake#NONCE_HEADER} of the request, or null
+   * @return the config, answering the handshake nonce if the request has one
+   */
+  private ConfigResponse config(String handshakeNonce) {
     final List<Endpoint> endpoints = Arrays.stream(Route.values())
         .map(r -> Endpoint.create(r.method.name(), r.pathTemplate)).toList();
-    return ConfigResponse.builder().withEndpoints(endpoints).build();
+    return ConfigResponse.builder()
+        .withEndpoints(endpoints)
+        .withOverrides(signer.answer(handshakeNonce))
+        .build();
   }
 
   /**
@@ -582,10 +595,11 @@ public class HMSCatalogAdapter implements Closeable {
   private <T extends RESTResponse> T handleRequest(
       Route route,
       Set<AccessDelegationMode> accessDelegationModes,
+      String handshakeNonce,
       Map<String, String> vars,
       Object body) {
     return (T) switch (route) {
-      case CONFIG -> config();
+      case CONFIG -> config(handshakeNonce);
       case LIST_NAMESPACES -> listNamespaces(vars);
       case CREATE_NAMESPACE -> createNamespace(body);
       case NAMESPACE_EXISTS -> namespaceExists(vars);
@@ -617,6 +631,7 @@ public class HMSCatalogAdapter implements Closeable {
       HTTPMethod method,
       String path,
       Set<AccessDelegationMode> accessDelegationModes,
+      String handshakeNonce,
       Map<String, String> queryParams,
       Object body,
       HttpServletResponse response) throws IOException {
@@ -629,7 +644,7 @@ public class HMSCatalogAdapter implements Closeable {
           vars.putAll(queryParams);
         }
         vars.putAll(routeAndVars.second());
-        return handleRequest(routeAndVars.first(), accessDelegationModes, vars.build(), body);
+        return handleRequest(routeAndVars.first(), accessDelegationModes, handshakeNonce, vars.build(), body);
       } catch (RuntimeException e) {
         configureResponseFromException(e, errorBuilder);
       }

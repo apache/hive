@@ -108,7 +108,7 @@ class TestHMSCatalogAdapterSnapshotMode {
         snapshotMode != null
             ? ImmutableMap.of(RESTCatalogProperties.SNAPSHOTS_QUERY_PARAMETER, snapshotMode)
             : null;
-    return adapter.execute(HTTPMethod.GET, TABLE_PATH, Set.of(), queryParams, null, response);
+    return adapter.execute(HTTPMethod.GET, TABLE_PATH, Set.of(), null, queryParams, null, response);
   }
 
   @Test
