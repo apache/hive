@@ -310,9 +310,7 @@ import org.apache.hadoop.hive.ql.parse.relnodegen.LateralViewPlan;
 import org.apache.hadoop.hive.ql.parse.type.RexNodeTypeCheck;
 import org.apache.hadoop.hive.ql.parse.type.TypeCheckCtx;
 import org.apache.hadoop.hive.ql.parse.type.TypeCheckProcFactory;
-import org.apache.hadoop.hive.ql.plan.ExprNodeColumnDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
-import org.apache.hadoop.hive.ql.plan.SelectDesc;
 import org.apache.hadoop.hive.ql.plan.mapper.EmptyStatsSource;
 import org.apache.hadoop.hive.ql.plan.mapper.StatsSource;
 import org.apache.hadoop.hive.ql.reexec.ReCompileException;
@@ -1368,52 +1366,7 @@ public class CalcitePlanner extends SemanticAnalyzer {
     RowResolver hiveRootRR = genRowResolver(hiveRoot, getQB());
     opParseCtx.put(hiveRoot, new OpParseContext(hiveRootRR));
     String dest = getQB().getParseInfo().getClauseNames().iterator().next();
-    if (isInsertInto(getQB().getParseInfo(), dest)) {
-      Operator<?> selOp = handleInsertStatement(dest, hiveRoot, hiveRootRR, getQB());
-      return genFileSinkPlan(dest, getQB(), selOp);
-    } else {
-      return genFileSinkPlan(dest, getQB(), hiveRoot);
-    }
-  }
-
-  // This function serves as the wrapper of handleInsertStatementSpec in
-  // SemanticAnalyzer
-  Operator<?> handleInsertStatement(String dest, Operator<?> input, RowResolver inputRR, QB qb)
-      throws SemanticException {
-    List<ExprNodeDesc> colList = new ArrayList<ExprNodeDesc>();
-    List<ColumnInfo> columns = inputRR.getColumnInfos();
-    for (int i = 0; i < columns.size(); i++) {
-      ColumnInfo col = columns.get(i);
-      colList.add(new ExprNodeColumnDesc(col));
-    }
-    ASTNode selExprList = qb.getParseInfo().getSelForClause(dest);
-
-    RowResolver rowResolver = createRowResolver(columns);
-    rowResolver = handleInsertStatementSpec(colList, dest, rowResolver, qb, selExprList);
-
-    List<String> columnNames = new ArrayList<String>();
-    Map<String, ExprNodeDesc> colExprMap = new HashMap<String, ExprNodeDesc>();
-    for (int i = 0; i < colList.size(); i++) {
-      String outputCol = getColumnInternalName(i);
-      colExprMap.put(outputCol, colList.get(i));
-      columnNames.add(outputCol);
-    }
-    Operator<?> output = putOpInsertMap(OperatorFactory.getAndMakeChild(new SelectDesc(colList,
-        columnNames), new RowSchema(rowResolver.getColumnInfos()), input), rowResolver);
-    output.setColumnExprMap(colExprMap);
-    return output;
-  }
-
-  private RowResolver createRowResolver(List<ColumnInfo> columnInfos) {
-    RowResolver rowResolver = new RowResolver();
-    int pos = 0;
-    for (ColumnInfo columnInfo : columnInfos) {
-      ColumnInfo newColumnInfo = new ColumnInfo(columnInfo);
-      newColumnInfo.setInternalName(HiveConf.getColumnInternalName(pos++));
-      rowResolver.put(newColumnInfo.getTabAlias(), newColumnInfo.getAlias(), newColumnInfo);
-    }
-
-    return rowResolver;
+    return genFileSinkPlan(dest, getQB(), genInsertColumnListPlan(dest, getQB(), hiveRoot));
   }
 
   /***
