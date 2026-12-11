@@ -73,7 +73,7 @@ record DagSummaryCounters(TezCounters dagCounters, Map<String, TezCounters> vert
             null);
 
     Set<String> vertexNames = collectVertexNames(dag, progressMap);
-    Map<String, TezCounters> vertexCounters = new HashMap<>(vertexNames.size());
+    Map<String, TezCounters> vertexCounters = HashMap.newHashMap(vertexNames.size());
     for (String vertexName : vertexNames) {
       TezCounters counters =
           fetchCounters(

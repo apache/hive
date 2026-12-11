@@ -56,7 +56,6 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -192,11 +191,11 @@ public class TestTezJobMonitorSummary {
     when(reducerVertexStatus.getVertexCounters()).thenReturn(counters);
     when(reducer3VertexStatus.getVertexCounters()).thenReturn(counters);
     when(reducer4VertexStatus.getVertexCounters()).thenReturn(counters);
-    when(dagClient.getVertexStatus(eq(MAP_1), eq(COUNTER_OPTS))).thenReturn(mapVertexStatus);
-    when(dagClient.getVertexStatus(eq(MAP_8), eq(COUNTER_OPTS))).thenReturn(map8VertexStatus);
-    when(dagClient.getVertexStatus(eq(REDUCER_2), eq(COUNTER_OPTS))).thenReturn(reducerVertexStatus);
-    when(dagClient.getVertexStatus(eq(REDUCER_3), eq(COUNTER_OPTS))).thenReturn(reducer3VertexStatus);
-    when(dagClient.getVertexStatus(eq(REDUCER_4), eq(COUNTER_OPTS))).thenReturn(reducer4VertexStatus);
+    when(dagClient.getVertexStatus(MAP_1, COUNTER_OPTS)).thenReturn(mapVertexStatus);
+    when(dagClient.getVertexStatus(MAP_8, COUNTER_OPTS)).thenReturn(map8VertexStatus);
+    when(dagClient.getVertexStatus(REDUCER_2, COUNTER_OPTS)).thenReturn(reducerVertexStatus);
+    when(dagClient.getVertexStatus(REDUCER_3, COUNTER_OPTS)).thenReturn(reducer3VertexStatus);
+    when(dagClient.getVertexStatus(REDUCER_4, COUNTER_OPTS)).thenReturn(reducer4VertexStatus);
   }
 
   @Test
@@ -217,11 +216,11 @@ public class TestTezJobMonitorSummary {
 
     verify(dagClient).getDagIdentifierString();
     verify(dagClient, times(1)).getDAGStatus(EnumSet.of(StatusGetOpts.GET_COUNTERS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_1), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_8), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_2), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_3), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_4), eq(COUNTER_OPTS));
+    verify(dagClient, times(1)).getVertexStatus(MAP_1, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(MAP_8, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_2, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_3, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_4, COUNTER_OPTS);
     verifyNoMoreInteractions(dagClient);
   }
 
@@ -246,7 +245,7 @@ public class TestTezJobMonitorSummary {
 
     verify(dagClient, times(1)).getDAGStatus(isNull(), anyLong());
     verify(dagClient, times(1)).getDAGStatus(EnumSet.of(StatusGetOpts.GET_COUNTERS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_8), eq(COUNTER_OPTS));
+    verify(dagClient, times(1)).getVertexStatus(MAP_8, COUNTER_OPTS);
   }
 
   @Test
@@ -279,8 +278,8 @@ public class TestTezJobMonitorSummary {
     TezCounters counters = new TezCounters();
     when(mapVertexStatus.getVertexCounters()).thenReturn(counters);
     when(reducerVertexStatus.getVertexCounters()).thenReturn(counters);
-    when(dagClient.getVertexStatus(eq(MAP_1), eq(COUNTER_OPTS))).thenReturn(mapVertexStatus);
-    when(dagClient.getVertexStatus(eq(REDUCER_2), eq(COUNTER_OPTS))).thenReturn(reducerVertexStatus);
+    when(dagClient.getVertexStatus(MAP_1, COUNTER_OPTS)).thenReturn(mapVertexStatus);
+    when(dagClient.getVertexStatus(REDUCER_2, COUNTER_OPTS)).thenReturn(reducerVertexStatus);
 
     DagSummaryCounters summaryCounters = DagSummaryCounters.fetch(
         dagClient, dag, Collections.singletonMap(REDUCER_2, reducerProgress));
@@ -288,8 +287,8 @@ public class TestTezJobMonitorSummary {
     assertSame(counters, summaryCounters.vertexCounters(MAP_1));
     assertSame(counters, summaryCounters.vertexCounters(REDUCER_2));
     verify(dagClient, times(1)).getDAGStatus(EnumSet.of(StatusGetOpts.GET_COUNTERS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_1), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_2), eq(COUNTER_OPTS));
+    verify(dagClient, times(1)).getVertexStatus(MAP_1, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_2, COUNTER_OPTS);
     verifyNoMoreInteractions(dagClient);
   }
 
@@ -309,11 +308,11 @@ public class TestTezJobMonitorSummary {
 
     verify(dagClient).getDagIdentifierString();
     verify(dagClient, times(1)).getDAGStatus(EnumSet.of(StatusGetOpts.GET_COUNTERS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_1), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_8), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_2), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_3), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_4), eq(COUNTER_OPTS));
+    verify(dagClient, times(1)).getVertexStatus(MAP_1, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(MAP_8, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_2, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_3, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_4, COUNTER_OPTS);
     verifyNoMoreInteractions(dagClient);
   }
 
@@ -327,7 +326,7 @@ public class TestTezJobMonitorSummary {
     when(dagClient.getDagIdentifierString()).thenReturn("dag_2");
     when(dagClient.getDAGStatus(EnumSet.of(StatusGetOpts.GET_COUNTERS))).thenReturn(dagStatus);
     reset(mapVertexStatus);
-    when(dagClient.getVertexStatus(eq(MAP_1), eq(COUNTER_OPTS)))
+    when(dagClient.getVertexStatus(MAP_1, COUNTER_OPTS))
         .thenThrow(new TezException("transient AM error"));
 
     TezJobMonitor monitor = new TezJobMonitor(session, Collections.emptyList(), dagClient, conf, dag,
@@ -338,11 +337,11 @@ public class TestTezJobMonitorSummary {
 
     verify(dagClient).getDagIdentifierString();
     verify(dagClient, times(1)).getDAGStatus(EnumSet.of(StatusGetOpts.GET_COUNTERS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_1), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_8), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_2), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_3), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_4), eq(COUNTER_OPTS));
+    verify(dagClient, times(1)).getVertexStatus(MAP_1, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(MAP_8, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_2, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_3, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_4, COUNTER_OPTS);
     verifyNoMoreInteractions(dagClient);
   }
 
@@ -360,11 +359,11 @@ public class TestTezJobMonitorSummary {
 
     verify(dagClient).getDagIdentifierString();
     verify(dagClient, times(1)).getDAGStatus(EnumSet.of(StatusGetOpts.GET_COUNTERS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_1), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(MAP_8), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_2), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_3), eq(COUNTER_OPTS));
-    verify(dagClient, times(1)).getVertexStatus(eq(REDUCER_4), eq(COUNTER_OPTS));
+    verify(dagClient, times(1)).getVertexStatus(MAP_1, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(MAP_8, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_2, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_3, COUNTER_OPTS);
+    verify(dagClient, times(1)).getVertexStatus(REDUCER_4, COUNTER_OPTS);
     verifyNoMoreInteractions(dagClient);
   }
 }
