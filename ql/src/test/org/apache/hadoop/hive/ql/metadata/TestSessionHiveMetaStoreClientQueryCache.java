@@ -32,18 +32,24 @@ import java.util.HashMap;
 import java.util.List;
 
 import org.apache.hadoop.hive.common.ValidTxnList;
+import org.apache.hadoop.hive.common.ValidTxnWriteIdList;
 import org.apache.hadoop.hive.conf.Constants;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
+import org.apache.hadoop.hive.metastore.api.AggrStats;
 import org.apache.hadoop.hive.metastore.api.AllTableConstraintsRequest;
 import org.apache.hadoop.hive.metastore.api.CheckConstraintsRequest;
+import org.apache.hadoop.hive.metastore.api.ColumnStatisticsData;
+import org.apache.hadoop.hive.metastore.api.ColumnStatisticsObj;
 import org.apache.hadoop.hive.metastore.api.CreateTableRequest;
 import org.apache.hadoop.hive.metastore.api.DefaultConstraintsRequest;
 import org.apache.hadoop.hive.metastore.api.GetTableRequest;
+import org.apache.hadoop.hive.metastore.api.LongColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.SQLAllTableConstraints;
 import org.apache.hadoop.hive.metastore.api.SQLPrimaryKey;
 import org.apache.hadoop.hive.metastore.api.Table;
+import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
 import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.junit.Test;
@@ -220,5 +226,83 @@ public class TestSessionHiveMetaStoreClientQueryCache {
 
     verify(delegate, times(2)).getTableColumnStatistics(any(), any(), any(), any(), any(), any());
     verify(delegate, times(1)).getTable(any(GetTableRequest.class));
+  }
+
+  @Test
+  public void testLocalCacheAggrColStatsOfTransactionalTableWithoutWriteIdList() throws Exception {
+    HiveConf conf = startQuery("test_local_cache_aggr_col_stats_acid_0");
+    HiveMetaStoreClientWithLocalCache.init(conf);
+    IMetaStoreClient delegate = tableDelegate();
+    delegate.getTable(hiveGetTableRequest()).getParameters()
+        .put(hive_metastoreConstants.TABLE_IS_TRANSACTIONAL, "true");
+    List<String> partNames = List.of("p=1", "p=2");
+    when(delegate.getAggrColStatsFor("hive", "db", "t", List.of("c"), partNames, Constants.HIVE_ENGINE, null))
+        .thenReturn(new AggrStats(new ArrayList<>(), 2));
+
+    // Hive.getAggrColStatsFor passes no writeIdList unless it checks the statistics; the query snapshot is the same
+    for (int i = 0; i < 2; i++) {
+      if (i > 0) {
+        conf = startQuery("test_local_cache_aggr_col_stats_acid_" + i);
+      }
+      Hive.get().getConf().set(ValidTxnList.VALID_TXNS_KEY, "5:" + Long.MAX_VALUE + "::");
+      Hive.get().getConf().set(ValidTxnWriteIdList.VALID_TABLES_WRITEIDS_KEY, "5$db.t:3:" + Long.MAX_VALUE + "::");
+      SessionHiveMetaStoreClient client =
+          SessionHiveMetaStoreClient.newClient(conf, HiveMetaStoreClientWithLocalCache.newClient(conf, delegate));
+      client.getTable(hiveGetTableRequest());
+      assertEquals(2, client.getAggrColStatsFor("hive", "db", "t", List.of("c"), partNames, Constants.HIVE_ENGINE, null)
+          .getPartsFound());
+    }
+
+    verify(delegate, times(1)).getAggrColStatsFor(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  public void testLocalCacheAggrColStatsFetchesMissingColumnsOnly() throws Exception {
+    HiveConf conf = startQuery("test_local_cache_aggr_col_stats_columns_0");
+    HiveMetaStoreClientWithLocalCache.init(conf);
+    IMetaStoreClient delegate = tableDelegate();
+    delegate.getTable(hiveGetTableRequest()).getParameters()
+        .put(hive_metastoreConstants.TABLE_IS_TRANSACTIONAL, "true");
+    List<String> partNames = List.of("p=1", "p=2");
+    when(delegate.getAggrColStatsFor("hive", "db", "t", List.of("a"), partNames, Constants.HIVE_ENGINE, null))
+        .thenReturn(new AggrStats(new ArrayList<>(List.of(colStats("a"))), 2));
+    when(delegate.getAggrColStatsFor("hive", "db", "t", List.of("b"), partNames, Constants.HIVE_ENGINE, null))
+        .thenReturn(new AggrStats(new ArrayList<>(List.of(colStats("b"))), 1));
+
+    // a new query each time, so that only the HS2-level cache can answer
+    List<List<String>> requests = List.of(List.of("a"), List.of("b", "a"), List.of("a", "b"));
+    List<AggrStats> results = new ArrayList<>();
+    for (int i = 0; i < requests.size(); i++) {
+      if (i > 0) {
+        conf = startQuery("test_local_cache_aggr_col_stats_columns_" + i);
+      }
+      Hive.get().getConf().set(ValidTxnList.VALID_TXNS_KEY, "5:" + Long.MAX_VALUE + "::");
+      Hive.get().getConf().set(ValidTxnWriteIdList.VALID_TABLES_WRITEIDS_KEY, "5$db.t:3:" + Long.MAX_VALUE + "::");
+      SessionHiveMetaStoreClient client =
+          SessionHiveMetaStoreClient.newClient(conf, HiveMetaStoreClientWithLocalCache.newClient(conf, delegate));
+      client.getTable(hiveGetTableRequest());
+      results.add(
+          client.getAggrColStatsFor("hive", "db", "t", requests.get(i), partNames, Constants.HIVE_ENGINE, null));
+    }
+
+    // b was fetched alone when a was cached already, and nothing was fetched the third time
+    verify(delegate, times(1)).getAggrColStatsFor("hive", "db", "t", List.of("a"), partNames, Constants.HIVE_ENGINE,
+        null);
+    verify(delegate, times(1)).getAggrColStatsFor("hive", "db", "t", List.of("b"), partNames, Constants.HIVE_ENGINE,
+        null);
+    verify(delegate, times(2)).getAggrColStatsFor(any(), any(), any(), any(), any(), any(), any());
+    // in the order asked, with the partsFound of the least complete column
+    assertEquals(List.of("b", "a"), colNames(results.get(1)));
+    assertEquals(1, results.get(1).getPartsFound());
+    assertEquals(List.of("a", "b"), colNames(results.get(2)));
+    assertEquals(1, results.get(2).getPartsFound());
+  }
+
+  private static ColumnStatisticsObj colStats(String colName) {
+    return new ColumnStatisticsObj(colName, "bigint", ColumnStatisticsData.longStats(new LongColumnStatsData(0, 1)));
+  }
+
+  private static List<String> colNames(AggrStats aggrStats) {
+    return aggrStats.getColStats().stream().map(ColumnStatisticsObj::getColName).toList();
   }
 }
