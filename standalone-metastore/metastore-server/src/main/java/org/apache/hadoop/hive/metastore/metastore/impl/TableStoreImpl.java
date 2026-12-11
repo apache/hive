@@ -1205,7 +1205,8 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     // If a projection specification has been set, validate it and translate it to JDO columns.
     if (projectionSpec != null) {
       //Validate the projection fields for multi-valued fields.
-      projectionFields = TableFields.getMFieldNames(projectionSpec.getFieldList());
+      projectionFields = TableFields.getMFieldNames(projectionSpec.getFieldList(),
+          MetastoreConf.getBoolVar(conf, MetastoreConf.ConfVars.ORM_RETRIEVE_MAPNULLS_AS_EMPTY_STRINGS));
     }
 
     // If the JDO translation resulted in valid JDO columns names, use it to create a projection for the JDO query.
@@ -1228,7 +1229,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
           MTable mtable = new MTable();
           int i = 0;
           for (Object val : row) {
-            MetaStoreServerUtils.setNestedProperty(mtable, projectionFields.get(i), val, true);
+            TableFields.setProjectedField(mtable, projectionFields.get(i), val);
             i++;
           }
           mtables.add(mtable);
@@ -1241,7 +1242,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
         mtables = new ArrayList<>(results.size());
         for (Object row : results) {
           MTable mtable = new MTable();
-          MetaStoreServerUtils.setNestedProperty(mtable, projectionFields.get(0), row, true);
+          TableFields.setProjectedField(mtable, projectionFields.get(0), row);
           mtables.add(mtable);
         }
       }
@@ -1256,6 +1257,11 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     } else {
       for (Iterator iter = mtables.iterator(); iter.hasNext(); ) {
         Table tbl = convertToTable((MTable) iter.next());
+        if (projectionFields != null && !tbl.isSetCatName()) {
+          // A projected table does not carry its catalog; the query matched it exactly, and filter
+          // hooks must authorize the table in that catalog rather than in the default one.
+          tbl.setCatName(catName);
+        }
         // Retrieve creation metadata if needed
         if (TableType.MATERIALIZED_VIEW.toString().equals(tbl.getTableType())) {
           tbl.setCreationMetadata(

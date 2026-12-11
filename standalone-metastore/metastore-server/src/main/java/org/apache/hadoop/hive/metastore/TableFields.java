@@ -22,8 +22,12 @@ package org.apache.hadoop.hive.metastore;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.model.MTable;
+import org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 // This class validates the Table fields and creates a mapping to the JDO Column names. When DirectSQL is implemented
 // this class should be integrated with the PartitionProjectionEvaluator class. The PartitionProjectionEvaluator class
@@ -83,11 +87,82 @@ public class TableFields {
             .addAll(allMultiValuedFields)
             .build();
 
+    /**
+     * Prefix of a single table parameter projection field: {@code parameters.<key>} projects only the
+     * value of the {@code <key>} table parameter, instead of the whole (multi-valued) parameters map.
+     */
+    public static final String PARAMETER_FIELD_PREFIX = "parameters.";
+    /**
+     * Prefix of the {@link MetaException} message raised for an invalid projection field; clients can
+     * detect a server that does not support a projection field through it.
+     */
+    public static final String INVALID_FIELDS_MESSAGE = "Invalid table fields in the projection spec";
+    // The parameter keys allowed in a projection field; the key is embedded in the JDOQL result clause.
+    private static final Pattern PARAMETER_KEY = Pattern.compile("[A-Za-z0-9_.:\\-]+");
+    // The JDOQL result expression of a single table parameter: parameters.get("<key>").
+    private static final Pattern PARAMETER_MFIELD = Pattern.compile("parameters\\.get\\(\"(.+)\"\\)");
+
+    /**
+     * Returns the parameter key of a {@code parameters.<key>} projection field.
+     * @param field the projection field
+     * @return the parameter key, or null if the field is not a valid single parameter field
+     */
+    private static String parameterKey(String field) {
+        if (field != null && field.startsWith(PARAMETER_FIELD_PREFIX)) {
+            String key = field.substring(PARAMETER_FIELD_PREFIX.length());
+            if (PARAMETER_KEY.matcher(key).matches()) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the projection field of a single table parameter.
+     * @param key the parameter key
+     * @return the {@code parameters.<key>} projection field
+     * @throws IllegalArgumentException if the key is null or contains characters other than letters,
+     *     digits and {@code _ . : -}
+     */
+    public static String parameterField(String key) {
+        if (key == null || !PARAMETER_KEY.matcher(key).matches()) {
+            throw new IllegalArgumentException("Invalid table parameter key in projection: " + key);
+        }
+        return PARAMETER_FIELD_PREFIX + key;
+    }
+
+    /**
+     * Sets a projected value on a partially filled MTable.
+     * <p>A single table parameter (see {@link #PARAMETER_FIELD_PREFIX}) is put into the table parameters map,
+     * which is created when needed so that it is never null for such a projection; any other field is set
+     * as a nested property.</p>
+     * @param mtable the table being filled
+     * @param mFieldName the JDO field name, as returned by {@link #getMFieldNames(List)}
+     * @param value the projected value
+     * @throws MetaException if the field cannot be set
+     */
+    public static void setProjectedField(MTable mtable, String mFieldName, Object value) throws MetaException {
+        Matcher matcher = PARAMETER_MFIELD.matcher(mFieldName);
+        if (matcher.matches()) {
+            Map<String, String> parameters = mtable.getParameters();
+            if (parameters == null) {
+                parameters = new HashMap<>();
+                mtable.setParameters(parameters);
+            }
+            if (value != null) {
+                parameters.put(matcher.group(1), value.toString());
+            }
+        } else {
+            MetaStoreServerUtils.setNestedProperty(mtable, mFieldName, value, true);
+        }
+    }
+
     private static void validate(Collection<String> projectionFields) throws MetaException {
         Set<String> verify = new HashSet<>(projectionFields);
         verify.removeAll(allFields);
+        verify.removeIf(field -> parameterKey(field) != null);
         if (verify.size() > 0) {
-            throw new MetaException("Invalid table fields in the projection spec" + Arrays
+            throw new MetaException(INVALID_FIELDS_MESSAGE + Arrays
                     .toString(verify.toArray(new String[verify.size()])));
         }
     }
@@ -103,6 +178,24 @@ public class TableFields {
      */
     public static List<String> getMFieldNames(List<String> fields)
             throws MetaException {
+        return getMFieldNames(fields, false);
+    }
+
+    /**
+     * Same as {@link #getMFieldNames(List)}, aware of how null parameter values are reported.
+     * <p>A single parameter projection ({@code parameters.<key>}) cannot tell an absent key from a
+     * key whose value is stored as SQL NULL. Both are reported as absent, as when the whole
+     * parameters map is fetched and null values are trimmed. When null values must instead be
+     * reported as empty strings ({@code metastore.orm.retrieveMapNullsAsEmptyStrings}), a projection
+     * with a parameter field is not translated, so the whole table is fetched.</p>
+     *
+     * @param fields of tableFields in the projection
+     * @param mapNullsAsEmptyStrings whether null parameter values are reported as empty strings
+     * @return List of JDO field names which can be used in setResult clause
+     * of a JDO query. Returns null if input fields cannot be used in a setResult clause
+     */
+    public static List<String> getMFieldNames(List<String> fields, boolean mapNullsAsEmptyStrings)
+            throws MetaException {
         // if there are no fields requested, it means all the fields are requested which include
         // multi-valued fields.
         if (fields == null || fields.isEmpty()) {
@@ -112,14 +205,18 @@ public class TableFields {
         validate(fields);
         // else, check if all the fields are single-valued. In case there are multi-valued fields requested
         // return null since setResult in JDO doesn't support multi-valued fields
-        if (!allSingleValuedFields.keySet().containsAll(fields)) {
-            return null;
-        }
-
         List<String> jdoFields = new ArrayList<>(fields.size());
-
         for (String field : fields) {
-            jdoFields.add(allSingleValuedFields.get(field));
+            String jdoField = allSingleValuedFields.get(field);
+            if (jdoField == null) {
+                String key = parameterKey(field);
+                if (key == null || mapNullsAsEmptyStrings) {
+                    // a multi-valued field, or a parameter whose null value must be reported
+                    return null;
+                }
+                jdoField = "parameters.get(\"" + key + "\")";
+            }
+            jdoFields.add(jdoField);
         }
         return jdoFields;
     }
