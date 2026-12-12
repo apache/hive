@@ -136,6 +136,7 @@ import org.apache.iceberg.mr.InputFormatConfig;
 import org.apache.iceberg.relocated.com.google.common.annotations.VisibleForTesting;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.relocated.com.google.common.base.Splitter;
+import org.apache.iceberg.relocated.com.google.common.base.Suppliers;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableList;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableSet;
@@ -842,11 +843,31 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
     Preconditions.checkArgument(hasWritableColumn(HiveSchemaUtil.convert(hmsCols)),
         "Cannot drop column '%s': the table would be left with only columns of type unknown",
         removedCols.getFirst().getName());
+    checkNoLiveSpecPartitionsOn(List.of(removedCols.getFirst()));
 
     transaction = icebergTable.newTransaction();
     transaction.updateSchema().deleteColumn(removedCols.getFirst().getName()).commit();
     LOG.info("handleDropColumn: Dropping the following column for Iceberg table {}, col: {}", hmsTable.getTableName(),
         removedCols);
+  }
+
+  /** Refuses to drop a column that an older partition spec partitions on while files of that spec are live. */
+  private void checkNoLiveSpecPartitionsOn(List<FieldSchema> droppedCols) {
+    int currentSpecId = icebergTable.spec().specId();
+    Schema schema = icebergTable.schema();
+    // read the manifests only once an older spec turns out to partition on a dropped column
+    Supplier<Set<Integer>> liveSpecs = Suppliers.memoize(() -> IcebergTableUtil.liveSpecIds(icebergTable));
+    for (FieldSchema col : droppedCols) {
+      int sourceId = schema.caseInsensitiveFindField(col.getName()).fieldId();
+      for (PartitionSpec spec : icebergTable.specs().values()) {
+        if (spec.specId() != currentSpecId &&
+            spec.fields().stream().anyMatch(f -> f.sourceId() == sourceId && !f.transform().isVoid())) {
+          Preconditions.checkArgument(!liveSpecs.get().contains(spec.specId()),
+              "Cannot drop column '%s': the table still holds files of partition spec %s, which partitions on it; " +
+                  "rewrite them first", col.getName(), spec.specId());
+        }
+      }
+    }
   }
 
   private void handleReplaceColumns(org.apache.hadoop.hive.metastore.api.Table hmsTable) throws MetaException {
@@ -887,6 +908,7 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
     Preconditions.checkArgument(hasWritableColumn(HiveSchemaUtil.convert(hmsCols)),
         "Cannot drop columns %s: the table would be left with only columns of type unknown",
         schemaDifference.getMissingFromFirst().stream().map(FieldSchema::getName).toList());
+    checkNoLiveSpecPartitionsOn(schemaDifference.getMissingFromFirst());
 
     transaction = icebergTable.newTransaction();
     updateSchema = transaction.updateSchema();

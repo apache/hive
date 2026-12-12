@@ -469,7 +469,7 @@ public class IcebergTableUtil {
 
   public static PartitionData toPartitionData(StructLike sourceKey, Types.StructType sourceKeyType,
       Types.StructType targetKeyType) {
-    StructProjection projection = StructProjection.create(sourceKeyType, targetKeyType)
+    StructProjection projection = StructProjection.createAllowMissing(sourceKeyType, targetKeyType)
         .wrap(sourceKey);
     return toPartitionData(projection, targetKeyType);
   }
@@ -487,14 +487,16 @@ public class IcebergTableUtil {
       return DummyPartition.VOID;
     }
     // a field of no value renders as the text "null", which a value of that text renders as too,
-    // so the partition of no value takes the name Hive keeps for it and the two stay two
+    // so the partition of no value takes the name Hive keeps for it and the two stay two;
+    // a field whose source column was dropped has no value either, whatever its old files hold
     List<PartitionField> fields = spec.fields();
     Class<?>[] javaClasses = spec.javaClasses();
+    Schema schema = spec.schema();
     String[] parts = path.split("/");
 
     boolean renamed = false;
     for (int i = 0; i < fields.size() && i < parts.length; i++) {
-      if (data.get(i, (Class<Object>) javaClasses[i]) == null) {
+      if (data.get(i, (Class<Object>) javaClasses[i]) == null || schema.findField(fields.get(i).sourceId()) == null) {
         parts[i] = fields.get(i).name() + "=" + ConfVars.DEFAULT_PARTITION_NAME.defaultStrVal;
         renamed = true;
       }
@@ -586,9 +588,10 @@ public class IcebergTableUtil {
     if (latestSpecOnly) {
       return table.spec().fields();
     }
+    Schema schema = table.schema();
     return table.specs().values().stream()
         .flatMap(spec -> spec.fields().stream()
-            .filter(f -> !f.transform().isVoid()))
+            .filter(f -> !f.transform().isVoid() && schema.findField(f.sourceId()) != null))
         .distinct()
         .toList();
   }
@@ -899,6 +902,16 @@ public class IcebergTableUtil {
 
   public static boolean hasUndergonePartitionEvolution(Table table) {
     return table.specs().size() > 1;
+  }
+
+  /** Returns the ids of the partition specs that still hold live files on any branch of the table. */
+  public static Set<Integer> liveSpecIds(Table table) {
+    return table.refs().values().stream()
+        .filter(SnapshotRef::isBranch)
+        .flatMap(ref -> table.snapshot(ref.snapshotId()).allManifests(table.io()).stream())
+        .filter(m -> m.hasAddedFiles() || m.hasExistingFiles())
+        .map(ManifestFile::partitionSpecId)
+        .collect(Collectors.toSet());
   }
 
   private static Set<Object> getUniquePartitionValues(
