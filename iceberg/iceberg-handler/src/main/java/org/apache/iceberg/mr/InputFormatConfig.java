@@ -71,6 +71,13 @@ public class InputFormatConfig {
   public static final int COMMIT_TABLE_THREAD_POOL_SIZE_DEFAULT = 10;
   public static final String COMMIT_FILE_THREAD_POOL_SIZE = "iceberg.mr.commit.file.thread.pool.size";
   public static final int COMMIT_FILE_THREAD_POOL_SIZE_DEFAULT = 10;
+  /**
+   * The threads a DV writer loads the previous deletes of its data files with, ahead of merging them one data file at a
+   * time; 1 loads each when the writer merges it.
+   */
+  public static final String PREVIOUS_DELETES_LOAD_THREAD_POOL_SIZE =
+      "iceberg.mr.previous.deletes.load.thread.pool.size";
+  public static final int PREVIOUS_DELETES_LOAD_THREAD_POOL_SIZE_DEFAULT = 1;
 
   public static final String CASE_SENSITIVE = "iceberg.mr.case.sensitive";
   public static final boolean CASE_SENSITIVE_DEFAULT = true;
