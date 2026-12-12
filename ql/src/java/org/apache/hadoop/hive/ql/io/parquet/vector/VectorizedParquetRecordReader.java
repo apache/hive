@@ -54,6 +54,8 @@ import org.apache.hadoop.mapred.FileSplit;
 import org.apache.hadoop.mapred.InputSplit;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.RecordReader;
+import org.apache.parquet.HadoopReadOptions;
+import org.apache.parquet.ParquetReadOptions;
 import org.apache.parquet.column.ColumnDescriptor;
 import org.apache.parquet.column.page.PageReadStore;
 import org.apache.parquet.format.converter.ParquetMetadataConverter.MetadataFilter;
@@ -304,23 +306,29 @@ public class VectorizedParquetRecordReader extends ParquetRecordReaderBase
 
   private ParquetMetadata readSplitFooter(JobConf configuration, final Path file,
       Object cacheKey, MetadataFilter filter, CacheTag tag) throws IOException {
+    InputFile inputFile;
     if (cacheKey == null || metadataCache == null) {
       // Non-LLAP case
       FileSystem fs = file.getFileSystem(configuration);
       FileStatus stat = fs.getFileStatus(file);
-      return readFooterFromFile(file, fs, stat, filter);
+      inputFile = fileInput(file, fs, stat);
     } else {
       // Fallback path outside the native encoded reader: no per-fragment counters here, so the
       // footer lookup doesn't contribute to META_HIT / META_MISS in the LLAP IO summary.
       MemoryBufferOrBuffers footerData = LlapProxy.getIo().parquet()
           .getFooterBuffersFromCache(file, configuration, tag, cacheKey, null);
-      return ParquetFileReader.readFooter(new ParquetFooterInputFromCache(footerData), filter);
+      inputFile = new ParquetFooterInputFromCache(footerData);
+    }
+    // The options Parquet builds for a Hadoop file, from the job's configuration: given an InputFile alone,
+    // readFooter builds them from a new Configuration, which parses the Hadoop XML resources for every split.
+    ParquetReadOptions options = HadoopReadOptions.builder(configuration, file).withMetadataFilter(filter).build();
+    try (SeekableInputStream stream = inputFile.newStream()) {
+      return ParquetFileReader.readFooter(inputFile, options, stream);
     }
   }
 
-  private ParquetMetadata readFooterFromFile(final Path file, final FileSystem fs,
-      final FileStatus stat, MetadataFilter filter) throws IOException {
-    InputFile inputFile = new InputFile() {
+  private static InputFile fileInput(final Path file, final FileSystem fs, final FileStatus stat) {
+    return new InputFile() {
       @Override
       public SeekableInputStream newStream() throws IOException {
         return HadoopStreams.wrap(fs.open(file));
@@ -330,7 +338,6 @@ public class VectorizedParquetRecordReader extends ParquetRecordReaderBase
         return stat.getLen();
       }
     };
-    return ParquetFileReader.readFooter(inputFile, filter);
   }
 
   public static CacheTag cacheTagOfParquetFile(Path path, Configuration cacheConf, JobConf jobConf) {
