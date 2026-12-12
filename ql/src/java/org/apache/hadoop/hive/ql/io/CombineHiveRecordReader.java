@@ -36,6 +36,8 @@ import org.apache.hadoop.hive.ql.plan.MapWork;
 import org.apache.hadoop.hive.ql.plan.PartitionDesc;
 import org.apache.hadoop.io.Writable;
 import org.apache.hadoop.io.WritableComparable;
+import org.apache.hadoop.hive.ql.io.orc.OrcFileStripeMergeInputFormat;
+import org.apache.hadoop.hive.ql.io.orc.OrcMergeFilePrefetcher;
 import org.apache.hadoop.mapred.FileSplit;
 import org.apache.hadoop.mapred.InputFormat;
 import org.apache.hadoop.mapred.InputSplit;
@@ -57,6 +59,13 @@ public class CombineHiveRecordReader<K extends WritableComparable, V extends Wri
   private static final Logger LOG = LoggerFactory.getLogger(CombineHiveRecordReader.class);
 
   private Map<Path, PartitionDesc> pathToPartInfo;
+  /**
+   * Prefetcher of the blob-store files of this combine split for an ORC stripe merge, shared by the per-file
+   * readers of the split (created by the first one, handed on through preReader, closed by the last one).
+   */
+  private OrcMergeFilePrefetcher orcMergePrefetcher;
+  private final int partition;
+  private final int numPaths;
 
   public CombineHiveRecordReader(InputSplit split, Configuration conf,
       Reporter reporter, Integer partition, RecordReader preReader) throws IOException {
@@ -89,6 +98,8 @@ public class CombineHiveRecordReader<K extends WritableComparable, V extends Wri
       }
     }
 
+    this.partition = partition;
+    this.numPaths = hsplit.getNumPaths();
     FileSplit inputSplit;
     // create a split for the given partition
     if (inputFormat instanceof CombineHiveInputFormat.MergeSplits) {
@@ -101,7 +112,23 @@ public class CombineHiveRecordReader<K extends WritableComparable, V extends Wri
           hsplit.getLocations());
     }
 
-    this.setRecordReader(inputFormat.getRecordReader(inputSplit, jobConf, reporter));
+    if (inputFormat instanceof OrcFileStripeMergeInputFormat) {
+      // ORC stripe merge: fetch the split's blob-store files ahead of the writer. The first per-file reader
+      // creates the prefetcher, later ones receive it through preReader (same mechanism as the footer buffer).
+      if (preReader instanceof CombineHiveRecordReader) {
+        orcMergePrefetcher = ((CombineHiveRecordReader) preReader).orcMergePrefetcher;
+      }
+      if (orcMergePrefetcher == null && partition == 0) {
+        orcMergePrefetcher = OrcMergeFilePrefetcher.createIfApplicable(jobConf, hsplit.getPaths(),
+            hsplit.getStartOffsets(), hsplit.getLengths());
+      }
+    }
+    if (orcMergePrefetcher != null) {
+      this.setRecordReader((RecordReader) ((OrcFileStripeMergeInputFormat) inputFormat).getRecordReader(inputSplit,
+          jobConf, reporter, orcMergePrefetcher, partition));
+    } else {
+      this.setRecordReader(inputFormat.getRecordReader(inputSplit, jobConf, reporter));
+    }
 
     this.initIOContext(inputSplit, jobConf, inputFormatClass, this.recordReader);
 
@@ -145,6 +172,9 @@ public class CombineHiveRecordReader<K extends WritableComparable, V extends Wri
   @Override
   public void doClose() throws IOException {
     recordReader.close();
+    if (orcMergePrefetcher != null && partition == numPaths - 1) {
+      orcMergePrefetcher.close();
+    }
   }
 
   @Override
