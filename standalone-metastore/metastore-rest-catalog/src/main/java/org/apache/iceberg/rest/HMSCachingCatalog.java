@@ -21,11 +21,9 @@ package org.apache.iceberg.rest;
 
 import java.io.Closeable;
 import java.lang.management.ManagementFactory;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -40,13 +38,11 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
 import com.google.common.annotations.VisibleForTesting;
 import org.apache.hadoop.conf.Configuration;
-import org.apache.iceberg.BaseMetadataTable;
 import org.apache.iceberg.HasTableOperations;
 import org.apache.iceberg.MetadataTableType;
 import org.apache.iceberg.MetadataTableUtils;
 import org.apache.iceberg.Schema;
 import org.apache.iceberg.Table;
-import org.apache.iceberg.TableOperations;
 import org.apache.iceberg.catalog.Catalog;
 import org.apache.iceberg.catalog.Namespace;
 import org.apache.iceberg.catalog.SupportsNamespaces;
@@ -81,9 +77,11 @@ import org.slf4j.LoggerFactory;
  * a fresh load is performed. The L1 layer trades a small risk of serving a stale snapshot for a
  * large reduction in HMS round-trips under repeated access to the same table.</p>
  *
- * <p>Both cache levels are invalidated together by {@link #invalidateTable(TableIdentifier)},
- * which also evicts all derived {@link org.apache.iceberg.MetadataTableType metadata-table}
- * entries that share the base identifier.</p>
+ * <p>Both cache levels are invalidated together by {@link #invalidateTable(TableIdentifier)}.</p>
+ *
+ * <p><b>Metadata tables</b> ({@code db.table.snapshots}...) are not cached: each load builds one on
+ * top of the base table, which is itself loaded through the cache (and its freshness check), so a
+ * metadata table always reflects the base table snapshot this catalog serves.</p>
  *
  * <h2>Observability</h2>
  * <p>This class implements {@link HMSCachingCatalogMXBean} and registers itself with the platform
@@ -420,7 +418,6 @@ public final class HMSCachingCatalog
   public void invalidateTable(TableIdentifier ident) {
     hiveCatalog.invalidateTable(ident);
     tableCache.invalidate(ident);
-    tableCache.invalidateAll(metadataTableIdentifiers(ident));
     l1Invalidate(ident);
   }
 
@@ -440,20 +437,6 @@ public final class HMSCachingCatalog
     if (l1Ttl > 0) {
       l1Cache.remove(ident);
     }
-  }
-
-  /**
-   * Returns the identifiers of all metadata tables derived from the given base table identifier,
-   * in both upper-case and lower-case type-name forms so that eviction covers both variants.
-   */
-  private List<TableIdentifier> metadataTableIdentifiers(TableIdentifier identifier) {
-    MetadataTableType[] types = MetadataTableType.values();
-    List<TableIdentifier> result = new ArrayList<>(types.length * 2);
-    for (MetadataTableType type : types) {
-      result.add(TableIdentifier.parse(identifier + "." + type.name()));
-      result.add(TableIdentifier.parse(identifier + "." + type.name().toLowerCase(Locale.ROOT)));
-    }
-    return result;
   }
 
   @Override
@@ -487,6 +470,9 @@ public final class HMSCachingCatalog
 
   @Override
   public Table loadTable(final TableIdentifier identifier) {
+    if (metadataLocator.isMetadataTableIdentifier(identifier)) {
+      return loadMetadataTable(identifier);
+    }
     final Table cachedTable = tableCache.getIfPresent(identifier);
     long now = System.currentTimeMillis();
     if (cachedTable != null) {
@@ -537,31 +523,31 @@ public final class HMSCachingCatalog
       onCacheMiss(identifier);
     }
     final Table table = tableCache.get(identifier, this::loadTableWithoutCache);
-    if (table instanceof BaseMetadataTable) {
-      // Cache underlying table: there must be a table named by the namespace (?)
-      TableIdentifier originTableIdentifier = TableIdentifier.of(identifier.namespace().levels());
-      Table originTable = tableCache.get(originTableIdentifier, this::loadTableWithoutCache);
-      // Share TableOperations instance of origin table for all metadata tables, so that metadata
-      // table instances are refreshed as well when origin table instance is refreshed.
-      if (originTable instanceof HasTableOperations tableOps) {
-        TableOperations ops = tableOps.operations();
-        MetadataTableType type = MetadataTableType.from(identifier.name());
-        // Defensive: MetadataTableType.from may return null for unknown names
-        if (type != null) {
-          Table metadataTable =
-              MetadataTableUtils.createMetadataTableInstance(ops, hiveCatalog.name(), originTableIdentifier, identifier, type);
-          tableCache.put(identifier, metadataTable);
-          l1MarkFresh(identifier, now);
-          onCacheMetaLoad(identifier);
-          LOG.debug("Loaded metadata table: {} for origin table: {}", identifier, originTableIdentifier);
-          // Return the metadata table instead of the original table
-          return metadataTable;
-        }
-      }
-    }
     l1MarkFresh(identifier, now);
     onCacheLoad(identifier);
     return table;
+  }
+
+  /**
+   * Builds a metadata table on top of its base table.
+   * <p>The base table is loaded through {@link #loadTable(TableIdentifier)}, so it is authorized and
+   * served from the cache after the usual freshness check; the metadata table shares its operations
+   * and is not cached itself, so it can never be older than the base table this catalog serves.</p>
+   *
+   * @param identifier the metadata table identifier, e.g. {@code db.table.snapshots}
+   * @return the metadata table
+   */
+  private Table loadMetadataTable(TableIdentifier identifier) {
+    TableIdentifier baseIdentifier = TableIdentifier.of(identifier.namespace().levels());
+    Table baseTable = loadTable(baseIdentifier);
+    MetadataTableType type = MetadataTableType.from(identifier.name());
+    if (type == null || !(baseTable instanceof HasTableOperations tableOps)) {
+      // Not expected for a HiveCatalog table; let the underlying catalog resolve it.
+      return hiveCatalog.loadTable(identifier);
+    }
+    onCacheMetaLoad(identifier);
+    return MetadataTableUtils.createMetadataTableInstance(
+        tableOps.operations(), hiveCatalog.name(), baseIdentifier, identifier, type);
   }
 
   @Override
