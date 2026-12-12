@@ -218,6 +218,14 @@ public class TestTezTask {
   }
 
   @Test
+  public void testDagConfCarriesTheInputConfSharingOfTheSession() throws Exception {
+    HiveConf.setBoolVar(conf, HiveConf.ConfVars.LLAP_TASK_COMMUNICATOR_SHARE_INPUT_CONF, true);
+    DAG dag = task.build(conf, new TezWork("", null), path, new Context(conf),
+        DagUtils.createTezLrMap(appLr, null));
+    assertEquals("true", dag.getDagConf().get(HiveConf.ConfVars.LLAP_TASK_COMMUNICATOR_SHARE_INPUT_CONF.varname));
+  }
+
+  @Test
   public void testEmptyWork() throws Exception {
     DAG dag = task.build(conf, new TezWork("", null), path, new Context(conf),
         DagUtils.createTezLrMap(appLr, null));
