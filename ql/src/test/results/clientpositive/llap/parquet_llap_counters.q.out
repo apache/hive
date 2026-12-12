@@ -128,7 +128,7 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@parquet_llap_n0
 PREHOOK: Output: hdfs://### HDFS PATH ###
 Stage-1 FILE SYSTEM COUNTERS:
-   HDFS_BYTES_READ: 2454
+   HDFS_BYTES_READ: #Masked#
    HDFS_BYTES_WRITTEN: 104
    HDFS_READ_OPS: 5
    HDFS_LARGE_READ_OPS: 0
@@ -168,7 +168,7 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@parquet_llap_n0
 PREHOOK: Output: hdfs://### HDFS PATH ###
 Stage-1 FILE SYSTEM COUNTERS:
-   HDFS_BYTES_READ: 0
+   HDFS_BYTES_READ: #Masked#
    HDFS_BYTES_WRITTEN: 104
    HDFS_READ_OPS: 2
    HDFS_LARGE_READ_OPS: 0
@@ -207,7 +207,7 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@parquet_llap_n0
 PREHOOK: Output: hdfs://### HDFS PATH ###
 Stage-1 FILE SYSTEM COUNTERS:
-   HDFS_BYTES_READ: 0
+   HDFS_BYTES_READ: #Masked#
    HDFS_BYTES_WRITTEN: 104
    HDFS_READ_OPS: 2
    HDFS_LARGE_READ_OPS: 0
@@ -246,7 +246,7 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@parquet_llap_n0
 PREHOOK: Output: hdfs://### HDFS PATH ###
 Stage-1 FILE SYSTEM COUNTERS:
-   HDFS_BYTES_READ: 14570
+   HDFS_BYTES_READ: #Masked#
    HDFS_BYTES_WRITTEN: 126
    HDFS_READ_OPS: 3
    HDFS_LARGE_READ_OPS: 0
@@ -287,7 +287,7 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@parquet_llap_n0
 PREHOOK: Output: hdfs://### HDFS PATH ###
 Stage-1 FILE SYSTEM COUNTERS:
-   HDFS_BYTES_READ: 24685
+   HDFS_BYTES_READ: #Masked#
    HDFS_BYTES_WRITTEN: 120
    HDFS_READ_OPS: 5
    HDFS_LARGE_READ_OPS: 0
@@ -319,7 +319,7 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@parquet_llap_n0
 PREHOOK: Output: hdfs://### HDFS PATH ###
 Stage-1 FILE SYSTEM COUNTERS:
-   HDFS_BYTES_READ: 0
+   HDFS_BYTES_READ: #Masked#
    HDFS_BYTES_WRITTEN: 120
    HDFS_READ_OPS: 2
    HDFS_LARGE_READ_OPS: 0
@@ -358,7 +358,7 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@parquet_llap_v2_n0
 PREHOOK: Output: hdfs://### HDFS PATH ###
 Stage-1 FILE SYSTEM COUNTERS:
-   HDFS_BYTES_READ: 18146
+   HDFS_BYTES_READ: #Masked#
    HDFS_BYTES_WRITTEN: 132
    HDFS_READ_OPS: 5
    HDFS_LARGE_READ_OPS: 0
@@ -398,7 +398,7 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@parquet_llap_v2_n0
 PREHOOK: Output: hdfs://### HDFS PATH ###
 Stage-1 FILE SYSTEM COUNTERS:
-   HDFS_BYTES_READ: 0
+   HDFS_BYTES_READ: #Masked#
    HDFS_BYTES_WRITTEN: 132
    HDFS_READ_OPS: 2
    HDFS_LARGE_READ_OPS: 0
@@ -437,7 +437,7 @@ PREHOOK: type: QUERY
 PREHOOK: Input: default@parquet_llap_n0
 PREHOOK: Output: hdfs://### HDFS PATH ###
 Stage-1 FILE SYSTEM COUNTERS:
-   HDFS_BYTES_READ: 0
+   HDFS_BYTES_READ: #Masked#
    HDFS_BYTES_WRITTEN: 104
    HDFS_READ_OPS: 2
    HDFS_LARGE_READ_OPS: 0
