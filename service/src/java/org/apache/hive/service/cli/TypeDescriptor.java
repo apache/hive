@@ -25,6 +25,7 @@ import org.apache.hadoop.hive.serde2.thrift.Type;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hive.service.rpc.thrift.TPrimitiveTypeEntry;
+import org.apache.hive.service.rpc.thrift.TProtocolVersion;
 import org.apache.hive.service.rpc.thrift.TTypeDesc;
 import org.apache.hive.service.rpc.thrift.TTypeEntry;
 
@@ -77,6 +78,18 @@ public class TypeDescriptor {
     return desc;
   }
 
+  /**
+   * Describes this type to a client of the given protocol version. Types the client predates are described as the
+   * type their values are sent as: GEOMETRY as BINARY, without its CRS, before V13.
+   */
+  public TTypeDesc toTTypeDesc(TProtocolVersion protocolVersion) {
+    if (type == Type.GEOMETRY_TYPE
+        && protocolVersion.compareTo(TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V13) < 0) {
+      return new TypeDescriptor(Type.BINARY_TYPE).toTTypeDesc();
+    }
+    return toTTypeDesc();
+  }
+
   public String getTypeName() {
     if (typeName != null) {
       return typeName;
@@ -109,6 +122,7 @@ public class TypeDescriptor {
     switch (type) {
     case STRING_TYPE:
     case BINARY_TYPE:
+    case GEOMETRY_TYPE:
       return Integer.MAX_VALUE;
     case CHAR_TYPE:
     case VARCHAR_TYPE:

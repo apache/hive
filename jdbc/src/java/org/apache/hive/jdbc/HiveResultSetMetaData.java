@@ -89,6 +89,15 @@ public class HiveResultSetMetaData implements java.sql.ResultSetMetaData {
     return JdbcColumn.getColumnTypeName(columnTypes.get(toZeroIndex(column)));
   }
 
+  /**
+   * Returns the coordinate reference system of a geometry column, e.g. {@code OGC:CRS84} or {@code EPSG:3857}.
+   * Returns null for other columns, and for geometry columns of servers that do not report the CRS.
+   */
+  public String getColumnCrs(int column) throws SQLException {
+    JdbcColumnAttributes attributes = columnAttributes.get(toZeroIndex(column));
+    return attributes == null ? null : attributes.crs;
+  }
+
   public int getPrecision(int column) throws SQLException {
     return JdbcColumn.columnPrecision(getHiveType(column),
         columnAttributes.get(toZeroIndex(column)));

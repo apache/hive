@@ -407,6 +407,7 @@ public class HiveConnection implements java.sql.Connection {
     supportedProtocols.add(TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V10);
     supportedProtocols.add(TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V11);
     supportedProtocols.add(TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V12);
+    supportedProtocols.add(TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V13);
 
     if (isBrowserAuthMode()) {
       try {
@@ -1289,7 +1290,7 @@ public class HiveConnection implements java.sql.Connection {
       }
       for (int i=0; i<numRetry; i++) {
         try {
-          openSession(openReq);
+          openSessionWithProtocolNegotiation(openReq);
         } catch (TException e) {
           if (isSamlRedirect(e)) {
             boolean success = doBrowserSSO();
@@ -1351,6 +1352,63 @@ public class HiveConnection implements java.sql.Connection {
   @VisibleForTesting
   public IJdbcBrowserClient getBrowserClient() {
     return browserClient;
+  }
+
+  private TProtocolVersion getMaxSupportedProtocol() {
+    TProtocolVersion max = supportedProtocols.iterator().next();
+    for (TProtocolVersion version : supportedProtocols) {
+      if (version.compareTo(max) > 0) {
+        max = version;
+      }
+    }
+    return max;
+  }
+
+  /**
+   * Advertises the highest JDBC protocol on OpenSession so servers can negotiate V13+
+   * (needed for GEOMETRY metadata). Older HiveServer2 builds only define protocol versions
+   * up to V10/V12 and reject unknown enum values as an unset client_protocol; fall back
+   * to V10 in that case.
+   */
+  private void openSessionWithProtocolNegotiation(TOpenSessionReq openReq)
+      throws TException, SQLException {
+    openReq.setClient_protocol(getMaxSupportedProtocol());
+    try {
+      openSession(openReq);
+    } catch (TException e) {
+      if (openReq.getClient_protocol() != TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V10
+          && isUnsupportedClientProtocolError(e)) {
+        if (LOG.isDebugEnabled()) {
+          LOG.debug("OpenSession with {} failed ({}), retrying with {}",
+              openReq.getClient_protocol(), e.getMessage(),
+              TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V10);
+        }
+        openReq.setClient_protocol(TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V10);
+        // Older servers drop the binary connection after rejecting the request.
+        if (transport != null) {
+          transport.close();
+          try {
+            openTransport();
+          } catch (Exception reopenError) {
+            throw new TException("Failed to reopen transport for protocol fallback", reopenError);
+          }
+          client = new TCLIService.Client(new TBinaryProtocol(transport));
+        }
+        openSession(openReq);
+      } else {
+        throw e;
+      }
+    }
+  }
+
+  private static boolean isUnsupportedClientProtocolError(Throwable t) {
+    for (Throwable cur = t; cur != null; cur = cur.getCause()) {
+      String msg = cur.getMessage();
+      if (msg != null && msg.contains("client_protocol")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private void openSession(TOpenSessionReq openReq) throws TException, SQLException {
