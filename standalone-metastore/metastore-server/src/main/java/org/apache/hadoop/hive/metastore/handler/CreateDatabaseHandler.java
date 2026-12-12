@@ -119,6 +119,9 @@ public class CreateDatabaseHandler
                   ", failed to create database " + db.getName());
             }
           } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+              Thread.currentThread().interrupt();
+            }
             throw new MetaException(
                 "Unable to create database managed directory " + dbMgdPath + ", failed to create database " +
                     db.getName() + ":" + e.getMessage());
@@ -141,6 +144,9 @@ public class CreateDatabaseHandler
                 dbExtPath, db.getName());
           }
         } catch (IOException | InterruptedException | UndeclaredThrowableException e) {
+          if (e instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+          }
           throw new MetaException("Failed to create external path " + dbExtPath + " for database " + db.getName() +
                   ". This may result in access not being allowed if the " +
               "StorageBasedAuthorizationProvider is enabled: " + e.getMessage());
@@ -173,6 +179,9 @@ public class CreateDatabaseHandler
                 return null;
               });
             } catch (IOException | InterruptedException e) {
+              if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+              }
               LOG.error("Couldn't delete managed directory {} after it was created for database {} {}",
                   dbMgdPath, db.getName(), e.getMessage());
             }
@@ -185,6 +194,9 @@ public class CreateDatabaseHandler
                 return null;
               });
             } catch (IOException | InterruptedException e) {
+              if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+              }
               LOG.error("Couldn't delete external directory {} after it was created for database {} {}",
                   dbExtPath, db.getName(), e.getMessage());
             }

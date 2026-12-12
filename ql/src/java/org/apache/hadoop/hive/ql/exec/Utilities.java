@@ -1661,6 +1661,9 @@ public final class Utilities {
       try {
         future.get();
       } catch (InterruptedException | ExecutionException e) {
+        if (e instanceof InterruptedException) {
+          Thread.currentThread().interrupt();
+        }
         LOG.error("Error in moving files to destination", e);
         cancelTasks(futures);
         throw new HiveException(e);
@@ -1817,6 +1820,9 @@ public final class Utilities {
           future.get();
         }
       } catch (InterruptedException | ExecutionException e) {
+        if (e instanceof InterruptedException) {
+          Thread.currentThread().interrupt();
+        }
         LOG.error("Exception in getting dir status", e);
         for (Future<Void> future : futures) {
           future.cancel(true);
@@ -3202,6 +3208,7 @@ public final class Utilities {
         try {
           Thread.sleep(waitTime);
         } catch (InterruptedException iex) {
+          Thread.currentThread().interrupt();
          }
       } catch (SQLException e) {
         // throw other types of SQLExceptions (SQLNonTransientException / SQLRecoverableException)
@@ -3242,6 +3249,7 @@ public final class Utilities {
         try {
           Thread.sleep(waitTime);
         } catch (InterruptedException e1) {
+          Thread.currentThread().interrupt();
         }
       } catch (SQLException e) {
         // just throw other types (SQLNonTransientException / SQLRecoverableException)
@@ -3282,6 +3290,7 @@ public final class Utilities {
         try {
           Thread.sleep(waitTime);
         } catch (InterruptedException e1) {
+          Thread.currentThread().interrupt();
         }
       } catch (SQLException e) {
         // just throw other types (SQLNonTransientException / SQLRecoverableException)
@@ -4851,6 +4860,9 @@ public final class Utilities {
       try {
         cleanFuture.get();
       } catch (InterruptedException | ExecutionException e) {
+        if (e instanceof InterruptedException) {
+          Thread.currentThread().interrupt();
+        }
         executor.shutdownNow();
         if (e.getCause() instanceof IOException) {
           throw (IOException) e.getCause();
