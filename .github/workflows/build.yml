@@ -28,8 +28,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 env:
   DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
@@ -55,8 +55,7 @@ jobs:
         with:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml') }}
-          restore-keys: |
-            maven-${{ runner.os }}-${{ runner.arch }}-
+          restore-keys: ${{ github.event_name == 'pull_request' && format('maven-{0}-{1}-', runner.os, runner.arch) || '' }}
       - name: Restore Thrift 0.24.0 cache
         if: runner.os == 'Linux'
         id: cache-thrift
@@ -84,6 +83,12 @@ jobs:
           cp contrib/fb303/if/fb303.thrift ${{ github.workspace }}/thrift-0.24.0-install/share/fb303/if/
           cd ..
           rm -rf thrift-0.24.0 thrift-0.24.0.tar.gz
+      - name: Save Thrift 0.24.0 cache
+        if: github.event_name == 'push' && runner.os == 'Linux' && steps.cache-thrift.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/thrift-0.24.0-install
+          key: ${{ steps.cache-thrift.outputs.cache-primary-key }}
       - name: Build with Maven
         run: |
           PROFILES="-Pitests"
@@ -96,13 +101,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml') }}
-      - name: Save Thrift 0.24.0 cache
-        if: github.event_name == 'push' && runner.os == 'Linux' && steps.cache-thrift.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ github.workspace }}/thrift-0.24.0-install
-          key: thrift-0.24.0-${{ runner.os }}-${{ runner.arch }}
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
       - name: Thrift validation
         if: runner.os == 'Linux'
         run: |
