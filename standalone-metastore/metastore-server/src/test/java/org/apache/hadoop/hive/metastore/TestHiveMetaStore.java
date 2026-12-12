@@ -64,9 +64,11 @@ import org.apache.hadoop.hive.metastore.dataconnector.jdbc.AbstractJDBCConnector
 import org.apache.hadoop.hive.metastore.handler.AddPartitionsHandler;
 import org.apache.hadoop.hive.metastore.metastore.impl.ColStatsStoreImpl;
 import org.apache.hadoop.hive.metastore.utils.FileUtils;
+import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils;
 import org.apache.hadoop.hive.metastore.utils.MetastoreVersionInfo;
 import org.apache.hadoop.hive.metastore.utils.SecurityUtils;
+import org.apache.hadoop.hive.metastore.utils.TestTxnDbUtil;
 import org.datanucleus.api.jdo.JDOPersistenceManager;
 import org.datanucleus.api.jdo.JDOPersistenceManagerFactory;
 import org.junit.Assert;
@@ -86,6 +88,7 @@ import org.apache.hadoop.hive.metastore.api.ColumnStatisticsObj;
 import org.apache.hadoop.hive.metastore.api.ConfigValSecurityException;
 import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.DoubleColumnStatsData;
+import org.apache.hadoop.hive.metastore.api.DropDatabaseRequest;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.Function;
 import org.apache.hadoop.hive.metastore.api.FunctionType;
@@ -104,6 +107,7 @@ import org.apache.hadoop.hive.metastore.api.StringColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.api.Type;
 import org.apache.hadoop.hive.metastore.api.UnknownDBException;
+import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
 import org.apache.hadoop.util.StringUtils;
 import org.apache.thrift.TException;
 import org.junit.Test;
@@ -1403,6 +1407,144 @@ public abstract class TestHiveMetaStore {
       System.err.println("testDatabaseLocationOnDrop() failed.");
       throw e;
     }
+  }
+
+  /**
+   * DROP DATABASE CASCADE must delete the managed dir even when table count exceeds
+   * {@link ConfVars#BATCH_RETRIEVE_MAX} (i.e. the dropDatabaseCascadePerTable path).
+   * Guards the HookEnabledMetaStoreClient isSoftDelete() gate by forcing the
+   * if (req.isSetTxnId()) block via setTxnId(0L); mirrors what the server sees
+   * on a plain non-ACID cascade.
+   */
+  @Test
+  public void testDropDatabaseCascadeDeletesManagedDirForLargeDb_nonAcid() throws Throwable {
+    assertManagedDirDeletedOnLargeCascade(0L);
+  }
+
+  /**
+   * txnId &gt; 0 + softDelete=false: an ACID session that is not using lockless reads
+   * still deletes the managed dir synchronously. Prior to the fix this leaked.
+   */
+  @Test
+  public void testDropDatabaseCascadeDeletesManagedDirForLargeDb_acidNonSoftDelete() throws Throwable {
+    assertManagedDirDeletedOnLargeCascade(42L);
+  }
+
+  /**
+   * Soft-delete cascade (softDelete=true, txnId &gt; 0) over transactional insert_only
+   * soft_delete tables: the managed dir must be preserved so the async ACID cleaner can remove
+   * it once readers catch up. Table params are what the server's
+   * {@code TxnUtils.isTableSoftDeleteEnabled} checks.
+   */
+  @Test
+  public void testDropDatabaseCascadeKeepsManagedDirForSoftDeleteTables() throws Throwable {
+    // Dropping soft_delete tables fires AcidEventListener.onDropTable which queues a
+    // DEFERRED_CLEANUP compaction; prime the TXN schema so that path has its tables.
+    TestTxnDbUtil.prepDb(conf);
+    try {
+      silentDropDatabase(TEST_DB1_NAME);
+
+      String dbLocation = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE_EXTERNAL) + "/testdb_cascade.db";
+      String mgdLocation = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE) + "/testdb_cascade.db";
+      new DatabaseBuilder()
+          .setName(TEST_DB1_NAME)
+          .setLocation(dbLocation)
+          .setManagedLocation(mgdLocation)
+          .create(client, conf);
+      Path mgdPath = new Path(client.getDatabase(TEST_DB1_NAME).getManagedLocationUri());
+
+      int numTables = (int) MetastoreConf.getLongVar(conf, ConfVars.BATCH_RETRIEVE_MAX) + 1;
+      for (int i = 0; i < numTables; i++) {
+        new TableBuilder()
+            .setDbName(TEST_DB1_NAME)
+            .setTableName("t_" + i)
+            .addCol("id", ColumnType.INT_TYPE_NAME)
+            .addTableParam(hive_metastoreConstants.TABLE_IS_TRANSACTIONAL, "true")
+            .addTableParam(hive_metastoreConstants.TABLE_TRANSACTIONAL_PROPERTIES, "insert_only")
+            // AcidConstants.SOFT_DELETE_TABLE; inlined to keep storage-api off the test cp.
+            .addTableParam("soft_delete", "true")
+            .create(client, conf);
+      }
+
+      FileSystem mgdFs = FileSystem.get(mgdPath.toUri(), conf);
+      assertTrue("Managed dir was not materialized for the test DB", mgdFs.exists(mgdPath));
+
+      DropDatabaseRequest req = new DropDatabaseRequest();
+      req.setCatalogName(MetaStoreUtils.getDefaultCatalog(conf));
+      req.setName(TEST_DB1_NAME);
+      req.setIgnoreUnknownDb(false);
+      req.setDeleteData(true);
+      req.setCascade(true);
+      req.setSoftDelete(true);
+      req.setTxnId(42L);
+      client.dropDatabase(req);
+
+      assertTrue("Managed dir must be preserved for soft-delete cascade", mgdFs.exists(mgdPath));
+
+      mgdFs.delete(mgdPath, true);
+      silentDropDatabase(TEST_DB1_NAME);
+    } finally {
+      TestTxnDbUtil.cleanDb(conf);
+    }
+  }
+
+  private void assertManagedDirDeletedOnLargeCascade(long txnId) throws Throwable {
+    silentDropDatabase(TEST_DB1_NAME);
+
+    String dbLocation = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE_EXTERNAL) + "/testdb_cascade.db";
+    String mgdLocation = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE) + "/testdb_cascade.db";
+    new DatabaseBuilder()
+        .setName(TEST_DB1_NAME)
+        .setLocation(dbLocation)
+        .setManagedLocation(mgdLocation)
+        .create(client, conf);
+
+    // Use the URI the server assigned so transformers / auth rewrites are honoured.
+    Path mgdPath = new Path(client.getDatabase(TEST_DB1_NAME).getManagedLocationUri());
+
+    // setUp() sets BATCH_RETRIEVE_MAX=2, so BATCH_RETRIEVE_MAX + 1 tables forces the
+    // dropDatabaseCascadePerTable path.
+    int numTables = (int) MetastoreConf.getLongVar(conf, ConfVars.BATCH_RETRIEVE_MAX) + 1;
+    for (int i = 0; i < numTables; i++) {
+      new TableBuilder()
+          .setDbName(TEST_DB1_NAME)
+          .setTableName("t_" + i)
+          .addCol("id", ColumnType.INT_TYPE_NAME)
+          .create(client, conf);
+    }
+
+    FileSystem mgdFs = FileSystem.get(mgdPath.toUri(), conf);
+    assertTrue("Managed dir was not materialized for the test DB", mgdFs.exists(mgdPath));
+
+    DropDatabaseRequest req = new DropDatabaseRequest();
+    req.setCatalogName(MetaStoreUtils.getDefaultCatalog(conf));
+    req.setName(TEST_DB1_NAME);
+    req.setIgnoreUnknownDb(false);
+    req.setDeleteData(true);
+    req.setCascade(true);
+    req.setSoftDelete(false);
+    // Force the per-table block to run; setTxnId(0) also flips the thrift isSet bit, which was
+    // the original trigger for the leak.
+    req.setTxnId(txnId);
+    client.dropDatabase(req);
+
+    try {
+      client.getDatabase(TEST_DB1_NAME);
+      fail("DB metadata should have been dropped");
+    } catch (NoSuchObjectException expected) {
+      // expected
+    }
+    assertFalse("Managed dir leaked after CASCADE drop", mgdFs.exists(mgdPath));
+
+    // Would fail with "Unable to create database managed directory" if the dir was leaked.
+    new DatabaseBuilder()
+        .setName(TEST_DB1_NAME)
+        .setLocation(dbLocation)
+        .setManagedLocation(mgdLocation)
+        .create(client, conf);
+    assertNotNull(client.getDatabase(TEST_DB1_NAME));
+
+    silentDropDatabase(TEST_DB1_NAME);
   }
 
   @Test
