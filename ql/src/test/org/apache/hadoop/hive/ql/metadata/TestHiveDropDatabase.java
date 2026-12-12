@@ -39,10 +39,10 @@ import static org.mockito.Mockito.when;
 
 /**
  * Verifies the client-side shape of DropDatabaseRequest emitted by
- * {@link Hive#dropDatabase(DropDatabaseDesc)}. Guards the primary fix: never flip the thrift
- * isSet bit on txnId when the session has no open transaction, since
- * HookEnabledMetaStoreClient treats isSetTxnId() as "ACID drop" and routes the request down
- * a soft-delete-shaped path that can leak the managed dir.
+ * {@link Hive#dropDatabase(DropDatabaseDesc)}: don't flip the thrift isSet bit on txnId when
+ * the session has no open transaction. HookEnabledMetaStoreClient treats isSetTxnId() as an
+ * "ACID drop" and routes the request down a soft-delete-shaped path; this guard is a
+ * defence-in-depth complement to the per-table gate in HookEnabledMetaStoreClient.
  */
 public class TestHiveDropDatabase {
 
@@ -53,9 +53,9 @@ public class TestHiveDropDatabase {
   @Before
   public void setUp() throws Exception {
     conf = new HiveConf(TestHiveDropDatabase.class);
-    // Avoid SessionState.start -> TezSessionState.open ("Could not find any valid location to
-    // place the jars") in the precommit harness; this test never runs a query.
-    conf.setVar(HiveConf.ConfVars.HIVE_EXECUTION_ENGINE, "mr");
+    // This test never runs a query, so skip opening a Tez session on SessionState.start
+    // (otherwise it fails with "Could not find any valid location to place the jars").
+    conf.setBoolVar(HiveConf.ConfVars.HIVE_CLI_TEZ_INITIALIZE_SESSION, false);
     SessionState.start(conf);
     hm = Hive.get(conf);
     msc = mock(IMetaStoreClient.class);
