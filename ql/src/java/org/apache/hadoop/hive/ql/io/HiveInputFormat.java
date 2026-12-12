@@ -689,6 +689,9 @@ public class HiveInputFormat<K extends WritableComparable, V extends Writable>
           pathFuture.get();
         }
       } catch (InterruptedException | ExecutionException e) {
+        if (e instanceof InterruptedException) {
+          Thread.currentThread().interrupt();
+        }
         for (Future<Void> future : pathFutures) {
           future.cancel(true);
         }

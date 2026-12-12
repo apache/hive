@@ -3495,6 +3495,9 @@ private void constructOneLBLocationMap(FileStatus fSta,
                       .collect(Collectors.toList()), tableSnapshot);
 
     } catch (InterruptedException | ExecutionException e) {
+      if (e instanceof InterruptedException) {
+        Thread.currentThread().interrupt();
+      }
       throw new HiveException("Exception when loading " + partitionDetailsMap.size() + " partitions"
               + " in table " + tbl.getTableName()
               + " with loadPath=" + loadPath, e);
@@ -6093,6 +6096,9 @@ private void constructOneLBLocationMap(FileStatus fSta,
         try {
           result &= future.get();
         } catch (InterruptedException | ExecutionException e) {
+          if (e instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+          }
           LOG.error("Failed to delete: ",e);
           pool.shutdownNow();
           throw new IOException(e);
