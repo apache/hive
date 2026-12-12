@@ -91,6 +91,7 @@ public class AcidEventListener extends TransactionalMetaStoreEventListener {
           try {
             CompactionRequest rqst = new CompactionRequest(table.getDbName(), table.getTableName(),
                 CompactionType.DEFERRED_CLEANUP);
+            rqst.setCatName(table.getCatName());
             rqst.setRunas(TxnUtils.findUserToRunAs(table.getSd().getLocation(), table, conf));
             rqst.putToProperties("location", table.getSd().getLocation());
             rqst.putToProperties("ifPurge", Boolean.toString(isMustPurge(tableEvent.getEnvironmentContext(), table)));
@@ -124,6 +125,7 @@ public class AcidEventListener extends TransactionalMetaStoreEventListener {
           try {
             CompactionRequest rqst = new CompactionRequest(
               table.getDbName(), table.getTableName(), CompactionType.MAJOR);
+            rqst.setCatName(table.getCatName());
             rqst.setRunas(TxnUtils.findUserToRunAs(table.getSd().getLocation(), table, conf));
             rqst.putToProperties("ifPurge", Boolean.toString(isMustPurge(context, table)));
 
@@ -193,6 +195,7 @@ public class AcidEventListener extends TransactionalMetaStoreEventListener {
           try {
             CompactionRequest rqst = new CompactionRequest(
               table.getDbName(), table.getTableName(), CompactionType.MAJOR);
+            rqst.setCatName(table.getCatName());
             rqst.setRunas(TxnUtils.findUserToRunAs(table.getSd().getLocation(), table, conf));
             rqst.setPartitionname(oldPartName);
 

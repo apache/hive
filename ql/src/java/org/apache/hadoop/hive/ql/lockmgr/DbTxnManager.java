@@ -47,6 +47,7 @@ import org.apache.hadoop.hive.metastore.api.TxnToWriteId;
 import org.apache.hadoop.hive.metastore.api.CommitTxnRequest;
 import org.apache.hadoop.hive.metastore.api.TxnType;
 import org.apache.hadoop.hive.metastore.txn.TxnCommonUtils;
+import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.ql.Context;
 import org.apache.hadoop.hive.ql.ErrorMsg;
 import org.apache.hadoop.hive.ql.QueryPlan;
@@ -405,7 +406,8 @@ public final class DbTxnManager extends HiveTxnManagerImpl {
     }
     Map<String, Long> writeIds = plan.getInputs().stream()
       .filter(input -> !input.isDummy() && AcidUtils.isTransactionalTable(input.getTable()))
-      .map(input -> input.getTable().getFullyQualifiedName())
+      .map(input -> AcidUtils.getFullTableName(input.getTable().getCatName(), input.getTable().getDbName(),
+          input.getTable().getTableName()))
       .distinct()
       .collect(Collectors.toMap(Function.identity(), txnWriteIds::getMinOpenWriteId));
 
@@ -673,8 +675,14 @@ public final class DbTxnManager extends HiveTxnManagerImpl {
   @Override
   public void replTableWriteIdState(String validWriteIdList, String dbName, String tableName, List<String> partNames)
           throws LockException {
+    replTableWriteIdState(validWriteIdList, HiveUtils.getCurrentCatalogOrDefault(conf), dbName, tableName, partNames);
+  }
+
+  @Override
+  public void replTableWriteIdState(String validWriteIdList, String catName, String dbName, String tableName, List<String> partNames)
+      throws LockException {
     try {
-      getMS().replTableWriteIdState(validWriteIdList, dbName, tableName, partNames);
+      getMS().replTableWriteIdState(validWriteIdList, catName, dbName, tableName, partNames);
     } catch (TException e) {
       throw new LockException(ErrorMsg.METASTORE_COMMUNICATION_FAILED.getMsg(), e);
     }
@@ -1012,42 +1020,64 @@ public final class DbTxnManager extends HiveTxnManagerImpl {
 
   @Override
   public long getTableWriteId(String dbName, String tableName) throws LockException {
+    return getTableWriteId(null, dbName, tableName);
+  }
+
+  @Override
+  public long getTableWriteId(String catName, String dbName, String tableName) throws LockException {
     assert isTxnOpen();
-    return getTableWriteId(dbName, tableName, true,  shouldReallocateWriteIds);
+    return getTableWriteId(catName, dbName, tableName, true,  shouldReallocateWriteIds);
   }
 
   @Override
   public long getAllocatedTableWriteId(String dbName, String tableName) throws LockException {
+    return getAllocatedTableWriteId(null, dbName, tableName);
+  }
+
+  @Override
+  public long getAllocatedTableWriteId(String catName, String dbName, String tableName) throws LockException {
     assert isTxnOpen();
     // Calls getTableWriteId() with allocateIfNotYet being false
     // to return 0 if the dbName:tableName's writeId is yet allocated.
     // This happens when the current context is before
     // Driver.acquireLocks() is called.
-    return getTableWriteId(dbName, tableName, false, false);
+    return getTableWriteId(catName, dbName, tableName, false, false);
   }
 
   @Override
   public void setTableWriteId(String dbName, String tableName, long writeId) throws LockException {
-    String fullTableName = AcidUtils.getFullTableName(dbName, tableName);
+    setTableWriteId(null, dbName, tableName, writeId);
+  }
+
+  @Override
+  public void setTableWriteId(String catName, String dbName, String tableName, long writeId) throws LockException {
     if (writeId > 0) {
-      tableWriteIds.put(fullTableName, writeId);
+      tableWriteIds.put(getWriteIdCacheKey(catName, dbName, tableName), writeId);
     } else {
-      getTableWriteId(dbName, tableName);
+      getTableWriteId(catName, dbName, tableName);
     }
   }
 
-  private long getTableWriteId(String dbName, String tableName, boolean allocateIfNotYet,
+  private String getWriteIdCacheKey(String catName, String dbName, String tableName) {
+    return TxnCommonUtils.getFullTableName(catName == null ? MetaStoreUtils.getDefaultCatalog(conf) : catName,
+        dbName, tableName);
+  }
+
+  private long getTableWriteId(String catName, String dbName, String tableName, boolean allocateIfNotYet,
 		  boolean shouldReallocate) throws LockException {
-    String fullTableName = AcidUtils.getFullTableName(dbName, tableName);
+    if (catName == null) {
+      catName = MetaStoreUtils.getDefaultCatalog(conf);
+    }
+    String fullTableName = getWriteIdCacheKey(catName, dbName, tableName);
     if (tableWriteIds.containsKey(fullTableName)) {
       return tableWriteIds.get(fullTableName);
     } else if (!allocateIfNotYet) {
       return 0;
     }
     try {
-      long writeId = getMS().allocateTableWriteId(txnId, dbName, tableName, shouldReallocate);
-      LOG.info("Allocated write ID {} for {}.{} and {} (shouldReallocate: {}) ", writeId, dbName,
-          tableName, JavaUtils.txnIdToString(txnId), shouldReallocate);
+      long writeId = getMS().allocateTableWriteId(txnId, catName, dbName, tableName, shouldReallocate);
+      LOG.info("Allocated write ID {} for {} and {} (shouldReallocate: {}) ", writeId, fullTableName,
+          JavaUtils.txnIdToString(txnId), shouldReallocate);
       tableWriteIds.put(fullTableName, writeId);
       return writeId;
     } catch (TException e) {

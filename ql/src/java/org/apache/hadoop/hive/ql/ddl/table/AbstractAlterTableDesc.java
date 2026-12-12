@@ -101,6 +101,11 @@ public abstract class AbstractAlterTableDesc implements DDLDescWithWriteId, Seri
   }
 
   @Override
+  public String getCatalogName() {
+    return tableName.getCat();
+  }
+
+  @Override
   public void setWriteId(long writeId) {
     this.writeId = writeId;
   }

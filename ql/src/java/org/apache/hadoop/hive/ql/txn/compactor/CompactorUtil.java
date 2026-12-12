@@ -90,7 +90,6 @@ import java.util.stream.Stream;
 
 import static java.lang.String.format;
 import static org.apache.hadoop.hive.metastore.HMSHandler.getMSForConf;
-import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.getDefaultCatalog;
 
 public class CompactorUtil {
   private static final Logger LOG = LoggerFactory.getLogger(CompactorUtil.class);
@@ -174,29 +173,31 @@ public class CompactorUtil {
             && partName == null;
   }
 
-  public static List<Partition> getPartitionsByNames(HiveConf conf, String dbName, String tableName, String partName) 
-      throws MetaException {
+  public static List<Partition> getPartitionsByNames(HiveConf conf, String catName, String dbName, String tableName,
+      String partName) throws MetaException {
     try {
-      return getMSForConf(conf).getPartitionsByNames(getDefaultCatalog(conf), dbName, tableName,
+      return getMSForConf(conf).getPartitionsByNames(catName, dbName, tableName,
               Collections.singletonList(partName));
     } catch (Exception e) {
-      LOG.error("Unable to get partitions by name = {}.{}.{}", dbName, tableName, partName);
+      LOG.error("Unable to get partitions by name = {}.{}.{}.{}", catName, dbName, tableName, partName);
       throw new MetaException(e.toString());
     }
   }
 
-  public static Database resolveDatabase(HiveConf conf, String dbName) throws MetaException, NoSuchObjectException {
+  public static Database resolveDatabase(HiveConf conf, String catName, String dbName)
+      throws MetaException, NoSuchObjectException {
     try {
-      return getMSForConf(conf).getDatabase(MetaStoreUtils.getDefaultCatalog(conf), dbName);
+      return getMSForConf(conf).getDatabase(catName, dbName);
     } catch (NoSuchObjectException e) {
       LOG.error("Unable to find database {}, {}", dbName, e.getMessage());
       throw e;
     }
   }
 
-  public static Table resolveTable(HiveConf conf, String dbName, String tableName) throws MetaException {
+  public static Table resolveTable(HiveConf conf, String catName, String dbName, String tableName)
+      throws MetaException {
     try {
-      return getMSForConf(conf).getTable(MetaStoreUtils.getDefaultCatalog(conf), dbName, tableName);
+      return getMSForConf(conf).getTable(catName, dbName, tableName);
     } catch (MetaException e) {
       LOG.error("Unable to find table {}.{}, {}", dbName, tableName, e.getMessage());
       throw e;
@@ -238,16 +239,16 @@ public class CompactorUtil {
     return obsoleteDirs;
   }
 
-  public static Partition resolvePartition(HiveConf conf, IMetaStoreClient msc, String dbName, String tableName, 
-      String partName, METADATA_FETCH_MODE fetchMode) throws MetaException {
+  public static Partition resolvePartition(HiveConf conf, IMetaStoreClient msc, String catName, String dbName,
+      String tableName, String partName, METADATA_FETCH_MODE fetchMode) throws MetaException {
     if (partName != null) {
       List<Partition> parts = null;
       try {
 
         switch (fetchMode) {
-          case LOCAL: parts = CompactorUtil.getPartitionsByNames(conf, dbName, tableName, partName);
+          case LOCAL: parts = CompactorUtil.getPartitionsByNames(conf, catName, dbName, tableName, partName);
                       break;
-          case REMOTE: parts = RemoteCompactorUtil.getPartitionsByNames(msc, dbName, tableName, partName);
+          case REMOTE: parts = RemoteCompactorUtil.getPartitionsByNames(msc, catName, dbName, tableName, partName);
             break;
         }
 
@@ -318,7 +319,7 @@ public class CompactorUtil {
     LockComponentBuilder lockCompBuilder = new LockComponentBuilder()
       .setLock(lockType)
       .setOperationType(opType)
-      .setCatName(MetaStoreUtils.getDefaultCatalog(conf))
+      .setCatName(ci.catName)
       .setDbName(ci.dbname)
       .setTableName(ci.tableName)
       .setIsTransactional(true);
@@ -339,6 +340,7 @@ public class CompactorUtil {
   private static CompactionResponse requestCompaction(CompactionInfo ci, String runAs, String hostname,
       TxnStore txnHandler) throws MetaException {
     CompactionRequest compactionRequest = new CompactionRequest(ci.dbname, ci.tableName, ci.type);
+    compactionRequest.setCatName(ci.catName);
     if (ci.partName != null)
       compactionRequest.setPartitionname(ci.partName);
     compactionRequest.setRunas(runAs);
@@ -464,8 +466,8 @@ public class CompactorUtil {
       deltaSizes.put(delta.getPath(), getDirSize(fs, delta));
     }
     long deltaSize = deltaSizes.values().stream().reduce(0L, Long::sum);
-    AcidMetricService.updateMetricsFromInitiator(ci.dbname, ci.tableName, ci.partName, conf, txnHandler, baseSize,
-        deltaSizes, acidDirectory.getObsolete());
+    AcidMetricService.updateMetricsFromInitiator(ci.catName, ci.dbname, ci.tableName, ci.partName,
+        conf, txnHandler, baseSize, deltaSizes, acidDirectory.getObsolete());
 
     if (runJobAsSelf(runAs)) {
       return determineCompactionType(ci, acidDirectory, tblProperties, baseSize, deltaSize, conf);
@@ -493,7 +495,7 @@ public class CompactorUtil {
       throws NoSuchTxnException, MetaException {
     ValidTxnList validTxnList = ValidReadTxnList.fromValue(conf.get(ValidTxnList.VALID_TXNS_KEY));
     // The response will have one entry per table and hence we get only one ValidWriteIdList
-    String fullTableName = TxnUtils.getFullTableName(t.getDbName(), t.getTableName());
+    String fullTableName = TxnUtils.getFullTableName(t.getCatName(), t.getDbName(), t.getTableName());
     GetValidWriteIdsRequest validWriteIdsRequest =
         new GetValidWriteIdsRequest(Collections.singletonList(fullTableName));
     validWriteIdsRequest.setValidTxnList(validTxnList.writeToString());
@@ -539,7 +541,7 @@ public class CompactorUtil {
     conf.set(ValidTxnList.VALID_TXNS_KEY, validTxnList.writeToString());
     CompactionResponse compactionResponse;
     CompactionInfo compactionInfo =
-        new CompactionInfo(table.getDbName(), table.getTableName(), compactionRequest.getPartitionname(),
+        new CompactionInfo(table.getCatName(), table.getDbName(), table.getTableName(), compactionRequest.getPartitionname(),
             compactionRequest.getType());
     compactionInfo.initiatorId = compactionRequest.getInitiatorId();
     compactionInfo.orderByClause = compactionRequest.getOrderByClause();
@@ -579,8 +581,9 @@ public class CompactorUtil {
     Map<String, String> params = ObjectUtils.defaultIfNull(t.getParameters(), Collections.emptyMap());
     String poolName = params.get(Constants.HIVE_COMPACTOR_WORKER_POOL);
     if (StringUtils.isBlank(poolName)) {
-      params = ObjectUtils.defaultIfNull(metadataCache.computeIfAbsent(t.getDbName(), 
-          () -> resolveDatabase(conf, t.getDbName())).getParameters(), Collections.emptyMap());
+      params = ObjectUtils.defaultIfNull(metadataCache.computeIfAbsent(
+          MetaStoreUtils.prependCatalogToDbName(t.getCatName(), t.getDbName(), conf),
+          () -> resolveDatabase(conf, t.getCatName(), t.getDbName())).getParameters(), Collections.emptyMap());
       poolName = params.get(Constants.HIVE_COMPACTOR_WORKER_POOL);
     }
     return poolName;

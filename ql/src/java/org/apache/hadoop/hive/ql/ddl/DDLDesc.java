@@ -29,6 +29,13 @@ public interface DDLDesc {
   interface DDLDescWithWriteId extends DDLDesc {
     void setWriteId(long writeId);
     String getFullTableName();
+
+    /**
+     * @return the catalog of the table, or null to resolve it against the current catalog of the session.
+     */
+    default String getCatalogName() {
+      return null;
+    }
     // We have to advance the Write Id during DDL for transactional tables, so that
     // we can provide strong consistency when serving the metadata from the cache.
     // Override this method, only if you are sure that advancing the write Id is not required for your DDL.

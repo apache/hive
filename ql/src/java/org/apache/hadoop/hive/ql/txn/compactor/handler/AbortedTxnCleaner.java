@@ -108,7 +108,7 @@ class AbortedTxnCleaner extends TaskHandler {
         return;
       }
       if (!isNull(info.partName)) {
-        p = resolvePartition(info.dbname, info.tableName, info.partName);
+        p = resolvePartition(info.catName, info.dbname, info.tableName, info.partName);
         if (isNull(p)) {
           // The partition was dropped before we got around to cleaning it.
           LOG.info("Unable to find partition {}, assuming it was dropped.", info.getFullPartitionName());

@@ -94,6 +94,7 @@ import org.apache.hadoop.hive.metastore.api.StorageDescriptor;
 import org.apache.hadoop.hive.metastore.api.TxnType;
 import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.txn.TxnCommonUtils;
 import org.apache.hadoop.hive.metastore.txn.entities.CompactionState;
 import org.apache.hadoop.hive.ql.Context;
 import org.apache.hadoop.hive.ql.ErrorMsg;
@@ -2343,10 +2344,11 @@ public class AcidUtils {
    */
   public static void setValidWriteIdList(Configuration conf, TableScanDesc tsDesc) {
     if (tsDesc.isTranscationalTable()) {
+      String catName = tsDesc.getCatalogName();
       String dbName = tsDesc.getDatabaseName();
       String tableName = tsDesc.getTableName();
       ValidWriteIdList validWriteIdList = getTableValidWriteIdList(conf,
-                                                    AcidUtils.getFullTableName(dbName, tableName));
+                                                    AcidUtils.getFullTableName(catName, dbName, tableName));
       if (validWriteIdList != null) {
         setValidWriteIdList(conf, validWriteIdList);
       } else {
@@ -2430,11 +2432,11 @@ public class AcidUtils {
 
     if (SessionState.get() != null) {
       HiveTxnManager sessionTxnMgr = SessionState.get().getTxnMgr();
-      String fullTableName = getFullTableName(dbName, tblName);
+      String fullTableName = getFullTableName(tbl.getCatName(), dbName, tblName);
       if (sessionTxnMgr != null && sessionTxnMgr.getCurrentTxnId() > 0) {
         validWriteIdList = getTableValidWriteIdList(conf, fullTableName);
         if (isStatsUpdater) {
-          writeId = sessionTxnMgr.getAllocatedTableWriteId(dbName, tblName);
+          writeId = sessionTxnMgr.getAllocatedTableWriteId(tbl.getCatName(), dbName, tblName);
           if (writeId < 1) {
             // TODO: this is not ideal... stats updater that doesn't have write ID is currently
             //       "create table"; writeId would be 0/-1 here. No need to call this w/true.
@@ -2446,7 +2448,7 @@ public class AcidUtils {
           return null;
         }
         if (validWriteIdList == null) {
-          validWriteIdList = getTableValidWriteIdListWithTxnList(conf, dbName, tblName);
+          validWriteIdList = getTableValidWriteIdListWithTxnList(conf, tbl.getCatName(), dbName, tblName);
         }
         if (validWriteIdList == null) {
           throw new AssertionError("Cannot find valid write ID list for " + tblName);
@@ -2469,13 +2471,18 @@ public class AcidUtils {
    */
   public static ValidWriteIdList getTableValidWriteIdListWithTxnList(
       Configuration conf, String dbName, String tableName) throws LockException {
+    return getTableValidWriteIdListWithTxnList(conf, null, dbName, tableName);
+  }
+
+  public static ValidWriteIdList getTableValidWriteIdListWithTxnList(
+      Configuration conf, String catName, String dbName, String tableName) throws LockException {
     HiveTxnManager sessionTxnMgr = SessionState.get().getTxnMgr();
     if (sessionTxnMgr == null) {
       return null;
     }
     String validTxnList = conf.get(ValidTxnList.VALID_TXNS_KEY);
     List<String> tablesInput = new ArrayList<>();
-    String fullTableName = getFullTableName(dbName, tableName);
+    String fullTableName = getFullTableName(catName, dbName, tableName);
     tablesInput.add(fullTableName);
 
     ValidTxnWriteIdList validTxnWriteIdList = sessionTxnMgr.getValidWriteIds(tablesInput, validTxnList);
@@ -2484,7 +2491,12 @@ public class AcidUtils {
   }
 
   public static String getFullTableName(String dbName, String tableName) {
-    return TableName.fromString(tableName, null, dbName).getNotEmptyDbTable().toLowerCase();
+    return getFullTableName(Warehouse.DEFAULT_CATALOG_NAME, dbName, tableName);
+  }
+
+  public static String getFullTableName(String catName, String dbName, String tableName) {
+    TableName name = TableName.fromString(tableName, catName, dbName);
+    return TxnCommonUtils.getFullTableName(name.getCat(), name.getDb(), name.getTable());
   }
 
   /**
@@ -2675,7 +2687,7 @@ public class AcidUtils {
       Table table, Path dir, Configuration jc, FileSystem fs) throws IOException {
     List<FileStatus> fileList = new ArrayList<>();
     ValidWriteIdList idList = AcidUtils.getTableValidWriteIdList(jc,
-        AcidUtils.getFullTableName(table.getDbName(), table.getTableName()));
+        AcidUtils.getFullTableName(table.getCatName(), table.getDbName(), table.getTableName()));
     if (idList == null) {
       LOG.warn("Cannot get ACID state for " + table.getDbName() + "." + table.getTableName()
           + " from " + jc.get(ValidTxnWriteIdList.VALID_TABLES_WRITEIDS_KEY));
