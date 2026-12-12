@@ -5806,7 +5806,7 @@ Warning: Map Join MAPJOIN[1187][bigTable=?] in task 'Reducer 26' is a cross prod
           {
             "name": "average_sales",
             "ndv": 1,
-            "minValue": 1.4E-45,
+            "minValue": -3.4028235E38,
             "maxValue": 3.4028235E38
           }
         ]
@@ -5950,7 +5950,7 @@ Warning: Map Join MAPJOIN[1187][bigTable=?] in task 'Reducer 26' is a cross prod
           {
             "name": "average_sales",
             "ndv": 1,
-            "minValue": 1.4E-45,
+            "minValue": -3.4028235E38,
             "maxValue": 3.4028235E38
           }
         ]

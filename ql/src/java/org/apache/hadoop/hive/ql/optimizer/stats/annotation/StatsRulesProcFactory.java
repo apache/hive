@@ -1192,13 +1192,15 @@ public class StatsRulesProcFactory {
               (lower, upper, min, max, numRows) -> ((upper.subtract(lower)).divide(max.subtract(min), 10,
                   RoundingMode.UP)).multiply(BigDecimal.valueOf(currNumRows)).doubleValue());
           break;
+        // float and double operands are halved so that the width of the widest range does not overflow to infinity
         case serdeConstants.FLOAT_TYPE_NAME:
           helper = new EvaluateComparatorWithRange<>(Number::floatValue, Float::parseFloat,
-              (lower, upper, min, max, numRows) -> ((double) (upper - lower) / (max - min)) * numRows);
+              (lower, upper, min, max, numRows) ->
+                  ((double) (upper / 2 - lower / 2) / (max / 2 - min / 2)) * numRows);
           break;
         case serdeConstants.DOUBLE_TYPE_NAME:
           helper = new EvaluateComparatorWithRange<>(Number::doubleValue, Double::parseDouble,
-              (lower, upper, min, max, numRows) -> ((upper - lower) / (max - min)) * numRows);
+              (lower, upper, min, max, numRows) -> ((upper / 2 - lower / 2) / (max / 2 - min / 2)) * numRows);
           break;
         default:
           return null;
