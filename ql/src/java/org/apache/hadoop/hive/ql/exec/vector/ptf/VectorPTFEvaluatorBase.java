@@ -19,6 +19,7 @@
 
 package org.apache.hadoop.hive.ql.exec.vector.ptf;
 
+import java.util.Collections;
 import java.util.List;
 
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector.Type;
@@ -52,9 +53,11 @@ import org.slf4j.LoggerFactory;
  * forwarded.
  *
  * <p><b>Group-aggregated streaming</b> ({@code streamsResult == true},
- * {@code isGroupAggregatedStreamingEvaluator == true}): e.g. cume_dist.
+ * {@code isGroupAggregatedStreamingEvaluator == true}): e.g. cume_dist, lead.
  * Group batches are buffered before output is written; {@link #evaluateGroupBatch} fills the
  * output column when batches are replayed on forward.  See {@link VectorPTFEvaluatorCumeDist}.
+ * An evaluator that needs to look ahead of the forwarded row collects its input in
+ * {@link #onBufferGroupBatch}.
  */
 public abstract class VectorPTFEvaluatorBase {
 
@@ -93,6 +96,14 @@ public abstract class VectorPTFEvaluatorBase {
     this.outputColumnNum = outputColumnNum;
   }
 
+  /**
+   * Returns the vector expressions computing the arguments of the evaluator. They are evaluated on
+   * every incoming batch before it is buffered, so their output columns are buffered too.
+   */
+  public List<VectorExpression> getInputVecExprs() {
+    return inputVecExpr == null ? Collections.emptyList() : Collections.singletonList(inputVecExpr);
+  }
+
   public boolean getNullsLast() {
     return nullsLast;
   }
@@ -115,6 +126,15 @@ public abstract class VectorPTFEvaluatorBase {
   // Do any work necessary after the last batch for a group has been processed.  Necessary
   // for both streaming and non-streaming evaluators..
   public void doLastBatchWork() {
+    // By default, do nothing.
+  }
+
+  /**
+   * Called with every batch of the partition before it is buffered, so before any of its rows is
+   * forwarded. A group-aggregated streaming evaluator can collect here what it needs from the rows
+   * following the forwarded one (e.g. lead). The batch has its original column layout.
+   */
+  public void onBufferGroupBatch(VectorizedRowBatch batch) throws HiveException {
     // By default, do nothing.
   }
 
@@ -222,10 +242,10 @@ public abstract class VectorPTFEvaluatorBase {
   }
 
   /**
-   * Aggregates per peer group result using group row count.
+   * Aggregates per peer group result using group row count. Does nothing by default, for
+   * evaluators that do not need the peer group row counts.
    */
   public void addStreamingGroupResults(List<Integer> groupRowCounts) throws HiveException {
-    throw new HiveException(
-        "No streaming group result precomputation for " + this.getClass().getName());
+    // By default, do nothing.
   }
 }
