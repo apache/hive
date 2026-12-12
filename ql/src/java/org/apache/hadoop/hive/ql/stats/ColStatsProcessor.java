@@ -214,9 +214,9 @@ public class ColStatsProcessor implements IStatsProcessor {
     ValidWriteIdList validWriteIdList = null;
     HiveTxnManager txnMgr = AcidUtils.isTransactionalTable(tbl) ? SessionState.get().getTxnMgr() : null;
     if (txnMgr != null) {
-      writeId = txnMgr.getAllocatedTableWriteId(tbl.getDbName(), tbl.getTableName());
-      validWriteIdList =
-              AcidUtils.getTableValidWriteIdList(conf, AcidUtils.getFullTableName(tbl.getDbName(), tbl.getTableName()));
+      writeId = txnMgr.getAllocatedTableWriteId(tbl.getCatName(), tbl.getDbName(), tbl.getTableName());
+      validWriteIdList = AcidUtils.getTableValidWriteIdList(conf,
+          AcidUtils.getFullTableName(tbl.getCatName(), tbl.getDbName(), tbl.getTableName()));
     }
 
     boolean done = false;

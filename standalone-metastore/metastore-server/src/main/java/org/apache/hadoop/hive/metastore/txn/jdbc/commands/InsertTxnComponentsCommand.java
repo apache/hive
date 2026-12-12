@@ -45,10 +45,10 @@ import java.util.stream.Collectors;
 public class InsertTxnComponentsCommand implements ParameterizedBatchCommand<Object[]> {
   
   private final LockRequest lockRequest;
-  private final Map<Pair<String, String>, Long> writeIds;
+  private final Map<Pair<String, Pair<String, String>>, Long> writeIds;
   private final AddDynamicPartitions dynamicPartitions;
 
-  public InsertTxnComponentsCommand(LockRequest lockRequest, Map<Pair<String, String>, Long> writeIds) {
+  public InsertTxnComponentsCommand(LockRequest lockRequest, Map<Pair<String, Pair<String, String>>, Long> writeIds) {
     this.lockRequest = lockRequest;
     this.writeIds = writeIds;
     this.dynamicPartitions = null;
@@ -63,8 +63,8 @@ public class InsertTxnComponentsCommand implements ParameterizedBatchCommand<Obj
   @Override
   public String getParameterizedQueryString(DatabaseProduct databaseProduct) {
     return "INSERT INTO \"TXN_COMPONENTS\" (" +
-        "\"TC_TXNID\", \"TC_DATABASE\", \"TC_TABLE\", \"TC_PARTITION\", \"TC_OPERATION_TYPE\", \"TC_WRITEID\")" +
-        " VALUES (?, ?, ?, ?, ?, ?)";
+        "\"TC_TXNID\", \"TC_CATALOG\", \"TC_DATABASE\", \"TC_TABLE\", \"TC_PARTITION\", \"TC_OPERATION_TYPE\", \"TC_WRITEID\")" +
+        " VALUES (?, ?, ?, ?, ?, ?, ?)";
   }
 
   @Override
@@ -80,7 +80,8 @@ public class InsertTxnComponentsCommand implements ParameterizedBatchCommand<Obj
       ps.setString(3, (String)argument[2]);
       ps.setString(4, (String)argument[3]);
       ps.setString(5, (String)argument[4]);
-      ps.setObject(6, argument[5], Types.BIGINT);
+      ps.setString(6, (String)argument[5]);
+      ps.setObject(7, argument[6], Types.BIGINT);
     };
   }
 
@@ -92,7 +93,7 @@ public class InsertTxnComponentsCommand implements ParameterizedBatchCommand<Obj
   private List<Object[]> getQueryParametersByLockRequest() {
     assert lockRequest != null;
     List<Object[]> params = new ArrayList<>(lockRequest.getComponentSize());
-    Set<Pair<String, String>> alreadyAddedTables = new HashSet<>();
+    Set<Pair<String, Pair<String, String>>> alreadyAddedTables = new HashSet<>();
 
     for (LockComponent lc : lockRequest.getComponent()) {
       if (lc.isSetIsTransactional() && !lc.isIsTransactional()) {
@@ -103,18 +104,20 @@ public class InsertTxnComponentsCommand implements ParameterizedBatchCommand<Obj
         continue;
       }
 
-      Function<LockComponent, Pair<String, String>> getWriteIdKey = lockComponent ->
-          Pair.of(StringUtils.lowerCase(lockComponent.getDbname()), StringUtils.lowerCase(lockComponent.getTablename()));
+      Function<LockComponent, Pair<String, Pair<String, String>>> getWriteIdKey = lockComponent ->
+          Pair.of(StringUtils.lowerCase(lockComponent.getCatName()),
+              Pair.of(StringUtils.lowerCase(lockComponent.getDbname()), StringUtils.lowerCase(lockComponent.getTablename())));
 
+      String catName = StringUtils.lowerCase(lc.getCatName());
       String dbName = StringUtils.lowerCase(lc.getDbname());
       String tblName = StringUtils.lowerCase(lc.getTablename());
       String partName = TxnUtils.normalizePartitionCase(lc.getPartitionname());
       OperationType opType = OperationType.fromDataOperationType(lc.getOperationType());
-      Pair<String, String> writeIdKey = getWriteIdKey.apply(lc);
+      Pair<String, Pair<String, String>> writeIdKey = getWriteIdKey.apply(lc);
 
 
       Predicate<LockComponent> isDynPart = lockComponent -> lockComponent.isSetIsDynamicPartitionWrite() && lockComponent.isIsDynamicPartitionWrite();
-      Set<Pair<String, String>> isDynPartUpdate = lockRequest.getComponent().stream().filter(isDynPart)
+      Set<Pair<String, Pair<String, String>>> isDynPartUpdate = lockRequest.getComponent().stream().filter(isDynPart)
           .filter(lockComponent -> lockComponent.getOperationType() == DataOperationType.UPDATE || lockComponent.getOperationType() == DataOperationType.DELETE)
           .map(getWriteIdKey)
           .collect(Collectors.toSet());
@@ -128,7 +131,7 @@ public class InsertTxnComponentsCommand implements ParameterizedBatchCommand<Obj
       }
       Long writeId = writeIds.get(writeIdKey);
 
-      params.add(new Object[]{lockRequest.getTxnid(), dbName, tblName, partName, opType.getSqlConst(), writeId});
+      params.add(new Object[]{lockRequest.getTxnid(), catName, dbName, tblName, partName, opType.getSqlConst(), writeId});
       alreadyAddedTables.add(writeIdKey);
     }
     return params;    
@@ -146,6 +149,7 @@ public class InsertTxnComponentsCommand implements ParameterizedBatchCommand<Obj
     for (String partName : dynamicPartitions.getPartitionnames()) {
       params.add(new Object[]{
           dynamicPartitions.getTxnid(),
+          dynamicPartitions.getCatName().toLowerCase(),
           dynamicPartitions.getDbname().toLowerCase(),
           dynamicPartitions.getTablename().toLowerCase(),
           partName,

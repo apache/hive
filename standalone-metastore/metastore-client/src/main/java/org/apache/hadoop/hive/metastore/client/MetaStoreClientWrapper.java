@@ -869,9 +869,21 @@ public abstract class MetaStoreClientWrapper extends BaseMetaStoreClient {
   }
 
   @Override
+  public long allocateTableWriteId(long txnId, String catName, String dbName, String tableName, boolean reallocate)
+      throws TException {
+    return delegate.allocateTableWriteId(txnId, catName, dbName, tableName, reallocate);
+  }
+
+  @Override
   public void replTableWriteIdState(String validWriteIdList, String dbName, String tableName,
       List<String> partNames) throws TException {
     delegate.replTableWriteIdState(validWriteIdList, dbName, tableName, partNames);
+  }
+
+  @Override
+  public void replTableWriteIdState(String validWriteIdList, String catName, String dbName, String tableName,
+                                    List<String> partNames) throws TException {
+    delegate.replTableWriteIdState(validWriteIdList, catName, dbName, tableName, partNames);
   }
 
   @Override
@@ -881,9 +893,21 @@ public abstract class MetaStoreClientWrapper extends BaseMetaStoreClient {
   }
 
   @Override
+  public List<TxnToWriteId> allocateTableWriteIdsBatch(List<Long> txnIds, String catName, String dbName, String tableName)
+      throws TException {
+    return delegate.allocateTableWriteIdsBatch(txnIds, catName, dbName, tableName);
+  }
+
+  @Override
   public List<TxnToWriteId> replAllocateTableWriteIdsBatch(String dbName, String tableName, String replPolicy,
       List<TxnToWriteId> srcTxnToWriteIdList) throws TException {
     return delegate.replAllocateTableWriteIdsBatch(dbName, tableName, replPolicy, srcTxnToWriteIdList);
+  }
+
+  @Override
+  public List<TxnToWriteId> replAllocateTableWriteIdsBatch(String catName, String dbName, String tableName, String replPolicy,
+                                                           List<TxnToWriteId> srcTxnToWriteIdList) throws TException {
+    return delegate.replAllocateTableWriteIdsBatch(catName, dbName, tableName, replPolicy, srcTxnToWriteIdList);
   }
 
   @Override
@@ -892,8 +916,18 @@ public abstract class MetaStoreClientWrapper extends BaseMetaStoreClient {
   }
 
   @Override
+  public long getMaxAllocatedWriteId(String catName, String dbName, String tableName) throws TException {
+    return delegate.getMaxAllocatedWriteId(catName, dbName, tableName);
+  }
+
+  @Override
   public void seedWriteId(String dbName, String tableName, long seedWriteId) throws TException {
     delegate.seedWriteId(dbName, tableName, seedWriteId);
+  }
+
+  @Override
+  public void seedWriteId(String catName, String dbName, String tableName, long seedWriteId) throws TException {
+    delegate.seedWriteId(catName, dbName, tableName, seedWriteId);
   }
 
   @Override
@@ -960,9 +994,16 @@ public abstract class MetaStoreClientWrapper extends BaseMetaStoreClient {
   }
 
   @Override
+  @Deprecated
   public void addDynamicPartitions(long txnId, long writeId, String dbName, String tableName,
       List<String> partNames, DataOperationType operationType) throws TException {
     delegate.addDynamicPartitions(txnId, writeId, dbName, tableName, partNames, operationType);
+  }
+
+  @Override
+  public void addDynamicPartitions(long txnId, long writeId, String catName, String dbName, String tableName,
+                                   List<String> partNames, DataOperationType operationType) throws TException {
+    delegate.addDynamicPartitions(txnId, writeId, catName, dbName, tableName, partNames, operationType);
   }
 
   @Override

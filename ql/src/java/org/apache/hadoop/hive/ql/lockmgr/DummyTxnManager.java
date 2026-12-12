@@ -88,6 +88,11 @@ public class DummyTxnManager extends HiveTxnManagerImpl {
   }
 
   @Override
+  public void setTableWriteId(String catName, String dbName, String tableName, long writeId) throws LockException {
+
+  }
+
+  @Override
   public int getStmtIdAndIncrement() {
     return 0;
   }
@@ -107,7 +112,17 @@ public class DummyTxnManager extends HiveTxnManagerImpl {
   }
 
   @Override
+  public long getTableWriteId(String catName, String dbName, String tableName) throws LockException {
+    return 0L;
+  }
+
+  @Override
   public long getAllocatedTableWriteId(String dbName, String tableName) throws LockException {
+    return 0L;
+  }
+
+  @Override
+  public long getAllocatedTableWriteId(String catName, String dbName, String tableName) throws LockException {
     return 0L;
   }
 
@@ -272,6 +287,12 @@ public class DummyTxnManager extends HiveTxnManagerImpl {
   @Override
   public void replTableWriteIdState(String validWriteIdList, String dbName, String tableName, List<String> partNames)
           throws LockException {
+    // No-op
+  }
+
+  @Override
+  public void replTableWriteIdState(String validWriteIdList, String catName, String dbName, String tableName, List<String> partNames)
+      throws LockException {
     // No-op
   }
 

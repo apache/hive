@@ -112,6 +112,12 @@ public abstract class EventMessage {
   public abstract String getServicePrincipal();
 
   /**
+   * Getter for the name of the catalog on which the Metastore operation is done.
+   * @return catalog name, null for events written before catalogs were recorded.
+   */
+  public abstract String getCat();
+
+  /**
    * Getter for the name of the Database on which the Metastore operation is done.
    * @return Database-name (String).
    */

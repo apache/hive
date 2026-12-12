@@ -87,7 +87,7 @@ public final class StatsUpdater {
                 sb.append(")");
 
                 Partition partition = CompactorUtil.resolvePartition(
-                        hiveConf, msc, ci.dbname, ci.tableName, ci.partName, CompactorUtil.METADATA_FETCH_MODE.REMOTE);
+                        hiveConf, msc, ci.catName, ci.dbname, ci.tableName, ci.partName, CompactorUtil.METADATA_FETCH_MODE.REMOTE);
                 properties = partition.getParameters();
             } else {
                 properties = tableProperties;

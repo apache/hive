@@ -33,7 +33,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.convertToGetPartitionsByNamesRequest;
-import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.getDefaultCatalog;
+import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.prependCatalogToDbName;
 
 public class RemoteCompactorUtil {
 
@@ -42,21 +42,22 @@ public class RemoteCompactorUtil {
 
   public static Table resolveTable(HiveConf conf, IMetaStoreClient msc, CompactionInfo ci) throws MetaException {
     try {
-      return msc.getTable(getDefaultCatalog(conf), ci.dbname, ci.tableName);
+      return msc.getTable(ci.catName, ci.dbname, ci.tableName);
     } catch (TException e) {
       LOG.error("Unable to find table " + ci.getFullTableName(), e);
       throw new MetaException(e.toString());
     }
   }
 
-  public static List<Partition> getPartitionsByNames(IMetaStoreClient msc, String dbName, String tableName,
-      String partName) throws MetaException {
+  public static List<Partition> getPartitionsByNames(IMetaStoreClient msc, String catName, String dbName,
+      String tableName, String partName) throws MetaException {
     try {
-      GetPartitionsByNamesRequest req = convertToGetPartitionsByNamesRequest(dbName, tableName,
+      GetPartitionsByNamesRequest req = convertToGetPartitionsByNamesRequest(
+          prependCatalogToDbName(catName, dbName, null), tableName,
           Collections.singletonList(partName));
       return msc.getPartitionsByNames(req).getPartitions();
     } catch (TException e) {
-      LOG.error("Unable to get partitions by name = {}.{}.{}", dbName, tableName, partName);
+      LOG.error("Unable to get partitions by name = {}.{}.{}.{}", catName, dbName, tableName, partName);
       throw new MetaException(e.toString());
     }
   }

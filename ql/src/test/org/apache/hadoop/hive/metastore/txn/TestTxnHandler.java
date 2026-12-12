@@ -24,6 +24,7 @@ import org.apache.hadoop.hive.common.ValidReadTxnList;
 import org.apache.hadoop.hive.common.ValidReaderWriteIdList;
 import org.apache.hadoop.hive.common.ValidTxnWriteIdList;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.AbortTxnRequest;
 import org.apache.hadoop.hive.metastore.api.AbortTxnsRequest;
 import org.apache.hadoop.hive.metastore.api.AddDynamicPartitions;
@@ -38,6 +39,8 @@ import org.apache.hadoop.hive.metastore.api.CreationMetadata;
 import org.apache.hadoop.hive.metastore.api.DataOperationType;
 import org.apache.hadoop.hive.metastore.api.GetOpenTxnsInfoResponse;
 import org.apache.hadoop.hive.metastore.api.GetOpenTxnsResponse;
+import org.apache.hadoop.hive.metastore.api.GetValidWriteIdsRequest;
+import org.apache.hadoop.hive.metastore.api.GetValidWriteIdsResponse;
 import org.apache.hadoop.hive.metastore.api.HeartbeatRequest;
 import org.apache.hadoop.hive.metastore.api.LockComponent;
 import org.apache.hadoop.hive.metastore.api.LockLevel;
@@ -59,6 +62,7 @@ import org.apache.hadoop.hive.metastore.api.ShowLocksResponse;
 import org.apache.hadoop.hive.metastore.api.ShowLocksResponseElement;
 import org.apache.hadoop.hive.metastore.api.SourceTable;
 import org.apache.hadoop.hive.metastore.api.Table;
+import org.apache.hadoop.hive.metastore.api.TableValidWriteIds;
 import org.apache.hadoop.hive.metastore.api.TxnAbortedException;
 import org.apache.hadoop.hive.metastore.api.TxnInfo;
 import org.apache.hadoop.hive.metastore.api.TxnOpenException;
@@ -92,6 +96,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -165,6 +170,56 @@ public class TestTxnHandler {
   }
 
   @Test
+  public void testWriteIdsAreIsolatedAcrossCatalogs() throws Exception {
+    String otherCat = "spark";
+    long txnId1 = openTxn();
+    assertEquals(1, allocateTableWriteId(Warehouse.DEFAULT_CATALOG_NAME, "db", "t", txnId1));
+    assertEquals(1, allocateTableWriteId(otherCat, "db", "t", txnId1));
+
+    LockComponent hiveComp = new LockComponent(LockType.SHARED_WRITE, LockLevel.TABLE, "db");
+    hiveComp.setCatName(Warehouse.DEFAULT_CATALOG_NAME);
+    hiveComp.setTablename("t");
+    hiveComp.setOperationType(DataOperationType.INSERT);
+    LockComponent otherComp = new LockComponent(LockType.SHARED_WRITE, LockLevel.TABLE, "db");
+    otherComp.setCatName(otherCat);
+    otherComp.setTablename("t");
+    otherComp.setOperationType(DataOperationType.INSERT);
+    LockRequest lockRequest = new LockRequest(Arrays.asList(hiveComp, otherComp), "me", "localhost");
+    lockRequest.setTxnid(txnId1);
+    assertEquals(LockState.ACQUIRED, txnHandler.lock(lockRequest).getState());
+
+    assertEquals(1, TestTxnDbUtil.countQueryAgent(conf, "SELECT COUNT(*) FROM \"TXN_COMPONENTS\" WHERE " +
+        "\"TC_CATALOG\" = 'hive' AND \"TC_DATABASE\" = 'db' AND \"TC_TABLE\" = 't' AND \"TC_WRITEID\" = 1"));
+    assertEquals(1, TestTxnDbUtil.countQueryAgent(conf, "SELECT COUNT(*) FROM \"TXN_COMPONENTS\" WHERE " +
+        "\"TC_CATALOG\" = 'spark' AND \"TC_DATABASE\" = 'db' AND \"TC_TABLE\" = 't' AND \"TC_WRITEID\" = 1"));
+    txnHandler.commitTxn(new CommitTxnRequest(txnId1));
+
+    long txnId2 = openTxn();
+    assertEquals(2, allocateTableWriteId(otherCat, "db", "t", txnId2));
+    txnHandler.commitTxn(new CommitTxnRequest(txnId2));
+
+    String validTxnList = TxnCommonUtils.createValidReadTxnList(txnHandler.getOpenTxns(), 0).toString();
+    GetValidWriteIdsRequest rqst = new GetValidWriteIdsRequest(Arrays.asList("db.t", "spark.db.t"));
+    rqst.setValidTxnList(validTxnList);
+    GetValidWriteIdsResponse rsp = txnHandler.getValidWriteIds(rqst);
+    assertEquals(2, rsp.getTblValidWriteIdsSize());
+    Map<String, Long> highWatermarks = new HashMap<>();
+    for (TableValidWriteIds tableWriteIds : rsp.getTblValidWriteIds()) {
+      highWatermarks.put(tableWriteIds.getFullTableName(), tableWriteIds.getWriteIdHighWaterMark());
+    }
+    assertEquals(Long.valueOf(1), highWatermarks.get("db.t"));
+    assertEquals(Long.valueOf(2), highWatermarks.get("spark.db.t"));
+  }
+
+  private long allocateTableWriteId(String catName, String dbName, String tableName, long txnId)
+      throws Exception {
+    AllocateTableWriteIdsRequest rqst = new AllocateTableWriteIdsRequest(dbName, tableName);
+    rqst.setCatName(catName);
+    rqst.setTxnIds(Collections.singletonList(txnId));
+    return txnHandler.allocateTableWriteIds(rqst).getTxnToWriteIds().get(0).getWriteId();
+  }
+
+  @Test
   public void testAbortTxn() throws Exception {
     OpenTxnsResponse openedTxns = txnHandler.openTxns(new OpenTxnRequest(3, "me", "localhost"));
     List<Long> txnList = openedTxns.getTxn_ids();
@@ -177,6 +232,7 @@ public class TestTxnHandler {
     parts.add("p=1");
 
     AllocateTableWriteIdsRequest rqst = new AllocateTableWriteIdsRequest("default", "T");
+    rqst.setCatName(Warehouse.DEFAULT_CATALOG_NAME);
     rqst.setTxnIds(Collections.singletonList(3L));
     AllocateTableWriteIdsResponse writeIds = txnHandler.allocateTableWriteIds(rqst);
     long writeId = writeIds.getTxnToWriteIds().get(0).getWriteId();
@@ -184,6 +240,7 @@ public class TestTxnHandler {
     assertEquals(1, writeId);
 
     AddDynamicPartitions adp = new AddDynamicPartitions(3, writeId, "default", "T", parts);
+    adp.setCatName(Warehouse.DEFAULT_CATALOG_NAME);
     adp.setOperationType(DataOperationType.INSERT);
     txnHandler.addDynamicPartitions(adp);
     GetOpenTxnsInfoResponse txnsInfo = txnHandler.getOpenTxnsInfo();
@@ -1299,6 +1356,7 @@ public class TestTxnHandler {
   @Test
   public void testCompactMajorWithPartition() throws Exception {
     CompactionRequest rqst = new CompactionRequest("foo", "bar", CompactionType.MAJOR);
+    rqst.setCatName(Warehouse.DEFAULT_CATALOG_NAME);
     rqst.setPartitionname("ds=today");
     txnHandler.compact(rqst);
     ShowCompactResponse rsp = txnHandler.showCompact(new ShowCompactRequest());
@@ -1670,6 +1728,7 @@ public class TestTxnHandler {
       srcTxnToWriteId.add(new TxnToWriteId(startTxnId+idx, idx+1));
     }
     AllocateTableWriteIdsRequest allocMsg = new AllocateTableWriteIdsRequest("destdb", "tbl1");
+    allocMsg.setCatName(Warehouse.DEFAULT_CATALOG_NAME);
     allocMsg.setReplPolicy("destdb.*");
     allocMsg.setSrcTxnToWriteIdList(srcTxnToWriteId);
     targetTxnToWriteId = txnHandler.allocateTableWriteIds(allocMsg).getTxnToWriteIds();
@@ -1690,6 +1749,7 @@ public class TestTxnHandler {
     srcTxnToWriteId = new ArrayList<>();
     srcTxnToWriteId.add(new TxnToWriteId(startTxnId, 2*numTxn+1));
     allocMsg = new AllocateTableWriteIdsRequest("destdb", "tbl2");
+    allocMsg.setCatName(Warehouse.DEFAULT_CATALOG_NAME);
     allocMsg.setReplPolicy("destdb.*");
     allocMsg.setSrcTxnToWriteIdList(srcTxnToWriteId);
 
@@ -1717,6 +1777,7 @@ public class TestTxnHandler {
 
   @Test
   public void allocateNextWriteIdRetriesAfterDetectingConflictingConcurrentInsert() throws Exception {
+    String catName = Warehouse.DEFAULT_CATALOG_NAME;
     String dbName = "abc";
     String tableName = "def";
     int numTxns = 2;
@@ -1737,6 +1798,7 @@ public class TestTxnHandler {
 
         OpenTxnsResponse resp = txnHandler.openTxns(new OpenTxnRequest(numTxns, "me", "localhost"));
         AllocateTableWriteIdsRequest request = new AllocateTableWriteIdsRequest(dbName, tableName);
+        request.setCatName(catName);
         resp.getTxn_ids().forEach(request::addToTxnIds);
 
         // thread 1: allocating write ids for dbName.tableName
@@ -1818,6 +1880,7 @@ public class TestTxnHandler {
     SourceTable sourceTable = new SourceTable();
     sourceTable.setTable(table);
     CreationMetadata creationMetadata = new CreationMetadata();
+    creationMetadata.setCatName(Warehouse.DEFAULT_CATALOG_NAME);
     creationMetadata.setDbName("default");
     creationMetadata.setTblName("mat1");
     creationMetadata.setTablesUsed(new HashSet<String>() {{ add("default.t1"); }});
@@ -1869,6 +1932,7 @@ public class TestTxnHandler {
     }
 
     CreationMetadata creationMetadata = new CreationMetadata();
+    creationMetadata.setCatName(Warehouse.DEFAULT_CATALOG_NAME);
     creationMetadata.setDbName("default");
     creationMetadata.setTblName("mat1");
     creationMetadata.setTablesUsed(new HashSet<String>() {{ add("default.t1"); }});

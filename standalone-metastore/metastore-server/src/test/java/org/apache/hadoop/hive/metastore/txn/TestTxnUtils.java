@@ -49,6 +49,28 @@ public class TestTxnUtils {
   }
 
   @Test
+  public void testFullTableNameOmitsDefaultCatalog() {
+    Assert.assertEquals("db.tbl", TxnUtils.getFullTableName("hive", "db", "tbl"));
+    Assert.assertEquals("db.tbl", TxnUtils.getFullTableName("HIVE", "DB", "Tbl"));
+    Assert.assertEquals("db.tbl", TxnUtils.getFullTableName(null, "db", "tbl"));
+    Assert.assertEquals("db.tbl", TxnUtils.getFullTableName("db", "tbl"));
+    Assert.assertEquals("spark.db.tbl", TxnUtils.getFullTableName("Spark", "db", "tbl"));
+  }
+
+  @Test
+  public void testCatDbTableNameRoundTrip() {
+    Assert.assertArrayEquals(new String[] {"hive", "db", "tbl"}, TxnUtils.getCatDbTableName("db.tbl"));
+    Assert.assertArrayEquals(new String[] {"spark", "db", "tbl"}, TxnUtils.getCatDbTableName("spark.db.tbl"));
+    Assert.assertArrayEquals(new String[] {"spark", "db", "tbl"},
+        TxnUtils.getCatDbTableName(TxnUtils.getFullTableName("spark", "db", "tbl")));
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testCatDbTableNameRejectsUnqualifiedName() {
+    TxnUtils.getCatDbTableName("tbl");
+  }
+
+  @Test
   public void testBuildQueryWithINClause() throws Exception {
     List<String> queries = new ArrayList<>();
     List<Integer> ret;

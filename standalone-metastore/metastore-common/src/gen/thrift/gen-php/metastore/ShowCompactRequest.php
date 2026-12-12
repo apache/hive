@@ -72,6 +72,11 @@ class ShowCompactRequest
             'isRequired' => false,
             'type' => TType::STRING,
         ],
+        10 => [
+            'var' => 'catName',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?int $id = null;
@@ -83,6 +88,7 @@ class ShowCompactRequest
     public ?string $state = null;
     public ?int $limit = null;
     public ?string $order = null;
+    public ?string $catName = null;
 
     public function __construct(?array $vals = null)
     {
@@ -113,6 +119,9 @@ class ShowCompactRequest
             }
             if (isset($vals['order'])) {
                 $this->order = (string)$vals['order'];
+            }
+            if (isset($vals['catName'])) {
+                $this->catName = (string)$vals['catName'];
             }
         }
     }
@@ -200,6 +209,13 @@ class ShowCompactRequest
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 10:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catName);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -263,6 +279,11 @@ class ShowCompactRequest
             if ($this->order !== null) {
                 $xfer += $output->writeFieldBegin('order', TType::STRING, 9);
                 $xfer += $output->writeString($this->order);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catName !== null) {
+                $xfer += $output->writeFieldBegin('catName', TType::STRING, 10);
+                $xfer += $output->writeString($this->catName);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

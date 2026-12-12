@@ -96,23 +96,24 @@ public abstract class TaskHandler {
 
   protected Table resolveTable(CompactionInfo info) throws Exception {
     return metadataCache.computeIfAbsent(info.getFullTableName(),
-        () -> resolveTable(info.dbname, info.tableName));
+        () -> resolveTable(info.catName, info.dbname, info.tableName));
   }
 
   @VisibleForTesting
-  Table resolveTable(String dbName, String tableName) throws MetaException {
-    return CompactorUtil.resolveTable(getConf(), dbName, tableName);
+  Table resolveTable(String catName, String dbName, String tableName) throws MetaException {
+    return CompactorUtil.resolveTable(getConf(), catName, dbName, tableName);
   }
 
-  protected Partition resolvePartition(String dbName, String tableName, String partName) throws MetaException {
+  protected Partition resolvePartition(String catName, String dbName, String tableName, String partName)
+      throws MetaException {
     return CompactorUtil.resolvePartition(
-        getConf(), null, dbName, tableName, partName, CompactorUtil.METADATA_FETCH_MODE.LOCAL);
+        getConf(), null, catName, dbName, tableName, partName, CompactorUtil.METADATA_FETCH_MODE.LOCAL);
   }
 
   protected ValidReaderWriteIdList getValidCleanerWriteIdList(CompactionInfo info, ValidTxnList validTxnList)
       throws Exception {
     List<String> tblNames = Collections.singletonList(
-        TxnUtils.getFullTableName(info.dbname, info.tableName));
+        TxnUtils.getFullTableName(info.catName, info.dbname, info.tableName));
 
     GetValidWriteIdsRequest request = new GetValidWriteIdsRequest(tblNames);
     request.setValidTxnList(validTxnList.writeToString());
@@ -150,6 +151,7 @@ public abstract class TaskHandler {
     List<Path> deleted = fsRemover.clean(
         new CleanupRequest.CleanupRequestBuilder()
             .setLocation(location)
+            .setCatName(info.catName)
             .setDbName(info.dbname)
             .setFullPartitionName(info.getFullPartitionName())
             .setRunAs(info.runAs)
@@ -158,7 +160,7 @@ public abstract class TaskHandler {
 
     if (!deleted.isEmpty()) {
       AcidMetricService.updateMetricsFromCleaner(
-          info.dbname, info.tableName, info.partName, dir.getObsolete(), getConf(),
+          info.catName, info.dbname, info.tableName, info.partName, dir.getObsolete(), getConf(),
           txnHandler);
     }
 

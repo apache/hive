@@ -38,62 +38,80 @@ public class OnRenameFunction implements TransactionalFunction<Void> {
       "UPDATE \"TXN_COMPONENTS\" SET " +
           "\"TC_PARTITION\" = COALESCE(:newPartName, \"TC_PARTITION\"), " +
           "\"TC_TABLE\" = COALESCE(:newTableName, \"TC_TABLE\"), " +
-          "\"TC_DATABASE\" = COALESCE(:newDbName, \"TC_DATABASE\") WHERE " +
+          "\"TC_DATABASE\" = COALESCE(:newDbName, \"TC_DATABASE\"), " +
+          "\"TC_CATALOG\" = COALESCE(:newCatName, \"TC_CATALOG\") WHERE " +
           "(\"TC_PARTITION\" = :oldPartName OR :oldPartName IS NULL) AND " +
           "(\"TC_TABLE\" = :oldTableName OR :oldTableName IS NULL) AND " +
-          "(\"TC_DATABASE\" = :oldDbName OR :oldDbName IS NULL)",
+          "(\"TC_DATABASE\" = :oldDbName OR :oldDbName IS NULL) AND " +
+          "(\"TC_CATALOG\" = :oldCatName OR :oldCatName IS NULL)",
       "UPDATE \"COMPLETED_TXN_COMPONENTS\" SET " +
           "\"CTC_PARTITION\" = COALESCE(:newPartName, \"CTC_PARTITION\"), " +
           "\"CTC_TABLE\" = COALESCE(:newTableName, \"CTC_TABLE\"), " +
-          "\"CTC_DATABASE\" = COALESCE(:newDbName, \"CTC_DATABASE\") WHERE " +
+          "\"CTC_DATABASE\" = COALESCE(:newDbName, \"CTC_DATABASE\"), " +
+          "\"CTC_CATALOG\" = COALESCE(:newCatName, \"CTC_CATALOG\") WHERE " +
           "(\"CTC_PARTITION\" = :oldPartName OR :oldPartName IS NULL) AND " +
           "(\"CTC_TABLE\" = :oldTableName OR :oldTableName IS NULL) AND " +
-          "(\"CTC_DATABASE\" = :oldDbName OR :oldDbName IS NULL)",
+          "(\"CTC_DATABASE\" = :oldDbName OR :oldDbName IS NULL) AND " +
+          "(\"CTC_CATALOG\" = :oldCatName OR :oldCatName IS NULL)",
       "UPDATE \"HIVE_LOCKS\" SET " +
           "\"HL_PARTITION\" = COALESCE(:newPartName, \"HL_PARTITION\"), " +
           "\"HL_TABLE\" = COALESCE(:newTableName, \"HL_TABLE\"), " +
-          "\"HL_DB\" = COALESCE(:newDbName, \"HL_DB\") WHERE " +
+          "\"HL_DB\" = COALESCE(:newDbName, \"HL_DB\"), " +
+          "\"HL_CATALOG\" = COALESCE(:newCatName, \"HL_CATALOG\") WHERE " +
           "(\"HL_PARTITION\" = :oldPartName OR :oldPartName IS NULL) AND " +
           "(\"HL_TABLE\" = :oldTableName OR :oldTableName IS NULL) AND " +
-          "(\"HL_DB\" = :oldDbName OR :oldDbName IS NULL)",
+          "(\"HL_DB\" = :oldDbName OR :oldDbName IS NULL) AND " +
+          "(\"HL_CATALOG\" = :oldCatName OR :oldCatName IS NULL)",
       "UPDATE \"COMPACTION_QUEUE\" SET " +
           "\"CQ_PARTITION\" = COALESCE(:newPartName, \"CQ_PARTITION\"), " +
           "\"CQ_TABLE\" = COALESCE(:newTableName, \"CQ_TABLE\"), " +
-          "\"CQ_DATABASE\" = COALESCE(:newDbName, \"CQ_DATABASE\") WHERE " +
+          "\"CQ_DATABASE\" = COALESCE(:newDbName, \"CQ_DATABASE\"), " +
+          "\"CQ_CATALOG\" = COALESCE(:newCatName, \"CQ_CATALOG\") WHERE " +
           "(\"CQ_PARTITION\" = :oldPartName OR :oldPartName IS NULL) AND " +
           "(\"CQ_TABLE\" = :oldTableName OR :oldTableName IS NULL) AND " +
-          "(\"CQ_DATABASE\" = :oldDbName OR :oldDbName IS NULL)",
+          "(\"CQ_DATABASE\" = :oldDbName OR :oldDbName IS NULL) AND " +
+          "(\"CQ_CATALOG\" = :oldCatName OR :oldCatName IS NULL)",
       "UPDATE \"COMPLETED_COMPACTIONS\" SET " +
           "\"CC_PARTITION\" = COALESCE(:newPartName, \"CC_PARTITION\"), " +
           "\"CC_TABLE\" = COALESCE(:newTableName, \"CC_TABLE\"), " +
-          "\"CC_DATABASE\" = COALESCE(:newDbName, \"CC_DATABASE\") WHERE " +
+          "\"CC_DATABASE\" = COALESCE(:newDbName, \"CC_DATABASE\"), " +
+          "\"CC_CATALOG\" = COALESCE(:newCatName, \"CC_CATALOG\") WHERE " +
           "(\"CC_PARTITION\" = :oldPartName OR :oldPartName IS NULL) AND " +
           "(\"CC_TABLE\" = :oldTableName OR :oldTableName IS NULL) AND " +
-          "(\"CC_DATABASE\" = :oldDbName OR :oldDbName IS NULL)",
+          "(\"CC_DATABASE\" = :oldDbName OR :oldDbName IS NULL) AND " +
+          "(\"CC_CATALOG\" = :oldCatName OR :oldCatName IS NULL)",
       "UPDATE \"WRITE_SET\" SET " +
           "\"WS_PARTITION\" = COALESCE(:newPartName, \"WS_PARTITION\"), " +
           "\"WS_TABLE\" = COALESCE(:newTableName, \"WS_TABLE\"), " +
-          "\"WS_DATABASE\" = COALESCE(:newDbName, \"WS_DATABASE\") WHERE " +
+          "\"WS_DATABASE\" = COALESCE(:newDbName, \"WS_DATABASE\"), " +
+          "\"WS_CATALOG\" = COALESCE(:newCatName, \"WS_CATALOG\") WHERE " +
           "(\"WS_PARTITION\" = :oldPartName OR :oldPartName IS NULL) AND " +
           "(\"WS_TABLE\" = :oldTableName OR :oldTableName IS NULL) AND " +
-          "(\"WS_DATABASE\" = :oldDbName OR :oldDbName IS NULL)",
+          "(\"WS_DATABASE\" = :oldDbName OR :oldDbName IS NULL) AND " +
+          "(\"WS_CATALOG\" = :oldCatName OR :oldCatName IS NULL)",
       "UPDATE \"TXN_TO_WRITE_ID\" SET " +
           "\"T2W_TABLE\" = COALESCE(:newTableName, \"T2W_TABLE\"), " +
-          "\"T2W_DATABASE\" = COALESCE(:newDbName, \"T2W_DATABASE\") WHERE " +
+          "\"T2W_DATABASE\" = COALESCE(:newDbName, \"T2W_DATABASE\"), " +
+          "\"T2W_CATALOG\" = COALESCE(:newCatName, \"T2W_CATALOG\") WHERE " +
           "(\"T2W_TABLE\" = :oldTableName OR :oldTableName IS NULL) AND " +
-          "(\"T2W_DATABASE\" = :oldDbName OR :oldDbName IS NULL)",
+          "(\"T2W_DATABASE\" = :oldDbName OR :oldDbName IS NULL) AND " +
+          "(\"T2W_CATALOG\" = :oldCatName OR :oldCatName IS NULL)",
       "UPDATE \"NEXT_WRITE_ID\" SET " +
           "\"NWI_TABLE\" = COALESCE(:newTableName, \"NWI_TABLE\"), " +
-          "\"NWI_DATABASE\" = COALESCE(:newDbName, \"NWI_DATABASE\") WHERE " +
+          "\"NWI_DATABASE\" = COALESCE(:newDbName, \"NWI_DATABASE\"), " +
+          "\"NWI_CATALOG\" = COALESCE(:newCatName, \"NWI_CATALOG\") WHERE " +
           "(\"NWI_TABLE\" = :oldTableName OR :oldTableName IS NULL) AND " +
-          "(\"NWI_DATABASE\" = :oldDbName OR :oldDbName IS NULL)",
+          "(\"NWI_DATABASE\" = :oldDbName OR :oldDbName IS NULL) AND " +
+          "(\"NWI_CATALOG\" = :oldCatName OR :oldCatName IS NULL)",
       "UPDATE \"COMPACTION_METRICS_CACHE\" SET " +
           "\"CMC_PARTITION\" = COALESCE(:newPartName, \"CMC_PARTITION\"), " +
           "\"CMC_TABLE\" = COALESCE(:newTableName, \"CMC_TABLE\"), " +
-          "\"CMC_DATABASE\" = COALESCE(:newDbName, \"CMC_DATABASE\") WHERE " +
+          "\"CMC_DATABASE\" = COALESCE(:newDbName, \"CMC_DATABASE\"), " +
+          "\"CMC_CATALOG\" = COALESCE(:newCatName, \"CMC_CATALOG\") WHERE " +
           "(\"CMC_PARTITION\" = :oldPartName OR :oldPartName IS NULL) AND " +
           "(\"CMC_TABLE\" = :oldTableName OR :oldTableName IS NULL) AND " +
-          "(\"CMC_DATABASE\" = :oldDbName OR :oldDbName IS NULL)",
+          "(\"CMC_DATABASE\" = :oldDbName OR :oldDbName IS NULL) AND " +
+          "(\"CMC_CATALOG\" = :oldCatName OR :oldCatName IS NULL)",
   };
 
   private final String oldCatName;
@@ -107,11 +125,11 @@ public class OnRenameFunction implements TransactionalFunction<Void> {
 
   public OnRenameFunction(String oldCatName, String oldDbName, String oldTabName, String oldPartName, 
                           String newCatName, String newDbName, String newTabName, String newPartName) {
-    this.oldCatName = oldCatName;
+    this.oldCatName = StringUtils.lowerCase(oldCatName);
     this.oldDbName = StringUtils.lowerCase(oldDbName);
     this.oldTabName = StringUtils.lowerCase(oldTabName);
     this.oldPartName = oldPartName;
-    this.newCatName = newCatName;
+    this.newCatName = StringUtils.lowerCase(newCatName);
     this.newDbName = StringUtils.lowerCase(newDbName);
     this.newTabName = StringUtils.lowerCase(newTabName);
     this.newPartName = newPartName;
@@ -135,6 +153,8 @@ public class OnRenameFunction implements TransactionalFunction<Void> {
     }
 
     MapSqlParameterSource paramSource = new MapSqlParameterSource()
+        .addValue("oldCatName", oldCatName, Types.VARCHAR)
+        .addValue("newCatName", newCatName, Types.VARCHAR)
         .addValue("oldDbName", oldDbName, Types.VARCHAR)
         .addValue("newDbName", newDbName, Types.VARCHAR)
         .addValue("oldTableName", oldTabName, Types.VARCHAR)

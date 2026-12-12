@@ -62,6 +62,11 @@ class CompactionMetricsDataStruct
             'isRequired' => true,
             'type' => TType::I32,
         ],
+        8 => [
+            'var' => 'catName',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?string $dbname = null;
@@ -71,6 +76,7 @@ class CompactionMetricsDataStruct
     public ?int $metricvalue = null;
     public ?int $version = null;
     public ?int $threshold = null;
+    public ?string $catName = "hive";
 
     public function __construct(?array $vals = null)
     {
@@ -95,6 +101,9 @@ class CompactionMetricsDataStruct
             }
             if (isset($vals['threshold'])) {
                 $this->threshold = (int)$vals['threshold'];
+            }
+            if (isset($vals['catName'])) {
+                $this->catName = (string)$vals['catName'];
             }
         }
     }
@@ -168,6 +177,13 @@ class CompactionMetricsDataStruct
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 8:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catName);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -221,6 +237,11 @@ class CompactionMetricsDataStruct
             if ($this->threshold !== null) {
                 $xfer += $output->writeFieldBegin('threshold', TType::I32, 7);
                 $xfer += $output->writeI32($this->threshold);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catName !== null) {
+                $xfer += $output->writeFieldBegin('catName', TType::STRING, 8);
+                $xfer += $output->writeString($this->catName);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

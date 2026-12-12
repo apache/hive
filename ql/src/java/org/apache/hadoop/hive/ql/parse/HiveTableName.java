@@ -39,7 +39,7 @@ public final class HiveTableName extends TableName {
    * @throws SemanticException
    */
   public static TableName of(Table table) throws SemanticException {
-    return ofNullable(table.getTableName(), table.getDbName(), table.getSnapshotRef());
+    return ofNullable(table.getCatName(), table.getTableName(), table.getDbName(), table.getSnapshotRef());
   }
 
   /**
@@ -49,9 +49,11 @@ public final class HiveTableName extends TableName {
    * @throws SemanticException
    */
   public static void setFrom(String dbTable, Table table) throws SemanticException{
-    TableName name = ofNullable(dbTable);
+    TableName name = ofNullable(SessionState.get().getCurrentCatalog(), dbTable,
+        SessionState.get().getCurrentDatabase(), null);
     table.setTableName(name.getTable());
     table.setDbName(name.getDb());
+    table.setCatalogName(name.getCat());
   }
 
   /**
@@ -98,11 +100,15 @@ public final class HiveTableName extends TableName {
   }
 
   public static TableName ofNullable(String dbTableName, String defaultDb, String tableMetaRef) throws SemanticException {
+    return ofNullable(SessionState.get().getCurrentCatalog(), dbTableName, defaultDb, tableMetaRef);
+  }
+
+  public static TableName ofNullable(String catName, String dbTableName, String defaultDb, String tableMetaRef) throws SemanticException {
     if (dbTableName == null) {
       return new TableName(null, null, null);
     } else {
       try {
-        return fromString(dbTableName, SessionState.get().getCurrentCatalog(), defaultDb, tableMetaRef);
+        return fromString(dbTableName, catName, defaultDb, tableMetaRef);
       } catch (IllegalArgumentException e) {
         throw new SemanticException(e);
       }

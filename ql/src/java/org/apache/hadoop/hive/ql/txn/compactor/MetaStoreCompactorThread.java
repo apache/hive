@@ -60,7 +60,7 @@ public abstract class MetaStoreCompactorThread extends CompactorThread implement
   }
 
   @Override Table resolveTable(CompactionInfo ci) throws MetaException {
-    return CompactorUtil.resolveTable(conf, ci.dbname, ci.tableName);
+    return CompactorUtil.resolveTable(conf, ci.catName, ci.dbname, ci.tableName);
   }
 
   protected abstract boolean isCacheEnabled();

@@ -129,7 +129,7 @@ class CompactionCleaner extends TaskHandler {
           return;
         }
         if (!isNull(ci.partName)) {
-          p = resolvePartition(ci.dbname, ci.tableName, ci.partName);
+          p = resolvePartition(ci.catName, ci.dbname, ci.tableName, ci.partName);
           if (isNull(p)) {
             // The partition was dropped before we got around to cleaning it.
             LOG.info("Unable to find partition {}, assuming it was dropped. {}", ci.getFullPartitionName(),
@@ -154,7 +154,7 @@ class CompactionCleaner extends TaskHandler {
         boolean dropPartition = !isNull(ci.partName) && isNull(p);
 
         //check if partition wasn't re-created
-        if (dropPartition && isNull(resolvePartition(ci.dbname, ci.tableName, ci.partName))) {
+        if (dropPartition && isNull(resolvePartition(ci.catName, ci.dbname, ci.tableName, ci.partName))) {
           cleanUsingLocation(ci, path, true);
         } else {
           long cleanerWaterMark = (ci.minOpenWriteId > 0) ? ci.nextTxnId + 1 : minOpenTxn;
@@ -285,7 +285,7 @@ class CompactionCleaner extends TaskHandler {
     Path obsoletePath = new Path(location);
 
     return new CleanupRequestBuilder()
-        .setLocation(location).setDbName(ci.dbname)
+        .setLocation(location).setCatName(ci.catName).setDbName(ci.dbname)
         .setFullPartitionName(ci.getFullPartitionName())
         .setRunAs(ci.runAs)
         .setPurge(ifPurge)

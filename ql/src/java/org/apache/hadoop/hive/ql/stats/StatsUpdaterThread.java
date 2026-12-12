@@ -520,9 +520,9 @@ public class StatsUpdaterThread extends Thread implements MetaStoreThread {
 
   private ValidReaderWriteIdList getWriteIds(
       TableName fullTableName) throws NoSuchTxnException, MetaException {
-    // TODO: acid utils don't support catalogs
     GetValidWriteIdsRequest req = new GetValidWriteIdsRequest(
-        Lists.newArrayList(fullTableName.getDbTable()));
+        Lists.newArrayList(TxnUtils.getFullTableName(fullTableName.getCat(), fullTableName.getDb(),
+            fullTableName.getTable())));
     return TxnCommonUtils.createValidReaderWriteIdList(
         txnHandler.getValidWriteIds(req).getTblValidWriteIds().get(0));
   }

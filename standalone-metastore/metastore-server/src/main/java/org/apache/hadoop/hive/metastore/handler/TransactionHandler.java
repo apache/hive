@@ -218,7 +218,7 @@ public abstract class TransactionHandler extends DeprecatedHandler {
         List<String> partitionValue = null;
         Partition ptnObj = null;
         String root;
-        Table tbl = getTblObject(writeEventInfo.getDatabase(), writeEventInfo.getTable(), null);
+        Table tbl = getTblObject(writeEventInfo.getDatabase(), writeEventInfo.getTable(), writeEventInfo.getCatalog());
 
         if (writeEventInfo.getPartition() != null && !writeEventInfo.getPartition().isEmpty()) {
           partitionValue = Warehouse.getPartValuesFromPartName(writeEventInfo.getPartition());
@@ -249,6 +249,7 @@ public abstract class TransactionHandler extends DeprecatedHandler {
 
         WriteNotificationLogRequest wnRqst = new WriteNotificationLogRequest(targetTxnId,
             writeEventInfo.getWriteId(), writeEventInfo.getDatabase(), writeEventInfo.getTable(), insertData);
+        wnRqst.setCat(tbl.getCatName());
         if (partitionValue != null) {
           wnRqst.setPartitionVals(partitionValue);
         }
@@ -360,8 +361,8 @@ public abstract class TransactionHandler extends DeprecatedHandler {
     AllocateTableWriteIdsResponse response = getTxnHandler().allocateTableWriteIds(rqst);
     if (listeners != null && !listeners.isEmpty()) {
       MetaStoreListenerNotifier.notifyEvent(listeners, EventMessage.EventType.ALLOC_WRITE_ID,
-          new AllocWriteIdEvent(response.getTxnToWriteIds(), rqst.getDbName(),
-              rqst.getTableName(), this));
+          new AllocWriteIdEvent(response.getTxnToWriteIds(), rqst.getCatName(),
+              rqst.getDbName(), rqst.getTableName(), this));
     }
     return response;
   }
@@ -407,7 +408,8 @@ public abstract class TransactionHandler extends DeprecatedHandler {
   private Partition getPartitionObj(String db, String table, List<String> partitionVals, Table tableObj)
       throws TException {
     if (tableObj.isSetPartitionKeys() && !tableObj.getPartitionKeys().isEmpty()) {
-      return get_partition(db, table, partitionVals);
+      return get_partition(MetaStoreUtils.prependCatalogToDbName(tableObj.getCatName(), db, conf), table,
+          partitionVals);
     }
     return null;
   }
