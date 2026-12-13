@@ -25,6 +25,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.metastore.credential.StorageAccessRequest;
 import org.apache.hadoop.hive.metastore.credential.VendedCredentialProvider;
 import org.apache.hadoop.hive.metastore.credential.VendedStorageCredential;
+import org.apache.hadoop.hive.metastore.credential.VendingContext;
 import software.amazon.awssdk.arns.Arn;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.policybuilder.iam.IamConditionOperator;
@@ -114,8 +115,14 @@ public class S3VendedCredentialProvider implements VendedCredentialProvider {
   }
 
   @Override
-  public List<VendedStorageCredential> vend(String username, List<StorageAccessRequest> accessRequests) {
+  public String cacheIdentity(VendingContext context) {
+    return context.userGroupInformation().getUserName();
+  }
+
+  @Override
+  public List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests) {
     // This provider issues a single assume-role request and get a merged credential to reduce the number of requests
+    final var username = context.userGroupInformation().getShortUserName();
     final var assumeRoleRequest = AssumeRoleRequest.builder().externalId(externalId).roleArn(roleArn.toString())
         .roleSessionName(createRoleSessionName(username)).durationSeconds(expirationInSeconds)
         .policy(buildPolicy(accessRequests).toJson()).build();

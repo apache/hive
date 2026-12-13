@@ -32,7 +32,7 @@ import java.util.List;
  * A VendedCredentialProvider that caches the results of the delegated provider.
  */
 public class CachedVendedCredentialProvider implements VendedCredentialProvider {
-  private record CacheKey(String username, List<StorageAccessRequest> accessRequests) {}
+  private record CacheKey(Object identity, List<StorageAccessRequest> accessRequests) {}
 
   private final VendedCredentialProvider delegate;
   private final Cache<CacheKey, List<VendedStorageCredential>> cache;
@@ -77,7 +77,8 @@ public class CachedVendedCredentialProvider implements VendedCredentialProvider 
   }
 
   @Override
-  public List<VendedStorageCredential> vend(String username, List<StorageAccessRequest> accessRequests) {
-    return cache.get(new CacheKey(username, accessRequests), k -> delegate.vend(username, accessRequests));
+  public List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests) {
+    var key = new CacheKey(delegate.cacheIdentity(context), accessRequests);
+    return cache.get(key, k -> delegate.vend(context, accessRequests));
   }
 }

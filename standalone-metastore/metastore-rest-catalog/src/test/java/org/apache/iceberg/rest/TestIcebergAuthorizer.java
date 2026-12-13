@@ -47,6 +47,7 @@ import org.apache.hadoop.hive.metastore.api.PrincipalType;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.credential.StorageOperation;
 import org.apache.hadoop.hive.ql.parse.SemanticException;
+import org.apache.hadoop.hive.ql.security.HiveAuthenticationProvider;
 import org.apache.hadoop.hive.ql.security.authorization.plugin.HiveAccessControlException;
 import org.apache.hadoop.hive.ql.security.authorization.plugin.HiveAuthorizer;
 import org.apache.hadoop.hive.ql.security.authorization.plugin.HiveAuthzContext;
@@ -75,6 +76,7 @@ class TestIcebergAuthorizer {
   private static final String TABLE_NAME = "table";
   private static final TableIdentifier TABLE_IDENTIFIER = TableIdentifier.of(NAMESPACE, TABLE_NAME);
   private static final List<String> COLUMNS = List.of("id", "name");
+  private static final UserGroupInformation CALLER = UserGroupInformation.createRemoteUser("reader");
   private static final String LOCATION = "file:/warehouse/db/table";
   private static final List<HivePrivilegeObject> WRITABLE_PRIVILEGES = List.of(
       HivePrivilegeObject.builder(HivePrivilegeObject.HivePrivilegeObjectType.TABLE_OR_VIEW)
@@ -92,6 +94,10 @@ class TestIcebergAuthorizer {
           .columns(COLUMNS)
           .build()
   );
+
+  private static IcebergAuthorizer withVendingAuthorizer(HiveAuthorizer authorizer) {
+    return new IcebergAuthorizer(() -> authorizer, CALLER::getUserName);
+  }
 
   private static CreateTableRequest stageCreateRequest(String location, String tableOwnerName) {
     var builder = CreateTableRequest.builder()
@@ -586,9 +592,28 @@ class TestIcebergAuthorizer {
     MetastoreConf.setVar(conf, MetastoreConf.ConfVars.PRE_EVENT_LISTENERS, "");
     var icebergAuthorizer = new IcebergAuthorizer(conf);
 
-    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS);
+    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER);
 
     Assertions.assertEquals(EnumSet.allOf(StorageOperation.class), actual);
+  }
+
+  @Test
+  void testCredentialVendingRequiresMatchingCaller() {
+    var caller = UserGroupInformation.createUserForTesting("reader@EXAMPLE.COM", new String[0]);
+    assertThat(caller.getShortUserName()).isEqualTo("reader");
+    var authorizer = mock(HiveAuthorizer.class);
+    var authenticator = mock(HiveAuthenticationProvider.class);
+    var icebergAuthorizer = new IcebergAuthorizer(() -> authorizer, authenticator::getUserName);
+    when(authenticator.getUserName()).thenReturn("other", caller.getUserName(), caller.getShortUserName());
+
+    assertThat(icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, caller))
+        .isEmpty();
+    verifyNoInteractions(authorizer);
+    var allOperations = EnumSet.allOf(StorageOperation.class);
+    assertThat(icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, caller))
+        .isEqualTo(allOperations);
+    assertThat(icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, caller))
+        .isEqualTo(allOperations);
   }
 
   @Test
@@ -596,8 +621,8 @@ class TestIcebergAuthorizer {
     var hiveAuthorizer = mock(HiveAuthorizer.class);
     when(hiveAuthorizer.needTransform()).thenReturn(false);
 
-    var icebergAuthorizer = new IcebergAuthorizer(() -> hiveAuthorizer);
-    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS);
+    var icebergAuthorizer = withVendingAuthorizer(hiveAuthorizer);
+    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER);
     var allowedOperations = EnumSet.of(
         StorageOperation.LIST,
         StorageOperation.READ,
@@ -639,8 +664,8 @@ class TestIcebergAuthorizer {
     }).when(hiveAuthorizer).checkPrivileges(any(), any(), any(), any());
     when(hiveAuthorizer.needTransform()).thenReturn(false);
 
-    var icebergAuthorizer = new IcebergAuthorizer(() -> hiveAuthorizer);
-    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS);
+    var icebergAuthorizer = withVendingAuthorizer(hiveAuthorizer);
+    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER);
     Assertions.assertEquals(EnumSet.of(StorageOperation.LIST, StorageOperation.READ), actual);
 
     var operationCaptor = ArgumentCaptor.forClass(HiveOperationType.class);
@@ -677,8 +702,8 @@ class TestIcebergAuthorizer {
     when(hiveAuthorizer.needTransform()).thenReturn(true);
     when(hiveAuthorizer.applyRowFilterAndColumnMasking(any(), any())).thenReturn(null);
 
-    var icebergAuthorizer = new IcebergAuthorizer(() -> hiveAuthorizer);
-    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS);
+    var icebergAuthorizer = withVendingAuthorizer(hiveAuthorizer);
+    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER);
     Assertions.assertEquals(EnumSet.of(StorageOperation.LIST, StorageOperation.READ), actual);
 
     var operationCaptor = ArgumentCaptor.forClass(HiveOperationType.class);
@@ -723,8 +748,8 @@ class TestIcebergAuthorizer {
     when(hiveAuthorizer.needTransform()).thenReturn(true);
     when(hiveAuthorizer.applyRowFilterAndColumnMasking(any(), any())).thenReturn(List.of());
 
-    var icebergAuthorizer = new IcebergAuthorizer(() -> hiveAuthorizer);
-    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS);
+    var icebergAuthorizer = withVendingAuthorizer(hiveAuthorizer);
+    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER);
     Assertions.assertEquals(EnumSet.of(StorageOperation.LIST, StorageOperation.READ), actual);
 
     var operationCaptor = ArgumentCaptor.forClass(HiveOperationType.class);
@@ -769,8 +794,8 @@ class TestIcebergAuthorizer {
     when(hiveAuthorizer.needTransform()).thenReturn(true);
     when(hiveAuthorizer.applyRowFilterAndColumnMasking(any(), any())).thenThrow(new SemanticException("error"));
 
-    var icebergAuthorizer = new IcebergAuthorizer(() -> hiveAuthorizer);
-    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS);
+    var icebergAuthorizer = withVendingAuthorizer(hiveAuthorizer);
+    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER);
     Assertions.assertEquals(Set.of(), actual);
 
     var operationCaptor = ArgumentCaptor.forClass(HiveOperationType.class);
@@ -814,8 +839,8 @@ class TestIcebergAuthorizer {
     when(hiveAuthorizer.applyRowFilterAndColumnMasking(any(), any()))
         .thenReturn(List.of(mock(HivePrivilegeObject.class)));
 
-    var icebergAuthorizer = new IcebergAuthorizer(() -> hiveAuthorizer);
-    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS);
+    var icebergAuthorizer = withVendingAuthorizer(hiveAuthorizer);
+    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER);
     Assertions.assertEquals(Set.of(), actual);
 
     var operationCaptor = ArgumentCaptor.forClass(HiveOperationType.class);
@@ -856,8 +881,8 @@ class TestIcebergAuthorizer {
       return null;
     }).when(hiveAuthorizer).checkPrivileges(any(), any(), any(), any());
 
-    var icebergAuthorizer = new IcebergAuthorizer(() -> hiveAuthorizer);
-    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS);
+    var icebergAuthorizer = withVendingAuthorizer(hiveAuthorizer);
+    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER);
     Assertions.assertEquals(Set.of(), actual);
 
     var operationCaptor = ArgumentCaptor.forClass(HiveOperationType.class);
@@ -884,8 +909,8 @@ class TestIcebergAuthorizer {
       throw new HiveAccessControlException("denied");
     }).when(hiveAuthorizer).checkPrivileges(any(), any(), any(), any());
 
-    var icebergAuthorizer = new IcebergAuthorizer(() -> hiveAuthorizer);
-    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS);
+    var icebergAuthorizer = withVendingAuthorizer(hiveAuthorizer);
+    var actual = icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER);
     Assertions.assertEquals(Set.of(), actual);
 
     var operationCaptor = ArgumentCaptor.forClass(HiveOperationType.class);
@@ -911,8 +936,8 @@ class TestIcebergAuthorizer {
       throw new HiveAuthzPluginException("boom");
     }).when(hiveAuthorizer).checkPrivileges(any(), any(), any(), any());
 
-    var icebergAuthorizer = new IcebergAuthorizer(() -> hiveAuthorizer);
+    var icebergAuthorizer = withVendingAuthorizer(hiveAuthorizer);
     Assertions.assertThrows(IllegalStateException.class, () ->
-        icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS));
+        icebergAuthorizer.resolveAllowedStorageOperations(CATALOG_NAME, TABLE_IDENTIFIER, COLUMNS, CALLER));
   }
 }

@@ -24,7 +24,9 @@ import org.apache.hadoop.hive.metastore.annotation.MetastoreExternalTest;
 import org.apache.hadoop.hive.metastore.credential.StorageAccessRequest;
 import org.apache.hadoop.hive.metastore.credential.StorageOperation;
 import org.apache.hadoop.hive.metastore.credential.VendedStorageCredential;
+import org.apache.hadoop.hive.metastore.credential.VendingContext;
 import org.apache.hadoop.hive.metastore.testutils.AwsS3IntegrationTestConfig;
+import org.apache.hadoop.security.UserGroupInformation;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Assume;
@@ -162,7 +164,8 @@ public class TestS3VendedCredentialProviderIntegration {
             EnumSet.of(StorageOperation.LIST, StorageOperation.READ, StorageOperation.CREATE, StorageOperation.DELETE))
     );
 
-    var credentials = provider.vend("integration-test-user", requests);
+    var context = VendingContext.builder(UserGroupInformation.createRemoteUser("integration-test-user")).build();
+    var credentials = provider.vend(context, requests);
     Assert.assertEquals(2, credentials.size());
     // This provider gets a merged credential for all access requests
     Assert.assertEquals(credentials.get(0).credentials(), credentials.get(1).credentials());
