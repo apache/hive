@@ -25,6 +25,7 @@ import org.apache.hadoop.hive.metastore.credential.StorageAccessRequest;
 import org.apache.hadoop.hive.metastore.credential.StorageOperation;
 import org.apache.hadoop.hive.metastore.credential.VendedCredentialProvider;
 import org.apache.hadoop.hive.metastore.credential.VendedStorageCredential;
+import org.apache.hadoop.hive.metastore.credential.VendingContext;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.PartitionSpec;
 import org.apache.iceberg.Schema;
@@ -33,9 +34,9 @@ import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.iceberg.rest.credentials.Credential;
 import org.apache.iceberg.rest.credentials.ImmutableCredential;
 import org.apache.iceberg.types.Types;
-import org.junit.Assert;
-import org.junit.Test;
 import org.junit.experimental.categories.Category;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.security.PrivilegedAction;
@@ -65,16 +66,18 @@ public class TestIcebergVendedCredentialProvider {
         Types.NestedField.required(1, "id", Types.LongType.get()),
         Types.NestedField.required(3, "renamed", Types.BinaryType.get())
     );
+    var caller = UserGroupInformation.createUserForTesting("writable@EXAMPLE.COM", new String[]{"writers"});
     var columns = List.of("id", "renamed", "to_be_deleted", "to_be_renamed");
-    Mockito.when(authorizer.resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns)).thenReturn(operations);
+    Mockito.when(authorizer.resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns, caller))
+        .thenReturn(operations);
 
     var path = new Path("s3a://bucket/path");
     var requests = List.of(new StorageAccessRequest(path, operations));
     var credential = List.of(new VendedStorageCredential(path, Map.of("key", "k1"), Instant.MAX));
 
-    var username = "writable";
+    var context = VendingContext.builder(caller).build();
     var delegate = Mockito.mock(VendedCredentialProvider.class);
-    Mockito.when(delegate.vend(username, requests)).thenReturn(credential);
+    Mockito.when(delegate.vend(context, requests)).thenReturn(credential);
 
     var provider = new IcebergVendedCredentialProvider(authorizer, delegate);
     var metadata = TableMetadata.newTableMetadata(
@@ -83,14 +86,14 @@ public class TestIcebergVendedCredentialProvider {
         path.toString(),
         Map.of()
     ).updateSchema(updaetdSchema);
-    var result = UserGroupInformation.createRemoteUser(username).doAs((PrivilegedAction<List<Credential>>) () ->
+    var result = caller.doAs((PrivilegedAction<List<Credential>>) () ->
         provider.vend(CATALOG, TableIdentifier.of(DATABASE, TABLE), metadata));
     var expected = ImmutableCredential.builder().prefix(path.toString()).config(Map.of("key", "k1")).build();
-    Assert.assertEquals(List.of(expected), result);
+    Assertions.assertEquals(List.of(expected), result);
 
-    Mockito.verify(authorizer).resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns);
+    Mockito.verify(authorizer).resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns, caller);
     Mockito.verifyNoMoreInteractions(authorizer);
-    Mockito.verify(delegate).vend(username, requests);
+    Mockito.verify(delegate).vend(context, requests);
     Mockito.verifyNoMoreInteractions(delegate);
   }
 
@@ -98,10 +101,11 @@ public class TestIcebergVendedCredentialProvider {
   public void testVendWithoutPrivileges() {
     var authorizer = Mockito.mock(IcebergAuthorizer.class);
     var schema = new Schema(Types.NestedField.required(1, "id", Types.LongType.get()));
+    var caller = UserGroupInformation.createRemoteUser("denied");
     var columns = List.of("id");
-    Mockito.when(authorizer.resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns)).thenReturn(Set.of());
+    Mockito.when(authorizer.resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns, caller))
+        .thenReturn(Set.of());
 
-    var username = "denied";
     var delegate = Mockito.mock(VendedCredentialProvider.class);
 
     var provider = new IcebergVendedCredentialProvider(authorizer, delegate);
@@ -111,11 +115,11 @@ public class TestIcebergVendedCredentialProvider {
         "s3a://bucket/path",
         Map.of()
     );
-    var result = UserGroupInformation.createRemoteUser(username).doAs((PrivilegedAction<List<Credential>>) () ->
+    var result = caller.doAs((PrivilegedAction<List<Credential>>) () ->
         provider.vend(CATALOG, TableIdentifier.of(DATABASE, TABLE), metadata));
 
-    Assert.assertEquals(List.of(), result);
-    Mockito.verify(authorizer).resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns);
+    Assertions.assertEquals(List.of(), result);
+    Mockito.verify(authorizer).resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns, caller);
     Mockito.verifyNoMoreInteractions(authorizer);
     Mockito.verifyNoInteractions(delegate);
   }
