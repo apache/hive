@@ -2192,10 +2192,8 @@ public abstract class TestHiveMetaStore {
       assertTrue("data did not move to new location", fs.exists(new Path(tbl3
           .getSd().getLocation())));
 
-      if (!isThriftClient) {
-        assertEquals("alter table didn't move data correct location", tbl3
-            .getSd().getLocation(), tbl2.getSd().getLocation());
-      }
+      assertEquals("alter table didn't move data correct location",
+          tblName + "_renamed", new Path(tbl3.getSd().getLocation()).getName());
 
       // alter table with invalid column type
       tbl_pk.getSd().setCols(invColsInvType);

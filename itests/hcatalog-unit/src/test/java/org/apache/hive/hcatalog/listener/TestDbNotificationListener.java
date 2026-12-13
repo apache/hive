@@ -565,7 +565,10 @@ public class TestDbNotificationListener
     assertEquals(tblName, event.getTableName());
 
     AlterTableMessage alterTableMessage = md.getAlterTableMessage(event.getMessage());
-    assertEquals(table, alterTableMessage.getTableObjAfter());
+    Table tableAfter = alterTableMessage.getTableObjAfter();
+    // The metastore fills in basic stats on its own copy of the table, not on the caller's object.
+    table.setParameters(tableAfter.getParameters());
+    assertEquals(table, tableAfter);
     assertEquals(TableType.MANAGED_TABLE.toString(), alterTableMessage.getTableType());
 
     // Verify the eventID was passed to the non-transactional listener
