@@ -112,7 +112,6 @@ public class TestSymlinkTextInputFormat {
 
     HiveConf hiveConf = new HiveConfForTest(getClass());
     hiveConf.set(ConfVars.HIVE_SYMLINK_ALLOWED_TARGET_PATHS.varname, testDir.toString());
-    hiveConf.setVar(HiveConf.ConfVars.HIVE_EXECUTION_ENGINE, "tez");
     hiveConf.setVar(HiveConf.ConfVars.HIVE_FETCH_TASK_CONVERSION, "none");
     hiveConf.setVar(HiveConf.ConfVars.HIVE_AUTHORIZATION_MANAGER,
         "org.apache.hadoop.hive.ql.security.authorization.plugin.sqlstd.SQLStdHiveAuthorizerFactory");
