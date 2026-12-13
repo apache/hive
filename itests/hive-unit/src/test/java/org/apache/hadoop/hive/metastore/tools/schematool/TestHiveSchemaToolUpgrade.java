@@ -34,19 +34,16 @@ import java.util.TreeSet;
 
 import org.apache.commons.cli.Option;
 import org.apache.commons.cli.OptionGroup;
-import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.collections4.SetUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.HiveMetaStoreClient;
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.ObjectStore;
-import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.GetTableRequest;
 import org.apache.hadoop.hive.metastore.api.PrimaryKeysRequest;
 import org.apache.hadoop.hive.metastore.api.SQLPrimaryKey;
-import org.apache.hadoop.hive.metastore.api.SerDeInfo;
-import org.apache.hadoop.hive.metastore.api.StorageDescriptor;
 import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
@@ -87,8 +84,8 @@ public class TestHiveSchemaToolUpgrade {
     resetStaticMetastoreState();
     File protoBaseDir = tempDir.newFolder("proto_events");
 
-    // hive-site.xml in itests enables autoCreateAll and disables schema verification;
-    // enforce SchemaTool ownership of all DDL.
+    // hive-site.xml in itests enables autoCreateAll and disables schema verification,
+    // so enforce SchemaTool ownership of all DDL.
     setTrackedProperty(MetastoreConf.ConfVars.AUTO_CREATE_ALL.getHiveName(), "false");
     setTrackedProperty(MetastoreConf.ConfVars.SCHEMA_VERIFICATION.getHiveName(), "true");
     setTrackedProperty(
@@ -203,7 +200,7 @@ public class TestHiveSchemaToolUpgrade {
           pkRequest.setCatName(defaultCatalog);
           List<SQLPrimaryKey> primaryKeys = client.getPrimaryKeys(pkRequest);
 
-          tables.put(dbName + "." + tableName, TableDef.from(table, primaryKeys));
+          tables.put(dbName + "." + tableName, new TableDef(table, primaryKeys));
         }
       }
       return new MetastoreSchema(databases, Collections.unmodifiableMap(tables));
@@ -212,24 +209,20 @@ public class TestHiveSchemaToolUpgrade {
 
   private static void assertMetastoreSchemaEquals(
       MetastoreSchema expected, MetastoreSchema actual, String targetVersion) {
-    Set<String> missingDbs = SetUtils.difference(expected.databases(), actual.databases());
-    Set<String> extraDbs = SetUtils.difference(actual.databases(), expected.databases());
-    Assert.assertTrue(
-        String.format("Metastore databases differ from fresh %s; missing=%s, unexpected=%s",
-            targetVersion, missingDbs, extraDbs),
-        missingDbs.isEmpty() && extraDbs.isEmpty());
-
-    Set<String> missingTables =
-        SetUtils.difference(expected.tables().keySet(), actual.tables().keySet());
-    Set<String> extraTables =
-        SetUtils.difference(actual.tables().keySet(), expected.tables().keySet());
-    Assert.assertTrue(
-        String.format("Metastore objects differ from fresh %s; missing=%s, unexpected=%s",
-            targetVersion, missingTables, extraTables),
-        missingTables.isEmpty() && extraTables.isEmpty());
-
+    assertSetEquals("Metastore databases", targetVersion, expected.databases(), actual.databases());
+    assertSetEquals(
+        "Metastore objects", targetVersion, expected.tables().keySet(), actual.tables().keySet());
     expected.tables().forEach((objectName, expectedDef) -> Assert.assertEquals(
         "Definition mismatch for " + objectName, expectedDef, actual.tables().get(objectName)));
+  }
+
+  private static void assertSetEquals(
+      String label, String targetVersion, Set<String> expected, Set<String> actual) {
+    if (!SetUtils.isEqualSet(expected, actual)) {
+      Assert.fail(String.format("%s differ from fresh %s; missing=%s, unexpected=%s",
+          label, targetVersion, SetUtils.difference(expected, actual),
+          SetUtils.difference(actual, expected)));
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -333,92 +326,41 @@ public class TestHiveSchemaToolUpgrade {
   private record MetastoreSchema(Set<String> databases, Map<String, TableDef> tables) {
   }
 
-  // Preserves column and partition-key order from Thrift FieldSchema.
-  private record ColumnDef(String name, String type, String comment) {
+  private record TableDef(Table table, List<SQLPrimaryKey> primaryKeys) {
 
-    static List<ColumnDef> fromList(List<FieldSchema> fields) {
-      if (fields == null) {
-        return List.of();
+    TableDef {
+      table = normalizeTable(table);
+      primaryKeys = sortPrimaryKeys(primaryKeys);
+    }
+
+    // Remove table id, create/access time, owner, location and whitespace in the DDL text
+    private static Table normalizeTable(Table source) {
+      Table table = source.deepCopy();
+      table.unsetId();
+      table.unsetOwner();
+      // Required fields: unset() keeps the old value, so zero them instead
+      table.setCreateTime(0);
+      table.setLastAccessTime(0);
+      if (table.isSetSd()) {
+        table.getSd().unsetLocation();
       }
-      return fields.stream()
-          .map(fs -> new ColumnDef(fs.getName(), fs.getType(), fs.getComment()))
-          .toList();
-    }
-  }
-
-  // Primary-key column constraint from Thrift SQLPrimaryKey, sorted by keySeq and columnName.
-  private record PrimaryKeyDef(
-      String columnName,
-      int keySeq,
-      String pkName,
-      boolean enable,
-      boolean validate,
-      boolean rely) {
-
-    static List<PrimaryKeyDef> fromList(List<SQLPrimaryKey> keys) {
-      if (keys == null || keys.isEmpty()) {
-        return List.of();
+      if (table.isSetParameters()) {
+        table.getParameters().remove(hive_metastoreConstants.DDL_TIME);
+        table.getParameters().computeIfPresent(
+            HIVE_SQL_QUERY_PARAM, (key, value) -> StringUtils.normalizeSpace(value));
       }
-      return keys.stream()
-          .map(pk -> new PrimaryKeyDef(
-              pk.getColumn_name(),
-              pk.getKey_seq(),
-              pk.getPk_name(),
-              pk.isEnable_cstr(),
-              pk.isValidate_cstr(),
-              pk.isRely_cstr()))
-          .sorted(Comparator.comparingInt(PrimaryKeyDef::keySeq)
-              .thenComparing(PrimaryKeyDef::columnName, Comparator.nullsFirst(String::compareTo)))
+      // Compare original and expanded view SQL, ignoring script whitespace formatting diffs.
+      table.setViewOriginalText(StringUtils.normalizeSpace(table.getViewOriginalText()));
+      table.setViewExpandedText(StringUtils.normalizeSpace(table.getViewExpandedText()));
+      return table;
+    }
+
+    private static List<SQLPrimaryKey> sortPrimaryKeys(List<SQLPrimaryKey> keys) {
+      return ListUtils.emptyIfNull(keys).stream()
+          .sorted(Comparator.comparingInt(SQLPrimaryKey::getKey_seq)
+              .thenComparing(
+                  SQLPrimaryKey::getColumn_name, Comparator.nullsFirst(String::compareTo)))
           .toList();
-    }
-  }
-
-  // Leaves out createTime, lastAccessTime, owner, and sd.getLocation()
-  // so assertEquals checks schema only.
-  private record TableDef(
-      String tableType,
-      List<ColumnDef> cols,
-      List<ColumnDef> partitionKeys,
-      List<PrimaryKeyDef> primaryKeys,
-      String inputFormat,
-      String outputFormat,
-      String serdeLib,
-      Map<String, String> serdeParams,
-      Map<String, String> tableParams,
-      String viewOriginalText,
-      String viewExpandedText) {
-
-    static TableDef from(Table table, List<SQLPrimaryKey> primaryKeys) {
-      StorageDescriptor sd = table.getSd();
-      SerDeInfo serde = sd != null ? sd.getSerdeInfo() : null;
-      return new TableDef(
-          table.getTableType(),
-          ColumnDef.fromList(sd != null ? sd.getCols() : null),
-          ColumnDef.fromList(table.getPartitionKeys()),
-          PrimaryKeyDef.fromList(primaryKeys),
-          sd != null ? sd.getInputFormat() : null,
-          sd != null ? sd.getOutputFormat() : null,
-          serde != null ? serde.getSerializationLib() : null,
-          sortedCopy(serde != null ? serde.getParameters() : null, false),
-          sortedCopy(table.getParameters(), true),
-          // Compare original and expanded view SQL, ignoring script whitespace formatting diffs.
-          StringUtils.normalizeSpace(table.getViewOriginalText()),
-          StringUtils.normalizeSpace(table.getViewExpandedText()));
-    }
-
-    private static Map<String, String> sortedCopy(
-        Map<String, String> source, boolean normalizeTableParams) {
-      Map<String, String> sorted = new TreeMap<>();
-      MapUtils.emptyIfNull(source).forEach((key, value) -> {
-        if (normalizeTableParams && hive_metastoreConstants.DDL_TIME.equals(key)) {
-          return;
-        }
-        String normalizedValue = normalizeTableParams && HIVE_SQL_QUERY_PARAM.equals(key)
-            ? StringUtils.normalizeSpace(value)
-            : value;
-        sorted.put(key, normalizedValue);
-      });
-      return Collections.unmodifiableMap(sorted);
     }
   }
 }
