@@ -75,8 +75,7 @@ class IcebergVendedCredentialProvider {
         .distinct()
         .sorted()
         .toList();
-    final var allowedOperations = authorizer.resolveAllowedStorageOperations(
-        catalogName, identifier, columnNames, caller);
+    final var allowedOperations = authorizer.resolveAllowedStorageOperations(catalogName, identifier, columnNames);
     if (allowedOperations.isEmpty()) {
       return Collections.emptyList();
     }

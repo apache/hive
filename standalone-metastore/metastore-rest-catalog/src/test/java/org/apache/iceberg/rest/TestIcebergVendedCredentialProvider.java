@@ -66,15 +66,14 @@ public class TestIcebergVendedCredentialProvider {
         Types.NestedField.required(1, "id", Types.LongType.get()),
         Types.NestedField.required(3, "renamed", Types.BinaryType.get())
     );
-    var caller = UserGroupInformation.createUserForTesting("writable@EXAMPLE.COM", new String[]{"writers"});
     var columns = List.of("id", "renamed", "to_be_deleted", "to_be_renamed");
-    Mockito.when(authorizer.resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns, caller))
-        .thenReturn(operations);
+    Mockito.when(authorizer.resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns)).thenReturn(operations);
 
     var path = new Path("s3a://bucket/path");
     var requests = List.of(new StorageAccessRequest(path, operations));
     var credential = List.of(new VendedStorageCredential(path, Map.of("key", "k1"), Instant.MAX));
 
+    var caller = UserGroupInformation.createUserForTesting("writable@EXAMPLE.COM", new String[]{"writers"});
     var context = VendingContext.builder(caller).build();
     var delegate = Mockito.mock(VendedCredentialProvider.class);
     Mockito.when(delegate.vend(context, requests)).thenReturn(credential);
@@ -91,7 +90,7 @@ public class TestIcebergVendedCredentialProvider {
     var expected = ImmutableCredential.builder().prefix(path.toString()).config(Map.of("key", "k1")).build();
     Assertions.assertEquals(List.of(expected), result);
 
-    Mockito.verify(authorizer).resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns, caller);
+    Mockito.verify(authorizer).resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns);
     Mockito.verifyNoMoreInteractions(authorizer);
     Mockito.verify(delegate).vend(context, requests);
     Mockito.verifyNoMoreInteractions(delegate);
@@ -103,8 +102,7 @@ public class TestIcebergVendedCredentialProvider {
     var schema = new Schema(Types.NestedField.required(1, "id", Types.LongType.get()));
     var caller = UserGroupInformation.createRemoteUser("denied");
     var columns = List.of("id");
-    Mockito.when(authorizer.resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns, caller))
-        .thenReturn(Set.of());
+    Mockito.when(authorizer.resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns)).thenReturn(Set.of());
 
     var delegate = Mockito.mock(VendedCredentialProvider.class);
 
@@ -119,7 +117,7 @@ public class TestIcebergVendedCredentialProvider {
         provider.vend(CATALOG, TableIdentifier.of(DATABASE, TABLE), metadata));
 
     Assertions.assertEquals(List.of(), result);
-    Mockito.verify(authorizer).resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns, caller);
+    Mockito.verify(authorizer).resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns);
     Mockito.verifyNoMoreInteractions(authorizer);
     Mockito.verifyNoInteractions(delegate);
   }

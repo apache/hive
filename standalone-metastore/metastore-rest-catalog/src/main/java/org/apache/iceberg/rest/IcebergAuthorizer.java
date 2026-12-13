@@ -55,7 +55,6 @@ import org.apache.hadoop.hive.ql.security.authorization.plugin.HiveMetastoreClie
 import org.apache.hadoop.hive.ql.security.authorization.plugin.HiveOperationType;
 import org.apache.hadoop.hive.ql.security.authorization.plugin.HivePrivilegeObject;
 import org.apache.hadoop.hive.ql.security.authorization.plugin.metastore.HiveMetaStoreAuthorizer;
-import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.MetadataTableType;
 import org.apache.iceberg.catalog.Namespace;
 import org.apache.iceberg.catalog.TableIdentifier;
@@ -78,14 +77,12 @@ class IcebergAuthorizer {
 
   @VisibleForTesting
   final Supplier<HiveAuthorizer> authorizerSupplier;
-  private final Supplier<String> authorizationUserName;
 
   IcebergAuthorizer(Configuration conf) {
     final var classes = MetastoreConf.getTrimmedStringsVar(conf, MetastoreConf.ConfVars.PRE_EVENT_LISTENERS);
     if (classes.length == 0) {
       LOG.info("No pre-event listeners configured, skipping authorization checks");
       this.authorizerSupplier = () -> null;
-      this.authorizationUserName = () -> null;
       return;
     }
     if (Arrays.stream(classes).noneMatch(HiveMetaStoreAuthorizer.class.getName()::equals)) {
@@ -120,7 +117,6 @@ class IcebergAuthorizer {
     });
 
     this.authorizerSupplier = () -> newRequestAuthorizer(toolkit.get());
-    this.authorizationUserName = () -> toolkit.get().authenticator().getUserName();
   }
 
   /**
@@ -160,13 +156,7 @@ class IcebergAuthorizer {
 
   @VisibleForTesting
   IcebergAuthorizer(Supplier<HiveAuthorizer> authorizerSupplier) {
-    this(authorizerSupplier, () -> null);
-  }
-
-  @VisibleForTesting
-  IcebergAuthorizer(Supplier<HiveAuthorizer> authorizerSupplier, Supplier<String> authorizationUserName) {
     this.authorizerSupplier = authorizerSupplier;
-    this.authorizationUserName = authorizationUserName;
   }
 
   /**
@@ -468,12 +458,11 @@ class IcebergAuthorizer {
    * @param catalogName the catalog name
    * @param identifier the table identifier
    * @param columnNames the column names
-   * @param caller the identity supplied to the credential provider
    * @return a set of acceptable storage operations
    * @throws IllegalStateException if the authorization plugin fails
    */
   Set<StorageOperation> resolveAllowedStorageOperations(String catalogName, TableIdentifier identifier,
-      List<String> columnNames, UserGroupInformation caller) {
+      List<String> columnNames) {
     Preconditions.checkArgument(identifier.namespace().levels().length == 1);
     final var database = identifier.namespace().level(0);
     final var table = identifier.name();
@@ -482,13 +471,6 @@ class IcebergAuthorizer {
     if (authorizer == null) {
       LOG.info("No pre-event listener is configured, skipping credential-vending authorization");
       return EnumSet.allOf(StorageOperation.class);
-    }
-    // The authorizer supplier has rebound this thread's authenticator to the request.
-    String userName = authorizationUserName.get();
-    if (!caller.getUserName().equals(userName) && !caller.getShortUserName().equals(userName)) {
-      LOG.warn("Skipping credential vending because the caller {} differs from the authorization user {}",
-          caller.getUserName(), userName);
-      return EnumSet.noneOf(StorageOperation.class);
     }
     if (!isReadable(authorizer, catalogName, database, table, columnNames)) {
       // Can we accept the write-only user?
