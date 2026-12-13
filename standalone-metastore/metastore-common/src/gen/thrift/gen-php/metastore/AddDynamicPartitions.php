@@ -61,6 +61,11 @@ class AddDynamicPartitions
             'type' => TType::I32,
             'class' => '\metastore\DataOperationType',
         ],
+        7 => [
+            'var' => 'catName',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?int $txnid = null;
@@ -72,6 +77,7 @@ class AddDynamicPartitions
      */
     public ?array $partitionnames = null;
     public ?int $operationType =     5;
+    public ?string $catName = "hive";
 
     public function __construct(?array $vals = null)
     {
@@ -93,6 +99,9 @@ class AddDynamicPartitions
             }
             if (isset($vals['operationType'])) {
                 $this->operationType = (int)$vals['operationType'];
+            }
+            if (isset($vals['catName'])) {
+                $this->catName = (string)$vals['catName'];
             }
         }
     }
@@ -168,6 +177,13 @@ class AddDynamicPartitions
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 7:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catName);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -223,6 +239,11 @@ class AddDynamicPartitions
             if ($this->operationType !== null) {
                 $xfer += $output->writeFieldBegin('operationType', TType::I32, 6);
                 $xfer += $output->writeI32($this->operationType);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catName !== null) {
+                $xfer += $output->writeFieldBegin('catName', TType::STRING, 7);
+                $xfer += $output->writeString($this->catName);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

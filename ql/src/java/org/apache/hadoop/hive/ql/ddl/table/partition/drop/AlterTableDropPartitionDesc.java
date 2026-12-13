@@ -138,4 +138,9 @@ public class AlterTableDropPartitionDesc implements DDLDescWithWriteId, Serializ
     return getTableName();
   }
 
+  @Override
+  public String getCatalogName() {
+    return tableName.getCat();
+  }
+
 }

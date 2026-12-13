@@ -41,11 +41,17 @@ class SeedTableWriteIdsRequest
             'isRequired' => true,
             'type' => TType::I64,
         ],
+        4 => [
+            'var' => 'catName',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?string $dbName = null;
     public ?string $tableName = null;
     public ?int $seedWriteId = null;
+    public ?string $catName = "hive";
 
     public function __construct(?array $vals = null)
     {
@@ -58,6 +64,9 @@ class SeedTableWriteIdsRequest
             }
             if (isset($vals['seedWriteId'])) {
                 $this->seedWriteId = (int)$vals['seedWriteId'];
+            }
+            if (isset($vals['catName'])) {
+                $this->catName = (string)$vals['catName'];
             }
         }
     }
@@ -103,6 +112,13 @@ class SeedTableWriteIdsRequest
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 4:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catName);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -136,6 +152,11 @@ class SeedTableWriteIdsRequest
             if ($this->seedWriteId !== null) {
                 $xfer += $output->writeFieldBegin('seedWriteId', TType::I64, 3);
                 $xfer += $output->writeI64($this->seedWriteId);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catName !== null) {
+                $xfer += $output->writeFieldBegin('catName', TType::STRING, 4);
+                $xfer += $output->writeString($this->catName);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

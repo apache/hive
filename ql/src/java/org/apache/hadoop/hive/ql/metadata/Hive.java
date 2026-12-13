@@ -1101,8 +1101,13 @@ public class Hive implements AutoCloseable {
 
   public void updateCreationMetadata(String dbName, String tableName, MaterializedViewMetadata metadata)
       throws HiveException {
+    updateCreationMetadata(getDefaultCatalog(conf), dbName, tableName, metadata);
+  }
+
+  public void updateCreationMetadata(String catName, String dbName, String tableName, MaterializedViewMetadata metadata)
+      throws HiveException {
     try {
-      getMSC().updateCreationMetadata(dbName, tableName, metadata.creationMetadata);
+      getMSC().updateCreationMetadata(catName, dbName, tableName, metadata.creationMetadata);
     } catch (TException e) {
       throw new HiveException("Unable to update creation metadata " + e.getMessage(), e);
     }
@@ -2680,7 +2685,7 @@ public class Hive implements AutoCloseable {
     TableSnapshot tableSnapshot = null;
     if ((writeId != null) && (writeId > 0)) {
       ValidWriteIdList writeIds = AcidUtils.getTableValidWriteIdListWithTxnList(
-              conf, tbl.getDbName(), tbl.getTableName());
+              conf, tbl.getCatName(), tbl.getDbName(), tbl.getTableName());
       tableSnapshot = new TableSnapshot(writeId, writeIds.writeToString());
     } else {
       // Make sure we pass in the names, so we can get the correct snapshot for rename table.
@@ -3528,7 +3533,7 @@ private void constructOneLBLocationMap(FileStatus fSta,
         List<String> partNames =
                 result.values().stream().map(Partition::getName).collect(Collectors.toList());
         getMSC().addDynamicPartitions(parentSession.getTxnMgr().getCurrentTxnId(), writeId,
-                tbl.getDbName(), tbl.getTableName(), partNames,
+                tbl.getCatName(), tbl.getDbName(), tbl.getTableName(), partNames,
                 AcidUtils.toDataOperationType(operation));
       }
       LOG.info("Loaded " + result.size() + "partitionsToAdd");
@@ -3989,6 +3994,7 @@ private void constructOneLBLocationMap(FileStatus fSta,
 
     WriteNotificationLogRequest rqst = new WriteNotificationLogRequest(txnId, writeId,
             tbl.getDbName(), tbl.getTableName(), insertData);
+    rqst.setCat(tbl.getCatName());
     addInsertFileInformation(newFiles, fileSystem, insertData);
     rqst.setPartitionVals(partitionVals);
 

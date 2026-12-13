@@ -243,6 +243,7 @@ public abstract class BaseMetaStoreClient implements IMetaStoreClient {
   }
 
   @Override
+  @Deprecated
   public final void updateCreationMetadata(String dbName, String tableName, CreationMetadata cm)
       throws MetaException, TException {
     updateCreationMetadata(getDefaultCatalog(conf), dbName, tableName, cm);
@@ -740,7 +741,12 @@ public abstract class BaseMetaStoreClient implements IMetaStoreClient {
 
   @Override
   public final long allocateTableWriteId(long txnId, String dbName, String tableName) throws TException {
-    return allocateTableWriteId(txnId, dbName, tableName, false);
+    return allocateTableWriteId(txnId, getDefaultCatalog(conf), dbName, tableName, false);
+  }
+
+  @Override
+  public final long allocateTableWriteId(long txnId, String catName, String dbName, String tableName) throws TException {
+    return allocateTableWriteId(txnId, catName, dbName, tableName, false);
   }
 
   @Override

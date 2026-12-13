@@ -71,6 +71,11 @@ public class AlterTableDropConstraintDesc implements DDLDescWithWriteId, Seriali
   }
 
   @Override
+  public String getCatalogName() {
+    return tableName.getCat();
+  }
+
+  @Override
   public void setWriteId(long writeId) {
     this.writeId = writeId;
   }

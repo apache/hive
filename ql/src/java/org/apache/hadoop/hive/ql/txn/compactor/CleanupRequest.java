@@ -34,6 +34,7 @@ public class CleanupRequest {
   private final boolean softDelete;
   private final boolean sourceOfReplication;
   private final String runAs;
+  private final String catName;
   private final String dbName;
   private final String fullPartitionName;
 
@@ -44,6 +45,7 @@ public class CleanupRequest {
     this.softDelete = builder.softDelete;
     this.sourceOfReplication = builder.sourceOfReplication;
     this.runAs = builder.runAs;
+    this.catName = builder.catName;
     this.dbName = builder.dbName;
     this.fullPartitionName = builder.fullPartitionName;
   }
@@ -72,6 +74,10 @@ public class CleanupRequest {
     return runAs;
   }
 
+  public String getCatName() {
+    return catName;
+  }
+
   public String getDbName() {
     return dbName;
   }
@@ -90,6 +96,7 @@ public class CleanupRequest {
     private boolean softDelete;
     private boolean sourceOfReplication;
     private String runAs;
+    private String catName;
     private String dbName;
     private String fullPartitionName;
 
@@ -115,6 +122,11 @@ public class CleanupRequest {
 
     public CleanupRequestBuilder setSourceOfReplication(boolean sourceOfReplication) {
       this.sourceOfReplication = sourceOfReplication;
+      return this;
+    }
+
+    public CleanupRequestBuilder setCatName(String catName) {
+      this.catName = catName;
       return this;
     }
 

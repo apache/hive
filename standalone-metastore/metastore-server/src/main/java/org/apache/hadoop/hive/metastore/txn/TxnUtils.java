@@ -27,6 +27,7 @@ import org.apache.hadoop.hive.common.ValidCompactorWriteIdList;
 import org.apache.hadoop.hive.common.ValidReadTxnList;
 import org.apache.hadoop.hive.common.ValidTxnList;
 import org.apache.hadoop.hive.metastore.DatabaseProduct;
+import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.CompactionType;
 import org.apache.hadoop.hive.metastore.api.GetOpenTxnsResponse;
 import org.apache.hadoop.hive.metastore.api.MetaException;
@@ -214,11 +215,21 @@ public class TxnUtils {
    * Should produce the result as &lt;dbName&gt;.&lt;tableName&gt;.
    */
   public static String getFullTableName(String dbName, String tableName) {
-    return dbName.toLowerCase() + "." + tableName.toLowerCase();
+    return getFullTableName(Warehouse.DEFAULT_CATALOG_NAME, dbName, tableName);
   }
 
-  public static String[] getDbTableName(String fullTableName) {
-    return fullTableName.split("\\.");
+  /**
+   * @see TxnCommonUtils#getFullTableName(String, String, String)
+   */
+  public static String getFullTableName(String catName, String dbName, String tableName) {
+    return TxnCommonUtils.getFullTableName(catName, dbName, tableName);
+  }
+
+  /**
+   * @see TxnCommonUtils#getCatDbTableName(String)
+   */
+  public static String[] getCatDbTableName(String fullTableName) {
+    return TxnCommonUtils.getCatDbTableName(fullTableName);
   }
 
 

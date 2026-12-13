@@ -6980,10 +6980,11 @@ void swap(CommitTxnKeyValue &a, CommitTxnKeyValue &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const CommitTxnKeyValue& obj);
 
 typedef struct _WriteEventInfo__isset {
-  _WriteEventInfo__isset() : partition(false), tableObj(false), partitionObj(false) {}
+  _WriteEventInfo__isset() : partition(false), tableObj(false), partitionObj(false), catalog(true) {}
   bool partition :1;
   bool tableObj :1;
   bool partitionObj :1;
+  bool catalog :1;
 } _WriteEventInfo__isset;
 
 class WriteEventInfo : public virtual ::apache::thrift::TBase {
@@ -6991,7 +6992,7 @@ class WriteEventInfo : public virtual ::apache::thrift::TBase {
 
   WriteEventInfo(const WriteEventInfo&);
   WriteEventInfo& operator=(const WriteEventInfo&);
-  WriteEventInfo() noexcept;
+  WriteEventInfo();
 
   virtual ~WriteEventInfo() noexcept;
   int64_t writeId;
@@ -7001,6 +7002,7 @@ class WriteEventInfo : public virtual ::apache::thrift::TBase {
   std::string partition;
   std::string tableObj;
   std::string partitionObj;
+  std::string catalog;
 
   _WriteEventInfo__isset __isset;
 
@@ -7017,6 +7019,8 @@ class WriteEventInfo : public virtual ::apache::thrift::TBase {
   void __set_tableObj(const std::string& val);
 
   void __set_partitionObj(const std::string& val);
+
+  void __set_catalog(const std::string& val);
 
   bool operator == (const WriteEventInfo & rhs) const;
   bool operator != (const WriteEventInfo &rhs) const {
@@ -7188,8 +7192,9 @@ void swap(CommitTxnRequest &a, CommitTxnRequest &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const CommitTxnRequest& obj);
 
 typedef struct _ReplTblWriteIdStateRequest__isset {
-  _ReplTblWriteIdStateRequest__isset() : partNames(false) {}
+  _ReplTblWriteIdStateRequest__isset() : partNames(false), catName(true) {}
   bool partNames :1;
+  bool catName :1;
 } _ReplTblWriteIdStateRequest__isset;
 
 class ReplTblWriteIdStateRequest : public virtual ::apache::thrift::TBase {
@@ -7197,7 +7202,7 @@ class ReplTblWriteIdStateRequest : public virtual ::apache::thrift::TBase {
 
   ReplTblWriteIdStateRequest(const ReplTblWriteIdStateRequest&);
   ReplTblWriteIdStateRequest& operator=(const ReplTblWriteIdStateRequest&);
-  ReplTblWriteIdStateRequest() noexcept;
+  ReplTblWriteIdStateRequest();
 
   virtual ~ReplTblWriteIdStateRequest() noexcept;
   std::string validWriteIdlist;
@@ -7206,6 +7211,7 @@ class ReplTblWriteIdStateRequest : public virtual ::apache::thrift::TBase {
   std::string dbName;
   std::string tableName;
   std::vector<std::string>  partNames;
+  std::string catName;
 
   _ReplTblWriteIdStateRequest__isset __isset;
 
@@ -7220,6 +7226,8 @@ class ReplTblWriteIdStateRequest : public virtual ::apache::thrift::TBase {
   void __set_tableName(const std::string& val);
 
   void __set_partNames(const std::vector<std::string> & val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const ReplTblWriteIdStateRequest & rhs) const;
   bool operator != (const ReplTblWriteIdStateRequest &rhs) const {
@@ -7393,11 +7401,12 @@ void swap(TxnToWriteId &a, TxnToWriteId &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const TxnToWriteId& obj);
 
 typedef struct _AllocateTableWriteIdsRequest__isset {
-  _AllocateTableWriteIdsRequest__isset() : txnIds(false), replPolicy(false), srcTxnToWriteIdList(false), reallocate(true) {}
+  _AllocateTableWriteIdsRequest__isset() : txnIds(false), replPolicy(false), srcTxnToWriteIdList(false), reallocate(true), catName(true) {}
   bool txnIds :1;
   bool replPolicy :1;
   bool srcTxnToWriteIdList :1;
   bool reallocate :1;
+  bool catName :1;
 } _AllocateTableWriteIdsRequest__isset;
 
 class AllocateTableWriteIdsRequest : public virtual ::apache::thrift::TBase {
@@ -7405,7 +7414,7 @@ class AllocateTableWriteIdsRequest : public virtual ::apache::thrift::TBase {
 
   AllocateTableWriteIdsRequest(const AllocateTableWriteIdsRequest&);
   AllocateTableWriteIdsRequest& operator=(const AllocateTableWriteIdsRequest&);
-  AllocateTableWriteIdsRequest() noexcept;
+  AllocateTableWriteIdsRequest();
 
   virtual ~AllocateTableWriteIdsRequest() noexcept;
   std::string dbName;
@@ -7414,6 +7423,7 @@ class AllocateTableWriteIdsRequest : public virtual ::apache::thrift::TBase {
   std::string replPolicy;
   std::vector<TxnToWriteId>  srcTxnToWriteIdList;
   bool reallocate;
+  std::string catName;
 
   _AllocateTableWriteIdsRequest__isset __isset;
 
@@ -7428,6 +7438,8 @@ class AllocateTableWriteIdsRequest : public virtual ::apache::thrift::TBase {
   void __set_srcTxnToWriteIdList(const std::vector<TxnToWriteId> & val);
 
   void __set_reallocate(const bool val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const AllocateTableWriteIdsRequest & rhs) const;
   bool operator != (const AllocateTableWriteIdsRequest &rhs) const {
@@ -7476,21 +7488,30 @@ void swap(AllocateTableWriteIdsResponse &a, AllocateTableWriteIdsResponse &b) no
 
 std::ostream& operator<<(std::ostream& out, const AllocateTableWriteIdsResponse& obj);
 
+typedef struct _MaxAllocatedTableWriteIdRequest__isset {
+  _MaxAllocatedTableWriteIdRequest__isset() : catName(true) {}
+  bool catName :1;
+} _MaxAllocatedTableWriteIdRequest__isset;
 
 class MaxAllocatedTableWriteIdRequest : public virtual ::apache::thrift::TBase {
  public:
 
   MaxAllocatedTableWriteIdRequest(const MaxAllocatedTableWriteIdRequest&);
   MaxAllocatedTableWriteIdRequest& operator=(const MaxAllocatedTableWriteIdRequest&);
-  MaxAllocatedTableWriteIdRequest() noexcept;
+  MaxAllocatedTableWriteIdRequest();
 
   virtual ~MaxAllocatedTableWriteIdRequest() noexcept;
   std::string dbName;
   std::string tableName;
+  std::string catName;
+
+  _MaxAllocatedTableWriteIdRequest__isset __isset;
 
   void __set_dbName(const std::string& val);
 
   void __set_tableName(const std::string& val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const MaxAllocatedTableWriteIdRequest & rhs) const;
   bool operator != (const MaxAllocatedTableWriteIdRequest &rhs) const {
@@ -7539,24 +7560,33 @@ void swap(MaxAllocatedTableWriteIdResponse &a, MaxAllocatedTableWriteIdResponse 
 
 std::ostream& operator<<(std::ostream& out, const MaxAllocatedTableWriteIdResponse& obj);
 
+typedef struct _SeedTableWriteIdsRequest__isset {
+  _SeedTableWriteIdsRequest__isset() : catName(true) {}
+  bool catName :1;
+} _SeedTableWriteIdsRequest__isset;
 
 class SeedTableWriteIdsRequest : public virtual ::apache::thrift::TBase {
  public:
 
   SeedTableWriteIdsRequest(const SeedTableWriteIdsRequest&);
   SeedTableWriteIdsRequest& operator=(const SeedTableWriteIdsRequest&);
-  SeedTableWriteIdsRequest() noexcept;
+  SeedTableWriteIdsRequest();
 
   virtual ~SeedTableWriteIdsRequest() noexcept;
   std::string dbName;
   std::string tableName;
   int64_t seedWriteId;
+  std::string catName;
+
+  _SeedTableWriteIdsRequest__isset __isset;
 
   void __set_dbName(const std::string& val);
 
   void __set_tableName(const std::string& val);
 
   void __set_seedWriteId(const int64_t val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const SeedTableWriteIdsRequest & rhs) const;
   bool operator != (const SeedTableWriteIdsRequest &rhs) const {
@@ -8200,7 +8230,7 @@ void swap(HeartbeatTxnRangeResponse &a, HeartbeatTxnRangeResponse &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const HeartbeatTxnRangeResponse& obj);
 
 typedef struct _CompactionRequest__isset {
-  _CompactionRequest__isset() : partitionname(false), runas(false), properties(false), initiatorId(false), initiatorVersion(false), poolName(false), numberOfBuckets(false), orderByClause(false) {}
+  _CompactionRequest__isset() : partitionname(false), runas(false), properties(false), initiatorId(false), initiatorVersion(false), poolName(false), numberOfBuckets(false), orderByClause(false), catName(true) {}
   bool partitionname :1;
   bool runas :1;
   bool properties :1;
@@ -8209,6 +8239,7 @@ typedef struct _CompactionRequest__isset {
   bool poolName :1;
   bool numberOfBuckets :1;
   bool orderByClause :1;
+  bool catName :1;
 } _CompactionRequest__isset;
 
 class CompactionRequest : public virtual ::apache::thrift::TBase {
@@ -8216,7 +8247,7 @@ class CompactionRequest : public virtual ::apache::thrift::TBase {
 
   CompactionRequest(const CompactionRequest&);
   CompactionRequest& operator=(const CompactionRequest&);
-  CompactionRequest() noexcept;
+  CompactionRequest();
 
   virtual ~CompactionRequest() noexcept;
   std::string dbname;
@@ -8234,6 +8265,7 @@ class CompactionRequest : public virtual ::apache::thrift::TBase {
   std::string poolName;
   int32_t numberOfBuckets;
   std::string orderByClause;
+  std::string catName;
 
   _CompactionRequest__isset __isset;
 
@@ -8259,6 +8291,8 @@ class CompactionRequest : public virtual ::apache::thrift::TBase {
 
   void __set_orderByClause(const std::string& val);
 
+  void __set_catName(const std::string& val);
+
   bool operator == (const CompactionRequest & rhs) const;
   bool operator != (const CompactionRequest &rhs) const {
     return !(*this == rhs);
@@ -8277,7 +8311,7 @@ void swap(CompactionRequest &a, CompactionRequest &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const CompactionRequest& obj);
 
 typedef struct _CompactionInfoStruct__isset {
-  _CompactionInfoStruct__isset() : partitionname(false), runas(false), properties(false), toomanyaborts(false), state(false), workerId(false), start(false), highestWriteId(false), errorMessage(false), hasoldabort(false), enqueueTime(false), retryRetention(false), poolname(false), numberOfBuckets(false), orderByClause(false) {}
+  _CompactionInfoStruct__isset() : partitionname(false), runas(false), properties(false), toomanyaborts(false), state(false), workerId(false), start(false), highestWriteId(false), errorMessage(false), hasoldabort(false), enqueueTime(false), retryRetention(false), poolname(false), numberOfBuckets(false), orderByClause(false), catName(true) {}
   bool partitionname :1;
   bool runas :1;
   bool properties :1;
@@ -8293,6 +8327,7 @@ typedef struct _CompactionInfoStruct__isset {
   bool poolname :1;
   bool numberOfBuckets :1;
   bool orderByClause :1;
+  bool catName :1;
 } _CompactionInfoStruct__isset;
 
 class CompactionInfoStruct : public virtual ::apache::thrift::TBase {
@@ -8300,7 +8335,7 @@ class CompactionInfoStruct : public virtual ::apache::thrift::TBase {
 
   CompactionInfoStruct(const CompactionInfoStruct&);
   CompactionInfoStruct& operator=(const CompactionInfoStruct&);
-  CompactionInfoStruct() noexcept;
+  CompactionInfoStruct();
 
   virtual ~CompactionInfoStruct() noexcept;
   int64_t id;
@@ -8326,6 +8361,7 @@ class CompactionInfoStruct : public virtual ::apache::thrift::TBase {
   std::string poolname;
   int32_t numberOfBuckets;
   std::string orderByClause;
+  std::string catName;
 
   _CompactionInfoStruct__isset __isset;
 
@@ -8366,6 +8402,8 @@ class CompactionInfoStruct : public virtual ::apache::thrift::TBase {
   void __set_numberOfBuckets(const int32_t val);
 
   void __set_orderByClause(const std::string& val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const CompactionInfoStruct & rhs) const;
   bool operator != (const CompactionInfoStruct &rhs) const {
@@ -8421,8 +8459,9 @@ void swap(OptionalCompactionInfoStruct &a, OptionalCompactionInfoStruct &b) noex
 std::ostream& operator<<(std::ostream& out, const OptionalCompactionInfoStruct& obj);
 
 typedef struct _CompactionMetricsDataStruct__isset {
-  _CompactionMetricsDataStruct__isset() : partitionname(false) {}
+  _CompactionMetricsDataStruct__isset() : partitionname(false), catName(true) {}
   bool partitionname :1;
+  bool catName :1;
 } _CompactionMetricsDataStruct__isset;
 
 class CompactionMetricsDataStruct : public virtual ::apache::thrift::TBase {
@@ -8430,7 +8469,7 @@ class CompactionMetricsDataStruct : public virtual ::apache::thrift::TBase {
 
   CompactionMetricsDataStruct(const CompactionMetricsDataStruct&);
   CompactionMetricsDataStruct& operator=(const CompactionMetricsDataStruct&);
-  CompactionMetricsDataStruct() noexcept;
+  CompactionMetricsDataStruct();
 
   virtual ~CompactionMetricsDataStruct() noexcept;
   std::string dbname;
@@ -8444,6 +8483,7 @@ class CompactionMetricsDataStruct : public virtual ::apache::thrift::TBase {
   int32_t metricvalue;
   int32_t version;
   int32_t threshold;
+  std::string catName;
 
   _CompactionMetricsDataStruct__isset __isset;
 
@@ -8460,6 +8500,8 @@ class CompactionMetricsDataStruct : public virtual ::apache::thrift::TBase {
   void __set_version(const int32_t val);
 
   void __set_threshold(const int32_t val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const CompactionMetricsDataStruct & rhs) const;
   bool operator != (const CompactionMetricsDataStruct &rhs) const {
@@ -8515,8 +8557,9 @@ void swap(CompactionMetricsDataResponse &a, CompactionMetricsDataResponse &b) no
 std::ostream& operator<<(std::ostream& out, const CompactionMetricsDataResponse& obj);
 
 typedef struct _CompactionMetricsDataRequest__isset {
-  _CompactionMetricsDataRequest__isset() : partitionName(false) {}
+  _CompactionMetricsDataRequest__isset() : partitionName(false), catName(true) {}
   bool partitionName :1;
+  bool catName :1;
 } _CompactionMetricsDataRequest__isset;
 
 class CompactionMetricsDataRequest : public virtual ::apache::thrift::TBase {
@@ -8524,7 +8567,7 @@ class CompactionMetricsDataRequest : public virtual ::apache::thrift::TBase {
 
   CompactionMetricsDataRequest(const CompactionMetricsDataRequest&);
   CompactionMetricsDataRequest& operator=(const CompactionMetricsDataRequest&);
-  CompactionMetricsDataRequest() noexcept;
+  CompactionMetricsDataRequest();
 
   virtual ~CompactionMetricsDataRequest() noexcept;
   std::string dbName;
@@ -8535,6 +8578,7 @@ class CompactionMetricsDataRequest : public virtual ::apache::thrift::TBase {
    * @see CompactionMetricsMetricType
    */
   CompactionMetricsMetricType::type type;
+  std::string catName;
 
   _CompactionMetricsDataRequest__isset __isset;
 
@@ -8545,6 +8589,8 @@ class CompactionMetricsDataRequest : public virtual ::apache::thrift::TBase {
   void __set_partitionName(const std::string& val);
 
   void __set_type(const CompactionMetricsMetricType::type val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const CompactionMetricsDataRequest & rhs) const;
   bool operator != (const CompactionMetricsDataRequest &rhs) const {
@@ -8609,7 +8655,7 @@ void swap(CompactionResponse &a, CompactionResponse &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const CompactionResponse& obj);
 
 typedef struct _ShowCompactRequest__isset {
-  _ShowCompactRequest__isset() : id(false), poolName(false), dbName(false), tbName(false), partName(false), type(false), state(false), limit(false), order(false) {}
+  _ShowCompactRequest__isset() : id(false), poolName(false), dbName(false), tbName(false), partName(false), type(false), state(false), limit(false), order(false), catName(false) {}
   bool id :1;
   bool poolName :1;
   bool dbName :1;
@@ -8619,6 +8665,7 @@ typedef struct _ShowCompactRequest__isset {
   bool state :1;
   bool limit :1;
   bool order :1;
+  bool catName :1;
 } _ShowCompactRequest__isset;
 
 class ShowCompactRequest : public virtual ::apache::thrift::TBase {
@@ -8642,6 +8689,7 @@ class ShowCompactRequest : public virtual ::apache::thrift::TBase {
   std::string state;
   int64_t limit;
   std::string order;
+  std::string catName;
 
   _ShowCompactRequest__isset __isset;
 
@@ -8663,6 +8711,8 @@ class ShowCompactRequest : public virtual ::apache::thrift::TBase {
 
   void __set_order(const std::string& val);
 
+  void __set_catName(const std::string& val);
+
   bool operator == (const ShowCompactRequest & rhs) const;
   bool operator != (const ShowCompactRequest &rhs) const {
     return !(*this == rhs);
@@ -8681,7 +8731,7 @@ void swap(ShowCompactRequest &a, ShowCompactRequest &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const ShowCompactRequest& obj);
 
 typedef struct _ShowCompactResponseElement__isset {
-  _ShowCompactResponseElement__isset() : partitionname(false), workerid(false), start(false), runAs(false), hightestTxnId(false), metaInfo(false), endTime(false), hadoopJobId(true), id(false), errorMessage(false), enqueueTime(false), workerVersion(false), initiatorId(false), initiatorVersion(false), cleanerStart(false), poolName(false), nextTxnId(false), txnId(false), commitTime(false), hightestWriteId(false) {}
+  _ShowCompactResponseElement__isset() : partitionname(false), workerid(false), start(false), runAs(false), hightestTxnId(false), metaInfo(false), endTime(false), hadoopJobId(true), id(false), errorMessage(false), enqueueTime(false), workerVersion(false), initiatorId(false), initiatorVersion(false), cleanerStart(false), poolName(false), nextTxnId(false), txnId(false), commitTime(false), hightestWriteId(false), catName(true) {}
   bool partitionname :1;
   bool workerid :1;
   bool start :1;
@@ -8702,6 +8752,7 @@ typedef struct _ShowCompactResponseElement__isset {
   bool txnId :1;
   bool commitTime :1;
   bool hightestWriteId :1;
+  bool catName :1;
 } _ShowCompactResponseElement__isset;
 
 class ShowCompactResponseElement : public virtual ::apache::thrift::TBase {
@@ -8740,6 +8791,7 @@ class ShowCompactResponseElement : public virtual ::apache::thrift::TBase {
   int64_t txnId;
   int64_t commitTime;
   int64_t hightestWriteId;
+  std::string catName;
 
   _ShowCompactResponseElement__isset __isset;
 
@@ -8790,6 +8842,8 @@ class ShowCompactResponseElement : public virtual ::apache::thrift::TBase {
   void __set_commitTime(const int64_t val);
 
   void __set_hightestWriteId(const int64_t val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const ShowCompactResponseElement & rhs) const;
   bool operator != (const ShowCompactResponseElement &rhs) const {
@@ -8955,9 +9009,10 @@ void swap(AbortCompactResponse &a, AbortCompactResponse &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const AbortCompactResponse& obj);
 
 typedef struct _GetLatestCommittedCompactionInfoRequest__isset {
-  _GetLatestCommittedCompactionInfoRequest__isset() : partitionnames(false), lastCompactionId(false) {}
+  _GetLatestCommittedCompactionInfoRequest__isset() : partitionnames(false), lastCompactionId(false), catName(true) {}
   bool partitionnames :1;
   bool lastCompactionId :1;
+  bool catName :1;
 } _GetLatestCommittedCompactionInfoRequest__isset;
 
 class GetLatestCommittedCompactionInfoRequest : public virtual ::apache::thrift::TBase {
@@ -8965,13 +9020,14 @@ class GetLatestCommittedCompactionInfoRequest : public virtual ::apache::thrift:
 
   GetLatestCommittedCompactionInfoRequest(const GetLatestCommittedCompactionInfoRequest&);
   GetLatestCommittedCompactionInfoRequest& operator=(const GetLatestCommittedCompactionInfoRequest&);
-  GetLatestCommittedCompactionInfoRequest() noexcept;
+  GetLatestCommittedCompactionInfoRequest();
 
   virtual ~GetLatestCommittedCompactionInfoRequest() noexcept;
   std::string dbname;
   std::string tablename;
   std::vector<std::string>  partitionnames;
   int64_t lastCompactionId;
+  std::string catName;
 
   _GetLatestCommittedCompactionInfoRequest__isset __isset;
 
@@ -8982,6 +9038,8 @@ class GetLatestCommittedCompactionInfoRequest : public virtual ::apache::thrift:
   void __set_partitionnames(const std::vector<std::string> & val);
 
   void __set_lastCompactionId(const int64_t val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const GetLatestCommittedCompactionInfoRequest & rhs) const;
   bool operator != (const GetLatestCommittedCompactionInfoRequest &rhs) const {
@@ -9075,8 +9133,9 @@ void swap(FindNextCompactRequest &a, FindNextCompactRequest &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const FindNextCompactRequest& obj);
 
 typedef struct _AddDynamicPartitions__isset {
-  _AddDynamicPartitions__isset() : operationType(true) {}
+  _AddDynamicPartitions__isset() : operationType(true), catName(true) {}
   bool operationType :1;
+  bool catName :1;
 } _AddDynamicPartitions__isset;
 
 class AddDynamicPartitions : public virtual ::apache::thrift::TBase {
@@ -9084,7 +9143,7 @@ class AddDynamicPartitions : public virtual ::apache::thrift::TBase {
 
   AddDynamicPartitions(const AddDynamicPartitions&);
   AddDynamicPartitions& operator=(const AddDynamicPartitions&);
-  AddDynamicPartitions() noexcept;
+  AddDynamicPartitions();
 
   virtual ~AddDynamicPartitions() noexcept;
   int64_t txnid;
@@ -9097,6 +9156,7 @@ class AddDynamicPartitions : public virtual ::apache::thrift::TBase {
    * @see DataOperationType
    */
   DataOperationType::type operationType;
+  std::string catName;
 
   _AddDynamicPartitions__isset __isset;
 
@@ -9111,6 +9171,8 @@ class AddDynamicPartitions : public virtual ::apache::thrift::TBase {
   void __set_partitionnames(const std::vector<std::string> & val);
 
   void __set_operationType(const DataOperationType::type val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const AddDynamicPartitions & rhs) const;
   bool operator != (const AddDynamicPartitions &rhs) const {
@@ -9641,8 +9703,9 @@ void swap(FireEventResponse &a, FireEventResponse &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const FireEventResponse& obj);
 
 typedef struct _WriteNotificationLogRequest__isset {
-  _WriteNotificationLogRequest__isset() : partitionVals(false) {}
+  _WriteNotificationLogRequest__isset() : partitionVals(false), cat(true) {}
   bool partitionVals :1;
+  bool cat :1;
 } _WriteNotificationLogRequest__isset;
 
 class WriteNotificationLogRequest : public virtual ::apache::thrift::TBase {
@@ -9650,7 +9713,7 @@ class WriteNotificationLogRequest : public virtual ::apache::thrift::TBase {
 
   WriteNotificationLogRequest(const WriteNotificationLogRequest&);
   WriteNotificationLogRequest& operator=(const WriteNotificationLogRequest&);
-  WriteNotificationLogRequest() noexcept;
+  WriteNotificationLogRequest();
 
   virtual ~WriteNotificationLogRequest() noexcept;
   int64_t txnId;
@@ -9659,6 +9722,7 @@ class WriteNotificationLogRequest : public virtual ::apache::thrift::TBase {
   std::string table;
   InsertEventRequestData fileInfo;
   std::vector<std::string>  partitionVals;
+  std::string cat;
 
   _WriteNotificationLogRequest__isset __isset;
 
@@ -9673,6 +9737,8 @@ class WriteNotificationLogRequest : public virtual ::apache::thrift::TBase {
   void __set_fileInfo(const InsertEventRequestData& val);
 
   void __set_partitionVals(const std::vector<std::string> & val);
+
+  void __set_cat(const std::string& val);
 
   bool operator == (const WriteNotificationLogRequest & rhs) const;
   bool operator != (const WriteNotificationLogRequest &rhs) const {
@@ -15498,9 +15564,10 @@ void swap(Package &a, Package &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const Package& obj);
 
 typedef struct _GetAllWriteEventInfoRequest__isset {
-  _GetAllWriteEventInfoRequest__isset() : dbName(false), tableName(false) {}
+  _GetAllWriteEventInfoRequest__isset() : dbName(false), tableName(false), catName(false) {}
   bool dbName :1;
   bool tableName :1;
+  bool catName :1;
 } _GetAllWriteEventInfoRequest__isset;
 
 class GetAllWriteEventInfoRequest : public virtual ::apache::thrift::TBase {
@@ -15514,6 +15581,7 @@ class GetAllWriteEventInfoRequest : public virtual ::apache::thrift::TBase {
   int64_t txnId;
   std::string dbName;
   std::string tableName;
+  std::string catName;
 
   _GetAllWriteEventInfoRequest__isset __isset;
 
@@ -15522,6 +15590,8 @@ class GetAllWriteEventInfoRequest : public virtual ::apache::thrift::TBase {
   void __set_dbName(const std::string& val);
 
   void __set_tableName(const std::string& val);
+
+  void __set_catName(const std::string& val);
 
   bool operator == (const GetAllWriteEventInfoRequest & rhs) const;
   bool operator != (const GetAllWriteEventInfoRequest &rhs) const {

@@ -104,8 +104,21 @@ public interface HiveTxnManager {
   * @param partNames List of partitions being written.
   * @throws LockException in case of failure.
   */
+ @Deprecated
   void replTableWriteIdState(String validWriteIdList, String dbName, String tableName, List<String> partNames)
           throws LockException;
+
+ /**
+  * Replicate Table Write Ids state to mark aborted write ids and writeid high water mark.
+  * @param validWriteIdList Snapshot of writeid list when the table/partition is dumped.
+  * @param catName Catalog name
+  * @param dbName Database name
+  * @param tableName Table which is written.
+  * @param partNames List of partitions being written.
+  * @throws LockException in case of failure.
+  */
+ void replTableWriteIdState(String validWriteIdList, String catName, String dbName, String tableName, List<String> partNames)
+     throws LockException;
 
   /**
    * Returns the transaction coordinator managed by this transaction manager.
@@ -334,9 +347,19 @@ public interface HiveTxnManager {
  void setTableWriteId(String dbName, String tableName, long writeId) throws LockException;
 
  /**
+  * Catalog aware version of {@link #setTableWriteId(String, String, long)}.
+  */
+ void setTableWriteId(String catName, String dbName, String tableName, long writeId) throws LockException;
+
+ /**
    * if {@code isTxnOpen()}, returns the table write ID associated with current active transaction.
    */
   long getTableWriteId(String dbName, String tableName) throws LockException;
+
+  /**
+   * Catalog aware version of {@link #getTableWriteId(String, String)}.
+   */
+  long getTableWriteId(String catName, String dbName, String tableName) throws LockException;
 
  /**
   * if {@code isTxnOpen()}, returns the already allocated table write ID of the table with
@@ -348,6 +371,11 @@ public interface HiveTxnManager {
   * @throws LockException
   */
  long getAllocatedTableWriteId(String dbName, String tableName) throws LockException;
+
+ /**
+  * Catalog aware version of {@link #getAllocatedTableWriteId(String, String)}.
+  */
+ long getAllocatedTableWriteId(String catName, String dbName, String tableName) throws LockException;
 
  /**
    * Allocates write id for each transaction in the list.

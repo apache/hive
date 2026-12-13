@@ -122,6 +122,11 @@ class CompactionInfoStruct
             'isRequired' => false,
             'type' => TType::STRING,
         ],
+        20 => [
+            'var' => 'catName',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?int $id = null;
@@ -143,6 +148,7 @@ class CompactionInfoStruct
     public ?string $poolname = null;
     public ?int $numberOfBuckets = null;
     public ?string $orderByClause = null;
+    public ?string $catName = "hive";
 
     public function __construct(?array $vals = null)
     {
@@ -203,6 +209,9 @@ class CompactionInfoStruct
             }
             if (isset($vals['orderByClause'])) {
                 $this->orderByClause = (string)$vals['orderByClause'];
+            }
+            if (isset($vals['catName'])) {
+                $this->catName = (string)$vals['catName'];
             }
         }
     }
@@ -360,6 +369,13 @@ class CompactionInfoStruct
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 20:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catName);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -473,6 +489,11 @@ class CompactionInfoStruct
             if ($this->orderByClause !== null) {
                 $xfer += $output->writeFieldBegin('orderByClause', TType::STRING, 19);
                 $xfer += $output->writeString($this->orderByClause);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catName !== null) {
+                $xfer += $output->writeFieldBegin('catName', TType::STRING, 20);
+                $xfer += $output->writeString($this->catName);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

@@ -1163,6 +1163,9 @@
       <field name="writeId">
         <column name="WNL_WRITEID" jdbc-type="BIGINT" allows-null="false"/>
       </field>
+      <field name="catalog">
+        <column name="WNL_CATALOG" length="128" jdbc-type="VARCHAR" allows-null="false"/>
+      </field>
       <field name="database">
         <column name="WNL_DATABASE" length="128" jdbc-type="VARCHAR" allows-null="false"/>
       </field>

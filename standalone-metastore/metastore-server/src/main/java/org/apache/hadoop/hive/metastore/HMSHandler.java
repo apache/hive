@@ -4202,7 +4202,8 @@ public Package find_package(GetPackageRequest request) throws MetaException, NoS
     try {
       authorizeProxyPrivilege();
       List<WriteEventInfo> writeEventInfoList =
-          getMS().getAllWriteEventInfo(request.getTxnId(), request.getDbName(), request.getTableName());
+          getMS().getAllWriteEventInfo(request.getTxnId(), request.getCatName(),
+              request.getDbName(), request.getTableName());
       return writeEventInfoList == null ? Collections.emptyList() : writeEventInfoList;
     } catch (Exception e) {
       LOG.error("Caught exception", e);

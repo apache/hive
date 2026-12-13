@@ -197,7 +197,7 @@ public class Initiator extends MetaStoreCompactorThread {
   protected String resolveUserToRunAs(Map<String, String> cache, Table t, Partition p)
       throws IOException, InterruptedException {
     //Figure out who we should run the file operations as
-    String fullTableName = TxnUtils.getFullTableName(t.getDbName(), t.getTableName());
+    String fullTableName = TxnUtils.getFullTableName(t.getCatName(), t.getDbName(), t.getTableName());
     StorageDescriptor sd = CompactorUtil.resolveStorageDescriptor(t, p);
 
     String user = cache.get(fullTableName);
@@ -285,10 +285,10 @@ public class Initiator extends MetaStoreCompactorThread {
   @VisibleForTesting
   protected Partition resolvePartition(CompactionInfo ci) throws Exception {
     Table table = metadataCache.computeIfAbsent(ci.getFullTableName(), () ->
-        CompactorUtil.resolveTable(conf, ci.dbname, ci.tableName));
+        CompactorUtil.resolveTable(conf, ci.catName, ci.dbname, ci.tableName));
 
     if (!MetaStoreUtils.isIcebergTable(table.getParameters())) {
-      return CompactorUtil.resolvePartition(conf, null, ci.dbname, ci.tableName, ci.partName,
+      return CompactorUtil.resolvePartition(conf, null, ci.catName, ci.dbname, ci.tableName, ci.partName,
           CompactorUtil.METADATA_FETCH_MODE.LOCAL);
     } else {
       if (ci.partName == null) {

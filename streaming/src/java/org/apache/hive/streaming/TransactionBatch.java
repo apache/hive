@@ -209,7 +209,7 @@ public class TransactionBatch extends AbstractStreamingTransaction {
   }
 
   private List<TxnToWriteId> allocateWriteIdsImpl(final List<Long> txnIds) throws TException {
-    return conn.getMSC().allocateTableWriteIdsBatch(txnIds, conn.getDatabase(),
+    return conn.getMSC().allocateTableWriteIdsBatch(txnIds, conn.getCatalog(), conn.getDatabase(),
         conn.getTable().getTableName());
   }
 
@@ -283,7 +283,7 @@ public class TransactionBatch extends AbstractStreamingTransaction {
         }
         if (!partNames.isEmpty()) {
           conn.getMSC().addDynamicPartitions(txnToWriteId.getTxnId(),
-              txnToWriteId.getWriteId(), conn.getDatabase(),
+              txnToWriteId.getWriteId(), conn.getCatalog(), conn.getDatabase(),
               conn.getTable().getTableName(), partNames,
               DataOperationType.INSERT);
         }

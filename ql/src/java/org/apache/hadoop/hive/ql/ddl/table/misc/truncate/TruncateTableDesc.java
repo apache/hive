@@ -82,6 +82,11 @@ public class TruncateTableDesc implements DDLDescWithWriteId, Serializable {
     return tableName.getNotEmptyDbTable();
   }
 
+  @Override
+  public String getCatalogName() {
+    return tableName.getCat();
+  }
+
   @Explain(displayName = "partition spec", explainLevels = { Level.USER, Level.DEFAULT, Level.EXTENDED })
   public Map<String, String> getPartSpec() {
     return partSpec;

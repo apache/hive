@@ -23,6 +23,7 @@ import org.apache.hadoop.hive.common.ValidReadTxnList;
 import org.apache.hadoop.hive.common.ValidReaderWriteIdList;
 import org.apache.hadoop.hive.common.ValidTxnList;
 import org.apache.hadoop.hive.common.ValidTxnWriteIdList;
+import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.GetOpenTxnsResponse;
 import org.apache.hadoop.hive.metastore.api.TableValidWriteIds;
 
@@ -136,6 +137,36 @@ public class TxnCommonUtils {
                                         tableWriteIds.getMinOpenWriteId());
     } else {
       return new ValidReaderWriteIdList(fullTableName, exceptions, abortedBits, highWater);
+    }
+  }
+
+  /**
+   * Builds the table name used as the key of valid write id lists. Tables in the default catalog keep
+   * the &lt;db_name&gt;.&lt;table_name&gt; format, so that clients which are not catalog aware keep working,
+   * tables in any other catalog use &lt;cat_name&gt;.&lt;db_name&gt;.&lt;table_name&gt;.
+   */
+  public static String getFullTableName(String catName, String dbName, String tableName) {
+    String dbTable = dbName.toLowerCase() + "." + tableName.toLowerCase();
+    if (catName == null || Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(catName)) {
+      return dbTable;
+    }
+    return catName.toLowerCase() + "." + dbTable;
+  }
+
+  /**
+   * Inverse of {@link #getFullTableName(String, String, String)}.
+   * @return a 3 element array of catalog, database and table name
+   */
+  public static String[] getCatDbTableName(String fullTableName) {
+    String[] names = fullTableName.split("\\.");
+    switch (names.length) {
+      case 2:
+        return new String[] {Warehouse.DEFAULT_CATALOG_NAME, names[0], names[1]};
+      case 3:
+        return names;
+      default:
+        throw new IllegalArgumentException("Invalid full table name " + fullTableName +
+            ", expected [<cat_name>.]<db_name>.<table_name>");
     }
   }
 }

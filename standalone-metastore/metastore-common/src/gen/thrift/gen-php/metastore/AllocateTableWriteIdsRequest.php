@@ -65,6 +65,11 @@ class AllocateTableWriteIdsRequest
             'isRequired' => false,
             'type' => TType::BOOL,
         ],
+        7 => [
+            'var' => 'catName',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?string $dbName = null;
@@ -79,6 +84,7 @@ class AllocateTableWriteIdsRequest
      */
     public ?array $srcTxnToWriteIdList = null;
     public ?bool $reallocate = false;
+    public ?string $catName = "hive";
 
     public function __construct(?array $vals = null)
     {
@@ -100,6 +106,9 @@ class AllocateTableWriteIdsRequest
             }
             if (isset($vals['reallocate'])) {
                 $this->reallocate = (bool)$vals['reallocate'];
+            }
+            if (isset($vals['catName'])) {
+                $this->catName = (string)$vals['catName'];
             }
         }
     }
@@ -185,6 +194,13 @@ class AllocateTableWriteIdsRequest
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 7:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catName);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -247,6 +263,11 @@ class AllocateTableWriteIdsRequest
             if ($this->reallocate !== null) {
                 $xfer += $output->writeFieldBegin('reallocate', TType::BOOL, 6);
                 $xfer += $output->writeBool($this->reallocate);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catName !== null) {
+                $xfer += $output->writeFieldBegin('catName', TType::STRING, 7);
+                $xfer += $output->writeString($this->catName);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

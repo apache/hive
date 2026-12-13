@@ -147,6 +147,11 @@ class ShowCompactResponseElement
             'isRequired' => false,
             'type' => TType::I64,
         ],
+        25 => [
+            'var' => 'catName',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?string $dbname = null;
@@ -173,6 +178,7 @@ class ShowCompactResponseElement
     public ?int $txnId = null;
     public ?int $commitTime = null;
     public ?int $hightestWriteId = null;
+    public ?string $catName = "hive";
 
     public function __construct(?array $vals = null)
     {
@@ -248,6 +254,9 @@ class ShowCompactResponseElement
             }
             if (isset($vals['hightestWriteId'])) {
                 $this->hightestWriteId = (int)$vals['hightestWriteId'];
+            }
+            if (isset($vals['catName'])) {
+                $this->catName = (string)$vals['catName'];
             }
         }
     }
@@ -440,6 +449,13 @@ class ShowCompactResponseElement
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 25:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catName);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -578,6 +594,11 @@ class ShowCompactResponseElement
             if ($this->hightestWriteId !== null) {
                 $xfer += $output->writeFieldBegin('hightestWriteId', TType::I64, 24);
                 $xfer += $output->writeI64($this->hightestWriteId);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catName !== null) {
+                $xfer += $output->writeFieldBegin('catName', TType::STRING, 25);
+                $xfer += $output->writeString($this->catName);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

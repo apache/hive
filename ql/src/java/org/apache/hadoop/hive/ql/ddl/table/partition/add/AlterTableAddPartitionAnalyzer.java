@@ -89,7 +89,7 @@ public class AlterTableAddPartitionAnalyzer extends AbstractAddPartitionAnalyzer
           // so that we only allocate a writeId if actually adding data (vs. adding a partition w/o data)
           queryState.getValidTxnList();
           try {
-            writeId = getTxnMgr().getTableWriteId(table.getDbName(), table.getTableName());
+            writeId = getTxnMgr().getTableWriteId(table.getCatName(), table.getDbName(), table.getTableName());
           } catch (LockException ex) {
             throw new SemanticException("Failed to allocate the write id", ex);
           }

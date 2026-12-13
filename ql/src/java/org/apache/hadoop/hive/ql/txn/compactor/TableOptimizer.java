@@ -46,7 +46,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.apache.hadoop.hive.metastore.HMSHandler.getMSForConf;
-import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.getDefaultCatalog;
 
 public abstract class TableOptimizer {
   private static final String CLASS_NAME = TableOptimizer.class.getName();
@@ -68,14 +67,15 @@ public abstract class TableOptimizer {
   protected boolean isEligibleForCompaction(CompactionInfo ci, ShowCompactResponse currentCompactions,
       Set<String> skipDBs, Set<String> skipTables) {
     try {
-      if (skipDBs.contains(ci.dbname)) {
-        LOG.info("Skipping {}::{}, skipDBs::size:{}", ci.dbname, ci.tableName, skipDBs.size());
+      String qualifiedDbName = MetaStoreUtils.prependCatalogToDbName(ci.catName, ci.dbname, conf);
+      if (skipDBs.contains(qualifiedDbName)) {
+        LOG.info("Skipping {}::{}, skipDBs::size:{}", qualifiedDbName, ci.tableName, skipDBs.size());
         return false;
       } else {
-        if (replIsCompactionDisabledForDatabase(ci.dbname)) {
-          skipDBs.add(ci.dbname);
+        if (replIsCompactionDisabledForDatabase(ci.catName, ci.dbname)) {
+          skipDBs.add(qualifiedDbName);
           LOG.info("Skipping {} as compaction is disabled due to repl; skipDBs::size:{}",
-              ci.dbname, skipDBs.size());
+              qualifiedDbName, skipDBs.size());
           return false;
         }
       }
@@ -96,7 +96,7 @@ public abstract class TableOptimizer {
       }
 
       Table t = metadataCache.computeIfAbsent(qualifiedTableName, () -> 
-          CompactorUtil.resolveTable(conf, ci.dbname, ci.tableName));
+          CompactorUtil.resolveTable(conf, ci.catName, ci.dbname, ci.tableName));
       if (t == null) {
         LOG.info("Can't find table {}, assuming it's a temp table or has been dropped and moving on.",
             qualifiedTableName);
@@ -108,11 +108,13 @@ public abstract class TableOptimizer {
         return false;
       }
 
-      Map<String, String> dbParams = metadataCache.computeIfAbsent(ci.dbname, () -> resolveDatabase(ci)).getParameters();
+      Map<String, String> dbParams = metadataCache.computeIfAbsent(qualifiedDbName, () -> resolveDatabase(ci))
+          .getParameters();
       if (MetaStoreUtils.isNoAutoCompactSet(dbParams, t.getParameters())) {
         if (Boolean.parseBoolean(MetaStoreUtils.getNoAutoCompact(dbParams))) {
-          skipDBs.add(ci.dbname);
-          LOG.info("DB {} marked {}=true so we will not compact it.", hive_metastoreConstants.NO_AUTO_COMPACT, ci.dbname);
+          skipDBs.add(qualifiedDbName);
+          LOG.info("DB {} marked {}=true so we will not compact it.", hive_metastoreConstants.NO_AUTO_COMPACT,
+              qualifiedDbName);
         } else {
           skipTables.add(qualifiedTableName);
           LOG.info("Table {} marked {}=true so we will not compact it.", hive_metastoreConstants.NO_AUTO_COMPACT,
@@ -142,9 +144,9 @@ public abstract class TableOptimizer {
     return isCompactDisabled;
   }
 
-  private boolean replIsCompactionDisabledForDatabase(String dbName) throws TException {
+  private boolean replIsCompactionDisabledForDatabase(String catName, String dbName) throws TException {
     try {
-      Database database = getMSForConf(conf).getDatabase(getDefaultCatalog(conf), dbName);
+      Database database = getMSForConf(conf).getDatabase(catName, dbName);
       // Compaction is disabled until after first successful incremental load. Check HIVE-21197 for more detail.
       boolean isReplCompactDisabled = ReplUtils.isFirstIncPending(database.getParameters());
       if (isReplCompactDisabled) {
@@ -169,7 +171,8 @@ public abstract class TableOptimizer {
     //requests are skipped by the worker, and only cleaner will pick them up, so we should allow to schedule a 'normal'
     //compaction for partitions of those tables which has special (DP abort) entry with undefined partition name.
     List<ShowCompactResponseElement> filteredElements = compactions.getCompacts().stream()
-        .filter(e -> e.getDbname().equals(ci.dbname)
+        .filter(e -> e.getCatName().equalsIgnoreCase(ci.catName)
+            && e.getDbname().equals(ci.dbname)
             && e.getTablename().equals(ci.tableName)
             && (e.getPartitionname() == null && ci.partName == null ||
             (Objects.equals(e.getPartitionname(),ci.partName))))
@@ -215,6 +218,6 @@ public abstract class TableOptimizer {
   }
 
   protected Database resolveDatabase(CompactionInfo ci) throws MetaException, NoSuchObjectException {
-    return CompactorUtil.resolveDatabase(conf, ci.dbname);
+    return CompactorUtil.resolveDatabase(conf, ci.catName, ci.dbname);
   }
 }

@@ -3992,6 +3992,7 @@ class WriteEventInfo
   PARTITION_FIELD_ID = 5
   TABLEOBJ_FIELD_ID = 6
   PARTITIONOBJ_FIELD_ID = 7
+  CATALOG_FIELD_ID = 8
 
   FIELDS = {
     WRITEID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'writeId'},
@@ -4000,7 +4001,8 @@ class WriteEventInfo
     FILES_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'files'},
     PARTITION_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'partition', :optional => true},
     TABLEOBJ_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tableObj', :optional => true},
-    PARTITIONOBJ_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'partitionObj', :optional => true}
+    PARTITIONOBJ_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'partitionObj', :optional => true},
+    CATALOG_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catalog', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4107,6 +4109,7 @@ class ReplTblWriteIdStateRequest
   DBNAME_FIELD_ID = 4
   TABLENAME_FIELD_ID = 5
   PARTNAMES_FIELD_ID = 6
+  CATNAME_FIELD_ID = 7
 
   FIELDS = {
     VALIDWRITEIDLIST_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'validWriteIdlist'},
@@ -4114,7 +4117,8 @@ class ReplTblWriteIdStateRequest
     HOSTNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'hostName'},
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbName'},
     TABLENAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tableName'},
-    PARTNAMES_FIELD_ID => {:type => ::Thrift::Types::LIST, :name => 'partNames', :element => {:type => ::Thrift::Types::STRING}, :optional => true}
+    PARTNAMES_FIELD_ID => {:type => ::Thrift::Types::LIST, :name => 'partNames', :element => {:type => ::Thrift::Types::STRING}, :optional => true},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4224,6 +4228,7 @@ class AllocateTableWriteIdsRequest
   REPLPOLICY_FIELD_ID = 4
   SRCTXNTOWRITEIDLIST_FIELD_ID = 5
   REALLOCATE_FIELD_ID = 6
+  CATNAME_FIELD_ID = 7
 
   FIELDS = {
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbName'},
@@ -4231,7 +4236,8 @@ class AllocateTableWriteIdsRequest
     TXNIDS_FIELD_ID => {:type => ::Thrift::Types::LIST, :name => 'txnIds', :element => {:type => ::Thrift::Types::I64}, :optional => true},
     REPLPOLICY_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'replPolicy', :optional => true},
     SRCTXNTOWRITEIDLIST_FIELD_ID => {:type => ::Thrift::Types::LIST, :name => 'srcTxnToWriteIdList', :element => {:type => ::Thrift::Types::STRUCT, :class => ::TxnToWriteId}, :optional => true},
-    REALLOCATE_FIELD_ID => {:type => ::Thrift::Types::BOOL, :name => 'reallocate', :default => false, :optional => true}
+    REALLOCATE_FIELD_ID => {:type => ::Thrift::Types::BOOL, :name => 'reallocate', :default => false, :optional => true},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4265,10 +4271,12 @@ class MaxAllocatedTableWriteIdRequest
   include ::Thrift::Struct, ::Thrift::Struct_Union
   DBNAME_FIELD_ID = 1
   TABLENAME_FIELD_ID = 2
+  CATNAME_FIELD_ID = 3
 
   FIELDS = {
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbName'},
-    TABLENAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tableName'}
+    TABLENAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tableName'},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4303,11 +4311,13 @@ class SeedTableWriteIdsRequest
   DBNAME_FIELD_ID = 1
   TABLENAME_FIELD_ID = 2
   SEEDWRITEID_FIELD_ID = 3
+  CATNAME_FIELD_ID = 4
 
   FIELDS = {
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbName'},
     TABLENAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tableName'},
-    SEEDWRITEID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'seedWriteId'}
+    SEEDWRITEID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'seedWriteId'},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4679,6 +4689,7 @@ class CompactionRequest
   POOLNAME_FIELD_ID = 9
   NUMBEROFBUCKETS_FIELD_ID = 10
   ORDERBYCLAUSE_FIELD_ID = 11
+  CATNAME_FIELD_ID = 12
 
   FIELDS = {
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbname'},
@@ -4691,7 +4702,8 @@ class CompactionRequest
     INITIATORVERSION_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'initiatorVersion', :optional => true},
     POOLNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'poolName', :optional => true},
     NUMBEROFBUCKETS_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'numberOfBuckets', :optional => true},
-    ORDERBYCLAUSE_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'orderByClause', :optional => true}
+    ORDERBYCLAUSE_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'orderByClause', :optional => true},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4729,6 +4741,7 @@ class CompactionInfoStruct
   POOLNAME_FIELD_ID = 17
   NUMBEROFBUCKETS_FIELD_ID = 18
   ORDERBYCLAUSE_FIELD_ID = 19
+  CATNAME_FIELD_ID = 20
 
   FIELDS = {
     ID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'id'},
@@ -4749,7 +4762,8 @@ class CompactionInfoStruct
     RETRYRETENTION_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'retryRetention', :optional => true},
     POOLNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'poolname', :optional => true},
     NUMBEROFBUCKETS_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'numberOfBuckets', :optional => true},
-    ORDERBYCLAUSE_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'orderByClause', :optional => true}
+    ORDERBYCLAUSE_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'orderByClause', :optional => true},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4792,6 +4806,7 @@ class CompactionMetricsDataStruct
   METRICVALUE_FIELD_ID = 5
   VERSION_FIELD_ID = 6
   THRESHOLD_FIELD_ID = 7
+  CATNAME_FIELD_ID = 8
 
   FIELDS = {
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbname'},
@@ -4800,7 +4815,8 @@ class CompactionMetricsDataStruct
     TYPE_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'type', :enum_class => ::CompactionMetricsMetricType},
     METRICVALUE_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'metricvalue'},
     VERSION_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'version'},
-    THRESHOLD_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'threshold'}
+    THRESHOLD_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'threshold'},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4842,12 +4858,14 @@ class CompactionMetricsDataRequest
   TBLNAME_FIELD_ID = 2
   PARTITIONNAME_FIELD_ID = 3
   TYPE_FIELD_ID = 4
+  CATNAME_FIELD_ID = 5
 
   FIELDS = {
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbName'},
     TBLNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tblName'},
     PARTITIONNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'partitionName', :optional => true},
-    TYPE_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'type', :enum_class => ::CompactionMetricsMetricType}
+    TYPE_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'type', :enum_class => ::CompactionMetricsMetricType},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4900,6 +4918,7 @@ class ShowCompactRequest
   STATE_FIELD_ID = 7
   LIMIT_FIELD_ID = 8
   ORDER_FIELD_ID = 9
+  CATNAME_FIELD_ID = 10
 
   FIELDS = {
     ID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'id', :optional => true},
@@ -4910,7 +4929,8 @@ class ShowCompactRequest
     TYPE_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'type', :optional => true, :enum_class => ::CompactionType},
     STATE_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'state', :optional => true},
     LIMIT_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'limit', :optional => true},
-    ORDER_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'order', :optional => true}
+    ORDER_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'order', :optional => true},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -4950,6 +4970,7 @@ class ShowCompactResponseElement
   TXNID_FIELD_ID = 22
   COMMITTIME_FIELD_ID = 23
   HIGHTESTWRITEID_FIELD_ID = 24
+  CATNAME_FIELD_ID = 25
 
   FIELDS = {
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbname'},
@@ -4975,7 +4996,8 @@ class ShowCompactResponseElement
     NEXTTXNID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'nextTxnId', :optional => true},
     TXNID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'txnId', :optional => true},
     COMMITTIME_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'commitTime', :optional => true},
-    HIGHTESTWRITEID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'hightestWriteId', :optional => true}
+    HIGHTESTWRITEID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'hightestWriteId', :optional => true},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -5075,12 +5097,14 @@ class GetLatestCommittedCompactionInfoRequest
   TABLENAME_FIELD_ID = 2
   PARTITIONNAMES_FIELD_ID = 3
   LASTCOMPACTIONID_FIELD_ID = 4
+  CATNAME_FIELD_ID = 5
 
   FIELDS = {
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbname'},
     TABLENAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tablename'},
     PARTITIONNAMES_FIELD_ID => {:type => ::Thrift::Types::LIST, :name => 'partitionnames', :element => {:type => ::Thrift::Types::STRING}, :optional => true},
-    LASTCOMPACTIONID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'lastCompactionId', :optional => true}
+    LASTCOMPACTIONID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'lastCompactionId', :optional => true},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -5138,6 +5162,7 @@ class AddDynamicPartitions
   TABLENAME_FIELD_ID = 4
   PARTITIONNAMES_FIELD_ID = 5
   OPERATIONTYPE_FIELD_ID = 6
+  CATNAME_FIELD_ID = 7
 
   FIELDS = {
     TXNID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'txnid'},
@@ -5145,7 +5170,8 @@ class AddDynamicPartitions
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbname'},
     TABLENAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tablename'},
     PARTITIONNAMES_FIELD_ID => {:type => ::Thrift::Types::LIST, :name => 'partitionnames', :element => {:type => ::Thrift::Types::STRING}},
-    OPERATIONTYPE_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'operationType', :default => 5, :optional => true, :enum_class => ::DataOperationType}
+    OPERATIONTYPE_FIELD_ID => {:type => ::Thrift::Types::I32, :name => 'operationType', :default => 5, :optional => true, :enum_class => ::DataOperationType},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -5449,6 +5475,7 @@ class WriteNotificationLogRequest
   TABLE_FIELD_ID = 4
   FILEINFO_FIELD_ID = 5
   PARTITIONVALS_FIELD_ID = 6
+  CAT_FIELD_ID = 7
 
   FIELDS = {
     TXNID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'txnId'},
@@ -5456,7 +5483,8 @@ class WriteNotificationLogRequest
     DB_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'db'},
     TABLE_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'table'},
     FILEINFO_FIELD_ID => {:type => ::Thrift::Types::STRUCT, :name => 'fileInfo', :class => ::InsertEventRequestData},
-    PARTITIONVALS_FIELD_ID => {:type => ::Thrift::Types::LIST, :name => 'partitionVals', :element => {:type => ::Thrift::Types::STRING}, :optional => true}
+    PARTITIONVALS_FIELD_ID => {:type => ::Thrift::Types::LIST, :name => 'partitionVals', :element => {:type => ::Thrift::Types::STRING}, :optional => true},
+    CAT_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'cat', :default => %q"hive", :optional => true}
   }
 
   def struct_fields; FIELDS; end
@@ -8450,11 +8478,13 @@ class GetAllWriteEventInfoRequest
   TXNID_FIELD_ID = 1
   DBNAME_FIELD_ID = 2
   TABLENAME_FIELD_ID = 3
+  CATNAME_FIELD_ID = 4
 
   FIELDS = {
     TXNID_FIELD_ID => {:type => ::Thrift::Types::I64, :name => 'txnId'},
     DBNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'dbName', :optional => true},
-    TABLENAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tableName', :optional => true}
+    TABLENAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'tableName', :optional => true},
+    CATNAME_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'catName', :optional => true}
   }
 
   def struct_fields; FIELDS; end

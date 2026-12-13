@@ -524,9 +524,7 @@ public class HiveInputFormat<K extends WritableComparable, V extends Writable>
       InputFormat inputFormat, Class<? extends InputFormat> inputFormatClass, int splits,
       TableDesc table, List<InputSplit> result)
           throws IOException {
-    String tableName = table.getTableName();
-    ValidWriteIdList validWriteIdList = AcidUtils.getTableValidWriteIdList(
-        conf, tableName == null ? null : HiveStringUtils.normalizeIdentifier(tableName));
+    ValidWriteIdList validWriteIdList = AcidUtils.getTableValidWriteIdList(conf, getValidWriteIdListKey(table));
     ValidWriteIdList validMmWriteIdList = getMmValidWriteIds(conf, table, validWriteIdList);
 
     try {
@@ -627,13 +625,22 @@ public class HiveInputFormat<K extends WritableComparable, V extends Writable>
     return nonRecConf;
   }
 
+  private static String getValidWriteIdListKey(TableDesc table) {
+    String tableName = table.getTableName();
+    if (tableName == null) {
+      return null;
+    }
+    tableName = HiveStringUtils.normalizeIdentifier(tableName);
+    return tableName.indexOf('.') < 0 ? tableName : AcidUtils.getFullTableName(table.getCatalogName(), null, tableName);
+  }
+
   protected ValidWriteIdList getMmValidWriteIds(
       JobConf conf, TableDesc table, ValidWriteIdList validWriteIdList) throws IOException {
     if (!AcidUtils.isInsertOnlyTable(table.getProperties())) {
       return null;
     }
     if (validWriteIdList == null) {
-      validWriteIdList = AcidUtils.getTableValidWriteIdList( conf, table.getTableName());
+      validWriteIdList = AcidUtils.getTableValidWriteIdList(conf, getValidWriteIdListKey(table));
       if (validWriteIdList == null) {
         throw new IOException("Insert-Only table: " + table.getTableName()
                 + " is missing from the ValidWriteIdList config: "

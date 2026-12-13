@@ -91,6 +91,11 @@ public class AlterTableRenamePartitionDesc implements DDLDescWithWriteId, Serial
   }
 
   @Override
+  public String getCatalogName() {
+    return tableName.getCat();
+  }
+
+  @Override
   public boolean mayNeedWriteId() {
     return true; // The check is done when setting this as the ACID DDLDesc.
   }
