@@ -139,48 +139,48 @@ public class TestHiveRESTCatalogClientViewAuthorization {
     assertEquals(USER, hmsView.getOwner());
   }
 
-  @DisplayName("HiveRESTCatalogClient returns the Authorized parameter recorded in HMS")
+  @DisplayName("HiveRESTCatalogClient returns views as not authorized, without owner")
   @Test
-  void restCatalogClientKeepsDeferredAuthorizationMarker() throws Exception {
+  void restCatalogClientMarksViewNotAuthorized() throws Exception {
     Table view = hive.getTable(DB_NAME, VIEW_NAME);
 
     assertTrue(view.isView());
     assertEquals(VIEW_SQL, view.getViewExpandedText());
     assertEquals("false", view.getParameters().get(AUTHORIZED),
-        "view loaded through HiveRESTCatalogClient must carry the Authorized parameter recorded in HMS");
-    assertEquals(USER, view.getOwner());
+        "view loaded through HiveRESTCatalogClient must be authorized on its underlying tables");
+    assertNull(view.getOwner(), "the owner must not be taken from the view properties");
   }
 
   /**
-   * A view created by HiveServer2 (a superuser for HMS) has no Authorized=false parameter, and has
-   * none either when read back through HiveRESTCatalogClient.
+   * A view created by HiveServer2 (a superuser for HMS) has no Authorized=false parameter in HMS, but is still
+   * marked when read back through HiveRESTCatalogClient: the REST catalog is not trusted to report it.
    */
-  @DisplayName("View created by HiveServer2 stays authorized")
+  @DisplayName("View created by HiveServer2 is not authorized when read through the REST catalog")
   @Test
-  void viewCreatedByHiveServer2StaysAuthorized() throws Exception {
+  void viewCreatedByHiveServer2IsNotAuthorizedOverRest() throws Exception {
     try {
       createViewAsHiveServer2();
 
       assertNull(hmsClient.getTable(DB_NAME, HS2_VIEW_NAME).getParameters().get(AUTHORIZED),
           "HMS must not mark a view written by the HiveServer2 service user as deferred");
       Table loaded = hive.getTable(DB_NAME, HS2_VIEW_NAME);
-      assertNull(loaded.getParameters().get(AUTHORIZED),
-          "HiveServer2 must see its own view as authorized when reading it back");
+      assertEquals("false", loaded.getParameters().get(AUTHORIZED),
+          "HiveRESTCatalogClient must not trust the Authorized state the REST catalog reports");
     } finally {
       userCatalog.dropView(TableIdentifier.of(DB_NAME, HS2_VIEW_NAME));
     }
   }
 
   /**
-   * The view is read through HiveRESTCatalogClient while authorized, then replaced by a non-superuser before the
-   * storage handler hook loads its SQL: the hook must take the Authorized state of the version it loads.
+   * The view is read while authorized, then replaced by a non-superuser before the storage handler hook loads its
+   * SQL: the hook must take the Authorized state of the version it loads.
    */
   @DisplayName("Enriched view carries the Authorized state of the version its SQL comes from")
   @Test
   void enrichedViewUsesAuthorizedStateOfLoadedVersion() throws Exception {
     try {
       createViewAsHiveServer2();
-      // As returned by HiveRESTCatalogClient.getTable for the authorized view
+      // An authorized view, before the hook loads its SQL
       org.apache.hadoop.hive.metastore.api.Table loaded =
           MetastoreUtil.buildMinimalHMSView(CATALOG_NAME, DB_NAME, HS2_VIEW_NAME);
       assertNull(loaded.getParameters().get(AUTHORIZED));

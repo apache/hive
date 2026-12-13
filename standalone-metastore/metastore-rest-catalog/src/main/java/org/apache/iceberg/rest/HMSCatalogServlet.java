@@ -29,7 +29,6 @@ import java.util.stream.Collectors;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import org.apache.iceberg.hive.HiveCatalogHandshake;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.rest.HMSCatalogAdapter.Route;
 import org.apache.iceberg.rest.HTTPRequest.HTTPMethod;
@@ -84,7 +83,6 @@ public class HMSCatalogServlet extends HttpServlet {
               context.method(),
               context.path(),
               context.accessDelegationModes(),
-              context.handshakeNonce(),
               context.queryParams(),
               context.body(),
               response);
@@ -118,7 +116,6 @@ public class HMSCatalogServlet extends HttpServlet {
     private HTTPMethod method;
     private String path;
     private Set<AccessDelegationMode> accessDelegationModes;
-    private String handshakeNonce;
     private Map<String, String> queryParams;
     private Object body;
 
@@ -132,13 +129,11 @@ public class HMSCatalogServlet extends HttpServlet {
         HTTPMethod method,
         String path,
         Set<AccessDelegationMode> accessDelegationModes,
-        String handshakeNonce,
         Map<String, String> queryParams,
         Object body) {
       this.method = method;
       this.path = path;
       this.accessDelegationModes = accessDelegationModes;
-      this.handshakeNonce = handshakeNonce;
       this.queryParams = queryParams;
       this.body = body;
     }
@@ -197,8 +192,7 @@ public class HMSCatalogServlet extends HttpServlet {
           request.getParameterMap().entrySet().stream()
               .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue()[0]));
 
-      String handshakeNonce = request.getHeader(HiveCatalogHandshake.NONCE_HEADER);
-      return new ServletRequestContext(method, path, accessDelegationModes, handshakeNonce, queryParams, requestBody);
+      return new ServletRequestContext(method, path, accessDelegationModes, queryParams, requestBody);
     }
 
     HTTPMethod method() {
@@ -218,14 +212,6 @@ public class HMSCatalogServlet extends HttpServlet {
      */
     public Set<AccessDelegationMode> accessDelegationModes() {
       return accessDelegationModes;
-    }
-
-    /**
-     * The {@link HiveCatalogHandshake#NONCE_HEADER} of the request.
-     * @return the nonce, or null if the request has none
-     */
-    public String handshakeNonce() {
-      return handshakeNonce;
     }
 
     /**
