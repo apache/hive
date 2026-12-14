@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.metastore.DefaultPartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.HMSHandler;
@@ -142,7 +143,7 @@ public final class PartitionExprRequestPolicy {
       return PreparedFilter.none();
     }
 
-    String defaultPartName = args.getDefaultPartName() == null || args.getDefaultPartName().isEmpty() ?
+    String defaultPartName = StringUtils.isEmpty(args.getDefaultPartName()) ?
         MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME) : args.getDefaultPartName();
 
     inc(MetricsConstants.EXPR_REQ_TOTAL_COUNT);
