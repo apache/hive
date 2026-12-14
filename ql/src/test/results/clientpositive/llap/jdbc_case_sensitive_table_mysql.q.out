@@ -32,10 +32,9 @@ POSTHOOK: Input: default@country_lower
 #### A masked pattern was here ####
 CBO PLAN:
 HiveProject(_c0=[$0])
-  HiveProject($f0=[$0])
-    HiveJdbcConverter(convention=[JDBC.MYSQL])
-      JdbcAggregate(group=[{}], agg#0=[count()])
-        JdbcHiveTableScan(table=[[default, country_lower]], table:alias=[country_lower])
+  HiveJdbcConverter(convention=[JDBC.MYSQL])
+    JdbcAggregate(group=[{}], agg#0=[count()])
+      JdbcHiveTableScan(table=[[default, country_lower]], table:alias=[country_lower])
 
 PREHOOK: query: SELECT COUNT(*) FROM country_lower
 PREHOOK: type: QUERY
@@ -80,10 +79,9 @@ POSTHOOK: Input: default@country_mixed
 #### A masked pattern was here ####
 CBO PLAN:
 HiveProject(_c0=[$0])
-  HiveProject($f0=[$0])
-    HiveJdbcConverter(convention=[JDBC.MYSQL])
-      JdbcAggregate(group=[{}], agg#0=[count()])
-        JdbcHiveTableScan(table=[[default, country_mixed]], table:alias=[country_mixed])
+  HiveJdbcConverter(convention=[JDBC.MYSQL])
+    JdbcAggregate(group=[{}], agg#0=[count()])
+      JdbcHiveTableScan(table=[[default, country_mixed]], table:alias=[country_mixed])
 
 PREHOOK: query: SELECT COUNT(*) FROM country_mixed
 PREHOOK: type: QUERY
