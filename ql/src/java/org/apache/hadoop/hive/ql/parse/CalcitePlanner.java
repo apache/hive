@@ -375,6 +375,7 @@ public class CalcitePlanner extends SemanticAnalyzer {
 
   private final AtomicInteger noColsMissingStats = new AtomicInteger(0);
   private SemanticException semanticException;
+  private RowResolver cboOutputRowResolver;
   private boolean runCBO = true;
   private boolean disableSemJoinReordering = true;
   private final CBOFallbackStrategy fallbackStrategy;
@@ -573,9 +574,17 @@ public class CalcitePlanner extends SemanticAnalyzer {
           perfLogger.perfLogBegin(this.getClass().getName(), PerfLogger.GENERATE_LOGICAL_PLAN);
           RelNode newPlan = logicalPlan();
           perfLogger.perfLogEnd(this.getClass().getName(), PerfLogger.GENERATE_LOGICAL_PLAN);
+          recordAmbiguousMultiInsertSubqueryColumns(cboCtx);
 
           perfLogger.perfLogBegin(this.getClass().getName(), PerfLogger.GENERATE_OPERATOR_TREE);
-          if (this.conf.getBoolVar(HiveConf.ConfVars.HIVE_CBO_RETPATH_HIVEOP)) {
+          // HIVE-30341: the return path never re-analyses the insert clauses of a
+          // multi-insert, so the ambiguous marker recorded above would never be
+          // checked there; use the AST path for that case so by-name references
+          // to duplicate subquery columns are rejected as on the default path.
+          boolean useReturnPath = this.conf.getBoolVar(HiveConf.ConfVars.HIVE_CBO_RETPATH_HIVEOP)
+              && (ambiguousMultiInsertSubqueryColumns == null
+                  || ambiguousMultiInsertSubqueryColumns.isEmpty());
+          if (useReturnPath) {
             if (cboCtx.type == PreCboCtx.Type.VIEW && !materializedView) {
               throw new SemanticException("Create view is not supported in cbo return path.");
             }
@@ -782,6 +791,40 @@ public class CalcitePlanner extends SemanticAnalyzer {
     return newAST;
   }
 
+  /**
+   * HIVE-30341: CBO optimizes only the FROM subquery of a multi-insert, with its alias
+   * cleared, so duplicate output column names never get the HIVE-29580 ambiguous marker
+   * and a by-name reference in an insert clause silently binds the first candidate after
+   * the optimized subquery is spliced back. Record the duplicate names genLogicalPlan
+   * marked on the subquery output so rewriteRRForSubQ can mark the surviving column
+   * under the real alias; the existing reference-time check then rejects by-name
+   * references and tolerates unreferenced duplicates.
+   */
+  private void recordAmbiguousMultiInsertSubqueryColumns(PreCboCtx cboCtx) {
+    if (cboCtx.type != PreCboCtx.Type.MULTI_INSERT || cboCtx.multiInsertSubqueryAlias == null
+        || cboOutputRowResolver == null) {
+      return;
+    }
+    // The subquery QB alias is cleared to "" rather than null, so genLogicalPlan still
+    // runs its subquery-boundary step and marks the first of each duplicate name
+    // ambiguous; only the marker's target alias
+    // is wrong. Collect those names here.
+    Set<String> duplicates = new HashSet<>();
+    for (ColumnInfo colInfo : cboOutputRowResolver.getColumnInfos()) {
+      if (colInfo.hasAmbiguousName() && colInfo.getAlias() != null) {
+        duplicates.add(colInfo.getAlias().toLowerCase());
+      }
+    }
+    if (!duplicates.isEmpty()) {
+      if (ambiguousMultiInsertSubqueryColumns == null) {
+        ambiguousMultiInsertSubqueryColumns = new HashMap<>();
+      }
+      // key by QB id, not alias: a nested scope may reuse the same alias for a
+      // different subquery whose columns are not ambiguous
+      ambiguousMultiInsertSubqueryColumns.put(cboCtx.multiInsertSubqueryId, duplicates);
+    }
+  }
+
   /*
    * Tries to optimize FROM clause of multi-insert. No attempt to optimize insert clauses of the query.
    * Returns true if rewriting is successful, false otherwise.
@@ -816,6 +859,8 @@ public class CalcitePlanner extends SemanticAnalyzer {
       cboCtx.nodeOfInterest = (ASTNode) subq.getChild(0);
       String subQAlias = unescapeIdentifier(subq.getChild(1).getText());
       final QB newQB = getQB().getSubqForAlias(subQAlias).getQB();
+      cboCtx.multiInsertSubqueryAlias = subQAlias;
+      cboCtx.multiInsertSubqueryId = newQB.getId();
       newQB.getParseInfo().setAlias("");
       newQB.getParseInfo().setIsSubQ(false);
       setQB(newQB);
@@ -1093,6 +1138,9 @@ public class CalcitePlanner extends SemanticAnalyzer {
 
     private ASTNode nodeOfInterest;
     private Type    type = Type.NONE;
+    // HIVE-30341: FROM subquery of a multi-insert, recorded before its alias is cleared
+    private String multiInsertSubqueryAlias;
+    private String multiInsertSubqueryId;
 
     private void set(Type type, ASTNode ast) {
       if (this.type != Type.NONE) {
@@ -1583,7 +1631,8 @@ public class CalcitePlanner extends SemanticAnalyzer {
         // in the parsed tables in the original query.
         tabNameToTabObject.markParsingCompleted();
         // if it is to create view, we do not use table alias
-        resultSchema = convertRowSchemaToResultSetSchema(relToHiveRR.get(calcitePlan),
+        cboOutputRowResolver = relToHiveRR.get(calcitePlan);
+        resultSchema = convertRowSchemaToResultSetSchema(cboOutputRowResolver,
             (forViewCreation || getQB().isMaterializedView()) ? false : HiveConf.getBoolVar(conf,
                 HiveConf.ConfVars.HIVE_RESULTSET_USE_UNIQUE_COLUMN_NAMES));
       } catch (SemanticException e) {

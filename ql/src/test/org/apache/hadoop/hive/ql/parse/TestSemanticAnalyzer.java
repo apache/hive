@@ -590,6 +590,187 @@ public class TestSemanticAnalyzer {
         "c in tpm");
   }
 
+  // ==== HIVE-30341: multi-insert over a subquery with duplicate column names ====
+
+  @Test
+  public void testCboRejectsAmbiguousReferenceInMultiInsertOverSubquery() {
+    assertCboRejectsAmbiguous(
+        "from (select 'a' as c, 'b' as c) s"
+            + " insert into table table1 select s.c, 1"
+            + " insert into table table2 select s.c, 2",
+        "c in s");
+  }
+
+  @Test
+  public void testCboRejectsUnqualifiedAmbiguousReferenceInMultiInsertOverSubquery() {
+    assertCboRejectsAmbiguous(
+        "from (select 'a' as c, 'b' as c) s"
+            + " insert into table table1 select c, 1"
+            + " insert into table table2 select c, 2",
+        "c in s");
+  }
+
+  @Test
+  public void testCboRejectsAmbiguousReferenceInSecondMultiInsertClause() {
+    assertCboRejectsAmbiguous(
+        "from (select 'a' as c, 'b' as c, 'x' as d) s"
+            + " insert into table table1 select s.d, 1"
+            + " insert into table table2 select s.c, 2",
+        "c in s");
+  }
+
+  @Test
+  public void testCboRejectsAmbiguousSelfJoinStarInMultiInsertOverSubquery() {
+    assertCboRejectsAmbiguous(
+        "from (select a.*, b.* from table1 a join table1 b on a.key = b.key) s"
+            + " insert into table table2 select s.key, 1"
+            + " insert into table table3 select s.key, 2",
+        "key in s");
+  }
+
+  @Test
+  public void testCboToleratesUnreferencedDuplicateInMultiInsertOverSubquery() throws Exception {
+    assertNotNull(analyzeWithCbo(
+        "from (select 'a' as c, 'b' as c, 'x' as d) s"
+            + " insert into table table1 select s.d, 1"
+            + " insert into table table2 select s.d, 2"));
+  }
+
+  @Test
+  public void testCboToleratesStarInMultiInsertOverDuplicateSubquery() throws Exception {
+    assertNotNull(analyzeWithCbo(
+        "from (select 'a' as key, 'b' as key) s"
+            + " insert into table table1 select *"
+            + " insert into table table2 select *"));
+  }
+
+  @Test
+  public void testCboToleratesStarInSingleInsertOverDuplicateSubquery() throws Exception {
+    assertNotNull(analyzeWithCbo(
+        "insert into table table1 select * from (select 'a' as key, 'b' as key) s"));
+  }
+
+  @Test
+  public void testCboRejectsAmbiguousReferenceInMultiInsertWhereClause() {
+    assertCboRejectsAmbiguous(
+        "from (select 'a' as c, 'b' as c, 'x' as d) s"
+            + " insert into table table1 select s.d, 1 where s.c = 'a'"
+            + " insert into table table2 select s.d, 2",
+        "c in s");
+  }
+
+  @Test
+  public void testCboRejectsAmbiguousReferenceInMultiInsertOverUnionSubquery() {
+    assertCboRejectsAmbiguous(
+        "from (select 'a' as c, 'b' as c union all select 'x', 'y') s"
+            + " insert into table table1 select s.c, 1"
+            + " insert into table table2 select s.c, 2",
+        "c in s");
+  }
+
+  @Test
+  public void testCboMultiInsertAmbiguityChecksAreReturnPathInvariant() throws Exception {
+    String rejected = "from (select 'a' as c, 'b' as c) s"
+        + " insert into table table1 select s.c, 1"
+        + " insert into table table2 select s.c, 2";
+    SemanticException e = assertThrows(SemanticException.class, () -> analyzeWithCbo(rejected, true));
+    assertTrue(e.getMessage(), e.getMessage().contains("Ambiguous column reference c in s"));
+    assertNotNull(analyzeWithCbo(
+        "from (select 'a' as c, 'b' as c, 'x' as d) s"
+            + " insert into table table1 select s.d, 1"
+            + " insert into table table2 select s.d, 2", true));
+  }
+
+  @Test
+  public void testCboRejectsUnqualifiedAmbiguousReferenceInMultiInsertOverJoin() {
+    SemanticException e = assertThrows(SemanticException.class, () -> analyzeWithCbo(
+        "from table1 a join table1 b on a.key = b.key"
+            + " insert into table table2 select key, 1"
+            + " insert into table table3 select key, 2"));
+    assertTrue(e.getMessage(), e.getMessage().toLowerCase().contains("ambiguous")
+        || e.getMessage().contains("Found in more than One Tables"));
+  }
+
+  @Test
+  public void testCboToleratesLateralViewShadowingMultiInsertAlias() throws Exception {
+    // the lateral view reuses alias s; its c is unambiguous even though the outer
+    // FROM subquery exposes a duplicate c that is never referenced
+    assertNotNull(analyzeWithCbo(
+        "from (select 'a' as c, 'b' as c, 'x' as d) s"
+            + " insert into table table1 select s.c, 1"
+            + " lateral view explode(array(s.d)) s as c"
+            + " insert into table table2 select s.d, 2"));
+  }
+
+  @Test
+  public void testCboToleratesPredicateSubqueryReusingMultiInsertAlias() throws Exception {
+    assertNotNull(analyzeWithCbo(
+        "from (select 'a' as c, 'b' as c, 'x' as d) s"
+            + " insert into table table1 select s.d, 1"
+            + " where s.d in (select s2.c from (select 'x' as c) s"
+            + " join (select 'x' as c) s2 on s.c = s2.c)"
+            + " insert into table table2 select s.d, 2"));
+  }
+
+  @Test
+  public void testMultiInsertAmbiguousReferenceRejectedWithoutCbo() {
+    HiveConf noCboConf = new HiveConf(conf);
+    noCboConf.setBoolVar(HiveConf.ConfVars.HIVE_CBO_ENABLED, false);
+    SemanticException e = assertThrows(SemanticException.class, () -> {
+      SessionState.start(noCboConf);
+      Context ctx = new Context(noCboConf);
+      String query = "from (select 'a' as c, 'b' as c) s"
+          + " insert into table table1 select s.c, 1"
+          + " insert into table table2 select s.c, 2";
+      ASTNode astNode = ParseUtils.parse(query, ctx);
+      QueryState queryState = new QueryState.Builder().withHiveConf(noCboConf).build();
+      BaseSemanticAnalyzer analyzer = SemanticAnalyzerFactory.get(queryState, astNode);
+      analyzer.initCtx(ctx);
+      try {
+        analyzer.analyze(astNode, ctx);
+      } finally {
+        analyzer.endAnalysis(astNode);
+      }
+    });
+    assertTrue(e.getMessage(), e.getMessage().contains("Ambiguous column reference c in s"));
+  }
+
+  @Test
+  public void testCboRejectsAmbiguousReferenceInMultiInsertOverCte() {
+    assertCboRejectsAmbiguous(
+        "with s as (select 'a' as c, 'b' as c)"
+            + " from s insert into table table1 select s.c, 1"
+            + " insert into table table2 select s.c, 2",
+        "c in s");
+  }
+
+  @Test
+  public void testCboRejectsAmbiguousReferenceInMultiInsertOverJoinWithSubquery() {
+    assertCboRejectsAmbiguous(
+        "from (select 'a' as c, 'b' as c, 'x' as k) s join table1 t0 on s.k = t0.key"
+            + " insert into table table2 select s.c, 1"
+            + " insert into table table3 select s.c, 2",
+        "c in s");
+  }
+
+  @Test
+  public void testCboRejectsSecondDuplicateNameInMultiInsertSelfJoinStar() {
+    assertCboRejectsAmbiguous(
+        "from (select a.*, b.* from table1 a join table1 b on a.key = b.key) s"
+            + " insert into table table2 select s.value, 1"
+            + " insert into table table3 select s.value, 2",
+        "value in s");
+  }
+
+  @Test
+  public void testCboRejectsAmbiguousReferenceInMultiInsertCaseInsensitively() {
+    assertCboRejectsAmbiguous(
+        "from (select 'a' as c, 'b' as C) s"
+            + " insert into table table1 select S.C, 1"
+            + " insert into table table2 select S.C, 2",
+        "c in s");
+  }
+
   @Test
   public void testCboAmbiguityMarkerSurvivesWindowingProjection() {
     assertCboRejectsAmbiguous(
