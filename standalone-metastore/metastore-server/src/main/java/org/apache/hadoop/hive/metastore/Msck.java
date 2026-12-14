@@ -84,6 +84,7 @@ public class Msck {
   private static final String EXPIRED_PARTITIONS_RETENTION = "Expired partitions (retention period: %ss) :";
   private boolean acquireLock;
   private boolean deleteData;
+  private boolean releaseClientAfterUse;
 
   private Configuration conf;
   private IMetaStoreClient msc;
@@ -106,7 +107,13 @@ public class Msck {
     if (msc == null) {
       setConf(conf);
       this.msc = new HiveMetaStoreClient(conf);
+      this.releaseClientAfterUse = true;
     }
+  }
+
+  public void init(IMetaStoreClient client, Configuration configuration) {
+    setConf(configuration);
+    this.msc = Objects.requireNonNull(client, "client is null");
   }
 
   /** Metastore-scoped view of {@code conf} for MSCK repair and partition management tasks. */
@@ -344,7 +351,7 @@ public class Msck {
       if (txnId > 0) {
         success &= closeTxn(qualifiedTableName, success, txnId);
       }
-      if (getMsc() != null) {
+      if (getMsc() != null && releaseClientAfterUse) {
         getMsc().close();
         msc = null;
       }

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.conf.HiveConf;
@@ -47,6 +48,7 @@ import org.apache.hadoop.hive.metastore.api.PartitionSpec;
 import org.apache.hadoop.hive.metastore.api.PartitionsByExprRequest;
 import org.apache.hadoop.hive.metastore.api.RequestPartsSpec;
 import org.apache.hadoop.hive.metastore.client.MetaStoreClientWrapper;
+import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.ql.optimizer.ppr.PartitionExpressionForMetastore;
 import org.apache.hadoop.hive.ql.optimizer.ppr.PartitionPruner;
@@ -120,7 +122,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
   }
 
   private RequestPartsSpec convertDropPartsSpec(TableName tableName, RequestPartsSpec partsSpec) throws TException {
-    if (partsSpec.getExprs() == null || partsSpec.getExprs().isEmpty()) {
+    if (!partsSpec.isSetExprs() || partsSpec.getExprs().isEmpty()) {
       return partsSpec;
     }
     GetTableRequest getTableRequest = new GetTableRequest(tableName.getDb(), tableName.getTable());
@@ -185,13 +187,8 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     Table table = call.getTable();
     logPrune(table, incompatibleEx);
     try {
-      List<org.apache.hadoop.hive.ql.metadata.Partition> ql = new ArrayList<>();
-      boolean hasUnknown = pruneBySequentialScan(table, ql, call.getExpr(), hiveConf);
-      for (org.apache.hadoop.hive.ql.metadata.Partition p : ql) {
-        apiOut.add(p.getTPartition());
-      }
-      return hasUnknown;
-    } catch (HiveException | MetaException e) {
+      return pruneBySequentialScan(table, apiOut, call, hiveConf);
+    } catch (HiveException e) {
       throw new MetaException(e.getMessage());
     }
   }
@@ -217,18 +214,20 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     logPrune(table, ime);
     List<String> names = new ArrayList<>(listPartitionNames(table.getCatName(), table.getDbName(), table.getTableName(),
         (short) -1));
-    String defaultPart = HiveConf.getVar(conf, ConfVars.DEFAULT_PARTITION_NAME);
-    try {
-      PartitionPruner.prunePartitionNames(table.getPartColNames(), extractPartColTypes(table), call.getExpr(),
-          defaultPart, names);
-    } catch (HiveException e) {
-      throw new MetaException(e.getMessage());
+    ExprNodeDesc expr = call.getExpr();
+    if (expr != null) {
+      try {
+        PartitionPruner.prunePartitionNames(table.getPartColNames(), extractPartColTypes(table), expr,
+            call.defaultPartitionName, names);
+      } catch (HiveException e) {
+        throw new MetaException(e.getMessage());
+      }
     }
     String order = call.request.getOrder();
     if (order != null) {
       List<Object[]> orderSpecs = MetaStoreUtils.makeOrderSpecs(order);
       List<FieldSchema> partCols = table.getPartCols();
-      names.sort((n1, n2) -> compareNames(partCols, orderSpecs, n1, n2, defaultPart));
+      names.sort((n1, n2) -> compareNames(partCols, orderSpecs, n1, n2, call.defaultPartitionName));
     }
     int maxParts = call.request.getMaxParts();
     if (maxParts >= 0 && names.size() > maxParts) {
@@ -243,7 +242,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     getTableRequest.setCatName(tableName.getCat());
     Table table = new Table(delegate.getTable(getTableRequest));
     logPrune(table, ime);
-    if (partsSpec.getExprs() == null || partsSpec.getExprs().isEmpty()) {
+    if (!partsSpec.isSetExprs() || partsSpec.getExprs().isEmpty()) {
       return new ArrayList<>();
     }
     try {
@@ -256,21 +255,21 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         if (expr == null) {
           continue;
         }
-        List<org.apache.hadoop.hive.ql.metadata.Partition> matched = new ArrayList<>();
-        boolean hasUnknown = pruneBySequentialScan(table, matched, expr, hiveConf);
+        List<Partition> matched = new ArrayList<>();
+        boolean hasUnknown = pruneBySequentialScan(table, matched, call, hiveConf);
         if (hasUnknown) {
           throw new HiveException("Unexpected unknown partitions to drop");
         }
         if (matched.isEmpty() && !options.ifExists) {
           throw new HiveException("Partition or table doesn't exist.");
         }
-        for (org.apache.hadoop.hive.ql.metadata.Partition p : matched) {
-          Partition tPart = p.getTPartition();
+        for (Partition tPart : matched) {
+          String name = Warehouse.makePartName(table.getPartCols(), tPart.getValues());
           if (dropExpr.isSetPartArchiveLevel() && MetaStoreUtils.isArchived(tPart)
               && MetaStoreUtils.getArchivingLevel(tPart) < dropExpr.getPartArchiveLevel()) {
-            throw new HiveException("Cannot drop a subset of partitions in an archive, partition " + p.getName());
+            throw new HiveException("Cannot drop a subset of partitions in an archive, partition " + name);
           }
-          names.add(p.getName());
+          names.add(name);
         }
       }
       if (names.isEmpty()) {
@@ -329,22 +328,47 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     return v1.compareTo(v2);
   }
 
-  private boolean pruneBySequentialScan(Table tab, List<org.apache.hadoop.hive.ql.metadata.Partition> partitions,
-      ExprNodeDesc prunerExpr, HiveConf hiveConf) throws TException, HiveException {
-    List<String> partNames = delegate.listPartitionNames(tab.getCatName(), tab.getDbName(), tab.getTableName(), (short) -1);
-    String defaultPartitionName = hiveConf.getVar(HiveConf.ConfVars.DEFAULT_PARTITION_NAME);
-    boolean hasUnknown = PartitionPruner.prunePartitionNames(tab.getPartColNames(), extractPartColTypes(tab),
-        prunerExpr, defaultPartitionName, partNames);
-    if (!partNames.isEmpty()) {
+  private boolean pruneBySequentialScan(Table tab, List<Partition> partitions, PartitionFilterCall call,
+      HiveConf hiveConf) throws TException, HiveException {
+    List<String> partNames = new ArrayList<>();
+    List<String> cached = delegate.listPartitionNames(tab.getCatName(), tab.getDbName(), tab.getTableName(),
+        (short) -1);
+    if (cached != null) {
+      partNames.addAll(cached);
+    }
+
+    ExprNodeDesc prunerExpr = call.getExpr();
+    boolean hasUnknown = false;
+    if (prunerExpr != null) {
+      hasUnknown = PartitionPruner.prunePartitionNames(tab.getPartColNames(), extractPartColTypes(tab),
+          prunerExpr, call.defaultPartitionName, partNames);
+    }
+    // maxParts -1 means all. 0 means none. Limit the names before fetching partition objects.
+    int maxParts = call.request.getMaxParts();
+    if (maxParts >= 0 && partNames.size() > maxParts) {
+      partNames = new ArrayList<>(partNames.subList(0, maxParts));
+    }
+    if (partNames.isEmpty()) {
+      return hasUnknown;
+    }
+    int batchSize = Math.max(1, MetastoreConf.getIntVar(hiveConf, MetastoreConf.ConfVars.BATCH_RETRIEVE_MAX));
+    for (int start = 0; start < partNames.size(); start += batchSize) {
       GetPartitionsByNamesRequest request = new GetPartitionsByNamesRequest(
           MetaStoreUtils.prependCatalogToDbName(tab.getCatName(), tab.getDbName(), conf), tab.getTableName());
-      request.setNames(partNames);
-      List<org.apache.hadoop.hive.metastore.api.Partition> tParts =
-          delegate.getPartitionsByNames(request).getPartitions();
-      if (tParts != null) {
-        for (org.apache.hadoop.hive.metastore.api.Partition tpart: tParts) {
-          partitions.add(new org.apache.hadoop.hive.ql.metadata.Partition(tab, tpart));
-        }
+      request.setNames(new ArrayList<>(partNames.subList(start, Math.min(start + batchSize, partNames.size()))));
+      if (call.request.isSetExcludeParamKeyPattern()) {
+        request.setExcludeParamKeyPattern(call.request.getExcludeParamKeyPattern());
+      }
+      if (call.request.isSetIncludeParamKeyPattern()) {
+        request.setIncludeParamKeyPattern(call.request.getIncludeParamKeyPattern());
+      }
+      if (call.request.isSetSkipColumnSchemaForPartition()) {
+        request.setSkipColumnSchemaForPartition(call.request.isSkipColumnSchemaForPartition());
+      }
+      List<Partition> fetched = delegate.getPartitionsByNames(request).getPartitions();
+      if (fetched != null) {
+        // Keep the metastore projection. ql.metadata.Partition.initialize() would fill missing columns.
+        partitions.addAll(fetched);
       }
     }
     return hasUnknown;
@@ -372,6 +396,19 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     return copy.getExprString().getBytes(StandardCharsets.UTF_8);
   }
 
+  /** Clone used for local pruning. Equality with the default marker becomes isnull, matching the metastore proxy. */
+  private ExprNodeDesc normalizeForPrune(ExprNodeDesc expr, String defaultPartitionName) throws MetaException {
+    ExprNodeDesc copy = expr.clone();
+    try {
+      ExprNodeDescUtils.replaceEqualDefaultPartition(copy, defaultPartitionName);
+    } catch (SemanticException e) {
+      MetaException ex = new MetaException(e.getMessage());
+      ex.initCause(e);
+      throw ex;
+    }
+    return copy;
+  }
+
   private void logPrune(Table table, TException ime) {
     LOG.info("The Metastore did not evaluate the partition filter of {}, pruning here: {}",
         TableName.getQualified(table.getCatName(), table.getDbName(), table.getTableName()), ime.getMessage());
@@ -389,20 +426,24 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
 
   private class PartitionFilterCall {
     private final PartitionsByExprRequest request;
+    private final String defaultPartitionName;
     private PartitionsByExprRequest wireRequest;
     private ExprNodeDesc convertedDesc;
     private Table table;
 
     PartitionFilterCall(PartitionsByExprRequest request) throws MetaException {
       this.request = Objects.requireNonNull(request, "request is null");
+      this.defaultPartitionName = StringUtils.isNotEmpty(
+          request.getDefaultPartitionName()) ? request.getDefaultPartitionName() : hiveConf.getVar(
+          HiveConf.ConfVars.DEFAULT_PARTITION_NAME);
       if (request.isExprIsUtf8() || isEmptyExpr()) {
         wireRequest = request;
       } else {
-        convertedDesc = PartitionExpressionForMetastore.deserializePartitionExpr(request.getExpr());
+        ExprNodeDesc deserialized = PartitionExpressionForMetastore.deserializePartitionExpr(request.getExpr());
         wireRequest = request.deepCopy();
-        String defaultPartitionName = HiveConf.getVar(conf, ConfVars.DEFAULT_PARTITION_NAME);
-        wireRequest.setExpr(toFilterBytes(convertedDesc, defaultPartitionName));
+        wireRequest.setExpr(toFilterBytes(deserialized, defaultPartitionName));
         wireRequest.setExprIsUtf8(true);
+        convertedDesc = normalizeForPrune(deserialized, defaultPartitionName);
       }
     }
 
@@ -426,7 +467,8 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         throw new MetaException(
             "Cannot locally prune a UTF-8 partition filter without a serialized expression on the request");
       }
-      convertedDesc = PartitionExpressionForMetastore.deserializePartitionExpr(request.getExpr());
+      convertedDesc = normalizeForPrune(
+          PartitionExpressionForMetastore.deserializePartitionExpr(request.getExpr()), defaultPartitionName);
       return convertedDesc;
     }
 
