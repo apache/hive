@@ -79,8 +79,10 @@ import org.mockito.Mockito;
 import static org.apache.iceberg.mr.hive.vector.TestHiveIcebergVectorization.prepareMockJob;
 import static org.apache.iceberg.types.Types.NestedField.required;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class TestHiveVectorizedReader {
 
@@ -175,8 +177,8 @@ public class TestHiveVectorizedReader {
   public void testFailedDeleteLoadClosesTheRecordReader() throws Exception {
     JobConf job = jobOfTableWithDV();
     job.setBoolean(HiveConf.ConfVars.LLAP_IO_ENABLED.varname, true);
-    MetadataCache cache = Mockito.mock(MetadataCache.class);
-    Mockito.when(cache.getFileMetadata(any())).thenThrow(new IllegalStateException("cache failure"));
+    MetadataCache cache = mock(MetadataCache.class);
+    when(cache.getFileMetadata(any())).thenThrow(new IllegalStateException("cache failure"));
     HiveIcebergInputFormat inputFormat = new HiveIcebergInputFormat();
     inputFormat.injectCaches(cache, null, new JobConf(job));
 
@@ -184,7 +186,7 @@ public class TestHiveVectorizedReader {
       RuntimeException thrown =
           Assert.assertThrows(RuntimeException.class, () -> readRows(inputFormat, job, Reporter.NULL));
       Assert.assertEquals("cache failure", Throwables.getRootCause(thrown).getMessage());
-      Mockito.verify(Iterables.getOnlyElement(iterators.constructed())).close();
+      verify(Iterables.getOnlyElement(iterators.constructed())).close();
     }
   }
 
