@@ -172,7 +172,7 @@ public class HiveVectorizedReader {
           createVectorizedRowBatchIterable(recordReader, job, partitionColIndices, partitionValues, task);
 
       return task.deletes().isEmpty() ? vrbIterable :
-          filterDeletes(vrbIterable, table, task, context, metadataCache, cacheConf);
+          applyDeletes(vrbIterable, table, task, context, metadataCache, cacheConf);
 
     } catch (IOException ioe) {
       throw new RuntimeException("Error creating vectorized record reader for " + path, ioe);
@@ -180,7 +180,7 @@ public class HiveVectorizedReader {
   }
 
   // The deletes load after the record reader is created: LLAP IO reads the data meanwhile. A failed load closes it.
-  private static CloseableIterable<HiveBatchContext> filterDeletes(CloseableIterable<HiveBatchContext> batches,
+  private static CloseableIterable<HiveBatchContext> applyDeletes(CloseableIterable<HiveBatchContext> batches,
       Table table, FileScanTask task, TaskAttemptContext context, FileMetadataCache metadataCache,
       Configuration cacheConf) {
     try {
