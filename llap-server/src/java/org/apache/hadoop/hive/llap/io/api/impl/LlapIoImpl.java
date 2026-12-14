@@ -261,10 +261,12 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
     this.serdeCache = serdeCache;
     // IO thread pool. Listening is used for unhandled errors for now (TODO: remove?)
     int numThreads = HiveConf.getIntVar(conf, HiveConf.ConfVars.LLAP_IO_THREADPOOL_SIZE);
+    boolean collectIOStatistics = HiveConf.getBoolVar(conf, ConfVars.LLAP_STORAGE_STATISTICS_ENABLED);
     executor = new StatsRecordingThreadPool(numThreads, numThreads, 0L, TimeUnit.MILLISECONDS,
         new LinkedBlockingQueue<Runnable>(),
         new ThreadFactoryBuilder().setNameFormat("IO-Elevator-Thread-%d").setDaemon(true)
-            .setThreadFactory(r -> new LlapPooledIOThread(r)).build());
+            .setThreadFactory(r -> new LlapPooledIOThread(r)).build(),
+        null, collectIOStatistics);
     tracePool = IoTrace.createTracePool(conf);
     if (isEncodeEnabled) {
       int encodePoolMultiplier = HiveConf.getIntVar(conf, ConfVars.LLAP_IO_ENCODE_THREADPOOL_MULTIPLIER);
@@ -272,7 +274,8 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
       encodeExecutor = new StatsRecordingThreadPool(encodeThreads, encodeThreads, 0L, TimeUnit.MILLISECONDS,
           new LinkedBlockingQueue<Runnable>(),
           new ThreadFactoryBuilder().setNameFormat("IO-Elevator-Thread-OrcEncode-%d").setDaemon(true)
-              .setThreadFactory(r -> new LlapPooledIOThread(r)).build());
+              .setThreadFactory(r -> new LlapPooledIOThread(r)).build(),
+          null, collectIOStatistics);
     } else {
       encodeExecutor = null;
     }

@@ -19,8 +19,15 @@
 package org.apache.hadoop.hive.llap;
 
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.Iterables;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.statistics.IOStatisticsContext;
+import org.apache.hadoop.fs.statistics.IOStatisticsSnapshot;
+import org.apache.hadoop.fs.statistics.MeanStatistic;
+import org.apache.tez.common.counters.CounterGroup;
+import org.apache.tez.common.counters.TezCounters;
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Test;
 
 import java.lang.management.ThreadMXBean;
@@ -83,6 +90,106 @@ public class TestLlapThreadLocalStatistics {
     Assert.assertEquals(2, after.schemeToThreadLocalStats.get(FILE).bytesRead);
     // hdfs: (1 + 4) - (1 + 1)
     Assert.assertEquals(3, after.schemeToThreadLocalStats.get(HDFS).bytesRead);
+  }
+
+  @Test
+  public void testIOStatisticsNotCollectedByDefault() {
+    LlapThreadLocalStatistics stats = new LlapThreadLocalStatistics(mxBean, new ArrayList<>());
+    Assert.assertNull(stats.ioStatistics);
+
+    TezCounters counters = new TezCounters();
+    stats.fill(counters);
+    Assert.assertFalse(Iterables.contains(counters.getGroupNames(), LlapThreadLocalStatistics.STORAGE_STATISTICS_GROUP));
+  }
+
+  @Test
+  public void testNoStorageStatisticsGroupWithoutChanges() {
+    // e.g. a task served from LLAP cache doesn't touch the filesystem
+    TezCounters counters = new TezCounters();
+    new LlapThreadLocalStatistics(mxBean, new ArrayList<>(), createIOStatistics(10, 2, 30))
+        .subtract(new LlapThreadLocalStatistics(mxBean, new ArrayList<>(), createIOStatistics(10, 2, 30)))
+        .fill(counters);
+    Assert.assertFalse(Iterables.contains(counters.getGroupNames(), LlapThreadLocalStatistics.STORAGE_STATISTICS_GROUP));
+  }
+
+  @Test
+  public void testIOStatisticsBeforeAfter() {
+    IOStatisticsSnapshot before = createIOStatistics(10, 2, 30);
+    IOStatisticsSnapshot after = createIOStatistics(25, 5, 100);
+    // a counter that hasn't changed during the task, shouldn't be present in the counters
+    before.setCounter("op_exists", 4);
+    after.setCounter("op_exists", 4);
+    // gauges are not aggregatable on DAG level, so they're ignored
+    after.setGauge("stream_write_block_uploads_pending", 3);
+
+    TezCounters counters = new TezCounters();
+    new LlapThreadLocalStatistics(mxBean, new ArrayList<>(), after)
+        .subtract(new LlapThreadLocalStatistics(mxBean, new ArrayList<>(), before))
+        .fill(counters);
+
+    CounterGroup group = counters.getGroup(LlapThreadLocalStatistics.STORAGE_STATISTICS_GROUP);
+    Assert.assertEquals(2, group.size());
+    // 25 - 10
+    Assert.assertEquals(15, group.findCounter("ACTION_HTTP_GET_REQUEST").getValue());
+    // 100 - 30
+    Assert.assertEquals(70, group.findCounter("ACTION_HTTP_GET_REQUEST.MEAN.SUM").getValue());
+  }
+
+  @Test
+  public void testIOStatisticsContextResetDuringTask() {
+    // Tez resets the thread's IOStatisticsContext when initializing a task, so the value after the task can be
+    // smaller than the value before the task, in which case the value after the task is the delta
+    IOStatisticsSnapshot before = createIOStatistics(40, 8, 400);
+    IOStatisticsSnapshot after = createIOStatistics(15, 3, 120);
+
+    TezCounters counters = new TezCounters();
+    new LlapThreadLocalStatistics(mxBean, new ArrayList<>(), after)
+        .subtract(new LlapThreadLocalStatistics(mxBean, new ArrayList<>(), before))
+        .fill(counters);
+
+    CounterGroup group = counters.getGroup(LlapThreadLocalStatistics.STORAGE_STATISTICS_GROUP);
+    Assert.assertEquals(15, group.findCounter("ACTION_HTTP_GET_REQUEST").getValue());
+    Assert.assertEquals(120, group.findCounter("ACTION_HTTP_GET_REQUEST.MEAN.SUM").getValue());
+  }
+
+  @Test
+  public void testIOStatisticsAccumulatedAcrossCallables() {
+    // multiple LLAP IO callables can fill the same counters of a fragment
+    TezCounters counters = new TezCounters();
+    new LlapThreadLocalStatistics(mxBean, new ArrayList<>(), createIOStatistics(5, 1, 10)).fill(counters);
+    new LlapThreadLocalStatistics(mxBean, new ArrayList<>(), createIOStatistics(7, 2, 20)).fill(counters);
+
+    CounterGroup group = counters.getGroup(LlapThreadLocalStatistics.STORAGE_STATISTICS_GROUP);
+    Assert.assertEquals(12, group.findCounter("ACTION_HTTP_GET_REQUEST").getValue());
+    Assert.assertEquals(30, group.findCounter("ACTION_HTTP_GET_REQUEST.MEAN.SUM").getValue());
+  }
+
+  @Test
+  public void testIOStatisticsFromThreadContext() {
+    Assume.assumeTrue("thread level IOStatistics is disabled", IOStatisticsContext.enabled());
+    IOStatisticsContext context = IOStatisticsContext.getCurrentIOStatisticsContext();
+    context.reset();
+    context.getAggregator().aggregate(createIOStatistics(3, 1, 50));
+
+    LlapThreadLocalStatistics before = new LlapThreadLocalStatistics(mxBean, true);
+    // what a filesystem stream does on close: merges its statistics into the thread's context
+    context.getAggregator().aggregate(createIOStatistics(4, 2, 60));
+    LlapThreadLocalStatistics after = new LlapThreadLocalStatistics(mxBean, true);
+
+    TezCounters counters = new TezCounters();
+    after.subtract(before).fill(counters);
+
+    CounterGroup group = counters.getGroup(LlapThreadLocalStatistics.STORAGE_STATISTICS_GROUP);
+    Assert.assertEquals(4, group.findCounter("ACTION_HTTP_GET_REQUEST").getValue());
+    Assert.assertEquals(60, group.findCounter("ACTION_HTTP_GET_REQUEST.MEAN.SUM").getValue());
+    context.reset();
+  }
+
+  private IOStatisticsSnapshot createIOStatistics(long requests, long meanSamples, long meanSum) {
+    IOStatisticsSnapshot stats = new IOStatisticsSnapshot();
+    stats.setCounter("action_http_get_request", requests);
+    stats.setMeanStatistic("action_http_get_request.mean", new MeanStatistic(meanSamples, meanSum));
+    return stats;
   }
 
   private List<FileSystem.Statistics> createMockStatistics(String[] schemes, Integer[] values) {
