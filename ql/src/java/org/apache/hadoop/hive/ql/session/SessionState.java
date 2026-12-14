@@ -371,6 +371,23 @@ public class SessionState implements ISessionAuthState {
     queryStateMap.remove(queryId);
   }
 
+  /**
+   * Removes the registered {@link QueryState} when closed.
+   */
+  public interface QueryStateRegistration extends AutoCloseable {
+    @Override
+    void close();
+  }
+
+  /**
+   * Registers a query state for this session. Closing the registration removes only this
+   * registration's entry (same query id and {@link QueryState} instance).
+   */
+  public QueryStateRegistration registerQueryState(String queryId, QueryState queryState) {
+    queryStateMap.put(queryId, queryState);
+    return () -> queryStateMap.remove(queryId, queryState);
+  }
+
   @Override
   public HiveConf getConf() {
     return sessionConf;
