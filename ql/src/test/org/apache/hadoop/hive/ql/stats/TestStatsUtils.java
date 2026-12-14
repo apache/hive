@@ -511,6 +511,10 @@ class TestStatsUtils {
         Arguments.of("unknownColumnReturnsMinusOne",
             Arrays.asList(makeColStat("c1", 10), makeColStat("c2", -1)),
             Statistics.State.COMPLETE, false, -1L),
+        // HIVE-29556: the +1 for the NULL group must not turn an unknown NDV into a known one
+        Arguments.of("unknownColumnWithNullsReturnsMinusOne",
+            Arrays.asList(makeColStat("c1", -1, 5)),
+            Statistics.State.COMPLETE, false, -1L),
         Arguments.of("emptyColumnsReturnsOne",
             Collections.<ColStatistics>emptyList(),
             Statistics.State.COMPLETE, false, 1L),
@@ -530,9 +534,13 @@ class TestStatsUtils {
   }
 
   private static ColStatistics makeColStat(String name, long ndv) {
+    return makeColStat(name, ndv, 0);
+  }
+
+  private static ColStatistics makeColStat(String name, long ndv, long numNulls) {
     ColStatistics cs = new ColStatistics(name, "string");
     cs.setCountDistint(ndv);
-    cs.setNumNulls(0);
+    cs.setNumNulls(numNulls);
     return cs;
   }
 
