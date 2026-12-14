@@ -182,10 +182,6 @@ public class DropPartitionsHandler
             .build();
         PartitionExprRequestPolicy.PreparedFilter preparedFilter =
             PartitionExprRequestPolicy.prepareFilter(handler.getConf(), args, "drop_partitions_req", tableName);
-        if (preparedFilter.isEmpty()) {
-          // an empty expression must not be taken for "all partitions"
-          throw new MetaException("The expression of the partitions to drop is empty");
-        }
         kind = preparedFilter.kind();
         List<Partition> result = new ArrayList<>();
         boolean hasUnknown = ms.getPartitionsByExpr(catName, dbName, tblName, result,

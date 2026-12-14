@@ -69,6 +69,8 @@ import org.slf4j.LoggerFactory;
 public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper {
 
   private static final Logger LOG = LoggerFactory.getLogger(StringPartitionFilterMetaStoreClient.class);
+  private static final String FALL_MSG =
+      "The Metastore cannot evaluate the partition filter for table: {}, pruning locally: {}";
   private final HiveConf hiveConf;
 
   public static StringPartitionFilterMetaStoreClient newClient(Configuration conf, IMetaStoreClient delegate) {
@@ -116,41 +118,32 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
   @Override
   public List<Partition> dropPartitions(TableName tableName, RequestPartsSpec partsSpec, PartitionDropOptions options,
       EnvironmentContext context) throws TException {
-    RequestPartsSpec wireSpec = convertDropPartsSpec(tableName, partsSpec);
+    RequestPartsSpec wireSpec = convertDropPartsSpec(partsSpec);
     return withFallback(() -> delegate.dropPartitions(tableName, wireSpec, options, context),
         ime -> dropByNames(ime, tableName, partsSpec, options, context), hasUtf8Expr(wireSpec));
   }
 
-  private RequestPartsSpec convertDropPartsSpec(TableName tableName, RequestPartsSpec partsSpec) throws TException {
+  private RequestPartsSpec convertDropPartsSpec(RequestPartsSpec partsSpec) throws TException {
     if (!partsSpec.isSetExprs() || partsSpec.getExprs().isEmpty()) {
       return partsSpec;
     }
-    GetTableRequest getTableRequest = new GetTableRequest(tableName.getDb(), tableName.getTable());
-    getTableRequest.setCatName(tableName.getCat());
-    boolean leaveSerialized = new Table(getTable(getTableRequest)).isNonNative();
     RequestPartsSpec wire = partsSpec.deepCopy();
-    if (leaveSerialized || !wire.isSetExprs()) {
-      return wire;
-    }
     List<DropPartitionsExpr> converted = new ArrayList<>(wire.getExprs().size());
     for (DropPartitionsExpr dpe : wire.getExprs()) {
-      converted.add(convertDropExpr(dpe));
+      byte[] expr = dpe.getExpr();
+      if (dpe.isExprIsUtf8() || isEmptyExpr(expr)) {
+        converted.add(dpe);
+        continue;
+      }
+      DropPartitionsExpr copy = dpe.deepCopy();
+      ExprNodeDesc desc = PartitionExpressionForMetastore.deserializePartitionExpr(expr);
+      String defaultPartitionName = HiveConf.getVar(conf, ConfVars.DEFAULT_PARTITION_NAME);
+      copy.setExpr(toFilterBytes(desc, defaultPartitionName));
+      copy.setExprIsUtf8(true);
+      converted.add(copy);
     }
     wire.setExprs(converted);
     return wire;
-  }
-
-  private DropPartitionsExpr convertDropExpr(DropPartitionsExpr dpe) throws TException {
-    byte[] expr = dpe.getExpr();
-    if (dpe.isExprIsUtf8() || expr == null || expr.length == 0 || (expr.length == 1 && expr[0] == -1)) {
-      return dpe;
-    }
-    DropPartitionsExpr copy = dpe.deepCopy();
-    ExprNodeDesc desc = PartitionExpressionForMetastore.deserializePartitionExpr(expr);
-    String defaultPartitionName = HiveConf.getVar(conf, ConfVars.DEFAULT_PARTITION_NAME);
-    copy.setExpr(toFilterBytes(desc, defaultPartitionName));
-    copy.setExprIsUtf8(true);
-    return copy;
   }
 
   private static boolean isUtf8Wire(PartitionsByExprRequest req) {
@@ -185,7 +178,9 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
   private boolean pruneLocal(TException incompatibleEx, PartitionFilterCall call,
       List<Partition> apiOut) throws TException {
     Table table = call.getTable();
-    logPrune(table, incompatibleEx);
+    LOG.warn(FALL_MSG,
+        TableName.getQualified(table.getCatName(), table.getDbName(), table.getTableName()),
+        incompatibleEx.getMessage());
     try {
       return pruneBySequentialScan(table, apiOut, call, hiveConf);
     } catch (HiveException e) {
@@ -211,9 +206,11 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
   private List<String> pruneNames(TException ime, PartitionFilterCall call)
       throws TException {
     Table table = call.getTable();
-    logPrune(table, ime);
-    List<String> names = new ArrayList<>(listPartitionNames(table.getCatName(), table.getDbName(), table.getTableName(),
-        (short) -1));
+    LOG.warn(FALL_MSG,
+        TableName.getQualified(table.getCatName(), table.getDbName(), table.getTableName()),
+        ime.getMessage());
+    List<String> names = new ArrayList<>(delegate.listPartitionNames(table.getCatName(),
+        table.getDbName(), table.getTableName(), (short) -1));
     ExprNodeDesc expr = call.getExpr();
     if (expr != null) {
       try {
@@ -238,26 +235,19 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
 
   private List<Partition> dropByNames(TException ime, TableName tableName,
       RequestPartsSpec partsSpec, PartitionDropOptions options, EnvironmentContext context) throws TException {
+    // drop partitions by expr was failed
+    LOG.warn(FALL_MSG, tableName, ime.getMessage());
     GetTableRequest getTableRequest = new GetTableRequest(tableName.getDb(), tableName.getTable());
     getTableRequest.setCatName(tableName.getCat());
     Table table = new Table(delegate.getTable(getTableRequest));
-    logPrune(table, ime);
-    if (!partsSpec.isSetExprs() || partsSpec.getExprs().isEmpty()) {
-      return new ArrayList<>();
-    }
     try {
       Set<String> names = new LinkedHashSet<>();
       List<DropPartitionsExpr> dropExprs = partsSpec.getExprs();
       for (DropPartitionsExpr dropExpr : dropExprs) {
-        PartitionsByExprRequest req = dropExprToListRequest(table, dropExpr);
+        PartitionsByExprRequest req = dropExprToListRequest(tableName, dropExpr);
         PartitionFilterCall call = new PartitionFilterCall(req);
-        ExprNodeDesc expr = call.getExpr();
-        if (expr == null) {
-          continue;
-        }
         List<Partition> matched = new ArrayList<>();
-        boolean hasUnknown = pruneBySequentialScan(table, matched, call, hiveConf);
-        if (hasUnknown) {
+        if (pruneBySequentialScan(table, matched, call, hiveConf)) {
           throw new HiveException("Unexpected unknown partitions to drop");
         }
         if (matched.isEmpty() && !options.ifExists) {
@@ -283,12 +273,14 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     }
   }
 
-  private PartitionsByExprRequest dropExprToListRequest(Table table, DropPartitionsExpr dropExpr) {
+  private PartitionsByExprRequest dropExprToListRequest(TableName table, DropPartitionsExpr dropExpr) {
     byte[] exprBytes = dropExpr.getExpr() != null ? dropExpr.getExpr() : new byte[] {(byte) -1};
     PartitionsByExprRequest req =
-        new PartitionsByExprRequest(table.getDbName(), table.getTableName(), ByteBuffer.wrap(exprBytes));
-    req.setExprIsUtf8(dropExpr.isSetExprIsUtf8() && dropExpr.isExprIsUtf8());
-    req.setCatName(table.getCatalogName());
+        new PartitionsByExprRequest(table.getDb(), table.getTable(), ByteBuffer.wrap(exprBytes));
+    if (dropExpr.isSetExprIsUtf8()) {
+      req.setExprIsUtf8(dropExpr.isExprIsUtf8());
+    }
+    req.setCatName(table.getCat());
     return req;
   }
 
@@ -409,9 +401,8 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     return copy;
   }
 
-  private void logPrune(Table table, TException ime) {
-    LOG.info("The Metastore did not evaluate the partition filter of {}, pruning here: {}",
-        TableName.getQualified(table.getCatName(), table.getDbName(), table.getTableName()), ime.getMessage());
+  private static boolean isEmptyExpr(byte[] expr) {
+    return expr == null || expr.length == 0 || (expr.length == 1 && expr[0] == -1);
   }
 
   @FunctionalInterface
@@ -436,7 +427,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
       this.defaultPartitionName = StringUtils.isNotEmpty(
           request.getDefaultPartitionName()) ? request.getDefaultPartitionName() : hiveConf.getVar(
           HiveConf.ConfVars.DEFAULT_PARTITION_NAME);
-      if (request.isExprIsUtf8() || isEmptyExpr()) {
+      if (request.isExprIsUtf8() || isEmptyExpr(request.getExpr())) {
         wireRequest = request;
       } else {
         ExprNodeDesc deserialized = PartitionExpressionForMetastore.deserializePartitionExpr(request.getExpr());
@@ -451,13 +442,8 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
       return wireRequest;
     }
 
-    private boolean isEmptyExpr() {
-      byte[] expr = request.getExpr();
-      return expr == null || expr.length == 0 || (expr.length == 1 && expr[0] == -1);
-    }
-
     ExprNodeDesc getExpr() throws MetaException {
-      if (isEmptyExpr()) {
+      if (isEmptyExpr(request.getExpr())) {
         return null;
       }
       if (convertedDesc != null) {
