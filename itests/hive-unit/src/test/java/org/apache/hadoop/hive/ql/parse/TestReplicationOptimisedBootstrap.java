@@ -1577,7 +1577,7 @@ public class TestReplicationOptimisedBootstrap extends BaseReplicationScenariosA
     replica.load(replicatedDbName, primaryDbName, configs);
   }
 
-  // Planned failover promotion sets repl.source.for so compaction/cleaning before reverse dump #1 recycles deltas.
+  // Failover-promoted target recycles compacted deltas via FailoverEndpoint.TARGET before reverse dump #1.
   @Test
   public void testPlannedFailoverAcidCompactionBeforeFirstReverseDump() throws Throwable {
     setupAcidFailoverBaseline(true);
@@ -1585,7 +1585,7 @@ public class TestReplicationOptimisedBootstrap extends BaseReplicationScenariosA
     Database promotedDb = replica.getDatabase(replicatedDbName);
     assertTrue(MetaStoreUtils.isDbBeingPlannedFailedOverAtEndpoint(promotedDb,
         MetaStoreUtils.FailoverEndpoint.TARGET));
-    assertTrue(ReplChangeManager.isSourceOfReplication(promotedDb));
+    assertFalse(ReplChangeManager.isSourceOfReplication(promotedDb));
 
     replica.run("use " + replicatedDbName)
         .run("insert into t1 values (4)")
@@ -1597,6 +1597,7 @@ public class TestReplicationOptimisedBootstrap extends BaseReplicationScenariosA
     WarehouseInstance.Tuple reverseDump1 = replica.dump(replicatedDbName);
     FileSystem fs = new Path(reverseDump1.dumpLocation).getFileSystem(conf);
     assertTrue(fs.exists(new Path(reverseDump1.dumpLocation, EVENT_ACK_FILE)));
+    assertTrue(ReplChangeManager.isSourceOfReplication(replica.getDatabase(replicatedDbName)));
 
     primary.load(primaryDbName, replicatedDbName);
     assertTrue(getTablesFromTableDiffFile(new Path(reverseDump1.dumpLocation), conf).isEmpty());
@@ -1682,15 +1683,15 @@ public class TestReplicationOptimisedBootstrap extends BaseReplicationScenariosA
     assertTrue(ReplChangeManager.isSourceOfReplication(replica.getDatabase(replicatedDbName)));
   }
 
-  // Rolling back planned failover clears repl.source.for alongside repl.failover.endpoint on the target.
+  // Rolling back planned failover clears repl.failover.endpoint so CM stops treating target as failover primary.
   @Test
-  public void testPlannedFailoverRollbackClearsSourceOfReplication() throws Throwable {
+  public void testPlannedFailoverRollbackClearsFailoverEndpoint() throws Throwable {
     setupAcidFailoverBaseline(true);
 
     Database promotedDb = replica.getDatabase(replicatedDbName);
     assertTrue(MetaStoreUtils.isDbBeingPlannedFailedOverAtEndpoint(promotedDb,
         MetaStoreUtils.FailoverEndpoint.TARGET));
-    assertTrue(ReplChangeManager.isSourceOfReplication(promotedDb));
+    assertFalse(ReplChangeManager.isSourceOfReplication(promotedDb));
 
     primary.run("use " + primaryDbName)
         .run("insert into t1 values (4)")
@@ -1705,9 +1706,9 @@ public class TestReplicationOptimisedBootstrap extends BaseReplicationScenariosA
         .verifyResults(new String[]{"1", "2", "3", "4"});
   }
 
-  // Combined failback and immediate failover must not remove SOURCE_OF_REPLICATION set by failover-start.
+  // Failback combined with immediate failover preserves FailoverEndpoint.TARGET so cleaner recycles deltas.
   @Test
-  public void testFailbackWithImmediateFailoverPreservesSourceOfReplication() throws Throwable {
+  public void testFailbackWithImmediateFailoverPreservesCmDuringCompaction() throws Throwable {
     setupAcidFailoverBaseline(true);
     List<String> failoverConfigs = Arrays.asList("'" + HiveConf.ConfVars.HIVE_REPL_FAILOVER_START + "'='true'");
 
@@ -1721,7 +1722,7 @@ public class TestReplicationOptimisedBootstrap extends BaseReplicationScenariosA
     Database primaryAsNewSource = primary.getDatabase(primaryDbName);
     assertTrue(MetaStoreUtils.isDbBeingPlannedFailedOverAtEndpoint(primaryAsNewSource,
         MetaStoreUtils.FailoverEndpoint.TARGET));
-    assertTrue(ReplChangeManager.isSourceOfReplication(primaryAsNewSource));
+    assertFalse(ReplChangeManager.isSourceOfReplication(primaryAsNewSource));
     assertTrue(MetaStoreUtils.isDbBeingPlannedFailedOverAtEndpoint(replica.getDatabase(replicatedDbName),
         MetaStoreUtils.FailoverEndpoint.SOURCE));
 
@@ -1732,6 +1733,7 @@ public class TestReplicationOptimisedBootstrap extends BaseReplicationScenariosA
     assertTableHasOnlyCompactedBase(primary, primaryDbName, "t1", null);
 
     primary.dump(primaryDbName);
+    assertTrue(ReplChangeManager.isSourceOfReplication(primary.getDatabase(primaryDbName)));
     replica.load(replicatedDbName, primaryDbName);
     primary.dump(primaryDbName);
     replica.load(replicatedDbName, primaryDbName);
