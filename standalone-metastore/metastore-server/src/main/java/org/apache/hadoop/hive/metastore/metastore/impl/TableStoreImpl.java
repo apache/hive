@@ -141,7 +141,6 @@ import static org.apache.hadoop.hive.metastore.ObjectStore.isCurrentStatsValidFo
 import static org.apache.hadoop.hive.metastore.ObjectStore.makeParameterDeclarationString;
 import static org.apache.hadoop.hive.metastore.ObjectStore.verifyStatsChangeCtx;
 import static org.apache.hadoop.hive.metastore.conf.MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS;
-import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy.ExprKind;
 import static org.apache.hadoop.hive.metastore.metastore.impl.PrivilegeStoreImpl.getPrincipalTypeFromStr;
 import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.getDefaultCatalog;
 import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.newMetaException;
@@ -1599,7 +1598,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
             new MetaStoreDirectSql.SqlFilterForPushdown(getTable(), false);
         List<String> partNames = null;
         Table table = getTable();
-        if (!isEmptyFilter) {
+        if (preparedFilter.canPushDown()) {
           if (getDirectSql().generateSqlFilterForPushdown(tableName,
               getTable().getPartitionKeys(), exprTree, defaultPartitionName, filter)) {
             partNames = getDirectSql().getPartitionNamesViaSql(filter, table.getPartitionKeys(),
@@ -1614,7 +1613,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       @Override
       protected List<String> getJdoResult() throws MetaException, NoSuchObjectException {
         List<String> result = null;
-        if (!isEmptyFilter) {
+        if (preparedFilter.canPushDown()) {
           try {
             result = getPartitionNamesViaOrm(catName, dbName, tblName, exprTree, order,
                 maxParts, true, getTable().getPartitionKeys());
@@ -1633,15 +1632,20 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       List<String> result, GetPartitionsArgs args) throws MetaException {
     MTable mTable = getMTable(catName, dbName, tblName);
     List<FieldSchema> partitionKeys = convertToFieldSchemas(mTable.getPartitionKeys());
-    boolean hasUnknownPartitions = args.getPreparedFilter().getExpressionProxy().filterPartitionsByExpr(
+    boolean hasUnknownPartitions = args.getPreparedFilter().expressionProxy().filterPartitionsByExpr(
         partitionKeys,
         args.getExpr(),
         getDefaultPartitionName(args.getDefaultPartName()),
         result);
-    if (args.getMax() >= 0 && result.size() > args.getMax()) {
-      result = result.subList(0, args.getMax());
-    }
+    trimToMax(result, args.getMax());
     return hasUnknownPartitions;
+  }
+
+  /** {@code max} of 0 keeps nothing and a negative max keeps the whole list. The caller's list is shrunk in place. */
+  private static void trimToMax(List<?> values, int max) {
+    if (max >= 0 && values.size() > max) {
+      values.subList(max, values.size()).clear();
+    }
   }
 
   @Override
@@ -1661,8 +1665,8 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     result.addAll(new GetListHelper<TableName, Partition>(this, tableName) {
       @Override
       protected List<Partition> getSqlResult() throws MetaException {
-        // If we have some sort of expression tree, try SQL filter pushdown.
-        if (!preparedFilter.isEmpty()) {
+        // Push down only a tree the database can compile. Empty and unparsed trees stay unfiltered or JVM-pruned.
+        if (preparedFilter.canPushDown()) {
           MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
           if (getDirectSql().generateSqlFilterForPushdown(tableName, partitionKeys,
               exprTree, args.getDefaultPartName(), filter)) {
@@ -1681,9 +1685,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
 
       @Override
       protected List<Partition> getJdoResult() throws MetaException, NoSuchObjectException {
-        // If we have some sort of expression tree, try JDOQL filter pushdown.
+        // Push down only a tree the database can compile. Empty and unparsed trees stay unfiltered or JVM-pruned.
         List<Partition> result = null;
-        if (!preparedFilter.isEmpty()) {
+        if (preparedFilter.canPushDown()) {
           result = getPartitionsViaOrmFilter(catName, dbName, tblName, exprTree,
               false, partitionKeys, isAcidTable, args);
         }
@@ -1785,6 +1789,15 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
    */
   private boolean getPartitionNamesPrunedByExprNoTxn(String catName, String dbName, String tblName,
       List<FieldSchema> partColumns, GetPartitionsArgs args, List<String> result) throws MetaException {
+    if (args.getPreparedFilter().isEmpty()) {
+      int max = args.getMax();
+      if (max != 0) {
+        short queryMax = max > 0 && max <= Short.MAX_VALUE ? (short) max : (short) -1;
+        result.addAll(getPartitionNamesNoTxn(catName, dbName, tblName, queryMax));
+        trimToMax(result, max);
+      }
+      return false;
+    }
     result.addAll(getPartitionNamesNoTxn(catName, dbName, tblName, (short) -1));
     return prunePartitionNamesByExpr(catName, dbName, tblName, result, args);
   }

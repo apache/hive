@@ -57,7 +57,7 @@ public class MsckOperation extends DDLOperation<MsckDesc> {
   public int execute() throws HiveException, IOException, TException, MetastoreException {
     try {
       Msck msck = new Msck(false, false);
-      msck.init(Msck.getMsckConf(context.getDb().getConf()));
+      msck.init(context.getDb().getMSC(), Msck.getMsckConf(context.getDb().getConf()));
 
       TableName tableName = HiveTableName.of(desc.getTableName());
 

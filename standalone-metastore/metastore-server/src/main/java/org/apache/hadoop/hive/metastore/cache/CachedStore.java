@@ -1482,7 +1482,7 @@ public class CachedStore implements RawStore, Configurable {
     if (defaultPartName == null || defaultPartName.isEmpty()) {
       defaultPartName = MetastoreConf.getVar(getConf(), ConfVars.DEFAULTPARTITIONNAME);
     }
-    return args.getPreparedFilter().getExpressionProxy()
+    return args.getPreparedFilter().expressionProxy()
         .filterPartitionsByExpr(table.getPartitionKeys(), args.getExpr(), defaultPartName, result);
   }
 

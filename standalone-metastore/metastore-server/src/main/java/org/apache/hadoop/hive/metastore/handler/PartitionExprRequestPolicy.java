@@ -18,6 +18,7 @@
  */
 package org.apache.hadoop.hive.metastore.handler;
 
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -28,6 +29,7 @@ import org.apache.hadoop.hive.metastore.DefaultPartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.HMSHandler;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.PartitionExpressionProxy;
+import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
@@ -93,33 +95,28 @@ public final class PartitionExprRequestPolicy {
    * Result of classifying and parsing a filter once for a store request. Use {@link #requireJvmPruneAllowed()} before
    * any fallback that lists all partition names and calls {@link PartitionExpressionProxy#filterPartitionsByExpr}.
    */
-  public static final class PreparedFilter {
-    private final ExprKind kind;
-    private final ExpressionTree tree;
-    private final PartitionExpressionProxy expressionProxy;
-    private static final PreparedFilter NONE =
-        new PreparedFilter(ExprKind.NO_FILTER, ExpressionTree.EMPTY_TREE, new DefaultPartitionExpressionProxy());
+  public record PreparedFilter(ExprKind kind, ExpressionTree tree, PartitionExpressionProxy expressionProxy) {
+    private static final PreparedFilter NONE = new PreparedFilter(ExprKind.NO_FILTER, ExpressionTree.EMPTY_TREE,
+        new DefaultPartitionExpressionProxy() {
+          @Override
+          public boolean filterPartitionsByExpr(List<FieldSchema> partColumns, byte[] expr, String defaultPartitionName,
+              List<String> partitionNames) throws MetaException {
+            return false;
+          }
+        });
 
-    public PreparedFilter(ExprKind kind, ExpressionTree tree, PartitionExpressionProxy expressionProxy) {
-      this.kind = kind;
-      this.tree = tree;
-      this.expressionProxy = expressionProxy;
-    }
-
-    public ExprKind kind() {
-      return kind;
-    }
-
-    public ExpressionTree tree() {
-      return tree;
-    }
-
+    /** No partition filter was sent. Skip JVM pruning and apply the requested maximum. */
     public boolean isEmpty() {
       return kind == ExprKind.NO_FILTER;
     }
 
-    public PartitionExpressionProxy getExpressionProxy() {
-      return expressionProxy;
+    /**
+     * True when SQL or JDO can compile this filter. No-filter requests, a null tree, and
+     * {@link ExpressionTree#EMPTY_TREE} are not pushed down. A legacy filter that did not parse stays null and is
+     * evaluated in the JVM.
+     */
+    public boolean canPushDown() {
+      return !isEmpty() && tree != null && tree.getRoot() != null;
     }
 
     public void requireJvmPruneAllowed() throws MetaException {

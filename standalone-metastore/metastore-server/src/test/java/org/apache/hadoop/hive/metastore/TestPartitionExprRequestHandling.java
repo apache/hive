@@ -147,7 +147,7 @@ public class TestPartitionExprRequestHandling {
   @Test
   public void testStringUsesDefaultProxy() throws Exception {
     PreparedFilter prepared = prepare(FILTER, true);
-    Assert.assertTrue(prepared.getExpressionProxy() instanceof DefaultPartitionExpressionProxy);
+    Assert.assertTrue(prepared.expressionProxy() instanceof DefaultPartitionExpressionProxy);
   }
 
   @Test
@@ -155,7 +155,7 @@ public class TestPartitionExprRequestHandling {
     Configuration legacyConf = conf(true);
     PreparedFilter prepared = prepare(legacyConf, SERIALIZED, null);
     Assert.assertEquals(ExprKind.LEGACY, prepared.kind());
-    Assert.assertNotNull(prepared.getExpressionProxy());
+    Assert.assertNotNull(prepared.expressionProxy());
   }
 
   @Test
@@ -225,6 +225,23 @@ public class TestPartitionExprRequestHandling {
     ExpressionTree tree = prepared.tree();
     Assert.assertNotNull(tree);
     Assert.assertNotSame(ExpressionTree.EMPTY_TREE, tree);
+    Assert.assertTrue(prepared.canPushDown());
+  }
+
+  @Test
+  public void testLegacyNullTreeIsPrunedInJvmRatherThanTreatedAsNoFilter() {
+    PreparedFilter legacyNull = new PreparedFilter(ExprKind.LEGACY, null, new DefaultPartitionExpressionProxy());
+    Assert.assertFalse(legacyNull.isEmpty());
+    Assert.assertFalse(legacyNull.canPushDown());
+
+    PreparedFilter legacyEmpty = new PreparedFilter(ExprKind.LEGACY, ExpressionTree.EMPTY_TREE,
+        new DefaultPartitionExpressionProxy());
+    Assert.assertFalse(legacyEmpty.isEmpty());
+    Assert.assertFalse(legacyEmpty.canPushDown());
+
+    PreparedFilter none = PreparedFilter.none();
+    Assert.assertTrue(none.isEmpty());
+    Assert.assertFalse(none.canPushDown());
   }
 
   @Test
