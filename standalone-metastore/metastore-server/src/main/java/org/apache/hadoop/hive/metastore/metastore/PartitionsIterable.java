@@ -45,7 +45,7 @@ import org.apache.hadoop.hive.metastore.metastore.iface.TableStore;
  * Note that remove() is an illegal call on this, and will result in an
  * IllegalStateException.
  */
-public class PartitionsIterable implements Iterable<List<Partition>> {
+public final class PartitionsIterable implements Iterable<List<Partition>> {
 
   private final TableStore tableStore;
   private final int batchSize;
@@ -144,7 +144,7 @@ public class PartitionsIterable implements Iterable<List<Partition>> {
   }
 
   public static PartitionsIterable create(TableStore tableStore, TableName tableName,
-      int batchSize, List<String> partNames) throws MetaException {
+      int batchSize, List<String> partNames) {
     return new PartitionsIterable(tableStore, tableName, batchSize, partNames);
   }
 
