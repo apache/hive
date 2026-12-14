@@ -282,7 +282,8 @@ class DriverTxnHandler {
       for (FileSinkDesc acidSink : acidSinks) {
         TableDesc tableInfo = acidSink.getTableInfo();
         TableName tableName = HiveTableName.of(tableInfo.getTableName());
-        long writeId = driverContext.getTxnManager().getTableWriteId(tableName.getDb(), tableName.getTable());
+        long writeId = driverContext.getTxnManager().getTableWriteId(tableInfo.getCatalogName(), tableName.getDb(),
+            tableName.getTable());
         acidSink.setTableWriteId(writeId);
 
         /**
@@ -312,9 +313,10 @@ class DriverTxnHandler {
     if (driverContext.getPlan().getAcidAnalyzeTable() != null) {
       Table table = driverContext.getPlan().getAcidAnalyzeTable().getTable();
       ValidWriteIdList writeIdList = AcidUtils.getTableValidWriteIdList(driverContext.getConf(),
-          TableName.getDbTable(table.getDbName(), table.getTableName()));
+          AcidUtils.getFullTableName(table.getCatName(), table.getDbName(), table.getTableName()));
       long writeId = (writeIdList != null) ? writeIdList.getHighWatermark() : -1;
-      driverContext.getTxnManager().setTableWriteId(table.getDbName(), table.getTableName(), writeId);
+      driverContext.getTxnManager().setTableWriteId(table.getCatName(), table.getDbName(), table.getTableName(),
+          writeId);
     }
   }
 
@@ -324,7 +326,8 @@ class DriverTxnHandler {
     if (hasAcidDdl) {
       String fqTableName = acidDdlDesc.getFullTableName();
       TableName tableName = HiveTableName.of(fqTableName);
-      long writeId = driverContext.getTxnManager().getTableWriteId(tableName.getDb(), tableName.getTable());
+      String catName = acidDdlDesc.getCatalogName() != null ? acidDdlDesc.getCatalogName() : tableName.getCat();
+      long writeId = driverContext.getTxnManager().getTableWriteId(catName, tableName.getDb(), tableName.getTable());
       acidDdlDesc.setWriteId(writeId);
     }
     return hasAcidDdl;
@@ -400,8 +403,8 @@ class DriverTxnHandler {
       // conditions in ACID. This case is supported only for single source query.
       Operator<?> source = driverContext.getPlan().getFetchTask().getWork().getSource();
       if (source instanceof TableScanOperator tsOp) {
-        String fullTableName = AcidUtils.getFullTableName(tsOp.getConf().getDatabaseName(),
-            tsOp.getConf().getTableName());
+        String fullTableName = AcidUtils.getFullTableName(tsOp.getConf().getCatalogName(),
+            tsOp.getConf().getDatabaseName(), tsOp.getConf().getTableName());
         ValidWriteIdList writeIdList = txnWriteIds.getTableValidWriteIdList(fullTableName);
         if (tsOp.getConf().isTranscationalTable() && (writeIdList == null)) {
           throw new IllegalStateException(String.format(
@@ -514,7 +517,7 @@ class DriverTxnHandler {
     default:
       return;
     }
-    String fullTableName = AcidUtils.getFullTableName(table.getDbName(), table.getTableName());
+    String fullTableName = AcidUtils.getFullTableName(table.getCatName(), table.getDbName(), table.getTableName());
     tables.put(fullTableName, table);
   }
 

@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.metastore.txn.entities;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.hadoop.hive.common.ValidCompactorWriteIdList;
 import org.apache.hadoop.hive.common.repl.ReplConst;
+import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.CompactionInfoStruct;
 import org.apache.hadoop.hive.metastore.api.CompactionType;
 import org.apache.hadoop.hive.metastore.api.MetaException;
@@ -47,6 +48,7 @@ public class CompactionInfo implements Comparable<CompactionInfo> {
    *  being resetted. This will be fixed at HIVE-21056.
    */
   public long id;
+  public String catName;
   public String dbname;
   public String tableName;
   public String partName;
@@ -91,13 +93,18 @@ public class CompactionInfo implements Comparable<CompactionInfo> {
   private StringableMap propertiesMap;
 
   public CompactionInfo(String dbname, String tableName, String partName, CompactionType type) {
+    this(Warehouse.DEFAULT_CATALOG_NAME, dbname, tableName, partName, type);
+  }
+
+  public CompactionInfo(String catName, String dbname, String tableName, String partName, CompactionType type) {
+    this.catName = catName;
     this.dbname = dbname;
     this.tableName = tableName;
     this.partName = partName;
     this.type = type;
   }
-  public CompactionInfo(long id, String dbname, String tableName, String partName, char state) {
-    this(dbname, tableName, partName, null);
+  public CompactionInfo(long id, String catName, String dbname, String tableName, String partName, char state) {
+    this(catName, dbname, tableName, partName, null);
     this.id = id;
     this.state = state;
   }
@@ -120,10 +127,7 @@ public class CompactionInfo implements Comparable<CompactionInfo> {
 
   public String getFullPartitionName() {
     if (fullPartitionName == null) {
-      StringBuilder buf = new StringBuilder();
-      buf.append(dbname);
-      buf.append('.');
-      buf.append(tableName);
+      StringBuilder buf = new StringBuilder(getFullTableName());
       if (partName != null) {
         buf.append('.');
         buf.append(partName);
@@ -135,10 +139,7 @@ public class CompactionInfo implements Comparable<CompactionInfo> {
 
   public String getFullTableName() {
     if (fullTableName == null) {
-      StringBuilder buf = new StringBuilder(dbname);
-      buf.append('.');
-      buf.append(tableName);
-      fullTableName = buf.toString();
+      fullTableName = TxnUtils.getFullTableName(catName, dbname, tableName);
     }
     return fullTableName;
   }
@@ -167,6 +168,7 @@ public class CompactionInfo implements Comparable<CompactionInfo> {
   public String toString() {
     return new ToStringBuilder(this)
         .append("id", id)
+        .append("catName", catName)
         .append("dbname", dbname)
         .append("tableName", tableName)
         .append("partName", partName)
@@ -221,30 +223,31 @@ public class CompactionInfo implements Comparable<CompactionInfo> {
   public static CompactionInfo loadFullFromCompactionQueue(ResultSet rs) throws SQLException {
     CompactionInfo fullCi = new CompactionInfo();
     fullCi.id = rs.getLong(1);
-    fullCi.dbname = rs.getString(2);
-    fullCi.tableName = rs.getString(3);
-    fullCi.partName = rs.getString(4);
-    fullCi.state = rs.getString(5).charAt(0);//cq_state
-    fullCi.type = TxnUtils.dbCompactionType2ThriftType(rs.getString(6).charAt(0));
-    fullCi.properties = rs.getString(7);
-    fullCi.workerId = rs.getString(8);
-    fullCi.start = rs.getLong(9);
-    fullCi.runAs = rs.getString(10);
-    fullCi.highestWriteId = rs.getLong(11);
-    fullCi.metaInfo = rs.getBytes(12);
-    fullCi.hadoopJobId = rs.getString(13);
-    fullCi.errorMessage = rs.getString(14);
-    fullCi.enqueueTime = rs.getLong(15);
-    fullCi.workerVersion = rs.getString(16);
-    fullCi.initiatorId = rs.getString(17);
-    fullCi.initiatorVersion = rs.getString(18);
-    fullCi.retryRetention = rs.getLong(19);
-    fullCi.nextTxnId = rs.getLong(20);
-    fullCi.txnId = rs.getLong(21);
-    fullCi.commitTime = rs.getLong(22);
-    fullCi.poolName = rs.getString(23);
-    fullCi.numberOfBuckets = rs.getInt(24);
-    fullCi.orderByClause = rs.getString(25);
+    fullCi.catName = rs.getString(2);
+    fullCi.dbname = rs.getString(3);
+    fullCi.tableName = rs.getString(4);
+    fullCi.partName = rs.getString(5);
+    fullCi.state = rs.getString(6).charAt(0);//cq_state
+    fullCi.type = TxnUtils.dbCompactionType2ThriftType(rs.getString(7).charAt(0));
+    fullCi.properties = rs.getString(8);
+    fullCi.workerId = rs.getString(9);
+    fullCi.start = rs.getLong(10);
+    fullCi.runAs = rs.getString(11);
+    fullCi.highestWriteId = rs.getLong(12);
+    fullCi.metaInfo = rs.getBytes(13);
+    fullCi.hadoopJobId = rs.getString(14);
+    fullCi.errorMessage = rs.getString(15);
+    fullCi.enqueueTime = rs.getLong(16);
+    fullCi.workerVersion = rs.getString(17);
+    fullCi.initiatorId = rs.getString(18);
+    fullCi.initiatorVersion = rs.getString(19);
+    fullCi.retryRetention = rs.getLong(20);
+    fullCi.nextTxnId = rs.getLong(21);
+    fullCi.txnId = rs.getLong(22);
+    fullCi.commitTime = rs.getLong(23);
+    fullCi.poolName = rs.getString(24);
+    fullCi.numberOfBuckets = rs.getInt(25);
+    fullCi.orderByClause = rs.getString(26);
     return fullCi;
   }
 
@@ -280,7 +283,8 @@ public class CompactionInfo implements Comparable<CompactionInfo> {
     if (cr == null) {
       return null;
     }
-    CompactionInfo ci = new CompactionInfo(cr.getDbname(), cr.getTablename(), cr.getPartitionname(), cr.getType());
+    CompactionInfo ci = new CompactionInfo(cr.getCatName(), cr.getDbname(), cr.getTablename(), cr.getPartitionname(),
+        cr.getType());
     ci.id = cr.getId();
     ci.runAs = cr.getRunas();
     ci.properties = cr.getProperties();
@@ -328,6 +332,7 @@ public class CompactionInfo implements Comparable<CompactionInfo> {
       return null;
     }
     CompactionInfoStruct cr = new CompactionInfoStruct(ci.id, ci.dbname, ci.tableName, ci.type);
+    cr.setCatName(ci.catName);
     cr.setPartitionname(ci.partName);
     cr.setRunas(ci.runAs);
     cr.setProperties(ci.properties);

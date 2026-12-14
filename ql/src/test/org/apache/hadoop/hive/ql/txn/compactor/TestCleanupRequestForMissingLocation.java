@@ -52,7 +52,7 @@ public class TestCleanupRequestForMissingLocation extends TestCleaner {
     Table t = newTable(DB_NAME, tableName, false);
 
     addBaseFile(t, null, 20L, 20);
-    burnThroughTransactions(DB_NAME, tableName, 25);
+    burnThroughTransactions(t.getCatName(), DB_NAME, tableName, 25);
 
     String location = t.getSd().getLocation();
     FileSystem fs = FileSystem.get(conf);
@@ -78,7 +78,7 @@ public class TestCleanupRequestForMissingLocation extends TestCleaner {
     Table t = newTable(DB_NAME, tableName, false);
 
     addBaseFile(t, null, 20L, 20);
-    burnThroughTransactions(DB_NAME, tableName, 25);
+    burnThroughTransactions(t.getCatName(), DB_NAME, tableName, 25);
 
     String location = t.getSd().getLocation();
     enqueueDeferredCleanup(t, location, false, 25L);
@@ -107,7 +107,7 @@ public class TestCleanupRequestForMissingLocation extends TestCleaner {
     Table t = newTable(DB_NAME, tableName, false);
 
     addBaseFile(t, null, 20L, 20);
-    burnThroughTransactions(DB_NAME, tableName, 25);
+    burnThroughTransactions(t.getCatName(), DB_NAME, tableName, 25);
 
     String location = t.getSd().getLocation();
     enqueueDeferredCleanup(t, location, false, 25L);

@@ -41,11 +41,17 @@ class GetAllWriteEventInfoRequest
             'isRequired' => false,
             'type' => TType::STRING,
         ],
+        4 => [
+            'var' => 'catName',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?int $txnId = null;
     public ?string $dbName = null;
     public ?string $tableName = null;
+    public ?string $catName = null;
 
     public function __construct(?array $vals = null)
     {
@@ -58,6 +64,9 @@ class GetAllWriteEventInfoRequest
             }
             if (isset($vals['tableName'])) {
                 $this->tableName = (string)$vals['tableName'];
+            }
+            if (isset($vals['catName'])) {
+                $this->catName = (string)$vals['catName'];
             }
         }
     }
@@ -103,6 +112,13 @@ class GetAllWriteEventInfoRequest
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 4:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catName);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -136,6 +152,11 @@ class GetAllWriteEventInfoRequest
             if ($this->tableName !== null) {
                 $xfer += $output->writeFieldBegin('tableName', TType::STRING, 3);
                 $xfer += $output->writeString($this->tableName);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catName !== null) {
+                $xfer += $output->writeFieldBegin('catName', TType::STRING, 4);
+                $xfer += $output->writeString($this->catName);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

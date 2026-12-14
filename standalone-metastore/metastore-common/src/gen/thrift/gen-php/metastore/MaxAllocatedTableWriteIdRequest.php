@@ -36,10 +36,16 @@ class MaxAllocatedTableWriteIdRequest
             'isRequired' => true,
             'type' => TType::STRING,
         ],
+        3 => [
+            'var' => 'catName',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?string $dbName = null;
     public ?string $tableName = null;
+    public ?string $catName = "hive";
 
     public function __construct(?array $vals = null)
     {
@@ -49,6 +55,9 @@ class MaxAllocatedTableWriteIdRequest
             }
             if (isset($vals['tableName'])) {
                 $this->tableName = (string)$vals['tableName'];
+            }
+            if (isset($vals['catName'])) {
+                $this->catName = (string)$vals['catName'];
             }
         }
     }
@@ -87,6 +96,13 @@ class MaxAllocatedTableWriteIdRequest
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 3:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catName);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -115,6 +131,11 @@ class MaxAllocatedTableWriteIdRequest
             if ($this->tableName !== null) {
                 $xfer += $output->writeFieldBegin('tableName', TType::STRING, 2);
                 $xfer += $output->writeString($this->tableName);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catName !== null) {
+                $xfer += $output->writeFieldBegin('catName', TType::STRING, 3);
+                $xfer += $output->writeString($this->catName);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

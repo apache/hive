@@ -43,6 +43,7 @@ import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.HiveMetaStoreUtils;
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.Warehouse;
+import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.metastore.api.AlreadyExistsException;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.Partition;
@@ -128,6 +129,7 @@ public class HiveStreamingConnection implements StreamingConnection {
   }
 
   // fields populated from builder
+  private String catalog;
   private String database;
   private String table;
   private List<String> staticPartitionValues;
@@ -199,6 +201,13 @@ public class HiveStreamingConnection implements StreamingConnection {
     }
 
     overrideConfSettings(conf);
+    if (builder.catalog != null) {
+      this.catalog = builder.catalog.toLowerCase();
+    } else if (tableObject != null && tableObject.getCatName() != null) {
+      this.catalog = tableObject.getCatName().toLowerCase();
+    } else {
+      this.catalog = MetaStoreUtils.getDefaultCatalog(conf);
+    }
     if (manageTransactions) {
       this.metastoreUri = conf.get(MetastoreConf.ConfVars.THRIFT_URIS.getHiveName());
       this.msClient = getMetaStoreClient(conf, metastoreUri, secureMode,
@@ -218,6 +227,7 @@ public class HiveStreamingConnection implements StreamingConnection {
   }
 
   public static class Builder {
+    private String catalog;
     private String database;
     private String table;
     private List<String> staticPartitionValues;
@@ -231,6 +241,18 @@ public class HiveStreamingConnection implements StreamingConnection {
     private boolean manageTransactions = true;
     private Table tableObject;
     private boolean isPartitioned;
+
+    /**
+     * Specify catalog to use for streaming connection. Defaults to the catalog of the table object
+     * if one is given, otherwise to the default catalog.
+     *
+     * @param catalog - cat name
+     * @return - builder
+     */
+    public Builder withCatalog(final String catalog) {
+      this.catalog = catalog;
+      return this;
+    }
 
     /**
      * Specify database to use for streaming connection.
@@ -502,7 +524,7 @@ public class HiveStreamingConnection implements StreamingConnection {
 
   private void validateTable() throws InvalidTable, ConnectionError {
     try {
-      tableObject = new Table(getMSC().getTable(database, table));
+      tableObject = new Table(getMSC().getTable(catalog, database, table));
     } catch (Exception e) {
       LOG.warn("Unable to validate the table for connection: " + toConnectionInfoString(), e);
       throw new InvalidTable(database, table, e);
@@ -907,6 +929,10 @@ public class HiveStreamingConnection implements StreamingConnection {
 
   public String getUsername() {
     return username;
+  }
+
+  public String getCatalog() {
+    return catalog;
   }
 
   public String getDatabase() {

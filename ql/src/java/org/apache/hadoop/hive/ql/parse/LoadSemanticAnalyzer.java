@@ -406,7 +406,7 @@ public class LoadSemanticAnalyzer extends SemanticAnalyzer {
     if (isTxnTable) {
       queryState.getValidTxnList();
       try {
-        writeId = getTxnMgr().getTableWriteId(ts.tableHandle.getDbName(),
+        writeId = getTxnMgr().getTableWriteId(ts.tableHandle.getCatName(), ts.tableHandle.getDbName(),
                 ts.tableHandle.getTableName());
       } catch (LockException ex) {
         throw new SemanticException("Failed to allocate the write id", ex);

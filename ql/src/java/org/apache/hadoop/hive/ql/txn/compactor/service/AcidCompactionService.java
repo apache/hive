@@ -141,12 +141,12 @@ public class AcidCompactionService extends CompactionService {
       }
     }
 
-    String fullTableName = TxnUtils.getFullTableName(table.getDbName(), table.getTableName());
+      String fullTableName = TxnUtils.getFullTableName(table.getCatName(), table.getDbName(), table.getTableName());
 
     // Find the partition we will be working with, if there is one.
     Partition p;
     try {
-      p = CompactorUtil.resolvePartition(conf, msc, ci.dbname, ci.tableName, ci.partName,
+      p = CompactorUtil.resolvePartition(conf, msc, ci.catName, ci.dbname, ci.tableName, ci.partName,
           CompactorUtil.METADATA_FETCH_MODE.REMOTE);
       if (p == null && ci.partName != null) {
         ci.errorMessage = "Unable to find partition " + ci.getFullPartitionName() + ", assuming it was dropped and moving on.";
@@ -263,7 +263,7 @@ public class AcidCompactionService extends CompactionService {
         compactionTxn.commit(() ->
             msc.markCompacted(CompactionInfo.compactionInfoToStruct(ci)));
 
-        AcidMetricService.updateMetricsFromWorker(ci.dbname, ci.tableName, ci.partName, ci.type,
+        AcidMetricService.updateMetricsFromWorker(ci.catName, ci.dbname, ci.tableName, ci.partName, ci.type,
             dir.getCurrentDirectories().size(), dir.getDeleteDeltas().size(), conf, msc);
       } catch (Throwable e) {
         computeStats = false;
@@ -363,7 +363,7 @@ public class AcidCompactionService extends CompactionService {
       lockId = res.getLockid();
 
       CompactionHeartbeatService.getInstance(conf).startHeartbeat(txnId, lockId, 
-          TxnUtils.getFullTableName(ci.dbname, ci.tableName));
+          TxnUtils.getFullTableName(ci.catName, ci.dbname, ci.tableName));
     }
 
     private LockRequest createLockRequest(CompactionInfo ci) {

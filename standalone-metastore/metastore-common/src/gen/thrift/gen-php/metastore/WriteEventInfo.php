@@ -61,6 +61,11 @@ class WriteEventInfo
             'isRequired' => false,
             'type' => TType::STRING,
         ],
+        8 => [
+            'var' => 'catalog',
+            'isRequired' => false,
+            'type' => TType::STRING,
+        ],
     ];
 
     public ?int $writeId = null;
@@ -70,6 +75,7 @@ class WriteEventInfo
     public ?string $partition = null;
     public ?string $tableObj = null;
     public ?string $partitionObj = null;
+    public ?string $catalog = "hive";
 
     public function __construct(?array $vals = null)
     {
@@ -94,6 +100,9 @@ class WriteEventInfo
             }
             if (isset($vals['partitionObj'])) {
                 $this->partitionObj = (string)$vals['partitionObj'];
+            }
+            if (isset($vals['catalog'])) {
+                $this->catalog = (string)$vals['catalog'];
             }
         }
     }
@@ -167,6 +176,13 @@ class WriteEventInfo
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 8:
+                        if ($ftype == TType::STRING) {
+                            $xfer += $input->readString($this->catalog);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -220,6 +236,11 @@ class WriteEventInfo
             if ($this->partitionObj !== null) {
                 $xfer += $output->writeFieldBegin('partitionObj', TType::STRING, 7);
                 $xfer += $output->writeString($this->partitionObj);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->catalog !== null) {
+                $xfer += $output->writeFieldBegin('catalog', TType::STRING, 8);
+                $xfer += $output->writeString($this->catalog);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

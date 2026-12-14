@@ -23,6 +23,7 @@ import org.apache.hadoop.hive.common.MaterializationSnapshot;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.api.CreationMetadata;
 import org.apache.hadoop.hive.metastore.api.SourceTable;
+import org.apache.hadoop.hive.metastore.txn.TxnCommonUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,8 +63,9 @@ public class MaterializedViewMetadata {
 
   private Set<String> toFullTableNames(Collection<SourceTable> sourceTables) {
     return unmodifiableSet(sourceTables.stream()
-            .map(sourceTable -> TableName.getDbTable(
-                    sourceTable.getTable().getDbName(), sourceTable.getTable().getTableName()))
+            .map(sourceTable -> TxnCommonUtils.getFullTableName(
+                    sourceTable.getTable().getCatName(), sourceTable.getTable().getDbName(),
+                    sourceTable.getTable().getTableName()))
             .collect(Collectors.toSet()));
   }
 
@@ -97,8 +99,8 @@ public class MaterializedViewMetadata {
    */
   public MaterializationSnapshot getSnapshot() {
     if (creationMetadata.getValidTxnList() == null || creationMetadata.getValidTxnList().isEmpty()) {
-      LOG.debug("Could not obtain materialization snapshot of materialized view {}.{}",
-          creationMetadata.getDbName(), creationMetadata.getTblName());
+      LOG.debug("Could not obtain materialization snapshot of materialized view {}.{}.{}",
+          creationMetadata.getCatName(), creationMetadata.getDbName(), creationMetadata.getTblName());
       return null;
     }
     return MaterializationSnapshot.fromJson(creationMetadata.getValidTxnList());

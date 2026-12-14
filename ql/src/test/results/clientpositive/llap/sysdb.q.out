@@ -505,6 +505,7 @@ columns_v2	column_name
 columns_v2	comment
 columns_v2	integer_idx
 columns_v2	type_name
+compaction_queue	cq_catalog
 compaction_queue	cq_cleaner_start
 compaction_queue	cq_commit_time
 compaction_queue	cq_database
@@ -579,6 +580,7 @@ compactions	c_worker_id
 compactions	c_worker_id
 compactions	c_worker_version
 compactions	c_worker_version
+completed_compactions	cc_catalog
 completed_compactions	cc_commit_time
 completed_compactions	cc_database
 completed_compactions	cc_end
@@ -617,6 +619,7 @@ db_privs	principal_type
 db_version	schema_version
 db_version	ver_id
 db_version	version_comment
+dbs	ctlg_name
 dbs	db_id
 dbs	db_location_uri
 dbs	name
@@ -1043,6 +1046,8 @@ transactions	started
 transactions	started
 transactions	state
 transactions	state
+transactions	tc_catalog
+transactions	tc_catalog
 transactions	tc_database
 transactions	tc_database
 transactions	tc_operation_type
@@ -1059,6 +1064,7 @@ transactions	type
 transactions	type
 transactions	user
 transactions	user
+txn_components	tc_catalog
 txn_components	tc_database
 txn_components	tc_operation_type
 txn_components	tc_partition
@@ -1695,8 +1701,8 @@ POSTHOOK: Input: sys@compaction_queue
 POSTHOOK: Input: sys@compactions
 POSTHOOK: Input: sys@completed_compactions
 #### A masked pattern was here ####
-1	default	default	scr_txn	NULL	major	initiated	NULL	NULL	NULL	#Masked#	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	#Masked#	manual	4.3.0-SNAPSHOT	NULL	default	NULL	NULL
-2	default	default	scr_txn_2	NULL	minor	initiated	NULL	NULL	NULL	#Masked#	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	#Masked#	manual	4.3.0-SNAPSHOT	NULL	default	NULL	NULL
+1	hive	default	scr_txn	NULL	major	initiated	NULL	NULL	NULL	#Masked#	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	#Masked#	manual	4.3.0-SNAPSHOT	NULL	default	NULL	NULL
+2	hive	default	scr_txn_2	NULL	minor	initiated	NULL	NULL	NULL	#Masked#	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	#Masked#	manual	4.3.0-SNAPSHOT	NULL	default	NULL	NULL
 PREHOOK: query: select MHL_TXNID,MHL_MIN_OPEN_TXNID from MIN_HISTORY_LEVEL
 PREHOOK: type: QUERY
 PREHOOK: Input: sys@min_history_level
@@ -1943,8 +1949,8 @@ POSTHOOK: Input: sys@dbs
 POSTHOOK: Input: sys@tbl_privs
 POSTHOOK: Input: sys@tbls
 #### A masked pattern was here ####
-1	default	default	scr_txn	NULL	major	initiated	NULL	NULL	NULL	#Masked#	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	#Masked#	manual	4.3.0-SNAPSHOT	NULL	default	NULL	NULL
-2	default	default	scr_txn_2	NULL	minor	initiated	NULL	NULL	NULL	#Masked#	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	#Masked#	manual	4.3.0-SNAPSHOT	NULL	default	NULL	NULL
+1	hive	default	scr_txn	NULL	major	initiated	NULL	NULL	NULL	#Masked#	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	#Masked#	manual	4.3.0-SNAPSHOT	NULL	default	NULL	NULL
+2	hive	default	scr_txn_2	NULL	minor	initiated	NULL	NULL	NULL	#Masked#	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	#Masked#	manual	4.3.0-SNAPSHOT	NULL	default	NULL	NULL
 PREHOOK: query: select TXN_ID, STATE, AGENT_INFO, META_INFO, HEARTBEAT_COUNT, TYPE, TC_DATABASE, TC_TABLE, TC_PARTITION, TC_OPERATION_TYPE, TC_WRITEID from TRANSACTIONS
 PREHOOK: type: QUERY
 PREHOOK: Input: information_schema@transactions

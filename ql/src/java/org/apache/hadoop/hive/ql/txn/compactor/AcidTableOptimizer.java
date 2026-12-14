@@ -75,7 +75,7 @@ public class AcidTableOptimizer extends TableOptimizer {
       }
       String qualifiedTableName = ci.getFullTableName();
       Table t = metadataCache.computeIfAbsent(qualifiedTableName, () -> 
-          CompactorUtil.resolveTable(conf, ci.dbname, ci.tableName));
+          CompactorUtil.resolveTable(conf, ci.catName, ci.dbname, ci.tableName));
       if (AcidUtils.isInsertOnlyTable(t.getParameters()) && !HiveConf
           .getBoolVar(conf, HiveConf.ConfVars.HIVE_COMPACTOR_COMPACT_MM)) {
         skipTables.add(ci.getFullTableName());
