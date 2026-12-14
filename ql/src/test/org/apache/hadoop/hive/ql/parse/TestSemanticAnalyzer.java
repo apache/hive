@@ -560,13 +560,22 @@ public class TestSemanticAnalyzer {
   }
 
   private BaseSemanticAnalyzer analyzeWithCbo(String query, boolean returnPath) throws Exception {
-    HiveConf cboConf = new HiveConf(conf);
-    cboConf.setBoolVar(HiveConf.ConfVars.HIVE_CBO_ENABLED, true);
-    cboConf.setBoolVar(HiveConf.ConfVars.HIVE_CBO_RETPATH_HIVEOP, returnPath);
-    SessionState.start(cboConf);
-    Context ctx = new Context(cboConf);
+    return analyze(query, true, returnPath);
+  }
+
+  private BaseSemanticAnalyzer analyzeWithoutCbo(String query) throws Exception {
+    return analyze(query, false, false);
+  }
+
+  private BaseSemanticAnalyzer analyze(String query, boolean cboEnabled, boolean returnPath)
+      throws Exception {
+    HiveConf testConf = new HiveConf(conf);
+    testConf.setBoolVar(HiveConf.ConfVars.HIVE_CBO_ENABLED, cboEnabled);
+    testConf.setBoolVar(HiveConf.ConfVars.HIVE_CBO_RETPATH_HIVEOP, returnPath);
+    SessionState.start(testConf);
+    Context ctx = new Context(testConf);
     ASTNode astNode = ParseUtils.parse(query, ctx);
-    QueryState queryState = new QueryState.Builder().withHiveConf(cboConf).build();
+    QueryState queryState = new QueryState.Builder().withHiveConf(testConf).build();
     BaseSemanticAnalyzer analyzer = SemanticAnalyzerFactory.get(queryState, astNode);
     analyzer.initCtx(ctx);
     try {
@@ -714,24 +723,10 @@ public class TestSemanticAnalyzer {
 
   @Test
   public void testMultiInsertAmbiguousReferenceRejectedWithoutCbo() {
-    HiveConf noCboConf = new HiveConf(conf);
-    noCboConf.setBoolVar(HiveConf.ConfVars.HIVE_CBO_ENABLED, false);
-    SemanticException e = assertThrows(SemanticException.class, () -> {
-      SessionState.start(noCboConf);
-      Context ctx = new Context(noCboConf);
-      String query = "from (select 'a' as c, 'b' as c) s"
-          + " insert into table table1 select s.c, 1"
-          + " insert into table table2 select s.c, 2";
-      ASTNode astNode = ParseUtils.parse(query, ctx);
-      QueryState queryState = new QueryState.Builder().withHiveConf(noCboConf).build();
-      BaseSemanticAnalyzer analyzer = SemanticAnalyzerFactory.get(queryState, astNode);
-      analyzer.initCtx(ctx);
-      try {
-        analyzer.analyze(astNode, ctx);
-      } finally {
-        analyzer.endAnalysis(astNode);
-      }
-    });
+    SemanticException e = assertThrows(SemanticException.class, () -> analyzeWithoutCbo(
+        "from (select 'a' as c, 'b' as c) s"
+            + " insert into table table1 select s.c, 1"
+            + " insert into table table2 select s.c, 2"));
     assertTrue(e.getMessage(), e.getMessage().contains("Ambiguous column reference c in s"));
   }
 
