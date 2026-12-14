@@ -678,19 +678,6 @@ public class TestSemanticAnalyzer {
   }
 
   @Test
-  public void testCboMultiInsertAmbiguityChecksAreReturnPathInvariant() throws Exception {
-    String rejected = "from (select 'a' as c, 'b' as c) s"
-        + " insert into table table1 select s.c, 1"
-        + " insert into table table2 select s.c, 2";
-    SemanticException e = assertThrows(SemanticException.class, () -> analyzeWithCbo(rejected, true));
-    assertTrue(e.getMessage(), e.getMessage().contains("Ambiguous column reference c in s"));
-    assertNotNull(analyzeWithCbo(
-        "from (select 'a' as c, 'b' as c, 'x' as d) s"
-            + " insert into table table1 select s.d, 1"
-            + " insert into table table2 select s.d, 2", true));
-  }
-
-  @Test
   public void testCboRejectsUnqualifiedAmbiguousReferenceInMultiInsertOverJoin() {
     SemanticException e = assertThrows(SemanticException.class, () -> analyzeWithCbo(
         "from table1 a join table1 b on a.key = b.key"

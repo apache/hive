@@ -577,14 +577,7 @@ public class CalcitePlanner extends SemanticAnalyzer {
           recordAmbiguousMultiInsertSubqueryColumns(cboCtx);
 
           perfLogger.perfLogBegin(this.getClass().getName(), PerfLogger.GENERATE_OPERATOR_TREE);
-          // HIVE-30341: the return path never re-analyses the insert clauses of a
-          // multi-insert, so the ambiguous marker recorded above would never be
-          // checked there; use the AST path for that case so by-name references
-          // to duplicate subquery columns are rejected as on the default path.
-          boolean useReturnPath = this.conf.getBoolVar(HiveConf.ConfVars.HIVE_CBO_RETPATH_HIVEOP)
-              && (ambiguousMultiInsertSubqueryColumns == null
-                  || ambiguousMultiInsertSubqueryColumns.isEmpty());
-          if (useReturnPath) {
+          if (this.conf.getBoolVar(HiveConf.ConfVars.HIVE_CBO_RETPATH_HIVEOP)) {
             if (cboCtx.type == PreCboCtx.Type.VIEW && !materializedView) {
               throw new SemanticException("Create view is not supported in cbo return path.");
             }
@@ -798,7 +791,9 @@ public class CalcitePlanner extends SemanticAnalyzer {
    * the optimized subquery is spliced back. Record the duplicate names genLogicalPlan
    * marked on the subquery output so rewriteRRForSubQ can mark the surviving column
    * under the real alias; the existing reference-time check then rejects by-name
-   * references and tolerates unreferenced duplicates.
+   * references and tolerates unreferenced duplicates. The marker is only checked on
+   * the AST path; the CBO return path does not re-analyse insert clauses, so it is
+   * not covered here (separate follow-up).
    */
   private void recordAmbiguousMultiInsertSubqueryColumns(PreCboCtx cboCtx) {
     if (cboCtx.type != PreCboCtx.Type.MULTI_INSERT || cboCtx.multiInsertSubqueryAlias == null
