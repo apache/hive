@@ -18,12 +18,16 @@
  */
 package org.apache.hadoop.hive.llap.io.encoded;
 
+import static org.apache.hadoop.fs.Options.OpenFileOptions.FS_OPTION_OPENFILE_LENGTH;
+
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.PrivilegedExceptionAction;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.IdentityHashMap;
@@ -32,11 +36,14 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import javax.annotation.Nullable;
+
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FileRange;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.FutureDataInputStreamBuilder;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.io.Allocator;
 import org.apache.hadoop.hive.common.io.Allocator.BufferObjectFactory;
@@ -44,6 +51,7 @@ import org.apache.hadoop.hive.common.io.CacheTag;
 import org.apache.hadoop.hive.common.io.DataCache.BooleanRef;
 import org.apache.hadoop.hive.common.io.DiskRange;
 import org.apache.hadoop.hive.common.io.DiskRangeList;
+import org.apache.hadoop.hive.common.io.FileMetadataCache;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBuffer;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBufferOrBuffers;
 import org.apache.hadoop.hive.conf.HiveConf;
@@ -72,11 +80,13 @@ import org.apache.hadoop.mapred.FileSplit;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.util.functional.FutureIO;
-import org.apache.parquet.format.converter.ParquetMetadataConverter;
+import org.apache.parquet.ParquetReadOptions;
+import org.apache.parquet.bytes.BytesUtils;
 import org.apache.parquet.filter2.compat.FilterCompat;
 import org.apache.parquet.filter2.compat.RowGroupFilter;
 import org.apache.parquet.filter2.predicate.FilterPredicate;
 import org.apache.parquet.hadoop.ParquetFileReader;
+import org.apache.parquet.hadoop.ParquetFileWriter;
 import org.apache.parquet.hadoop.metadata.BlockMetaData;
 import org.apache.parquet.hadoop.metadata.ColumnChunkMetaData;
 import org.apache.parquet.hadoop.metadata.ParquetMetadata;
@@ -88,6 +98,8 @@ import org.apache.parquet.schema.MessageType;
 import org.apache.parquet.schema.Type;
 import org.apache.tez.common.CallableWithNdc;
 import org.apache.tez.common.counters.TezCounters;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Reads one Parquet split through the LLAP cache on an IO thread. Row groups whose first data
@@ -100,8 +112,18 @@ import org.apache.tez.common.counters.TezCounters;
  */
 public class ParquetEncodedDataReader extends CallableWithNdc<Void>
     implements ConsumerFeedback<ParquetEncodedColumnBatch>, TezCounterSource {
+  private static final Logger LOG = LoggerFactory.getLogger(ParquetEncodedDataReader.class);
 
   private static final BufferObjectFactory DATA_BUFFER_FACTORY = LlapDataBuffer::new;
+  // Built once: ParquetFileReader.readFooter(InputFile, filter) builds the same options on every call, and each build
+  // parses the Hadoop default configuration.
+  private static final ParquetReadOptions FOOTER_OPTIONS = ParquetReadOptions.builder().build();
+  /**
+   * Bytes read from the end of a Parquet file when looking for its footer: S3A's default readahead,
+   * so the read costs no more than fetching the footer alone, and large enough to hold the footer of
+   * all but very wide schemas.
+   */
+  private static final int FOOTER_READ_BYTES = 64 * 1024;
 
   private final LowLevelCache lowLevelCache;
   private final BufferUsageManager bufferManager;
@@ -165,8 +187,7 @@ public class ParquetEncodedDataReader extends CallableWithNdc<Void>
           HdfsUtils.getFileIdPath(path, fileKey, daemonConf), jobConf, cacheTag, fileKey, cacheHit);
       counters.incrCounter(cacheHit.value
           ? LlapIOCounters.METADATA_CACHE_HIT : LlapIOCounters.METADATA_CACHE_MISS);
-      footer = ParquetFileReader.readFooter(
-          new ParquetFooterInputFromCache(footerData), ParquetMetadataConverter.NO_FILTER);
+      footer = readFooter(new ParquetFooterInputFromCache(footerData));
     } else {
       // Fallback path: no cache key, so we read status + footer straight from HDFS. Time both
       // under HDFS_TIME_NS to match how ORC accounts for cache-miss footer reads.
@@ -185,7 +206,7 @@ public class ParquetEncodedDataReader extends CallableWithNdc<Void>
         }
       };
       hdfsStart = counters.startTimeCounter();
-      footer = ParquetFileReader.readFooter(inputFile, ParquetMetadataConverter.NO_FILTER);
+      footer = readFooter(inputFile);
       counters.recordHdfsTime(hdfsStart);
     }
     requestedSchema = DataWritableReadSupport.getRequestedSchema(
@@ -194,6 +215,90 @@ public class ParquetEncodedDataReader extends CallableWithNdc<Void>
         DataWritableReadSupport.getColumnTypes(jobConf.get(IOConstants.COLUMNS_TYPES)),
         footer.getFileMetaData().getSchema(), jobConf);
     return footer;
+  }
+
+  private static ParquetMetadata readFooter(InputFile file) throws IOException {
+    try (SeekableInputStream in = file.newStream()) {
+      return ParquetFileReader.readFooter(file, FOOTER_OPTIONS, in);
+    }
+  }
+
+  /**
+   * Reads the file's tail once and caches the footer from it. The last 8 bytes hold the footer length and the
+   * magic, and the footer itself is almost always inside the same range, so a miss costs one read rather than a
+   * 4 byte read followed by the footer.
+   */
+  public static MemoryBufferOrBuffers readAndCacheFooter(Path path, Configuration conf, @Nullable CacheTag tag,
+      FileMetadataCache metadataCache, @Nullable Object fileKey) throws IOException {
+    final FileSystem fs = path.getFileSystem(conf);
+    final FutureDataInputStreamBuilder builder = fs.openFile(path);
+    final long length;
+    if (fileKey instanceof SyntheticFileId syntheticKey) {
+      // A synthetic key holds the file's length, so the read needs no status lookup, which is a HEAD on S3A.
+      length = syntheticKey.getLength();
+      builder.optLong(FS_OPTION_OPENFILE_LENGTH, length);
+    } else {
+      // Other keys, such as an HDFS inode id, hold no length, so the status supplies it.
+      length = fs.getFileStatus(path).getLen();
+    }
+    // The checks of ParquetFileReader.readFooter, before anything is cached: the length here, the tail once read.
+    if (length < ParquetFileWriter.MAGIC.length + ParquetFooterInputFromCache.TAIL_LENGTH) {
+      throw new IOException(path + " is not a Parquet file (length is too low: " + length + ")");
+    }
+
+    // To avoid reading the footer twice, we will cache it first and then read from cache.
+    // Parquet calls protobuf methods directly on the stream and we can't get bytes after the fact.
+    FSDataInputStream in = FutureIO.awaitFuture(builder.build());
+    try (SeekableInputStream stream = HadoopStreams.wrap(in)) {
+      int tailLength = (int) Math.min(length, FOOTER_READ_BYTES);
+      byte[] tail = new byte[tailLength];
+      stream.seek(length - tailLength);
+      stream.readFully(tail);
+      int footerLength = footerLength(path, length, tail);
+      int footerStart = tailLength - ParquetFooterInputFromCache.TAIL_LENGTH - footerLength;
+
+      LOG.debug("Caching the footer of length {} for {}", footerLength, fileKey);
+      // Note: we don't pass in isStopped here - this is not on an IO thread.
+      MemoryBufferOrBuffers footerData;
+      if (footerStart >= 0) {
+        footerData = metadataCache.putFileMetadata(fileKey, footerLength,
+            new ByteArrayInputStream(tail, footerStart, footerLength), tag, null);
+      } else {
+        // A footer larger than the hint; read it on its own rather than growing the tail read.
+        stream.seek(length - ParquetFooterInputFromCache.TAIL_LENGTH - footerLength);
+        footerData = metadataCache.putFileMetadata(fileKey, footerLength, stream, tag, null);
+      }
+      try {
+        return footerData;
+      } finally {
+        metadataCache.decRefBuffer(footerData);
+      }
+    }
+  }
+
+  /**
+   * Checks the magic and the footer index as ParquetFileReader.readFooter does and returns the footer length.
+   * The tail holds the last tail.length bytes of a file of the given length.
+   */
+  private static int footerLength(Path path, long fileLength, byte[] tail) throws IOException {
+    int tailLength = tail.length;
+    if (!endsWith(tail, ParquetFileWriter.MAGIC) && !endsWith(tail, ParquetFileWriter.EFMAGIC)) {
+      throw new IOException(path + " is not a Parquet file. Expected magic number at tail, but found "
+          + Arrays.toString(Arrays.copyOfRange(tail, tailLength - ParquetFileWriter.MAGIC.length, tailLength)));
+    }
+    int footerLength = BytesUtils.readIntLittleEndian(tail, tailLength - ParquetFooterInputFromCache.TAIL_LENGTH);
+    long footerEnd = fileLength - ParquetFooterInputFromCache.TAIL_LENGTH;
+    long footerIndex = footerEnd - footerLength;
+    if (footerIndex < ParquetFileWriter.MAGIC.length || footerIndex >= footerEnd) {
+      throw new IOException("Corrupted Parquet file " + path + ": the footer index " + footerIndex
+          + " is not within the file");
+    }
+    return footerLength;
+  }
+
+  /** Whether the tail ends with the magic, compared in place. */
+  private static boolean endsWith(byte[] tail, byte[] magic) {
+    return Arrays.equals(tail, tail.length - magic.length, tail.length, magic, 0, magic.length);
   }
 
   @Override

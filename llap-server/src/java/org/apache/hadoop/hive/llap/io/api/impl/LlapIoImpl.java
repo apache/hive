@@ -31,8 +31,6 @@ import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import javax.management.ObjectName;
 
-import org.apache.hadoop.fs.FileStatus;
-import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.io.CacheTag;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBufferOrBuffers;
@@ -82,6 +80,7 @@ import org.apache.hadoop.hive.llap.io.decode.GenericColumnVectorProducer;
 import org.apache.hadoop.hive.llap.io.decode.OrcColumnVectorProducer;
 import org.apache.hadoop.hive.llap.io.decode.ParquetColumnVectorProducer;
 import org.apache.hadoop.hive.llap.io.encoded.OrcEncodedDataReader;
+import org.apache.hadoop.hive.llap.io.encoded.ParquetEncodedDataReader;
 import org.apache.hadoop.hive.llap.io.metadata.MetadataCache;
 import org.apache.hadoop.hive.llap.metrics.LlapDaemonCacheMetrics;
 import org.apache.hadoop.hive.llap.metrics.LlapDaemonIOMetrics;
@@ -92,7 +91,6 @@ import org.apache.hadoop.hive.ql.io.orc.OrcSplit;
 import org.apache.hadoop.hive.ql.io.orc.encoded.IoTrace;
 import org.apache.hadoop.hive.ql.io.orc.OrcInputFormat;
 import org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat;
-import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetFooterInputFromCache;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.serde2.Deserializer;
 import org.apache.hadoop.io.NullWritable;
@@ -104,10 +102,6 @@ import org.apache.hadoop.metrics2.util.MBeans;
 import org.apache.hive.common.util.FixedSizedObjectPool;
 import org.apache.hive.common.util.HiveStringUtils;
 import org.apache.orc.impl.OrcTail;
-import org.apache.parquet.bytes.BytesUtils;
-import org.apache.parquet.hadoop.ParquetFileWriter;
-import org.apache.parquet.hadoop.util.HadoopStreams;
-import org.apache.parquet.io.SeekableInputStream;
 
 
 import com.google.common.base.Preconditions;
@@ -587,27 +581,7 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
       } else {
         throwIfCacheOnlyRead(isReadCacheOnly);
       }
-
-      final FileSystem fs = path.getFileSystem(conf);
-      final FileStatus stat = fs.getFileStatus(path);
-
-      // To avoid reading the footer twice, we will cache it first and then read from cache.
-      // Parquet calls protobuf methods directly on the stream and we can't get bytes after the fact.
-      try (SeekableInputStream stream = HadoopStreams.wrap(fs.open(path))) {
-        long footerLengthIndex = stat.getLen()
-            - ParquetFooterInputFromCache.FOOTER_LENGTH_SIZE - ParquetFileWriter.MAGIC.length;
-        stream.seek(footerLengthIndex);
-        int footerLength = BytesUtils.readIntLittleEndian(stream);
-        stream.seek(footerLengthIndex - footerLength);
-        LOG.debug("Caching the footer of length {} for {}", footerLength, fileKey);
-        // Note: we don't pass in isStopped here - this is not on an IO thread.
-        footerData = fileMetadataCache.putFileMetadata(fileKey, footerLength, stream, tag, null);
-        try {
-          return footerData;
-        } finally {
-          fileMetadataCache.decRefBuffer(footerData);
-        }
-      }
+      return ParquetEncodedDataReader.readAndCacheFooter(path, conf, tag, fileMetadataCache, fileKey);
     }
   }
 
