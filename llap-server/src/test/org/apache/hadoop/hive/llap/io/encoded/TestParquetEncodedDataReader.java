@@ -56,14 +56,13 @@ import java.util.function.Predicate;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataInputStream;
-import org.apache.hadoop.fs.impl.OpenFileParameters;
-import org.apache.hadoop.fs.RawLocalFileSystem;
 import org.apache.hadoop.fs.FileRange;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.RawLocalFileSystem;
 import org.apache.hadoop.fs.StreamCapabilities;
+import org.apache.hadoop.fs.impl.OpenFileParameters;
 import org.apache.hadoop.hive.common.io.Allocator;
 import org.apache.hadoop.hive.common.io.Allocator.BufferObjectFactory;
 import org.apache.hadoop.hive.common.io.CacheTag;
@@ -580,21 +579,10 @@ public class TestParquetEncodedDataReader {
     CountingFileSystem.reset();
     MemoryBufferOrBuffers footerData = LlapProxy.getIo().parquet().getFooterBuffersFromCache(
         copy, countingJob(), null, new SyntheticFileId(local.getFileStatus(copy)), null);
+    // RawLocalFileSystem.open() looks up the status itself; the synthetic key saves only the explicit lookup.
     assertEquals(lookupsWithoutLength - 1, CountingFileSystem.STATUS_LOOKUPS.get());
     assertEquals(1, CountingFileSystem.SEEKS.get());
-    ParquetMetadata cached = ParquetFileReader.readFooter(
-        new ParquetFooterInputFromCache(footerData), ParquetMetadataConverter.NO_FILTER);
-    ParquetMetadata expected = ParquetFileReader.readFooter(
-        HadoopInputFile.fromPath(copy, daemonConf), ParquetMetadataConverter.NO_FILTER);
-    assertEquals(expected.getFileMetaData().getSchema(), cached.getFileMetaData().getSchema());
-    assertEquals(expected.getBlocks().toString(), cached.getBlocks().toString());
-  }
-
-  private static JobConf countingJob() {
-    JobConf job = new JobConf(daemonConf);
-    job.set("fs.file.impl", CountingFileSystem.class.getName());
-    job.setBoolean("fs.file.impl.disable.cache", true);
-    return job;
+    assertCachedFooterMatchesFile(footerData, copy);
   }
 
   /** A footer larger than the tail read is read on its own and comes back whole. */
@@ -627,12 +615,7 @@ public class TestParquetEncodedDataReader {
     MemoryBufferOrBuffers footerData =
         LlapProxy.getIo().parquet().getFooterBuffersFromCache(wide, countingJob(), null, "wide-footer", null);
     assertEquals("the tail, then the footer", 2, CountingFileSystem.SEEKS.get());
-    ParquetMetadata cached = ParquetFileReader.readFooter(
-        new ParquetFooterInputFromCache(footerData), ParquetMetadataConverter.NO_FILTER);
-    ParquetMetadata expected = ParquetFileReader.readFooter(
-        HadoopInputFile.fromPath(wide, daemonConf), ParquetMetadataConverter.NO_FILTER);
-    assertEquals(expected.getFileMetaData().getSchema(), cached.getFileMetaData().getSchema());
-    assertEquals(expected.getBlocks().toString(), cached.getBlocks().toString());
+    assertCachedFooterMatchesFile(footerData, wide);
   }
 
   /** A file shorter than the Parquet trailer is refused as not Parquet, not read before its start. */
@@ -656,6 +639,9 @@ public class TestParquetEncodedDataReader {
     footerOutside[993] = 0x07;
     System.arraycopy(ParquetFileWriter.MAGIC, 0, footerOutside, 996, 4);
     assertFooterRefused(tmpFile("footer-outside.parquet", footerOutside), "not within the file");
+    // the same with "PARE", the magic of an encrypted footer, which passes the magic check
+    System.arraycopy(ParquetFileWriter.EFMAGIC, 0, footerOutside, 996, 4);
+    assertFooterRefused(tmpFile("encrypted-footer-outside.parquet", footerOutside), "not within the file");
   }
 
   private static Path tmpFile(String name, byte[] bytes) throws IOException {
@@ -669,6 +655,23 @@ public class TestParquetEncodedDataReader {
           path, new JobConf(daemonConf), null, path.getName(), null));
       assertTrue(e.getMessage(), e.getMessage().contains(reason));
     }
+  }
+
+  private static JobConf countingJob() {
+    JobConf job = new JobConf(daemonConf);
+    job.set("fs.file.impl", CountingFileSystem.class.getName());
+    job.setBoolean("fs.file.impl.disable.cache", true);
+    return job;
+  }
+
+  /** The cached footer parses to the same schema and row groups as the file's own footer. */
+  private static void assertCachedFooterMatchesFile(MemoryBufferOrBuffers footerData, Path path) throws IOException {
+    ParquetMetadata cached = ParquetFileReader.readFooter(
+        new ParquetFooterInputFromCache(footerData), ParquetMetadataConverter.NO_FILTER);
+    ParquetMetadata expected = ParquetFileReader.readFooter(
+        HadoopInputFile.fromPath(path, daemonConf), ParquetMetadataConverter.NO_FILTER);
+    assertEquals(expected.getFileMetaData().getSchema(), cached.getFileMetaData().getSchema());
+    assertEquals(expected.getBlocks().toString(), cached.getBlocks().toString());
   }
 
   /** A Parquet fragment fills in the same counters the LLAP IO summary already shows for an ORC one. */

@@ -1,4 +1,4 @@
---! qt:replace:/(\s+HDFS_BYTES_READ:\s+)\S+(\s*)/$1#Masked#/
+--! qt:replace:/(\s+HDFS_BYTES_READ:\s+)[1-9]\d*(\s*)/$1#Masked#/
 set hive.compute.query.using.stats=false;
 set hive.mapred.mode=nonstrict;
 set hive.cbo.enable=false;
