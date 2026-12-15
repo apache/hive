@@ -1668,6 +1668,8 @@ public class StatsUtils {
             Optional<ColStatistics> res = se.estimate(csList);
             if (res.isPresent()) {
               ColStatistics newStats = res.get();
+              // NDV cannot exceed the row count; estimates can (e.g. CASE sums its branches' NDVs)
+              newStats.setCountDistint(Math.min(newStats.getCountDistint(), numRows));
               colType = colType.toLowerCase();
               newStats.setColumnType(colType);
               newStats.setColumnName(colName);
@@ -2016,6 +2018,14 @@ public class StatsUtils {
       return -1;
     }
     return Math.max(a, b);
+  }
+
+  /** Sum of two stats values - a negative "unknown" input makes the result unknown (-1). */
+  public static long sumOrUnknown(long a, long b) {
+    if (a < 0 || b < 0) {
+      return -1;
+    }
+    return safeAdd(a, b);
   }
 
   public static boolean hasDiscreteRange(ColStatistics colStat) {

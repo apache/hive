@@ -162,8 +162,12 @@ class TestPessimisticStatCombiner {
         Arguments.of("firstUnknownPropagates",      -1L, 50L, -1L),
         Arguments.of("secondUnknownPropagates",     50L, -1L, -1L),
         Arguments.of("bothUnknownStaysUnknown",     -1L, -1L, -1L),
-        Arguments.of("picksHigherWhenSecondHigher", 30L, 50L, 50L),
-        Arguments.of("keepsHigherWhenFirstHigher",  50L, 30L, 50L)
+        // HIVE-29368: each result comes from one of the inputs, so their NDVs add up
+        Arguments.of("knownNdvsAddUp",              30L, 50L, 80L),
+        Arguments.of("twoConstantsAddUp",            1L,  1L,  2L),
+        Arguments.of("nullConstantAddsNothing",      0L,  1L,  1L),
+        Arguments.of("unknownAndNullConstant",      -1L,  0L, -1L),
+        Arguments.of("overflowSaturates", Long.MAX_VALUE, 1L, Long.MAX_VALUE)
     );
   }
 
