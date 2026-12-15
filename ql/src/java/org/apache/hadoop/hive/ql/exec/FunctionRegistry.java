@@ -1004,8 +1004,7 @@ public final class FunctionRegistry {
   }
 
   /**
-   * Geospatial types with different coordinate reference systems have no common type. The other type may be
-   * VOID or BINARY (WKB).
+   * Geospatial types with different coordinate reference systems have no common type. The other type may be VOID.
    */
   private static TypeInfo getCommonGeospatialTypeInfo(
       PrimitiveTypeInfo a, PrimitiveTypeInfo b, PrimitiveCategory typeCategory) {
@@ -1022,11 +1021,6 @@ public final class FunctionRegistry {
     }
     return TypeInfoFactory.getPrimitiveTypeInfo(
         PrimitiveObjectInspectorUtils.getTypeEntryFromPrimitiveCategory(typeCategory).typeName);
-  }
-
-  private static boolean isBinaryAndGeospatial(PrimitiveCategory pcA, PrimitiveCategory pcB) {
-    return (pcA == PrimitiveCategory.BINARY && pcB == PrimitiveCategory.GEOMETRY)
-        || (pcA == PrimitiveCategory.GEOMETRY && pcB == PrimitiveCategory.BINARY);
   }
 
   /**
@@ -1120,10 +1114,6 @@ public final class FunctionRegistry {
       return a;
     }
 
-    if (isBinaryAndGeospatial(pcA, pcB)) {
-      return pcA == PrimitiveCategory.BINARY ? b : a;
-    }
-
     PrimitiveGrouping pgA = PrimitiveObjectInspectorUtils.getPrimitiveGrouping(pcA);
     PrimitiveGrouping pgB = PrimitiveObjectInspectorUtils.getPrimitiveGrouping(pcB);
 
@@ -1186,10 +1176,6 @@ public final class FunctionRegistry {
     if (pcB == PrimitiveCategory.VOID) {
       // Handle NULL, we return the type of pcA
       return pcA;
-    }
-
-    if (isBinaryAndGeospatial(pcA, pcB)) {
-      return pcA == PrimitiveCategory.BINARY ? pcB : pcA;
     }
 
     PrimitiveGrouping pgA = PrimitiveObjectInspectorUtils.getPrimitiveGrouping(pcA);

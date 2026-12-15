@@ -223,16 +223,6 @@ POSTHOOK: Input: default@geometry_test_basic
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1
 4
-PREHOOK: query: SELECT id FROM geometry_test_basic WHERE geom = unhex('0101000000000000000000F03F0000000000000040')
-PREHOOK: type: QUERY
-PREHOOK: Input: default@geometry_test_basic
-PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id FROM geometry_test_basic WHERE geom = unhex('0101000000000000000000F03F0000000000000040')
-POSTHOOK: type: QUERY
-POSTHOOK: Input: default@geometry_test_basic
-POSTHOOK: Output: hdfs://### HDFS PATH ###
-1
-4
 PREHOOK: query: SELECT id FROM geometry_test_basic WHERE geom <> CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY)
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_test_basic

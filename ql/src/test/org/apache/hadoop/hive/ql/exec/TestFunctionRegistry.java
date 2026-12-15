@@ -277,15 +277,16 @@ public class TestFunctionRegistry {
     unionAll(geometry3857Lower, geometry3857, geometry3857Lower);
     common(TypeInfoFactory.voidTypeInfo, geometry3857, geometry3857);
     common(geometry3857, TypeInfoFactory.voidTypeInfo, geometry3857);
-    common(TypeInfoFactory.binaryTypeInfo, geometry3857, geometry3857);
-    common(geometry3857, TypeInfoFactory.binaryTypeInfo, geometry3857);
+    common(TypeInfoFactory.binaryTypeInfo, geometry3857, null);
+    common(geometry3857, TypeInfoFactory.binaryTypeInfo, null);
     common(geometry, geometry3857, null);
     common(TypeInfoFactory.stringTypeInfo, geometry, null);
 
-    comparison(TypeInfoFactory.binaryTypeInfo, geometry3857, geometry3857);
+    comparison(TypeInfoFactory.binaryTypeInfo, geometry3857, null);
     comparison(TypeInfoFactory.voidTypeInfo, geometry3857, geometry3857);
     comparison(geometry, geometry3857, null);
 
+    unionAll(TypeInfoFactory.binaryTypeInfo, geometry3857, null);
     unionAll(TypeInfoFactory.voidTypeInfo, geometry3857, geometry3857);
     unionAll(geometry, geometry3857, null);
   }

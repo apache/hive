@@ -27,7 +27,7 @@ CREATE EXTERNAL TABLE geometry_test_crs (
 
 DESCRIBE geometry_test_crs;
 
--- Geometry values are WKB; binary values are implicitly converted
+-- Geometry values are WKB; binary values are converted to the column type on insert
 INSERT INTO geometry_test_basic VALUES
 (1, CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY),
     unhex('010100000000000000000008400000000000001040')),
@@ -70,8 +70,6 @@ SELECT id FROM geometry_test_basic WHERE geom IS NOT NULL AND geom_3857 IS NULL;
 SELECT id FROM geometry_test_basic WHERE geom IS NULL;
 
 SELECT id FROM geometry_test_basic WHERE geom = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY);
-
-SELECT id FROM geometry_test_basic WHERE geom = unhex('0101000000000000000000F03F0000000000000040');
 
 SELECT id FROM geometry_test_basic WHERE geom <> CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY);
 

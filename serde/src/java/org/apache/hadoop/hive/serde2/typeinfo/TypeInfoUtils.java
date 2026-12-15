@@ -1054,11 +1054,6 @@ public final class TypeInfoUtils {
       return true;
     }
 
-    // Allow implicit WKB binary to geometry conversion
-    if (from == PrimitiveCategory.BINARY && to == PrimitiveCategory.GEOMETRY) {
-      return true;
-    }
-
     // Allow implicit String to Date conversion
     if (fromPg == PrimitiveGrouping.DATE_GROUP && toPg == PrimitiveGrouping.STRING_GROUP) {
       return true;

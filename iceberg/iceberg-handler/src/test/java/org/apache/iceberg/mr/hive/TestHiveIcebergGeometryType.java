@@ -151,6 +151,55 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     Assert.assertEquals(wkb(POINT_1_2), written.getField("geom_4326"));
   }
 
+  /**
+   * Impala keeps GEOMETRY in the Iceberg schema but writes it to HMS as binary, because older metastores reject the
+   * geometry type name. Hive takes the column types from the Iceberg schema, so such tables keep working.
+   */
+  @Test
+  public void testGeometryTypeStoredAsBinaryInHms() throws Exception {
+    Schema schema = new Schema(
+        optional(1, "id", Types.IntegerType.get()),
+        optional(2, "geom", Types.GeometryType.crs84()));
+    TableIdentifier identifier = TableIdentifier.of("default", "geometry_type_hms_binary");
+
+    Record record = GenericRecord.create(schema);
+    record.set(0, 1);
+    record.set(1, wkb(POINT_1_2));
+    testTables.createIcebergTable(shell.getHiveConf(), identifier.name(), schema, fileFormat,
+        ImmutableMap.of(TableProperties.FORMAT_VERSION, "3"), ImmutableList.of(record));
+
+    org.apache.hadoop.hive.metastore.api.Table hmsTable = shell.metastore().getTable(identifier);
+    hmsTable.getSd().getCols().get(1).setType("binary");
+    shell.metastore().run(client -> {
+      client.alter_table(identifier.namespace().toString(), identifier.name(), hmsTable);
+      return null;
+    });
+    Assert.assertEquals(ImmutableList.of("int", "binary"), hmsColumnTypes(identifier));
+
+    List<Object[]> rows = shell.executeStatement("DESCRIBE " + identifier);
+    Assert.assertEquals("geometry", rows.get(1)[1]);
+
+    shell.executeStatement(String.format(
+        "INSERT INTO %s VALUES (2, unhex('%s')), (3, CAST(unhex('%s') AS GEOMETRY))",
+        identifier, POINT_3_4, POINT_1_2));
+    rows = shell.executeStatement(String.format(
+        "SELECT id, hex(CAST(geom AS BINARY)) FROM %s ORDER BY id", identifier));
+    Assert.assertEquals(3, rows.size());
+    Assert.assertArrayEquals(new Object[] {1, POINT_1_2}, rows.get(0));
+    Assert.assertArrayEquals(new Object[] {2, POINT_3_4}, rows.get(1));
+    Assert.assertArrayEquals(new Object[] {3, POINT_1_2}, rows.get(2));
+
+    rows = shell.executeStatement(String.format(
+        "SELECT id FROM %s WHERE geom = CAST(unhex('%s') AS GEOMETRY) ORDER BY id", identifier, POINT_1_2));
+    Assert.assertArrayEquals(new Object[] {1}, rows.get(0));
+    Assert.assertArrayEquals(new Object[] {3}, rows.get(1));
+
+    Assert.assertThrows(IllegalArgumentException.class, () -> shell.executeStatement(String.format(
+        "SELECT id FROM %s WHERE geom = unhex('%s')", identifier, POINT_1_2)));
+
+    Assert.assertEquals(Types.GeometryType.crs84(), testTables.loadTable(identifier).schema().findType("geom"));
+  }
+
   private static ByteBuffer wkb(String hex) {
     return ByteBuffer.wrap(HexFormat.of().parseHex(hex));
   }
