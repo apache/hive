@@ -225,8 +225,7 @@ public class VectorExtractRow {
           return null;
         case BOOLEAN:
           ((BooleanWritable) primitiveWritable).set(
-              ((LongColumnVector) colVector).vector[adjustedIndex] == 0 ?
-                  false : true);
+              ((LongColumnVector) colVector).vector[adjustedIndex] != 0);
           return primitiveWritable;
         case BYTE:
           ((ByteWritable) primitiveWritable).set(
