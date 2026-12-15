@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -293,7 +294,7 @@ public class HiveQueryResultSet extends HiveBaseResultSet {
       for (final TColumnDesc column : schema.getColumns()) {
         String columnName = column.getColumnName();
         columnNames.add(columnName);
-        normalizedColumnNames.add(columnName.toLowerCase());
+        normalizedColumnNames.add(columnName.toLowerCase(Locale.ROOT));
         TPrimitiveTypeEntry primitiveTypeEntry =
             column.getTypeDesc().getTypes().get(0).getPrimitiveEntry();
         String columnTypeName = TYPE_NAMES.get(primitiveTypeEntry.getType());
@@ -318,7 +319,7 @@ public class HiveQueryResultSet extends HiveBaseResultSet {
     columnTypes.addAll(colTypes);
     columnAttributes.addAll(colAttributes);
 
-    colNames.forEach(i -> normalizedColumnNames.add(i.toLowerCase()));
+    colNames.forEach(i -> normalizedColumnNames.add(i.toLowerCase(Locale.ROOT)));
   }
 
   private void initEmptyIterator() throws SQLException {
