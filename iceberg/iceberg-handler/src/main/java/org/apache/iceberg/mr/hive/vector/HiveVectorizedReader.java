@@ -57,6 +57,7 @@ import org.apache.iceberg.Schema;
 import org.apache.iceberg.Table;
 import org.apache.iceberg.data.CachingDeleteLoader;
 import org.apache.iceberg.data.DeleteLoader;
+import org.apache.iceberg.deletes.PositionDeleteIndex;
 import org.apache.iceberg.encryption.EncryptingFileIO;
 import org.apache.iceberg.expressions.Expression;
 import org.apache.iceberg.hive.HiveSchemaUtil;
@@ -186,8 +187,8 @@ public class HiveVectorizedReader {
     try {
       EncryptingFileIO io = EncryptingFileIO.combine(table.io(), table.encryption());
       DeleteLoader deleteLoader = new CachingDeleteLoader(io::newInputFile, context, metadataCache, cacheConf);
-      return new HiveDeleteFilter(deleteLoader.loadPositionDeletes(task.deletes(), task.file().location()))
-          .filterBatch(batches);
+      PositionDeleteIndex deletes = deleteLoader.loadPositionDeletes(task.deletes(), task.file().location());
+      return new HiveDeleteFilter(deletes).filter(batches);
     } catch (RuntimeException e) {
       IOUtils.closeStream(batches);
       throw e;

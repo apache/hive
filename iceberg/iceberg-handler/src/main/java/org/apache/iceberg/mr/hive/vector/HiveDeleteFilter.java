@@ -35,6 +35,7 @@ class HiveDeleteFilter {
   private boolean[] deletedRows = new boolean[0];
   private long batchOffset;
   private boolean anyDeleted;
+
   private final LongConsumer markDeleted = pos -> {
     deletedRows[(int) (pos - batchOffset)] = true;
     anyDeleted = true;
@@ -49,7 +50,7 @@ class HiveDeleteFilter {
    * @param batches iterable of HiveBatchContexts i.e. VRBs and their meta information
    * @return the adjusted iterable of HiveBatchContexts
    */
-  CloseableIterable<HiveBatchContext> filterBatch(CloseableIterable<HiveBatchContext> batches) {
+  CloseableIterable<HiveBatchContext> filter(CloseableIterable<HiveBatchContext> batches) {
     return CloseableIterable.transform(batches, context -> {
       filter(context.getBatch(), context.getFileRowOffset());
       return context;
@@ -57,35 +58,33 @@ class HiveDeleteFilter {
   }
 
   /**
-   * Drops the deleted rows from the batch's selection, where row {@code i} of the batch is at file position
+   * Drops the deleted rows from the batch, where row {@code i} of the batch is at file position
    * {@code fileRowOffset + i}.
    */
   void filter(VectorizedRowBatch batch, long fileRowOffset) {
-    int size = batch.size;
     if (fileRowOffset == Long.MIN_VALUE) {
       throw new UnsupportedOperationException("Can't provide row position for batch.");
     }
-    boolean selectedInUse = batch.selectedInUse;
-    int[] selected = batch.selected;
-    int first = selectedInUse ? selected[0] : 0;
-    int end = selectedInUse ? selected[size - 1] + 1 : size;
-    if (deletedRows.length < end) {
-      deletedRows = new boolean[Math.max(end, selected.length)];
+    int size = batch.size;
+    if (deletedRows.length < size) {
+      deletedRows = new boolean[batch.getMaxSize()];
     }
+
     batchOffset = fileRowOffset;
     anyDeleted = false;
-    deletes.forEachInRange(fileRowOffset + first, fileRowOffset + end, markDeleted);
+    deletes.forEachInRange(fileRowOffset, fileRowOffset + size, markDeleted);
     if (!anyDeleted) {
       return;
     }
+
+    int[] selected = batch.selected;
     int newSize = 0;
-    for (int i = 0; i < size; i++) {
-      int row = selectedInUse ? selected[i] : i;
+    for (int row = 0; row < size; row++) {
       if (!deletedRows[row]) {
         selected[newSize++] = row;
       }
     }
-    Arrays.fill(deletedRows, first, end, false);
+    Arrays.fill(deletedRows, 0, size, false);
     batch.size = newSize;
     batch.selectedInUse = true;
   }

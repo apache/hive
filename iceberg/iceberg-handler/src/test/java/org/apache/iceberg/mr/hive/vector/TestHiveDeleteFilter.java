@@ -39,10 +39,8 @@ public class TestHiveDeleteFilter {
   public void testRandomDeletes() {
     for (double density : new double[] { 0, 0.001, 0.07, 0.5, 1 }) {
       PositionDeleteIndex index = randomIndex(0, 5 * CONTAINER, density);
-      for (boolean incomingSelection : new boolean[] { false, true }) {
-        assertFilter(index, 0, 5 * CONTAINER, incomingSelection);
-        assertFilter(index, random.nextInt(2 * CONTAINER), 5 * CONTAINER, incomingSelection);
-      }
+      assertFilter(index, 0, 5 * CONTAINER);
+      assertFilter(index, random.nextInt(2 * CONTAINER), 5 * CONTAINER);
     }
   }
 
@@ -57,16 +55,16 @@ public class TestHiveDeleteFilter {
       }
       start = end;
     }
-    assertFilter(index, 0, 5 * CONTAINER, false);
-    assertFilter(index, 1000, 5 * CONTAINER, true);
+    assertFilter(index, 0, 5 * CONTAINER);
+    assertFilter(index, 1000, 5 * CONTAINER);
   }
 
   @Test
   public void testPositionsBeyondIntRange() {
     long start = (1L << 32) - 3 * CONTAINER;
     PositionDeleteIndex index = randomIndex(start, start + 6 * CONTAINER, 0.07);
-    assertFilter(index, start, start + 6 * CONTAINER, false);
-    assertFilter(index, start + 5, start + 6 * CONTAINER, true);
+    assertFilter(index, start, start + 6 * CONTAINER);
+    assertFilter(index, start + 5, start + 6 * CONTAINER);
   }
 
   @Test
@@ -87,27 +85,21 @@ public class TestHiveDeleteFilter {
   }
 
   /**
-   * Feeds the batches of a split through the filter and compares every batch with the rows of its incoming selection
-   * that the index does not delete. Batches have random sizes, and random gaps between them stand for skipped row
-   * groups. A batch is never empty: HiveBatchIterator ends the scan at an empty batch.
+   * Feeds the batches of a split through the filter and compares every batch with its rows that the index does not
+   * delete. Batches have random sizes, and random gaps between them stand for skipped row groups. A batch is never
+   * empty: HiveBatchIterator ends the scan at an empty batch.
    */
-  private void assertFilter(PositionDeleteIndex index, long splitStart, long fileEnd, boolean incomingSelection) {
+  private void assertFilter(PositionDeleteIndex index, long splitStart, long fileEnd) {
     HiveDeleteFilter filter = new HiveDeleteFilter(index);
     VectorizedRowBatch batch = new VectorizedRowBatch(1);
     long offset = splitStart;
     while (offset < fileEnd) {
       int rows = (int) Math.min(fileEnd - offset, random.nextInt(4) == 0 ? 1 + random.nextInt(1024) : 1024);
-      int[] selection = IntStream.range(0, rows).toArray();
-      batch.selectedInUse = incomingSelection && random.nextBoolean();
-      if (batch.selectedInUse) {
-        do {
-          selection = IntStream.range(0, rows).filter(row -> random.nextInt(3) > 0).toArray();
-        } while (selection.length == 0);
-        System.arraycopy(selection, 0, batch.selected, 0, selection.length);
-      }
-      batch.size = selection.length;
+      // the reader resets the selection the filter set on the previous batch
+      batch.selectedInUse = false;
+      batch.size = rows;
       long batchStart = offset;
-      int[] expectedRows = IntStream.of(selection).filter(row -> !index.isDeleted(batchStart + row)).toArray();
+      int[] expectedRows = IntStream.range(0, rows).filter(row -> !index.isDeleted(batchStart + row)).toArray();
 
       filter.filter(batch, offset);
 
