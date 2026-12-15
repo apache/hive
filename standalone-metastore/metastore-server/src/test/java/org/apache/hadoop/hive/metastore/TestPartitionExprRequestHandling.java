@@ -20,12 +20,16 @@ package org.apache.hadoop.hive.metastore;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.List;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
+import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.PartitionsByExprRequest;
+import org.apache.hadoop.hive.metastore.api.Table;
+import org.apache.hadoop.hive.metastore.metastore.FilterForPushDown;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
@@ -170,17 +174,7 @@ public class TestPartitionExprRequestHandling {
   }
 
   @Test
-  public void testPreparedFilterRequireJvmPruneDelegatesToKind() {
-    try {
-      prepare(FILTER, true).requireJvmPruneAllowed();
-      Assert.fail("STRING prepared filter must not allow JVM prune");
-    } catch (MetaException e) {
-      Assert.assertTrue(e.getMessage().startsWith(PartFilterExprUtil.CLIENT_EVAL_PREFIX));
-    }
-  }
-
-  @Test
-  public void testGetPartitionsArgsRequiresPreparedFilterWhenExprSet() {
+  public void testGetPartitionsArgsReqPreparedFilterWhenExprSet() {
     PartitionsByExprRequest req = new PartitionsByExprRequest("db", "t", ByteBuffer.wrap(FILTER));
     GetPartitionsArgs args = GetPartitionsArgs.from(req);
     try {
@@ -220,35 +214,89 @@ public class TestPartitionExprRequestHandling {
   }
 
   @Test
-  public void testPreparedFilterTreeForStringFilter() throws Exception {
+  public void testPreparedFilterForStringFilter() throws Exception {
     PreparedFilter prepared = prepare(FILTER, true);
     ExpressionTree tree = prepared.tree();
     Assert.assertNotNull(tree);
     Assert.assertNotSame(ExpressionTree.EMPTY_TREE, tree);
-    Assert.assertTrue(prepared.canPushDown());
   }
 
   @Test
-  public void testLegacyNullTreeIsPrunedInJvmRatherThanTreatedAsNoFilter() {
+  public void testLegacyNullTree() throws Exception {
     PreparedFilter legacyNull = new PreparedFilter(ExprKind.LEGACY, null, new DefaultPartitionExpressionProxy());
     Assert.assertFalse(legacyNull.isEmpty());
-    Assert.assertFalse(legacyNull.canPushDown());
-
     PreparedFilter legacyEmpty = new PreparedFilter(ExprKind.LEGACY, ExpressionTree.EMPTY_TREE,
         new DefaultPartitionExpressionProxy());
     Assert.assertFalse(legacyEmpty.isEmpty());
-    Assert.assertFalse(legacyEmpty.canPushDown());
-
     PreparedFilter none = PreparedFilter.none();
     Assert.assertTrue(none.isEmpty());
-    Assert.assertFalse(none.canPushDown());
   }
 
   @Test
-  public void testDenyLegacyMessageReferencesConfig() {
+  public void testDenyLegacyReferencesConfig() {
     MetaException ex = PartitionExprRequestPolicy.denyLegacy();
     Assert.assertTrue(ex.getMessage(),
         ex.getMessage().contains(MetastoreConf.ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED.getVarname()));
+  }
+
+  @Test
+  public void testFilterStringKinds() throws Exception {
+    Assert.assertTrue(PreparedFilter.fromFilterString(null).isEmpty());
+    Assert.assertTrue(PreparedFilter.fromFilterString("").isEmpty());
+    PreparedFilter prepared = PreparedFilter.fromFilterString("ds = '2024-01-01'");
+    Assert.assertEquals(ExprKind.FILTER, prepared.kind());
+    Assert.assertNotNull(prepared.tree());
+    Assert.assertFalse(prepared.isLegacy());
+  }
+
+  @Test
+  public void testFilterCanBePushDownIsEval() throws Exception {
+    PreparedFilter prepared = PreparedFilter.fromFilterString("ds = '2024-01-01'");
+    List<FilterForPushDown> filters = prepared.eval(table(), emptyArgs(), configuration, false, true);
+    Assert.assertEquals(1, filters.size());
+    Assert.assertTrue(FilterForPushDown.getJdoFilter(filters).canPushDown());
+    // No filter at all is always pushable.
+    List<FilterForPushDown> none = PreparedFilter.none().eval(table(), emptyArgs(), configuration, false, true);
+    Assert.assertTrue(FilterForPushDown.getJdoFilter(none).canPushDown());
+  }
+
+  /** A filter-string request has no client fallback: the Metastore explains why it was rejected. */
+  @Test
+  public void testFilterCannotPushDown() throws Exception {
+    PreparedFilter prepared = PreparedFilter.fromFilterString("nope = 'x'");
+    try {
+      prepared.eval(table(), emptyArgs(), configuration, false, true);
+      Assert.fail("A filter on a column that is not a partition key must be rejected");
+    } catch (MetaException e) {
+      Assert.assertFalse(e.getMessage(), e.getMessage().startsWith(PartFilterExprUtil.CLIENT_EVAL_PREFIX));
+      Assert.assertTrue(e.getMessage(), e.getMessage().contains("is not a partitioning key"));
+    }
+  }
+
+  /** An expression request still lets the client prune what the Metastore cannot push down. */
+  @Test
+  public void testExpressionReqClientToEval() throws Exception {
+    PreparedFilter prepared = prepare("nope = 'x'".getBytes(StandardCharsets.UTF_8), true);
+    Assert.assertEquals(ExprKind.STRING, prepared.kind());
+    try {
+      prepared.eval(table(), emptyArgs(), configuration, false, true);
+      Assert.fail("The client has to evaluate a filter that cannot be pushed down");
+    } catch (MetaException e) {
+      Assert.assertTrue(e.getMessage(), e.getMessage().startsWith(PartFilterExprUtil.CLIENT_EVAL_PREFIX));
+    }
+  }
+
+  private static Table table() {
+    Table table = new Table();
+    table.setCatName("hive");
+    table.setDbName("db");
+    table.setTableName("t");
+    table.setPartitionKeys(new ArrayList<>(List.of(new FieldSchema("ds", "string", null))));
+    return table;
+  }
+
+  private static GetPartitionsArgs emptyArgs() {
+    return new GetPartitionsArgs.GetPartitionsArgsBuilder().build();
   }
 
   private PreparedFilter prepare(byte[] expr, Boolean exprIsUtf8) throws MetaException {

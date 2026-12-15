@@ -18,6 +18,7 @@
  */
 package org.apache.hadoop.hive.metastore.handler;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,9 +33,13 @@ import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.PartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf.ConfVars;
+import org.apache.hadoop.hive.metastore.directsql.SqlFilterForPushDown;
+import org.apache.hadoop.hive.metastore.metastore.FilterForPushDown;
+import org.apache.hadoop.hive.metastore.metastore.JdoFilterForPushDown;
 import org.apache.hadoop.hive.metastore.metrics.Metrics;
 import org.apache.hadoop.hive.metastore.metrics.MetricsConstants;
 import org.apache.hadoop.hive.metastore.parser.ExpressionTree;
@@ -86,15 +91,16 @@ public final class PartitionExprRequestPolicy {
   public enum ExprKind {
     /** There is no filter, all partitions are requested. */
     NO_FILTER,
-    /** The filter is a UTF-8 string, the Metastore only parses it. */
+    /** The filter is a UTF-8 expression. The client prunes when the Metastore cannot push it down. */
     STRING,
+    /** A plain-text filter from get_partitions_by_filter. The Metastore must apply it. */
+    FILTER,
     /** The filter is a serialized object, sent by a legacy client. */
     LEGACY
   }
 
   /**
-   * Result of classifying and parsing a filter once for a store request. Use {@link #requireJvmPruneAllowed()} before
-   * any fallback that lists all partition names and calls {@link PartitionExpressionProxy#filterPartitionsByExpr}.
+   * Result of classifying and parsing a filter once for a store request.
    */
   public record PreparedFilter(ExprKind kind, ExpressionTree tree, PartitionExpressionProxy expressionProxy) {
     private static final PreparedFilter NONE = new PreparedFilter(ExprKind.NO_FILTER, ExpressionTree.EMPTY_TREE,
@@ -104,30 +110,74 @@ public final class PartitionExprRequestPolicy {
               List<String> partitionNames) throws MetaException {
             return false;
           }
-        });
+    });
 
     /** No partition filter was sent. Skip JVM pruning and apply the requested maximum. */
     public boolean isEmpty() {
       return kind == ExprKind.NO_FILTER;
     }
 
-    /**
-     * True when SQL or JDO can compile this filter. No-filter requests, a null tree, and
-     * {@link ExpressionTree#EMPTY_TREE} are not pushed down. A legacy filter that did not parse stays null and is
-     * evaluated in the JVM.
-     */
-    public boolean canPushDown() {
-      return !isEmpty() && tree != null && tree.getRoot() != null;
+    public boolean isLegacy() {
+      return kind == ExprKind.LEGACY;
     }
 
-    public void requireJvmPruneAllowed() throws MetaException {
-      if (kind == ExprKind.STRING) {
-        throw clientEvalRequired(PUSH_DOWN_FAILED_DETAIL);
-      }
+    public boolean isEmptyOrLegacy() {
+      return isEmpty() || isLegacy();
     }
 
     public static PreparedFilter none() {
       return NONE;
+    }
+
+    /** A plain-text filter string. An empty string is no filter. */
+    public static PreparedFilter fromFilterString(String filter) throws MetaException {
+      if (filter == null || filter.isEmpty()) {
+        return none();
+      }
+      return new PreparedFilter(ExprKind.FILTER, parseFilterTree(filter), new DefaultPartitionExpressionProxy());
+    }
+
+    public List<FilterForPushDown> eval(Table table,
+        GetPartitionsArgs args, Configuration configuration,
+        boolean allowSql, boolean allowJdo) throws MetaException {
+      List<FilterForPushDown> filters = new ArrayList<>();
+      if (allowSql) {
+        filters.add(SqlFilterForPushDown.eval(table, this, args.getDefaultPartName(), configuration));
+      }
+      if (allowJdo) {
+        filters.add(JdoFilterForPushDown.eval(table, this, args.getDefaultPartName(), configuration));
+      }
+      if (filters.isEmpty()) {
+        throw new MetaException("Neither direct sql nor jdo is allowed");
+      }
+
+      if (filters.stream().anyMatch(FilterForPushDown::canPushDown)) {
+        return filters;
+      }
+      if (kind() == ExprKind.STRING) {
+        // The client of an expression request can list the names and prune them.
+        throw clientEvalRequired(PUSH_DOWN_FAILED_DETAIL);
+      }
+      if (kind() == ExprKind.FILTER) {
+        // A filter-string request has no client prune. Report why the engines rejected it.
+        throw new MetaException(pushDownFailure(filters));
+      }
+      // legacy
+      return filters;
+    }
+
+    private static String pushDownFailure(List<FilterForPushDown> filters) {
+      StringBuilder errorMessage = new StringBuilder();
+      for (FilterForPushDown filter : filters) {
+        if (!filter.canPushDown() && StringUtils.isNotEmpty(filter.getError())) {
+          if (!errorMessage.isEmpty()) {
+            errorMessage.append("; ");
+          }
+          errorMessage.append(filter.getName() + ": " + filter.getError());
+        }
+      }
+      return StringUtils.isNotEmpty(errorMessage) ? errorMessage.toString() :
+          PUSH_DOWN_FAILED_DETAIL;
     }
   }
 
@@ -172,8 +222,16 @@ public final class PartitionExprRequestPolicy {
     }
     inc(MetricsConstants.EXPR_REQ_LEGACY_CLIENT);
     PartitionExpressionProxy expressionProxy = createLegacyExpressionProxy();
-    return new PreparedFilter(ExprKind.LEGACY,
-        makeExpressionTree(expressionProxy, expr, defaultPartName, configuration), expressionProxy);
+    // Try to turn the serialized expression into a filter the database can compile. A failure here
+    // is not a reason to ask the client to prune: the legacy proxy can still evaluate the bytes
+    // while listing partition names.
+    ExpressionTree parsed = null;
+    try {
+      parsed = makeExpressionTree(expressionProxy, expr, defaultPartName, configuration);
+    } catch (MetaException ignored) {
+      LOG.info("Legacy partition expression could not be parsed for pushdown; pruning in the Metastore");
+    }
+    return new PreparedFilter(ExprKind.LEGACY, parsed, expressionProxy);
   }
 
   /** Message when a plain-text filter parsed but cannot be pushed down or JVM-pruned in the Metastore. */

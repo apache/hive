@@ -880,8 +880,6 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
         normalizeIdentifier(catName));
 
     new GetHelper<TableName, Integer>(this, tn) {
-      private final MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
-
       @Override
       protected String describeResult() {
         return "Partition count";
