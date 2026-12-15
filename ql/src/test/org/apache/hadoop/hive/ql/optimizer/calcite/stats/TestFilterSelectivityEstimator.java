@@ -58,6 +58,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import java.time.Instant;
@@ -213,7 +214,6 @@ public class TestFilterSelectivityEstimator {
   public void before() {
     currentValuesSize = VALUES.length;
     doReturn(tableType).when(tableMock).getRowType();
-    when(tableMock.getRowCount()).thenAnswer(a -> (double) currentValuesSize);
     Set<Float> set = new HashSet<>();
     for (float f : VALUES) {
       set.add(f);
@@ -225,6 +225,8 @@ public class TestFilterSelectivityEstimator {
         new HiveTableScan(relOptCluster, relOptCluster.traitSetOf(HiveRelNode.CONVENTION), tableMock, "table", null,
             false, false);
     scan = relBuilder.push(tableScan).build();
+    // row count estimates are obtained from RelMetadataQuery
+    Mockito.verify(tableMock, never()).getRowCount();
     when(mq.getRowCount(scan)).thenAnswer(a -> (double) currentValuesSize);
     when(mq.getDistinctRowCount(scan, ImmutableBitSet.of(0), REX_BUILDER.makeLiteral(true))).thenAnswer(
         a -> distinctRowCount);
@@ -795,58 +797,88 @@ public class TestFilterSelectivityEstimator {
 
   @Test
   public void testComputeRangePredicateSelectivityGreaterThanWithNULLS() {
-    doReturn((double) 20).when(tableMock).getRowCount();
-    doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
-    RexNode filter = REX_BUILDER.makeCall(SqlStdOperatorTable.GREATER_THAN, inputRef0, int3);
-    FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
-    Assert.assertEquals(0.2, estimator.estimateSelectivity(filter), DELTA);
+    this.currentValuesSize = 20;
+    try {
+      this.stats.setNumNulls(7);
+      doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
+      RexNode filter = REX_BUILDER.makeCall(SqlStdOperatorTable.GREATER_THAN, inputRef0, int3);
+      FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
+      Assert.assertEquals(0.2, estimator.estimateSelectivity(filter), DELTA);
+    } finally {
+      this.stats.setNumNulls(0);
+    }
   }
 
   @Test
   public void testComputeRangePredicateSelectivityGreaterThanOrEqualWithNULLS() {
-    doReturn((double) 20).when(tableMock).getRowCount();
-    doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
-    RexNode filter = REX_BUILDER.makeCall(SqlStdOperatorTable.GREATER_THAN_OR_EQUAL, inputRef0, int3);
-    FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
-    Assert.assertEquals(0.25, estimator.estimateSelectivity(filter), DELTA);
+    this.currentValuesSize = 20;
+    try {
+      this.stats.setNumNulls(7);
+      doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
+      RexNode filter = REX_BUILDER.makeCall(SqlStdOperatorTable.GREATER_THAN_OR_EQUAL, inputRef0, int3);
+      FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
+      Assert.assertEquals(0.25, estimator.estimateSelectivity(filter), DELTA);
+    } finally {
+      this.stats.setNumNulls(0);
+    }
   }
 
   @Test
   public void testComputeRangePredicateSelectivityLessThanWithNULLS() {
-    doReturn((double) 20).when(tableMock).getRowCount();
+    this.currentValuesSize = 20;
+    try {
+      this.stats.setNumNulls(7);
     doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
     RexNode filter = REX_BUILDER.makeCall(SqlStdOperatorTable.LESS_THAN, inputRef0, int3);
     FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
     Assert.assertEquals(0.4, estimator.estimateSelectivity(filter), DELTA);
+    } finally {
+      this.stats.setNumNulls(0);
+    }
   }
 
   @Test
   public void testComputeRangePredicateSelectivityLessThanOrEqualWithNULLS() {
-    doReturn((double) 20).when(tableMock).getRowCount();
-    doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
-    RexNode filter = REX_BUILDER.makeCall(SqlStdOperatorTable.LESS_THAN_OR_EQUAL, inputRef0, int3);
-    FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
-    Assert.assertEquals(0.45, estimator.estimateSelectivity(filter), DELTA);
+    this.currentValuesSize = 20;
+    try {
+      this.stats.setNumNulls(7);
+      doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
+      RexNode filter = REX_BUILDER.makeCall(SqlStdOperatorTable.LESS_THAN_OR_EQUAL, inputRef0, int3);
+      FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
+      Assert.assertEquals(0.45, estimator.estimateSelectivity(filter), DELTA);
+    } finally {
+      this.stats.setNumNulls(0);
+    }
   }
 
   @Test
   public void testComputeRangePredicateSelectivityBetweenWithNULLS() {
-    doReturn((double) 20).when(tableMock).getRowCount();
-    doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
-    RexNode filter = REX_BUILDER.makeCall(HiveBetween.INSTANCE, boolFalse, inputRef0, int1, int3);
-    FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
-    Assert.assertEquals(0.45, estimator.estimateSelectivity(filter), DELTA);
+    this.currentValuesSize = 20;
+    try {
+      this.stats.setNumNulls(7);
+      doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
+      RexNode filter = REX_BUILDER.makeCall(HiveBetween.INSTANCE, boolFalse, inputRef0, int1, int3);
+      FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
+      Assert.assertEquals(0.45, estimator.estimateSelectivity(filter), DELTA);
+    } finally {
+      this.stats.setNumNulls(0);
+    }
   }
 
   @Test
   public void testComputeRangePredicateSelectivityNotBetweenWithNULLS() {
-    doReturn((double) 20).when(tableMock).getRowCount();
-    doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
-    RexNode filter = REX_BUILDER.makeCall(HiveBetween.INSTANCE, boolTrue, inputRef0, int1, int3);
-    FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
-    // only the values 4, 5, 6, 7 fulfill the condition NOT BETWEEN 1 AND 3
-    // (the NULL values do not fulfill the condition)
-    Assert.assertEquals(0.2, estimator.estimateSelectivity(filter), DELTA);
+    this.currentValuesSize = 20;
+    try {
+      this.stats.setNumNulls(7);
+      doReturn(Collections.singletonList(stats)).when(tableMock).getColStat(Collections.singletonList(0));
+      RexNode filter = REX_BUILDER.makeCall(HiveBetween.INSTANCE, boolTrue, inputRef0, int1, int3);
+      FilterSelectivityEstimator estimator = new FilterSelectivityEstimator(scan, mq);
+      // only the values 4, 5, 6, 7 fulfill the condition NOT BETWEEN 1 AND 3
+      // (the NULL values do not fulfill the condition)
+      Assert.assertEquals(0.2, estimator.estimateSelectivity(filter), DELTA);
+    } finally {
+      this.stats.setNumNulls(0);
+    }
   }
 
   @Test
