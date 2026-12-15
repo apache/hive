@@ -182,7 +182,7 @@ public class TestGeometryTypeInfo {
 
   @Test
   public void testConversions() {
-    Assert.assertTrue(TypeInfoUtils.implicitConvertible(TypeInfoFactory.binaryTypeInfo,
+    Assert.assertFalse(TypeInfoUtils.implicitConvertible(TypeInfoFactory.binaryTypeInfo,
         TypeInfoFactory.geometryTypeInfo));
     Assert.assertTrue(TypeInfoUtils.implicitConvertible(TypeInfoFactory.voidTypeInfo,
         TypeInfoFactory.geometryTypeInfo));
