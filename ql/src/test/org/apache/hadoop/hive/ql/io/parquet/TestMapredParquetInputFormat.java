@@ -19,8 +19,10 @@
 package org.apache.hadoop.hive.ql.io.parquet;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.mock;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Arrays;
@@ -60,55 +62,103 @@ public class TestMapredParquetInputFormat {
   }
 
   /**
-   * The input paths are listed as FileInputFormat lists them: hidden files and directories left out, subdirectories
-   * walked when recursive and kept as entries when not, an input file listed as itself.
+   * The input paths are listed as FileInputFormat lists them, by the S3A flat listing and by the walk: hidden files and
+   * directories left out, subdirectories walked when recursive and kept as entries when not, a subdirectory the job
+   * filter rejects left out with its files, an input file listed as itself.
    */
   @Test
   public void testListsTheFilesFileInputFormatLists() throws Exception {
     java.nio.file.Path root = Files.createTempDirectory("parquet-list");
     try {
       Path[] inputs = inputs(root);
-      for (boolean recursive : new boolean[] {true, false}) {
-        JobConf job = new JobConf();
-        FileInputFormat.setInputPaths(job, inputs);
-        job.setBoolean(FileInputFormat.INPUT_DIR_RECURSIVE, recursive);
-        List<String> expected = listed(new PlainFileInputFormat().list(job));
+      for (Class<? extends FileSystem> fsClass : List.of(CountingLocalFileSystem.class, S3aLocalFileSystem.class)) {
+        for (boolean recursive : new boolean[] {true, false}) {
+          for (boolean filtered : new boolean[] {false, true}) {
+            JobConf job = job(fsClass, recursive, inputs);
+            if (filtered) {
+              FileInputFormat.setInputPathFilter(job, NoUnionSubdirectories.class);
+            }
+            List<String> expected = listed(new PlainFileInputFormat().list(job));
 
-        assertEquals(4, expected.size());
-        assertEquals(expected, listed(new MapredParquetInputFormat().listStatus(job)));
+            assertEquals(filtered ? 3 : 4, expected.size());
+            assertEquals(fsClass.getSimpleName(), expected, listed(new MapredParquetInputFormat().listStatus(job)));
+          }
+        }
       }
     } finally {
       FileSystem.getLocal(new JobConf()).delete(new Path(root.toUri()), true);
     }
   }
 
-  /** Each listed path costs one listing call and no status call: a glob of the path costs an object store two. */
+  /**
+   * On S3A each recursive input path is one listFiles call, a paged LIST whatever its depth. The local listFiles, as
+   * HDFS's, lists every directory, the hidden ones too.
+   */
   @Test
-  public void testListsEachPathWithOneCall() throws Exception {
-    java.nio.file.Path root = Files.createTempDirectory("parquet-list-calls");
-    try {
-      JobConf job = new JobConf();
-      FileInputFormat.setInputPaths(job, inputs(root));
-      job.setBoolean(FileInputFormat.INPUT_DIR_RECURSIVE, true);
-      job.setClass("fs.file.impl", CountingLocalFileSystem.class, FileSystem.class);
-      job.setBoolean("fs.file.impl.disable.cache", true);
-      CountingLocalFileSystem.LISTINGS.set(0);
-      CountingLocalFileSystem.STATUSES.set(0);
+  public void testListsS3aPathsFlat() throws Exception {
+    // .hive-staging and _tmp are listed too
+    assertListingCalls(S3aLocalFileSystem.class, 3, 6);
+  }
 
-      new MapredParquetInputFormat().listStatus(job);
-      assertEquals(0, CountingLocalFileSystem.STATUSES.get());
-      // p=1, its union subdirectory, p=2 and the input file
-      assertEquals(4, CountingLocalFileSystem.LISTINGS.get());
+  /** Elsewhere each directory but the hidden ones is listed, as FileInputFormat walks them. */
+  @Test
+  public void testWalksOtherPaths() throws Exception {
+    // p=1, its union subdirectory, the second partition and the input file
+    assertListingCalls(CountingLocalFileSystem.class, 0, 4);
+  }
+
+  /** A missing input path fails with FileNotFoundException, which FetchOperator reads as an empty input. */
+  @Test
+  public void testMissingInputPathIsNotFound() throws Exception {
+    java.nio.file.Path root = Files.createTempDirectory("parquet-list-missing");
+    try {
+      Path[] inputs = {new Path(root.resolve("p=1").toUri())};
+      for (Class<? extends FileSystem> fsClass : List.of(CountingLocalFileSystem.class, S3aLocalFileSystem.class)) {
+        JobConf job = job(fsClass, true, inputs);
+        assertThrows(FileNotFoundException.class, () -> new MapredParquetInputFormat().listStatus(job));
+      }
     } finally {
       FileSystem.getLocal(new JobConf()).delete(new Path(root.toUri()), true);
     }
   }
 
-  /** Two partition directories, with hidden files, a hidden and a union subdirectory, and a file. */
+  /** Lists the inputs recursively and checks the calls made: no status call, as a glob of a path costs two requests. */
+  private static void assertListingCalls(Class<? extends FileSystem> fsClass, int flatListings, int listings)
+      throws Exception {
+    java.nio.file.Path root = Files.createTempDirectory("parquet-list-calls");
+    try {
+      JobConf job = job(fsClass, true, inputs(root));
+      CountingLocalFileSystem.FLAT_LISTINGS.set(0);
+      CountingLocalFileSystem.LISTINGS.set(0);
+      CountingLocalFileSystem.STATUSES.set(0);
+
+      new MapredParquetInputFormat().listStatus(job);
+      assertEquals(0, CountingLocalFileSystem.STATUSES.get());
+      assertEquals(flatListings, CountingLocalFileSystem.FLAT_LISTINGS.get());
+      assertEquals(listings, CountingLocalFileSystem.LISTINGS.get());
+    } finally {
+      FileSystem.getLocal(new JobConf()).delete(new Path(root.toUri()), true);
+    }
+  }
+
+  private static JobConf job(Class<? extends FileSystem> fsClass, boolean recursive, Path... inputs) {
+    JobConf job = new JobConf();
+    FileInputFormat.setInputPaths(job, inputs);
+    job.setBoolean(FileInputFormat.INPUT_DIR_RECURSIVE, recursive);
+    job.setClass("fs.file.impl", fsClass, FileSystem.class);
+    job.setBoolean("fs.file.impl.disable.cache", true);
+    return job;
+  }
+
+  /**
+   * Two partition directories under a hidden ancestor, with hidden files, a hidden and a union subdirectory, and a
+   * file. The second partition's name holds regex characters, and its path has no scheme.
+   */
   private static Path[] inputs(java.nio.file.Path root) throws IOException {
-    java.nio.file.Path p1 = root.resolve("p=1");
+    java.nio.file.Path table = root.resolve("_tmp_space.db").resolve("t");
+    java.nio.file.Path p1 = table.resolve("p=1");
     java.nio.file.Path union = p1.resolve("HIVE_UNION_SUBDIR_1");
-    java.nio.file.Path p2 = root.resolve("p=2");
+    java.nio.file.Path p2 = table.resolve("p=a+(b");
     for (java.nio.file.Path dir : Arrays.asList(p1.resolve(".hive-staging"), union.resolve("_tmp"), p2)) {
       Files.createDirectories(dir);
     }
@@ -119,8 +169,8 @@ public class TestMapredParquetInputFormat {
     Files.write(union.resolve("c.parquet"), new byte[3]);
     Files.write(union.resolve("_tmp").resolve("d.parquet"), new byte[4]);
     Files.write(p2.resolve("e.parquet"), new byte[5]);
-    Files.write(root.resolve("f.parquet"), new byte[6]);
-    return new Path[] {new Path(p1.toUri()), new Path(p2.toUri()), new Path(root.resolve("f.parquet").toUri())};
+    Files.write(table.resolve("f.parquet"), new byte[6]);
+    return new Path[] {new Path(p1.toUri()), new Path(p2.toString()), new Path(table.resolve("f.parquet").toUri())};
   }
 
   private static List<String> listed(FileStatus[] statuses) {
@@ -142,21 +192,30 @@ public class TestMapredParquetInputFormat {
     }
   }
 
+  /** A job filter that rejects the union subdirectories. */
+  public static final class NoUnionSubdirectories implements PathFilter {
+    @Override
+    public boolean accept(Path path) {
+      return !path.getName().startsWith("HIVE_UNION_SUBDIR");
+    }
+  }
+
   /** Counts the listing and status calls made on it. */
-  public static final class CountingLocalFileSystem extends LocalFileSystem {
+  public static class CountingLocalFileSystem extends LocalFileSystem {
+    static final AtomicInteger FLAT_LISTINGS = new AtomicInteger();
     static final AtomicInteger LISTINGS = new AtomicInteger();
     static final AtomicInteger STATUSES = new AtomicInteger();
+
+    @Override
+    public RemoteIterator<LocatedFileStatus> listFiles(Path f, boolean recursive) throws IOException {
+      FLAT_LISTINGS.incrementAndGet();
+      return super.listFiles(f, recursive);
+    }
 
     @Override
     public RemoteIterator<LocatedFileStatus> listLocatedStatus(Path f) throws IOException {
       LISTINGS.incrementAndGet();
       return super.listLocatedStatus(f);
-    }
-
-    @Override
-    public FileStatus[] listStatus(Path f) throws IOException {
-      LISTINGS.incrementAndGet();
-      return super.listStatus(f);
     }
 
     @Override
@@ -169,6 +228,14 @@ public class TestMapredParquetInputFormat {
     public FileStatus[] globStatus(Path pathPattern, PathFilter filter) throws IOException {
       STATUSES.incrementAndGet();
       return super.globStatus(pathPattern, filter);
+    }
+  }
+
+  /** A local file system that lists as S3A: FileUtils.isS3a picks the flat listing for it. */
+  public static final class S3aLocalFileSystem extends CountingLocalFileSystem {
+    @Override
+    public String getScheme() {
+      return "s3a";
     }
   }
 }

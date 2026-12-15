@@ -53,7 +53,6 @@ import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.mapred.FileInputFormat;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.RecordReader;
-import org.apache.hadoop.mapred.Reporter;
 import org.apache.hadoop.mapreduce.security.TokenCache;
 import org.apache.parquet.hadoop.ParquetInputFormat;
 import org.slf4j.Logger;
@@ -86,7 +85,8 @@ public class MapredParquetInputFormat extends FileInputFormat<NullWritable, Arra
   /**
    * Lists the input paths as {@link FileInputFormat} does, on {@code hive.compute.splits.num.threads} threads, without
    * its glob: on an object store the glob of a partition directory costs a HEAD and a LIST before the directory's own
-   * LIST.
+   * LIST. The glob is FileInputFormat's contract, as its input paths may be patterns, not a Hadoop defect to wait out:
+   * Hive's input paths are literal directories, since partition names escape the glob characters.
    */
   @Override
   protected FileStatus[] listStatus(JobConf job) throws IOException {
@@ -122,26 +122,44 @@ public class MapredParquetInputFormat extends FileInputFormat<NullWritable, Arra
       Throwables.throwIfUnchecked(e.getCause());
       throw new IOException(e.getCause());
     } finally {
+      // Drops the listings still queued after a failure and waits for the running ones to stop.
       pool.shutdownNow();
+      pool.close();
     }
   }
 
+  /**
+   * Lists an input path: its files and subdirectories, or all the files under it when recursive. On S3A a recursive
+   * path is listed flat, as Trino lists a partition: one paged LIST whatever its depth. Elsewhere listFiles walks the
+   * tree as FileInputFormat does, but also into the directories the filter rejects, such as the staging directory of a
+   * running insert, so FileInputFormat's walk is kept.
+   */
   private List<FileStatus> listInputPath(JobConf job, Path dir, PathFilter filter, boolean recursive)
       throws IOException {
     FileSystem fs = dir.getFileSystem(job);
     List<FileStatus> result = new ArrayList<>();
-    if (recursive) {
+    if (recursive && !FileUtils.isS3a(fs)) {
       addInputPathRecursively(result, fs, dir, filter);
     } else {
-      RemoteIterator<LocatedFileStatus> statuses = fs.listLocatedStatus(dir);
+      int depth = fs.makeQualified(dir).depth();
+      RemoteIterator<LocatedFileStatus> statuses = recursive ? fs.listFiles(dir, true) : fs.listLocatedStatus(dir);
       while (statuses.hasNext()) {
         LocatedFileStatus status = statuses.next();
-        if (filter.accept(status.getPath())) {
+        if (accepts(filter, status.getPath(), depth)) {
           result.add(shrinkStatus(status));
         }
       }
     }
     return result;
+  }
+
+  /**
+   * Whether the filter accepts the path and each directory between it and the input path at the given depth, as
+   * FileInputFormat's walk skips the directories the filter rejects. A path directly in the input path is the only one
+   * checked, so a flat partition and a listing that is not recursive check each entry once.
+   */
+  private static boolean accepts(PathFilter filter, Path path, int inputDepth) {
+    return filter.accept(path) && (path.depth() <= inputDepth + 1 || accepts(filter, path.getParent(), inputDepth));
   }
 
   @SuppressWarnings({ "unchecked", "rawtypes" })
