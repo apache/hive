@@ -86,40 +86,32 @@ public class PartitionFilterGenerator extends ExpressionTree.TreeVisitor {
    * Generate the ANSI SQL92 filter for the given expression tree
    * @param tableName table name
    * @param partitionKeys partition keys
-   * @param params the ordered parameters for the resulting expression
-   * @param joins the joins necessary for the resulting expression
    * @return the string representation of the expression tree
    */
-  static String generateSqlFilter(TableName tableName,
-      List<FieldSchema> partitionKeys, ExpressionTree tree, List<Object> params,
-      List<String> joins, String defaultPartName,
-      String schema, boolean compactJoins) throws MetaException {
+  static SqlFilterForPushDown generateSqlFilter(TableName tableName,
+      List<FieldSchema> partitionKeys, ExpressionTree tree,String defaultPartName,
+      String schema) throws MetaException {
+    SqlFilterForPushDown sqlFilterForPushDown = new SqlFilterForPushDown(tableName);
     if (tree == null) {
       // consistent with other APIs like makeExpressionTree, null is returned to indicate that
       // the filter could not pushed down due to parsing issue etc
-      return null;
+      return sqlFilterForPushDown;
     }
     if (tree.getRoot() == null) {
-      return "";
+      sqlFilterForPushDown.setFilter("");
+      return sqlFilterForPushDown;
     }
     PartitionFilterGenerator visitor = new PartitionFilterGenerator(tableName, partitionKeys,
-        params, joins, defaultPartName, schema);
+        sqlFilterForPushDown.getParams(), sqlFilterForPushDown.getJoins(), defaultPartName, schema);
     tree.accept(visitor);
     if (visitor.filterBuffer.hasError()) {
-      LOG.info("Unable to push down SQL filter: " + visitor.filterBuffer.getErrorMessage());
-      return null;
+      sqlFilterForPushDown.error = visitor.filterBuffer.getErrorMessage();
+      LOG.info("Unable to push down SQL filter: " + sqlFilterForPushDown.error);
+      return sqlFilterForPushDown;
     }
 
-    // Some joins might be null (see processNode for LeafNode), clean them up.
-    if (compactJoins) {
-      for (int i = 0; i < joins.size(); ++i) {
-        if (joins.get(i) != null) {
-          continue;
-        }
-        joins.remove(i--);
-      }
-    }
-    return "(" + visitor.filterBuffer.getFilter() + ")";
+    sqlFilterForPushDown.setFilter("(" + visitor.filterBuffer.getFilter() + ")");
+    return sqlFilterForPushDown;
   }
 
   @Override

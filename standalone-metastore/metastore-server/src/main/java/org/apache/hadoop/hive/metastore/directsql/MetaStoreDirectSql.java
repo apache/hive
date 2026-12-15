@@ -113,7 +113,6 @@ import org.apache.hadoop.hive.metastore.model.MPartitionPrivilege;
 import org.apache.hadoop.hive.metastore.model.MTable;
 import org.apache.hadoop.hive.metastore.model.MTableColumnStatistics;
 import org.apache.hadoop.hive.metastore.model.MWMResourcePlan;
-import org.apache.hadoop.hive.metastore.parser.ExpressionTree;
 import org.apache.hadoop.hive.metastore.txn.TxnUtils;
 import org.apache.hadoop.hive.metastore.utils.FileUtils;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils;
@@ -156,7 +155,6 @@ public class MetaStoreDirectSql {
   private final DatabaseProduct dbType;
   private final int batchSize;
   private final boolean convertMapNullsToEmptyStrings;
-  private final String defaultPartName;
   private final boolean isTxnStatsEnabled;
 
   /**
@@ -195,6 +193,15 @@ public class MetaStoreDirectSql {
       TAB_COL_STATS, PARTITION_KEY_VALS, PART_PRIVS, PART_COL_PRIVS, SKEWED_STRING_LIST, CDS,
       TBL_COL_PRIVS, FUNCS, FUNC_RU;
 
+  /**
+   * Schema JDO maps tables into. Blank when the property is unset, so SQL names stay unqualified.
+   * Filter joins and direct-SQL queries must share this value.
+   */
+  public static String mappedSchema() {
+    return StringUtils.defaultIfBlank(
+        PersistenceManagerProvider.getProperty("javax.jdo.mapping.Schema"), null);
+  }
+
   public MetaStoreDirectSql(PersistenceManager pm, Configuration conf, String schema) {
     this.pm = pm;
     this.conf = conf;
@@ -227,7 +234,6 @@ public class MetaStoreDirectSql {
 
     convertMapNullsToEmptyStrings =
         MetastoreConf.getBoolVar(conf, ConfVars.ORM_RETRIEVE_MAPNULLS_AS_EMPTY_STRINGS);
-    defaultPartName = MetastoreConf.getVar(conf, ConfVars.DEFAULTPARTITIONNAME);
 
     String jdoIdFactory = MetastoreConf.getVar(conf, ConfVars.IDENTIFIER_FACTORY);
     if (! ("datanucleus1".equalsIgnoreCase(jdoIdFactory))){
@@ -720,7 +726,7 @@ public class MetaStoreDirectSql {
    * @param max maximum number of partition names to return
    * @return list of partition names
    */
-  public List<String> getPartitionNamesViaSql(SqlFilterForPushdown filter, List<FieldSchema> partitionKeys,
+  public List<String> getPartitionNamesViaSql(SqlFilterForPushDown filter, List<FieldSchema> partitionKeys,
       String defaultPartName, String order, Integer max) throws MetaException {
     boolean doTrace = LOG.isDebugEnabled();
     List<Object[]> orderSpecs = MetaStoreUtils.makeOrderSpecs(order);
@@ -775,11 +781,6 @@ public class MetaStoreDirectSql {
           .append((String)orderSpec[1]).append(",");
     }
 
-    for (int j = 0; j < joins.size(); j++) {
-      if (joins.get(j) == null) {
-        joins.remove(j--);
-      }
-    }
     if (orderClause.length() > 0) {
       orderClause.setLength(orderClause.length() - 1);
       orderColumns.setLength(orderColumns.length() - 1);
@@ -794,7 +795,7 @@ public class MetaStoreDirectSql {
             + "  and " + TBLS + ".\"TBL_NAME\" = ? "
             + "  inner join " + DBS + " on " + TBLS + ".\"DB_ID\" = " + DBS + ".\"DB_ID\" "
             + "  and " + DBS + ".\"NAME\" = ? "
-            + join(joins, ' ')
+            + filter.getJoinClauses()
             + " where " + DBS + ".\"CTLG_NAME\" = ? "
             + (StringUtils.isBlank(sqlFilter) ? "" : (" and " + sqlFilter)) + orderCls;
 
@@ -857,11 +858,11 @@ public class MetaStoreDirectSql {
    * @return List of partitions.
    */
   public List<Partition> getPartitionsViaSqlFilter(String catName, String dbName, String tableName,
-      SqlFilterForPushdown filter, boolean isAcidTable,
+      SqlFilterForPushDown filter, boolean isAcidTable,
       GetPartitionsArgs args) throws MetaException {
     List<Long> partitionIds = getPartitionIdsViaSqlFilter(catName,
         dbName, tableName, filter.filter, filter.params,
-        filter.joins, args.getMax());
+        Collections.singletonList(filter.getJoinClauses()), args.getMax());
 
     return getPartitionsByPartitionIdsInBatch(catName, dbName, tableName, partitionIds, isAcidTable, args);
   }
@@ -917,7 +918,7 @@ public class MetaStoreDirectSql {
    */
   public List<Partition> getPartitionsUsingProjectionAndFilterSpec(Table tbl,
       final List<String> partitionFields, final String includeParamKeyPattern,
-      final String excludeParamKeyPattern, GetPartitionsFilterSpec filterSpec, SqlFilterForPushdown filter)
+      final String excludeParamKeyPattern, GetPartitionsFilterSpec filterSpec, SqlFilterForPushDown filter)
       throws MetaException {
     final String tblName = tbl.getTableName();
     final String dbName = tbl.getDbName();
@@ -932,7 +933,7 @@ public class MetaStoreDirectSql {
       case BY_EXPR:
         partitionIds =
             getPartitionIdsViaSqlFilter(catName, dbName, tblName, filter.filter, filter.params,
-                filter.joins, null);
+                Collections.singletonList(filter.getJoinClauses()), null);
         break;
       case BY_NAMES:
         String partNamesFilter =
@@ -981,35 +982,6 @@ public class MetaStoreDirectSql {
     });
   }
 
-  public static class SqlFilterForPushdown {
-    private final List<Object> params = new ArrayList<>();
-    private final List<String> joins = new ArrayList<>();
-    private String filter;
-    private org.apache.hadoop.hive.common.TableName tableName;
-    // whether should compact null elements in joins when generating sql filter.
-    private boolean compactJoins = true;
-    public SqlFilterForPushdown() {
-
-    }
-    public SqlFilterForPushdown(Table table, boolean compactJoins) {
-      this.tableName = new org.apache.hadoop.hive.common.TableName(table.getCatName(),
-          table.getDbName(), table.getTableName());
-      this.compactJoins = compactJoins;
-    }
-  }
-
-  public boolean generateSqlFilterForPushdown(org.apache.hadoop.hive.common.TableName tableName,
-      List<FieldSchema> partitionKeys, ExpressionTree tree, String defaultPartitionName,
-      SqlFilterForPushdown result) throws MetaException {
-    // Derby and Oracle do not interpret filters ANSI-properly in some cases and need a workaround.
-    assert partitionKeys != null;
-    result.tableName = tableName;
-    result.filter = PartitionFilterGenerator.generateSqlFilter(tableName,
-        partitionKeys, tree, result.params, result.joins,
-        ((defaultPartitionName == null) ? defaultPartName : defaultPartitionName),
-        schema, result.compactJoins);
-    return result.filter != null;
-  }
 
   /**
    * Gets all partitions of a table by using direct SQL queries.
@@ -1374,14 +1346,14 @@ public class MetaStoreDirectSql {
     return orderedResult;
   }
 
-  public int getNumPartitionsViaSqlFilter(SqlFilterForPushdown filter) throws MetaException {
+  public int getNumPartitionsViaSqlFilter(SqlFilterForPushDown filter) throws MetaException {
     // Get number of partitions by doing count on PART_ID.
     String queryText = "select count(" + PARTITIONS + ".\"PART_ID\") from " + PARTITIONS + ""
       + "  inner join " + TBLS + " on " + PARTITIONS + ".\"TBL_ID\" = " + TBLS + ".\"TBL_ID\" "
       + "    and " + TBLS + ".\"TBL_NAME\" = ? "
       + "  inner join " + DBS + " on " + TBLS + ".\"DB_ID\" = " + DBS + ".\"DB_ID\" "
       + "     and " + DBS + ".\"NAME\" = ? "
-      + join(filter.joins, ' ')
+      + filter.getJoinClauses()
       + " where " + DBS + ".\"CTLG_NAME\" = ? "
       + (filter.filter == null || filter.filter.trim().isEmpty() ? "" : (" and " + filter.filter));
 
