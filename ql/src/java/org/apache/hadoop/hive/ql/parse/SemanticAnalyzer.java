@@ -261,7 +261,6 @@ import org.apache.hadoop.hive.ql.plan.ptf.OrderExpressionDef;
 import org.apache.hadoop.hive.ql.plan.ptf.PTFExpressionDef;
 import org.apache.hadoop.hive.ql.plan.ptf.PartitionedTableFunctionDef;
 import org.apache.hadoop.hive.ql.security.authorization.plugin.HivePrivilegeObject;
-import org.apache.hadoop.hive.ql.security.authorization.plugin.HivePrivilegeObject.HivePrivObjectActionType;
 import org.apache.hadoop.hive.ql.security.authorization.plugin.HivePrivilegeObject.HivePrivilegeObjectType;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.hive.ql.session.SessionState.ResourceType;
@@ -8619,7 +8618,8 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
 
       // Some non-native tables might be partitioned without partition spec information being present in the Table object
       HiveStorageHandler storageHandler = dest_tab.getStorageHandler();
-      if (dest_tab.hasNonNativePartitionSupport()) {
+      // merge-on-read deletes skip the dynamic partition context: the rewritten statement distributes and sorts them
+      if (dest_tab.hasNonNativePartitionSupport() && !isMergeOnReadDelete(dest, dest_tab)) {
         DynamicPartitionCtx nonNativeDpCtx = storageHandler.createDPContext(conf, dest_tab, writeOperation);
         if (dpCtx == null && nonNativeDpCtx != null) {
           dpCtx = nonNativeDpCtx;
@@ -8667,9 +8667,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
     if (writeOperation != Context.Operation.OTHER
         && dest_tab != null
         && dest_tab.getStorageHandler() != null) {
-      boolean copyOnWrite =
-          dest_tab.getStorageHandler().shouldOverwrite(dest_tab, ctx.getOperation());
-      fileSinkDesc.setCopyOnWrite(copyOnWrite);
+      fileSinkDesc.setCopyOnWrite(isCopyOnWrite(dest_tab));
     }
 
     fileSinkDesc.setTemporary(destTableIsTemporary);
@@ -12136,9 +12134,9 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
       // put virtual columns into RowResolver.
       List<VirtualColumn> vcList = tab.getVirtualColumns();
 
-      vcList.forEach(vc -> rwsch.put(alias, vc.getName().toLowerCase(), new ColumnInfo(vc.getName(),
-              vc.getTypeInfo(), alias, true, vc.getIsHidden()
-      )));
+      for (VirtualColumn vc : vcList) {
+        rwsch.putVirtualColumn(alias, vc);
+      }
 
       // Create the root of the operator tree
       TableScanDesc tsDesc = new TableScanDesc(alias, vcList, tab);
@@ -12938,9 +12936,14 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
             List<String> colNames = new ArrayList<>();
             extractColumnInfos(table, colNames, new ArrayList<>());
 
-            basicInfos.put(new HivePrivilegeObject(HivePrivilegeObjectType.TABLE_OR_VIEW,
-                table.getCatName(), table.getDbName(), table.getTableName(), null, colNames,
-                HivePrivObjectActionType.OTHER, null, null, table.getOwner(), table.getOwnerType()), null);
+            basicInfos.put(HivePrivilegeObject.builder(HivePrivilegeObjectType.TABLE_OR_VIEW)
+                .catName(table.getCatName())
+                .dbName(table.getDbName())
+                .objectName(table.getTableName())
+                .columns(colNames)
+                .ownerName(table.getOwner())
+                .ownerType(table.getOwnerType())
+                .build(), null);
           }
         } else {
           List<String> colNames;
@@ -12956,9 +12959,14 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
             extractColumnInfos(table, colNames, colTypes);
           }
 
-          basicInfos.put(new HivePrivilegeObject(HivePrivilegeObjectType.TABLE_OR_VIEW, table.getCatName(),
-                  table.getDbName(), table.getTableName(), null, colNames,
-                  HivePrivObjectActionType.OTHER, null, null, table.getOwner(), table.getOwnerType()),
+          basicInfos.put(HivePrivilegeObject.builder(HivePrivilegeObjectType.TABLE_OR_VIEW)
+                  .catName(table.getCatName())
+                  .dbName(table.getDbName())
+                  .objectName(table.getTableName())
+                  .columns(colNames)
+                  .ownerName(table.getOwner())
+                  .ownerType(table.getOwnerType())
+                  .build(),
               new MaskAndFilterInfo(colTypes, additionalTabInfo.toString(), alias, astNode, table.isView(), table.isNonNative()));
         }
       }
@@ -15159,6 +15167,15 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
     return destination.startsWith(Context.DestClausePrefix.DELETE.toString());
   }
   
+  private boolean isCopyOnWrite(Table table) {
+    return table.getStorageHandler().shouldOverwrite(table, ctx.getOperation());
+  }
+
+  // whether the destination is the delete branch of a merge-on-read DML
+  private boolean isMergeOnReadDelete(String destination, Table table) {
+    return deleting(destination) && !isCopyOnWrite(table);
+  }
+
   private boolean merging(String destination) {
     return destination.startsWith(Context.DestClausePrefix.MERGE.toString());
   }

@@ -120,6 +120,8 @@ public class TestTablesCreateDropAlterTruncate extends MetaStoreClientTest {
     Map<MetastoreConf.ConfVars, String> msConf = new HashMap<MetastoreConf.ConfVars, String>();
     // Enable trash, so it can be tested
     Map<String, String> extraConf = new HashMap<>();
+    // Smaller than the partition count of the partitioned test table, so batching is exercised
+    extraConf.put(ConfVars.BATCH_RETRIEVE_MAX.getVarname(), "2");
     extraConf.put("fs.trash.checkpoint.interval", "30");  // FS_TRASH_CHECKPOINT_INTERVAL_KEY
     extraConf.put("fs.trash.interval", "30");             // FS_TRASH_INTERVAL_KEY (hadoop-2)
     extraConf.put(ConfVars.HIVE_IN_TEST.getVarname(), "true");
@@ -750,15 +752,22 @@ public class TestTablesCreateDropAlterTruncate extends MetaStoreClientTest {
   @Test
   public void testTruncateTablePartitionedDeleteAll() throws Exception {
     // Partitioned table - delete all
+    for (Partition partition : client.listPartitions(partitionedTable.getDbName(),
+        partitionedTable.getTableName(), (short)-1)) {
+      Assert.assertFalse(StatsSetupConst.areBasicStatsUptoDate(partition.getParameters()));
+    }
     client.truncateTable(partitionedTable.getDbName(), partitionedTable.getTableName(), null);
     Assert.assertTrue("Location should exist",
         metaStore.isPathExists(new Path(testTables[0].getSd().getLocation())));
     List<Partition> partitions =
         client.listPartitions(partitionedTable.getDbName(), partitionedTable.getTableName(),
             (short)-1);
+    Assert.assertEquals(3, partitions.size());
     for(Partition partition : partitions) {
       Path dataFile = new Path(partition.getSd().getLocation() + "/dataFile");
       Assert.assertFalse("Every dataFile should be removed", metaStore.isPathExists(dataFile));
+      Assert.assertTrue("Every partition should have its stats reset",
+          StatsSetupConst.areBasicStatsUptoDate(partition.getParameters()));
     }
   }
 
@@ -823,6 +832,40 @@ public class TestTablesCreateDropAlterTruncate extends MetaStoreClientTest {
     // The following data should be changed
     newTable.getSd().setLocation(alteredTable.getSd().getLocation());
     Assert.assertEquals("The table data should be the same", newTable, alteredTable);
+  }
+
+  @Test
+  public void testRenameTableAcrossBatches() throws Exception {
+    // BATCH_RETRIEVE_MAX is 2, so this rename updates partition locations in more than one batch.
+    Table original = createPartitionedTable("part_table_before", 5);
+    List<Partition> before = client.listPartitions(original.getDbName(), original.getTableName(), (short) -1);
+    Assert.assertEquals(5, before.size());
+    for (Partition partition : before) {
+      metaStore.createFile(new Path(partition.getSd().getLocation(), "content"), "100");
+    }
+
+    Table renamed = original.deepCopy();
+    renamed.setTableName("part_table_after");
+    client.alter_table(original.getDbName(), original.getTableName(), renamed);
+
+    Assert.assertEquals("Original table should be removed", 0,
+        client.getTables(original.getDbName(), original.getTableName()).size());
+    Assert.assertFalse("Original table directory should be removed",
+        metaStore.isPathExists(new Path(original.getSd().getLocation())));
+
+    Table altered = client.getTable(renamed.getDbName(), renamed.getTableName());
+    Path newTablePath = new Path(altered.getSd().getLocation());
+    List<Partition> after = client.listPartitions(altered.getDbName(), altered.getTableName(), (short) -1);
+    Assert.assertEquals(before.size(), after.size());
+    for (Partition partition : after) {
+      Assert.assertEquals(altered.getDbName(), partition.getDbName());
+      Assert.assertEquals(altered.getTableName(), partition.getTableName());
+      String partName = Warehouse.makePartName(altered.getPartitionKeys(), partition.getValues());
+      Path expectedLocation = new Path(newTablePath, partName);
+      Assert.assertEquals(expectedLocation, new Path(partition.getSd().getLocation()));
+      Assert.assertTrue("Renamed partition should still contain its data",
+          metaStore.isPathExists(new Path(expectedLocation, "content")));
+    }
   }
 
   @Test
@@ -994,6 +1037,28 @@ public class TestTablesCreateDropAlterTruncate extends MetaStoreClientTest {
     for(Partition partition : partitions) {
       Assert.assertEquals("Partition columns should be changed", 5,
           partition.getSd().getCols().size());
+    }
+  }
+
+  @Test
+  public void testAlterTableCascadeAcrossBatches() throws Exception {
+    // BATCH_RETRIEVE_MAX is 2, so cascading a column change updates partitions in more than one batch.
+    Table original = createPartitionedTable("cascade_cols_table", 5);
+    Table updated = original.deepCopy();
+    List<FieldSchema> cols = new ArrayList<>(updated.getSd().getCols());
+    cols.set(0, new FieldSchema("renamed_col", cols.get(0).getType(), cols.get(0).getComment()));
+    cols.add(new FieldSchema("new_col", "string", null));
+    updated.getSd().setCols(cols);
+
+    client.alter_table(original.getDbName(), original.getTableName(), updated, true);
+
+    Table altered = client.getTable(updated.getDbName(), updated.getTableName());
+    assertColumns(cols, altered.getSd().getCols());
+    List<Partition> partitions =
+        client.listPartitions(original.getDbName(), original.getTableName(), (short) -1);
+    Assert.assertEquals(5, partitions.size());
+    for (Partition partition : partitions) {
+      assertColumns(cols, partition.getSd().getCols());
     }
   }
 
@@ -1605,6 +1670,34 @@ public class TestTablesCreateDropAlterTruncate extends MetaStoreClientTest {
     } finally {
       // recover write permission so that file can be cleaned.
       fs.setPermission(tablePath.getParent(), new FsPermission((short) 0755));
+    }
+  }
+
+  private Table createPartitionedTable(String tableName, int partitionCount) throws Exception {
+    int batchSize = MetastoreConf.getIntVar(metaStore.getConf(), ConfVars.BATCH_RETRIEVE_MAX);
+    Assert.assertTrue("Partition count must cross a batch boundary", partitionCount > batchSize);
+
+    new TableBuilder()
+        .setTableName(tableName)
+        .addCol("test_col1", "int")
+        .addCol("test_col2", "int")
+        .addPartCol("part_col", "string")
+        .create(client, metaStore.getConf());
+    Table table = client.getTable(DEFAULT_DATABASE, tableName);
+    for (int i = 0; i < partitionCount; i++) {
+      new PartitionBuilder()
+          .inTable(table)
+          .addValue("v" + i)
+          .addToTable(client, metaStore.getConf());
+    }
+    return table;
+  }
+
+  private void assertColumns(List<FieldSchema> expected, List<FieldSchema> actual) {
+    Assert.assertEquals(expected.size(), actual.size());
+    for (int i = 0; i < expected.size(); i++) {
+      Assert.assertEquals(expected.get(i).getName(), actual.get(i).getName());
+      Assert.assertEquals(expected.get(i).getType(), actual.get(i).getType());
     }
   }
 

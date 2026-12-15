@@ -221,6 +221,16 @@ public class TestHiveConf {
   }
 
   @Test
+  public void testDeleteCacheLevel() {
+    Configuration conf = new Configuration(false);
+    Assert.assertEquals(DeleteCacheLevel.ALL, DeleteCacheLevel.of(conf));
+    conf.set(ConfVars.LLAP_IO_CACHE_DELETEDELTAS.varname, "Metadata");
+    Assert.assertEquals(DeleteCacheLevel.METADATA, DeleteCacheLevel.of(conf));
+    conf.set(ConfVars.LLAP_IO_CACHE_DELETEDELTAS.varname, "full");
+    Assert.assertEquals(DeleteCacheLevel.NONE, DeleteCacheLevel.of(conf));
+  }
+
+  @Test
   public void testAdditionalConfigFiles() throws Exception{
     URL url = ClassLoader.getSystemResource("hive-site.xml");
     File fileHiveSite = new File(url.getPath());

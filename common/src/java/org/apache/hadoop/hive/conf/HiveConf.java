@@ -2161,6 +2161,10 @@ public class HiveConf extends Configuration {
         "If this is set to true the URI for auth will have the default location masked with DEFAULT_TABLE_LOCATION"),
     HIVE_ICEBERG_ALLOW_DATAFILES_IN_TABLE_LOCATION_ONLY("hive.iceberg.allow.datafiles.in.table.location.only", false,
         "If this is set to true, then all the data files being read should be withing the table location"),
+    HIVE_ICEBERG_REST_SERVER_SIDE_SCAN_PLANNING_ENABLED(
+        "hive.iceberg.rest.server-side-scan-planning.enabled", false,
+        "Whether Hive may use server-side scan planning for Iceberg REST catalogs whose\n" +
+        "scan-planning-mode is server. When false, Hive plans scans itself."),
     HIVE_USE_EXPLICIT_RCFILE_HEADER("hive.exec.rcfile.use.explicit.header", true,
         "If this is set the header for RCFiles will simply be RCF.  If this is not\n" +
         "set the header will be that borrowed from sequence files, e.g. SEQ- followed\n" +
@@ -4704,6 +4708,13 @@ public class HiveConf extends Configuration {
             + "-1 disables this feature."),
     HIVE_TEZ_INPUT_FS_SERIALIZATION_THREADS("hive.tez.input.fs.serialization.threads", 8,
         "Number of threads used for serializing split payloads to filesystem."),
+    HIVE_TEZ_INPUT_SPLIT_PROTO_SERIALIZATION_THREADS("hive.tez.input.split.proto.serialization.threads", 8,
+        "Number of threads HiveSplitGenerator uses to build the split protos of a vertex, its event payloads, in"
+            + " memory (hive.tez.input.fs.serialization.threads writes the payloads past"
+            + " hive.tez.input.fs.serialization.threshold to the file system). Capped at the number of processors"
+            + " available to the JVM, which a CPU quota on the container (YARN with strict resource usage, a Kubernetes"
+            + " CPU limit) or -XX:ActiveProcessorCount lowers. The vertices initialized at the same time share one pool"
+            + " with a thread per processor. 1 serializes the splits one by one on the input initializer's thread."),
     HIVE_PREWARM_ENABLED("hive.prewarm.enabled", false, "Enables container prewarm for Tez(Hadoop 2 only)"),
     HIVE_PREWARM_NUM_CONTAINERS("hive.prewarm.numcontainers", 10, "Controls the number of containers to prewarm for Tez (Hadoop 2 only)"),
     HIVE_STAGE_ID_REARRANGE("hive.stageid.rearrange", "none", new StringSet("none", "idonly", "traverse", "execution"), ""),
@@ -5036,12 +5047,12 @@ public class HiveConf extends Configuration {
          "notifications are received by the daemon. Sweep phase of proactive eviction will only do the cache policy " +
          "cleanup in this case. This can increase cache hit ratio but might scale bad in a workload that generates " +
          "many proactive eviction events."),
-    LLAP_IO_CACHE_DELETEDELTAS("hive.llap.io.cache.deletedeltas", "all", new StringSet("none", "metadata", "all"),
-         "When set to 'all' queries that use LLAP IO for execution will also access delete delta files via " +
-         "LLAP IO layer and thus they will be fully cached. When set to 'metadata', only the tail of delete deltas " +
-         "will be cached. If set to 'none', only the base files and insert deltas will be channeled through LLAP, " +
-         "while delete deltas will be accessed directly from their configured FS without caching them. " +
-         "This feature only works with ColumnizedDeleteEventRegistry, SortMergedDeleteEventRegistry is not supported."),
+    LLAP_IO_CACHE_DELETEDELTAS("hive.llap.io.cache.deletedeltas", "all",
+         new StringSet(EnumSet.allOf(DeleteCacheLevel.class)),
+         "Which delete files LLAP IO reads through its cache. 'none': deletes are read directly from their FS. " +
+         "'metadata': ACID delete delta tails, Iceberg deletion vectors. 'all': also ACID delete events and " +
+         "Iceberg V2 position deletes, cached as deletion vectors. For ACID, only ColumnizedDeleteEventRegistry " +
+         "is supported, not SortMergedDeleteEventRegistry."),
     LLAP_IO_PATH_CACHE_SIZE("hive.llap.io.path.cache.size", "10Mb", new SizeValidator(),
         "The amount of the maximum memory allowed to store the file paths."),
     LLAP_IO_SHARE_OBJECT_POOLS("hive.llap.io.share.object.pools", false,
@@ -5516,6 +5527,40 @@ public class HiveConf extends Configuration {
     HIVE_MM_AVOID_GLOBSTATUS_ON_S3("hive.mm.avoid.s3.globstatus", true,
         "Whether to use listFiles (optimized on S3) instead of globStatus when on S3."),
 
+    HIVE_COMPACTOR_CONF_ALLOWLIST("hive.compactor.conf.allowlist",
+          "^mapreduce\\.(map|reduce|task\\.io)\\." +
+          "|^mapreduce\\.job\\.heap\\.memory-mb\\.ratio$" +
+          "|^yarn\\.app\\.mapreduce\\.am\\.resource\\." +
+          "|^hive\\.(compactor|mr\\.compactor)\\." +
+          "|^hive\\.(compute|exec|iceberg|merge|mm|optimize|orc|stats|tez|vectorized)\\." +
+          "|^orc\\." +
+          "|^tez\\.(am\\.counters|am\\.resource|counters|grouping|task|runtime)\\." +
+          "|^(mapreduce\\.job\\.queuename|mapred\\.job\\.queue\\.name|tez\\.queue\\.name)$",
+          "A Java regex to define the configuration parameters which can be overridden " +
+          "by table properties on a compaction job. A configuration parameter can only be overridden " +
+          "if the parameter name matches this regex. To allow additional parameters, please use the " +
+          "hive.compactor.conf.allowlist.append config, which takes exact parameter names."),
+
+    HIVE_COMPACTOR_CONF_ALLOWLIST_APPEND("hive.compactor.conf.allowlist.append", "",
+          "Comma separated list of individual configuration parameters to add to " +
+          "hive.compactor.conf.allowlist, matched by exact name. " +
+          "These parameters are also checked against the hive.compactor.conf.denylist."),
+
+    HIVE_COMPACTOR_CONF_DENYLIST("hive.compactor.conf.denylist",
+          "^(fs|hive\\.security|hadoop\\.security)\\.|^tmp(jars|files|archives)$" +
+          "|(^|\\.)([^.]*opts|env|classloader|classpath|jars?|files|archives|hooks?|class(es)?|[^.]*class" +
+          "|impl|factory|keytab|principal|credential[^.]*|[^.]*password[^.]*|[^.]*secret[^.]*|[^.]*token[^.]*" +
+          "|log4j[^.]*|provider|encrypt|mask|plugin" +
+          "|whitelist|logger|listeners?|scratchdir|stagingdir|tmp\\.dir|temp\\.dir|input\\.dir|plan|trust" +
+          "|params|codecs?|submitviachild|via\\.child|user\\.access|wrapper|script|ssl|tls" +
+          "|kryo|publisher|aggregator|table\\.props|is\\.compressed)(\\.|$)",
+          "A Java regex, matched case insensitively against the parameters that " +
+          "hive.compactor.conf.allowlist admits. Some config parameters may hold security risk, therefore " +
+          "restricting the list of parameters is necessary. " +
+          "Denied properties are skipped with a warning and do not fail the compaction." +
+          "If this is set to an empty value, only hive.conf.restricted.list, hive.conf.hidden.list and " +
+          "hive.conf.locked.list are checked on top of the allow list."),
+
     // If a parameter is added to the restricted list, add a test in TestRestrictedList.Java
     HIVE_CONF_RESTRICTED_LIST("hive.conf.restricted.list",
         "hive.security.authenticator.manager,hive.security.authorization.manager," +
@@ -5593,7 +5638,9 @@ public class HiveConf extends Configuration {
         + ",hive.zookeeper.ssl.keystore.location"
         + ",hive.zookeeper.ssl.keystore.password"
         + ",hive.zookeeper.ssl.truststore.location"
-        + ",hive.zookeeper.ssl.truststore.password",
+        + ",hive.zookeeper.ssl.truststore.password"
+        + ",hive.metastore.server.truststore.password"
+        + ",hive.metastore.client.keystore.password",
         "Comma separated list of configuration options which should not be read by normal user like passwords"),
     HIVE_CONF_INTERNAL_VARIABLE_LIST("hive.conf.internal.variable.list",
         "hive.added.files.path,hive.added.jars.path,hive.added.archives.path",
@@ -7069,26 +7116,8 @@ public class HiveConf extends Configuration {
    * including HIVE_CONF_RESTRICTED_LIST itself
    */
   private void setupRestrictList() {
-    String restrictListStr = this.getVar(ConfVars.HIVE_CONF_RESTRICTED_LIST);
     restrictList.clear();
-    if (restrictListStr != null) {
-      for (String entry : restrictListStr.split(",")) {
-        restrictList.add(entry.trim());
-      }
-    }
-
-    String internalVariableListStr = this.getVar(ConfVars.HIVE_CONF_INTERNAL_VARIABLE_LIST);
-    if (internalVariableListStr != null) {
-      for (String entry : internalVariableListStr.split(",")) {
-        restrictList.add(entry.trim());
-      }
-    }
-
-    restrictList.add(ConfVars.HIVE_IN_TEST.varname);
-    restrictList.add(ConfVars.HIVE_CONF_RESTRICTED_LIST.varname);
-    restrictList.add(ConfVars.HIVE_CONF_HIDDEN_LIST.varname);
-    restrictList.add(ConfVars.HIVE_CONF_INTERNAL_VARIABLE_LIST.varname);
-    restrictList.add(ConfVars.HIVE_CONF_LOCKED_LIST.varname);
+    restrictList.addAll(HiveConfUtil.getRestrictedSet(this));
   }
 
   /**

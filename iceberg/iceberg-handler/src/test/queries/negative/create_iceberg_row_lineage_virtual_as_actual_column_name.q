@@ -1,0 +1,1 @@
+create table ice_t (id int, `_row_id` int) stored by iceberg TBLPROPERTIES ('format-version'='3');

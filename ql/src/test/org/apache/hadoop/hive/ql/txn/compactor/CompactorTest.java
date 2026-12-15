@@ -42,6 +42,7 @@ import org.apache.hadoop.hive.metastore.api.AllocateTableWriteIdsRequest;
 import org.apache.hadoop.hive.metastore.api.AllocateTableWriteIdsResponse;
 import org.apache.hadoop.hive.metastore.api.CommitTxnRequest;
 import org.apache.hadoop.hive.metastore.api.CompactionRequest;
+import org.apache.hadoop.hive.metastore.api.CompactionType;
 import org.apache.hadoop.hive.metastore.api.DataOperationType;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.FindNextCompactRequest;
@@ -116,6 +117,7 @@ import javax.management.MBeanInfo;
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
 
+import static org.apache.hadoop.hive.common.repl.ReplConst.SOURCE_OF_REPLICATION;
 import static org.apache.hadoop.hive.conf.HiveConf.ConfVars.HIVE_COMPACTOR_CLEANER_RETENTION_TIME;
 
 /**
@@ -168,6 +170,8 @@ public abstract class CompactorTest {
     ms = new HiveMetaStoreClient(conf);
     txnHandler = TxnUtils.getTxnStore(conf);
     Path tmpPath = new Path(System.getProperty("test.tmp.dir"), "compactor_test_table_" + TMP_DIR_ID.getAndIncrement());
+    // TMP_DIR_ID restarts at 0 in every forked JVM, so the dir may hold leftovers of a previous test class
+    fs.delete(tmpPath, true);
     fs.mkdirs(tmpPath);
     tmpdir = fs.resolvePath(tmpPath);
   }
@@ -831,5 +835,26 @@ public abstract class CompactorTest {
       result.put(attr.getName(), Integer.valueOf(String.valueOf(attribute)));
     }
     return result;
+  }
+
+  protected int countReadyForCleaning(String dbName, String tableName) throws Exception {
+    return TestTxnDbUtil.countQueryAgent(conf,
+        "SELECT COUNT(*) FROM \"COMPACTION_QUEUE\" "
+            + " WHERE \"CQ_DATABASE\" = '" + dbName + "' AND \"CQ_TABLE\" = '" + tableName + "'"
+            + "   AND \"CQ_STATE\" = 'r'");
+  }
+
+  protected void enqueueDeferredCleanup(Table t, String location, boolean isSourceOfReplication, long highestWriteId)
+      throws Exception {
+    CompactionRequest rqst = new CompactionRequest(t.getDbName(), t.getTableName(), CompactionType.DEFERRED_CLEANUP);
+    rqst.setRunas(System.getProperty("user.name"));
+    rqst.putToProperties("location", location);
+    rqst.putToProperties("ifPurge", Boolean.TRUE.toString());
+
+    if (isSourceOfReplication) {
+      rqst.putToProperties(SOURCE_OF_REPLICATION, Boolean.TRUE.toString());
+    }
+    long txnId = openTxn();
+    txnHandler.submitForCleanup(rqst, highestWriteId, txnId);
   }
 }

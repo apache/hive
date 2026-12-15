@@ -49,6 +49,15 @@ public class TestConflictingDataFiles extends HiveIcebergStorageHandlerWithEngin
   public static final String STORAGE_HANDLER_STUB =
       "'org.apache.iceberg.mr.hive.test.concurrent.HiveIcebergStorageHandlerStub'";
 
+  private static final String DELETE_WITH_UNFILTERED_TARGET_SCAN =
+      "DELETE FROM customers WHERE customer_id IN " +
+          "(SELECT customer_id FROM customers WHERE last_name = 'Taylor') OR first_name = 'Bob'";
+
+  private static final String SELF_MERGE_INSERT =
+      "MERGE INTO customers t USING (SELECT customer_id + 100 AS customer_id, first_name, 'New' AS last_name " +
+          "FROM customers WHERE last_name = 'Taylor') s ON t.customer_id = s.customer_id " +
+          "WHEN NOT MATCHED THEN INSERT VALUES (s.customer_id, s.first_name, s.last_name)";
+
   @Parameters(name = "fileFormat={0}, catalog={1}, isVectorized={2}, formatVersion={3}")
   public static Collection<Object[]> parameters() {
     return HiveIcebergStorageHandlerWithEngineBase.getParameters(p ->
@@ -136,6 +145,118 @@ public class TestConflictingDataFiles extends HiveIcebergStorageHandlerWithEngin
         .build();
     HiveIcebergTestUtils.validateData(expected,
         HiveIcebergTestUtils.valueForRow(HiveIcebergStorageHandlerTestUtils.CUSTOMER_SCHEMA, objects), 0);
+  }
+
+  @Test
+  public void testConflictingUpdateWithSubqueryReadingWholeTable() {
+    // The subquery scan has no filter, so the conflict-detection filter covers the whole table and the change to
+    // Donnel fails the update. Either serial order gives the same result here, since the change to Donnel doesn't
+    // change max(customer_id), so this records that a scan of the whole table makes conflict detection stricter.
+    String[][] sql = {
+        {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
+        }, {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Taylor' " +
+                "AND customer_id < (SELECT max(customer_id) FROM customers)"
+        }};
+
+    Throwable ex = Assert.assertThrows(ValidationException.class, () -> executeConcurrentlyNoRetry(sql));
+    Assert.assertTrue(ex.getMessage().startsWith("Found conflicting files"));
+
+    assertOnlyDonnelChanged();
+  }
+
+  @Test
+  public void testConflictingUpdateWithSubqueryPushingNothing() {
+    // A virtual column under OR keeps the subquery scan from pushing a filter, so it reads every file.
+    String[][] sql = {
+        {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
+        }, {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Taylor' " +
+                "AND customer_id <= (SELECT max(customer_id) FROM customers " +
+                "WHERE customer_id = 1 OR file__path IS NOT NULL)"
+        }};
+
+    Throwable ex = Assert.assertThrows(ValidationException.class, () -> executeConcurrentlyNoRetry(sql));
+    Assert.assertTrue(ex.getMessage().startsWith("Found conflicting files"));
+
+    assertOnlyDonnelChanged();
+  }
+
+  private void assertOnlyDonnelChanged() {
+    List<Object[]> objects = shell.executeStatement(
+        "SELECT last_name, first_name FROM customers WHERE last_name IN ('Donnel', 'Taylor') ORDER BY last_name");
+    Assert.assertEquals(2, objects.size());
+    Assert.assertArrayEquals(new Object[]{"Donnel", "Changed"}, objects.get(0));
+    Assert.assertArrayEquals(new Object[]{"Taylor", "Sharon"}, objects.get(1));
+  }
+
+  @Test
+  public void testUpdatesWithVirtualColumnUnderOr() throws Exception {
+    Assume.assumeTrue(formatVersion >= 2);
+
+    // Iceberg prunes with the filter widened to last_name='Taylor' OR customer_id=5, which no file of Donnel
+    // matches, so the updates don't conflict.
+    String[][] sql = {
+        {
+            "UPDATE customers SET first_name='Changed' WHERE last_name='Donnel'"
+        }, {
+            "UPDATE customers SET first_name='Changed' " +
+                "WHERE (last_name='Taylor' AND partition__spec__id = 0) OR customer_id = 5"
+        }};
+    executeConcurrentlyNoRetry(sql);
+
+    List<Object[]> objects = shell.executeStatement(
+        "SELECT last_name, first_name FROM customers WHERE first_name = 'Changed' ORDER BY last_name");
+    Assert.assertEquals(3, objects.size());
+    Assert.assertEquals("Donnel", objects.get(0)[0]);
+    Assert.assertEquals("Rozsaszin", objects.get(1)[0]);
+    Assert.assertEquals("Taylor", objects.get(2)[0]);
+  }
+
+  /**
+   * The DELETE's target scan pushes no filter, and its subquery reads the table with a filter on another partition.
+   * A concurrent UPDATE, which commits first, rewrites Bob's row, which the DELETE also deletes. Either the DELETE
+   * fails, or Bob is gone, as in either serial order.
+   */
+  @Test
+  public void testConflictingDeleteWithUnfilteredTargetScan() throws Exception {
+    Assume.assumeTrue(formatVersion >= 2);
+
+    String[][] sql = {
+        {
+            "UPDATE customers SET first_name = 'Bob' WHERE first_name = 'Bob'"
+        }, {
+            DELETE_WITH_UNFILTERED_TARGET_SCAN
+        }};
+    boolean conflict = false;
+    try {
+      executeConcurrentlyNoRetry(sql);
+    } catch (ValidationException e) {
+      conflict = true;
+    }
+    List<Object[]> bob = shell.executeStatement("SELECT * FROM customers WHERE first_name = 'Bob'");
+    Assert.assertTrue("The DELETE committed without a conflict, but Bob's row is still there",
+        conflict || bob.isEmpty());
+  }
+
+  /**
+   * Two concurrent self-MERGEs insert the same new row into a partition their source scan doesn't read. Either the
+   * second fails, or the row is there once, as in either serial order.
+   */
+  @Test
+  public void testConflictingSelfMergeInserts() throws Exception {
+    String[][] sql = {{SELF_MERGE_INSERT}};
+    boolean conflict = false;
+    try {
+      executeConcurrentlyNoRetry(sql);
+    } catch (ValidationException e) {
+      conflict = true;
+    }
+    List<Object[]> inserted = shell.executeStatement("SELECT * FROM customers WHERE customer_id = 101");
+    Assert.assertTrue("Both MERGEs committed, and the row they insert is there " + inserted.size() + " times",
+        conflict || inserted.size() == 1);
   }
 
   @Test

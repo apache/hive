@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,6 +33,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
 import org.apache.hadoop.hive.ql.exec.RowSchema;
+import org.apache.hadoop.hive.ql.metadata.VirtualColumn;
 
 /**
  * Implementation of the Row Resolver.
@@ -110,6 +112,21 @@ public class RowResolver implements Serializable{
     }
     if (colAlias != null) {
       colInfo.setAlias(colAlias.toLowerCase());
+    }
+  }
+
+  /**
+   * Registers a virtual column and any query aliases that refer to the same value.
+   */
+  public void putVirtualColumn(String tabAlias, VirtualColumn virtualColumn) throws SemanticException {
+    ColumnInfo columnInfo = new ColumnInfo(virtualColumn.getName(), virtualColumn.getTypeInfo(),
+        tabAlias, true, virtualColumn.getIsHidden());
+    put(tabAlias, virtualColumn.getName().toLowerCase(Locale.ROOT), columnInfo);
+    for (String alias : virtualColumn.getAliases()) {
+      String key = alias.toLowerCase(Locale.ROOT);
+      if (get(tabAlias, key) == null) {
+        addMappingOnly(tabAlias, key, columnInfo);
+      }
     }
   }
 
