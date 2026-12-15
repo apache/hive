@@ -115,11 +115,6 @@ public class S3VendedCredentialProvider implements VendedCredentialProvider {
   }
 
   @Override
-  public String cacheIdentity(VendingContext context) {
-    return context.userGroupInformation().getUserName();
-  }
-
-  @Override
   public List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests) {
     // This provider issues a single assume-role request and get a merged credential to reduce the number of requests
     final var username = context.userGroupInformation().getShortUserName();
