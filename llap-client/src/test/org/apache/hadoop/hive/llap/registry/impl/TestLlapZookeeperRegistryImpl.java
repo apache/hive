@@ -27,8 +27,10 @@ import org.apache.curator.test.TestingServer;
 import org.apache.curator.utils.CloseableUtils;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.llap.registry.LlapServiceInstance;
+import org.apache.hadoop.hive.llap.testhelpers.ControlledClock;
 import org.apache.hadoop.hive.registry.ClusterNotReadyException;
 import org.apache.hadoop.hive.registry.ServiceInstanceSet;
+import org.apache.hadoop.yarn.util.MonotonicClock;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.data.ACL;
 import org.junit.After;
@@ -52,6 +54,7 @@ import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -185,14 +188,21 @@ public class TestLlapZookeeperRegistryImpl {
   @Test
   public void testClusterNotReadyExceptionAfterRetriesWithSecureAcl() throws Exception {
     // Given
+    ControlledClock clock = new ControlledClock(new MonotonicClock());
+    clock.setTime(0);
     LlapZookeeperRegistryImpl underTest =
-            new LlapZookeeperRegistryImpl("ClientRegistryRetryTimeoutTest", hiveConf);
+            new LlapZookeeperRegistryImpl("ClientRegistryRetryTimeoutTest", hiveConf, clock);
 
     ACLProvider aclProvider = mock(ACLProvider.class);
     List<ACL> secureAcls = new ArrayList<>();
     secureAcls.addAll(ZooDefs.Ids.READ_ACL_UNSAFE);
     secureAcls.addAll(ZooDefs.Ids.CREATOR_ALL_ACL);
-    when(aclProvider.getAclForPath(any())).thenReturn(secureAcls);
+    // Each attempt asks for the ACL once, then fails with InvalidACLException.
+    // It takes 40ms on the controlled clock, however long it really takes on this host.
+    when(aclProvider.getAclForPath(any())).thenAnswer(invocation -> {
+      clock.setTime(clock.getTime() + 40);
+      return secureAcls;
+    });
     CuratorFramework curatorFrameworkWithAclProvider = CuratorFrameworkFactory
             .builder()
             .connectString(server.getConnectString())
@@ -205,18 +215,10 @@ public class TestLlapZookeeperRegistryImpl {
       trySetMock(underTest, "zooKeeperClient", curatorFrameworkWithAclProvider);
       underTest.start();
 
-      long startMs = System.currentTimeMillis();
-
-      // When - Then: with a 100ms timeout, the method should retry before giving up
+      // When - Then: attempts at 40ms and 80ms are retried, the one at 120ms exhausts the 100ms timeout
       assertThrows(ClusterNotReadyException.class,
               () -> underTest.getInstances("LLAP", 100));
-
-      long elapsedMs = System.currentTimeMillis() - startMs;
-      // Verify that retries actually occurred (elapsed time >= initial sleep of 16ms)
-      Assert.assertTrue("Expected retries before timeout, but elapsed was " + elapsedMs + "ms",
-              elapsedMs >= 16);
-      // Verify getAclForPath was called multiple times (at least initial attempt + one retry)
-      verify(aclProvider, atLeast(2)).getAclForPath(any());
+      verify(aclProvider, times(3)).getAclForPath(any());
     } finally {
       CloseableUtils.closeQuietly(curatorFrameworkWithAclProvider);
     }

@@ -63,6 +63,8 @@ import org.apache.hadoop.registry.client.binding.RegistryUtils.ServiceRecordMars
 import org.apache.hadoop.registry.client.types.ServiceRecord;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
+import org.apache.hadoop.yarn.util.Clock;
+import org.apache.hadoop.yarn.util.MonotonicClock;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.KeeperException.InvalidACLException;
@@ -128,6 +130,8 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
 
   private PathChildrenCache instancesCache; // Created on demand.
 
+  private final Clock clock;
+
   /** Local hostname. */
   protected static final String hostname = RegistryUtilities.getCanonicalHostName();
 
@@ -146,6 +150,15 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
   public ZkRegistryBase(String instanceName, Configuration conf, String rootNs, String nsPrefix,
       String userScopePathPrefix, String workerPrefix, String workerGroup,
       String zkSaslLoginContextName, String zkPrincipal, String zkKeytab, ConfVars aclsConfig) {
+    this(instanceName, conf, rootNs, nsPrefix, userScopePathPrefix, workerPrefix, workerGroup,
+        zkSaslLoginContextName, zkPrincipal, zkKeytab, aclsConfig, new MonotonicClock());
+  }
+
+  @VisibleForTesting
+  protected ZkRegistryBase(String instanceName, Configuration conf, String rootNs, String nsPrefix,
+      String userScopePathPrefix, String workerPrefix, String workerGroup,
+      String zkSaslLoginContextName, String zkPrincipal, String zkKeytab, ConfVars aclsConfig, Clock clock) {
+    this.clock = clock;
     this.conf = new Configuration(conf);
     this.saslLoginContextName = zkSaslLoginContextName;
     this.zkPrincipal = zkPrincipal;
@@ -642,7 +655,7 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
     if (instancesCache != null) return instancesCache;
     ExecutorService tp = Executors.newFixedThreadPool(1, new ThreadFactoryBuilder()
               .setDaemon(true).setNameFormat("StateChangeNotificationHandler").build());
-    long startTimeNs = System.nanoTime(), deltaNs = clusterReadyTimeoutMs * 1000000L;
+    long startTimeMs = clock.getTime();
     long sleepTimeMs = Math.min(16, clusterReadyTimeoutMs);
     while (true) {
       instancesCache = new PathChildrenCache(zooKeeperClient, workersPath, true);
@@ -654,14 +667,14 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
       } catch (InvalidACLException e) {
         // PathChildrenCache tried to mkdir when the znode wasn't there, and failed.
         CloseableUtils.closeQuietly(instancesCache);
-        long elapsedNs = System.nanoTime() - startTimeNs;
-        if (deltaNs == 0 || deltaNs <= elapsedNs) {
+        long elapsedMs = clock.getTime() - startTimeMs;
+        if (clusterReadyTimeoutMs == 0 || clusterReadyTimeoutMs <= elapsedMs) {
           LOG.error("Unable to start curator PathChildrenCache", e);
           throw new ClusterNotReadyException(e);
         }
         LOG.warn("The cluster is not started yet (InvalidACL); will retry");
         try {
-          Thread.sleep(Math.min(sleepTimeMs, (deltaNs - elapsedNs)/1000000L));
+          Thread.sleep(Math.min(sleepTimeMs, clusterReadyTimeoutMs - elapsedMs));
         } catch (InterruptedException e1) {
           Thread.currentThread().interrupt();
           LOG.error("Interrupted while retrying the PathChildrenCache startup", e1);
