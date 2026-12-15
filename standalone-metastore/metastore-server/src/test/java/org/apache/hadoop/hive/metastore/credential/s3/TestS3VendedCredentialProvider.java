@@ -134,19 +134,6 @@ public class TestS3VendedCredentialProvider {
   }
 
   @Test
-  public void testCacheIdentityUsesFullPrincipal() {
-    var provider = new S3VendedCredentialProvider(
-        Arn.fromString("arn:aws:iam::123456789012:role/test-role"),
-        null,
-        Collections.emptyList(),
-        3600,
-        Mockito.mock(StsClient.class));
-    var context = contextFor("alice@EXAMPLE.COM");
-    Assert.assertEquals(provider.cacheIdentity(context), provider.cacheIdentity(contextFor("alice@EXAMPLE.COM")));
-    Assert.assertNotEquals(provider.cacheIdentity(context), provider.cacheIdentity(contextFor("alice@OTHER.COM")));
-  }
-
-  @Test
   public void testVend() throws Exception {
     var stsClient = Mockito.mock(StsClient.class);
     var requestCaptor = ArgumentCaptor.forClass(AssumeRoleRequest.class);

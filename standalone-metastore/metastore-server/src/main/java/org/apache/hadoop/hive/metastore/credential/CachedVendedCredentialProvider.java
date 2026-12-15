@@ -29,10 +29,10 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * A VendedCredentialProvider that caches the results of the delegated provider.
+ * Caches credentials by the caller's full user name and storage access requests.
  */
 public class CachedVendedCredentialProvider implements VendedCredentialProvider {
-  private record CacheKey(Object identity, List<StorageAccessRequest> accessRequests) {}
+  private record CacheKey(String username, List<StorageAccessRequest> accessRequests) {}
 
   private final VendedCredentialProvider delegate;
   private final Cache<CacheKey, List<VendedStorageCredential>> cache;
@@ -78,7 +78,7 @@ public class CachedVendedCredentialProvider implements VendedCredentialProvider 
 
   @Override
   public List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests) {
-    var key = new CacheKey(delegate.cacheIdentity(context), accessRequests);
+    var key = new CacheKey(context.userGroupInformation().getUserName(), accessRequests);
     return cache.get(key, k -> delegate.vend(context, accessRequests));
   }
 }

@@ -37,18 +37,6 @@ public interface VendedCredentialProvider {
   boolean supports(StorageAccessRequest request);
 
   /**
-   * Returns the caller identity used to cache credentials for the same storage access requests.
-   * The default scopes entries to the caller's Hadoop subject. Providers may return a stable,
-   * immutable key if they can reuse credentials across subjects with that key.
-   *
-   * @param context the caller context
-   * @return the identity portion of the credential cache key
-   */
-  default Object cacheIdentity(VendingContext context) {
-    return context.userGroupInformation();
-  }
-
-  /**
    * Vends credentials for the given access.
    *
    * @param context the caller context
