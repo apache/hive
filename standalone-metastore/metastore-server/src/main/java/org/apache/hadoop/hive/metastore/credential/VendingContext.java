@@ -36,32 +36,53 @@ public final class VendingContext {
   }
 
   /**
-   * @param userGroupInformation the Hadoop identity of the caller requesting storage credentials
+   * Creates a builder for the caller requesting storage credentials.
+   *
+   * @param userGroupInformation the caller's Hadoop identity
    * @return a builder for the caller's vending context
+   * @throws NullPointerException if {@code userGroupInformation} is null
    */
   public static Builder builder(UserGroupInformation userGroupInformation) {
     return new Builder(userGroupInformation);
   }
 
+  /**
+   * Returns the Hadoop identity supplied to {@link #builder(UserGroupInformation)}.
+   *
+   * @return the caller's user and group information
+   */
   public UserGroupInformation userGroupInformation() {
     return userGroupInformation;
   }
 
+  /**
+   * Compares caller identities using {@link UserGroupInformation#equals(Object)}.
+   *
+   * @param o the object to compare with this context
+   * @return {@code true} if the other object is a vending context with the same Hadoop subject
+   */
   @Override
-  public boolean equals(Object other) {
-    return other instanceof VendingContext context && userGroupInformation.equals(context.userGroupInformation);
+  public boolean equals(Object o) {
+    if (o == null || getClass() != o.getClass()) {
+      return false;
+    }
+    VendingContext that = (VendingContext) o;
+    return Objects.equals(userGroupInformation, that.userGroupInformation);
   }
 
+  /**
+   * Returns the hash code of the caller's Hadoop identity.
+   *
+   * @return the hash code for this context
+   */
   @Override
   public int hashCode() {
-    return userGroupInformation.hashCode();
+    return Objects.hashCode(userGroupInformation);
   }
 
-  @Override
-  public String toString() {
-    return "VendingContext[userGroupInformation=" + userGroupInformation + "]";
-  }
-
+  /**
+   * Builds a {@link VendingContext} for a caller.
+   */
   public static final class Builder {
     private final UserGroupInformation userGroupInformation;
 
@@ -69,6 +90,11 @@ public final class VendingContext {
       this.userGroupInformation = Objects.requireNonNull(userGroupInformation, "userGroupInformation");
     }
 
+    /**
+     * Creates a vending context from this builder.
+     *
+     * @return a new context for the caller
+     */
     public VendingContext build() {
       return new VendingContext(this);
     }
