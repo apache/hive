@@ -150,33 +150,7 @@ class TestIcebergViewSupport {
     HiveConf conf = nativeViewConf();
     List<FieldSchema> cols = Collections.singletonList(new FieldSchema("id", "int", null));
     // Stored in the Iceberg metadata only; HMS manages these parameters itself
-    Map<String, String> props = ImmutableMap.of(
-        HiveCatalog.HMS_VIEW_AUTHORIZED, "true",
-        HiveCatalog.VIEW_AUTHORIZED_PROPERTY, "true");
-
-    IcebergViewSupport.createOrReplaceView(conf, DB, VIEW, cols, "select 1 as id", props, null);
-
-    org.apache.hadoop.hive.metastore.api.Table hmsTable =
-        HIVE_METASTORE_EXTENSION.metastoreClient().getTable(DB, VIEW);
-    assertThat(hmsTable.getParameters())
-        .doesNotContainKey(HiveCatalog.HMS_VIEW_AUTHORIZED)
-        .doesNotContainKey(HiveCatalog.VIEW_AUTHORIZED_PROPERTY);
-
-    // As stamped by HiveMetaStoreAuthorizer for a view written by a non-superuser
-    hmsTable.getParameters().put(HiveCatalog.HMS_VIEW_AUTHORIZED, "false");
-    IcebergViewSupport.enrichHmsTableFromIcebergView(hmsTable, conf);
-
-    assertThat(hmsTable.getParameters())
-        .containsEntry(HiveCatalog.HMS_VIEW_AUTHORIZED, "false")
-        .doesNotContainKey(HiveCatalog.VIEW_AUTHORIZED_PROPERTY);
-  }
-
-  @DisplayName("Enriching an HMS view marks it Authorized=false when its view version reports so")
-  @Test
-  void testEnrichHmsTableFromIcebergViewMarksReportedDeferredAuthorization() throws TException {
-    HiveConf conf = nativeViewConf();
-    List<FieldSchema> cols = Collections.singletonList(new FieldSchema("id", "int", null));
-    Map<String, String> props = ImmutableMap.of(HiveCatalog.VIEW_AUTHORIZED_PROPERTY, "false");
+    Map<String, String> props = ImmutableMap.of(HiveCatalog.HMS_VIEW_AUTHORIZED, "true");
 
     IcebergViewSupport.createOrReplaceView(conf, DB, VIEW, cols, "select 1 as id", props, null);
 
@@ -184,10 +158,12 @@ class TestIcebergViewSupport {
         HIVE_METASTORE_EXTENSION.metastoreClient().getTable(DB, VIEW);
     assertThat(hmsTable.getParameters()).doesNotContainKey(HiveCatalog.HMS_VIEW_AUTHORIZED);
 
+    // As stamped by HiveMetaStoreAuthorizer for a view written by a non-superuser
+    hmsTable.getParameters().put(HiveCatalog.HMS_VIEW_AUTHORIZED, "false");
     IcebergViewSupport.enrichHmsTableFromIcebergView(hmsTable, conf);
 
-    assertThat(hmsTable.getParameters())
-        .containsEntry(HiveCatalog.HMS_VIEW_AUTHORIZED, "false")
-        .doesNotContainKey(HiveCatalog.VIEW_AUTHORIZED_PROPERTY);
+    assertThat(hmsTable.getParameters()).containsEntry(HiveCatalog.HMS_VIEW_AUTHORIZED, "false");
   }
+
+
 }

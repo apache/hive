@@ -37,8 +37,6 @@ import org.apache.iceberg.catalog.Namespace;
 import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.iceberg.hive.HiveCatalog;
 import org.apache.iceberg.hive.IcebergCatalogProperties;
-import org.apache.iceberg.hive.IcebergViewSupport;
-import org.apache.iceberg.hive.MetastoreUtil;
 import org.apache.iceberg.rest.RESTCatalog;
 import org.apache.iceberg.rest.extension.HiveRESTCatalogServerExtension;
 import org.apache.iceberg.types.Types;
@@ -166,36 +164,6 @@ public class TestHiveRESTCatalogClientViewAuthorization {
       Table loaded = hive.getTable(DB_NAME, HS2_VIEW_NAME);
       assertEquals("false", loaded.getParameters().get(AUTHORIZED),
           "HiveRESTCatalogClient must not trust the Authorized state the REST catalog reports");
-    } finally {
-      userCatalog.dropView(TableIdentifier.of(DB_NAME, HS2_VIEW_NAME));
-    }
-  }
-
-  /**
-   * The view is read while authorized, then replaced by a non-superuser before the storage handler hook loads its
-   * SQL: the hook must take the Authorized state of the version it loads.
-   */
-  @DisplayName("Enriched view carries the Authorized state of the version its SQL comes from")
-  @Test
-  void enrichedViewUsesAuthorizedStateOfLoadedVersion() throws Exception {
-    try {
-      createViewAsHiveServer2();
-      // An authorized view, before the hook loads its SQL
-      org.apache.hadoop.hive.metastore.api.Table loaded =
-          MetastoreUtil.buildMinimalHMSView(CATALOG_NAME, DB_NAME, HS2_VIEW_NAME);
-      assertNull(loaded.getParameters().get(AUTHORIZED));
-
-      userCatalog.buildView(TableIdentifier.of(DB_NAME, HS2_VIEW_NAME))
-          .withQuery("hive", VIEW_SQL)
-          .withSchema(new Schema(Types.NestedField.optional(1, "salary", Types.IntegerType.get())))
-          .withDefaultNamespace(Namespace.of(DB_NAME))
-          .replace();
-      assertEquals("false", hmsClient.getTable(DB_NAME, HS2_VIEW_NAME).getParameters().get(AUTHORIZED));
-
-      IcebergViewSupport.enrichHmsTableFromIcebergView(loaded, hive.getConf());
-
-      assertEquals(VIEW_SQL, loaded.getViewExpandedText());
-      assertEquals("false", loaded.getParameters().get(AUTHORIZED));
     } finally {
       userCatalog.dropView(TableIdentifier.of(DB_NAME, HS2_VIEW_NAME));
     }

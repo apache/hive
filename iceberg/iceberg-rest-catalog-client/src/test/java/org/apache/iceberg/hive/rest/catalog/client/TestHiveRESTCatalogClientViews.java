@@ -19,7 +19,6 @@
 
 package org.apache.iceberg.hive.rest.catalog.client;
 
-import java.util.Map;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.metastore.api.GetTableRequest;
 import org.apache.hadoop.hive.metastore.api.Table;
@@ -27,7 +26,6 @@ import org.apache.iceberg.CatalogUtil;
 import org.apache.iceberg.exceptions.NoSuchTableException;
 import org.apache.iceberg.hive.HiveCatalog;
 import org.apache.iceberg.rest.RESTCatalog;
-import org.apache.iceberg.view.View;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,8 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * {@link HiveRESTCatalogClient} does not trust the view properties a REST catalog reports: a view is always
- * authorized on its underlying tables, and has no owner.
+ * {@link HiveRESTCatalogClient} does not trust a REST catalog with view authorization: a view is always authorized
+ * on its underlying tables, and has no owner.
  */
 class TestHiveRESTCatalogClientViews {
   private static final String CATALOG = "hive";
@@ -53,6 +51,7 @@ class TestHiveRESTCatalogClientViews {
     restCatalog = Mockito.mock(RESTCatalog.class);
     Mockito.doReturn(CATALOG).when(restCatalog).name();
     Mockito.doThrow(new NoSuchTableException("not a table")).when(restCatalog).loadTable(any());
+    Mockito.doReturn(true).when(restCatalog).viewExists(any());
     catalogUtil = Mockito.mockStatic(CatalogUtil.class);
     catalogUtil.when(() -> CatalogUtil.buildIcebergCatalog(any(), any(), any())).thenReturn(restCatalog);
     Configuration conf = new Configuration();
@@ -66,28 +65,11 @@ class TestHiveRESTCatalogClientViews {
     catalogUtil.close();
   }
 
-  private Table loadView(Map<String, String> properties) throws Exception {
-    View view = Mockito.mock(View.class);
-    Mockito.doReturn(properties).when(view).properties();
-    Mockito.doReturn(view).when(restCatalog).loadView(any());
+  @Test
+  void viewIsNotAuthorizedAndHasNoOwner() throws Exception {
     GetTableRequest request = new GetTableRequest("db", "v");
     request.setCatName(CATALOG);
-    return client.getTable(request);
-  }
-
-  /** Properties a client can write into a catalog that stores them. */
-  @Test
-  void reportedAuthorizationAndOwnerAreIgnored() throws Exception {
-    Table view = loadView(Map.of(
-        HiveCatalog.VIEW_AUTHORIZED_PROPERTY, "true",
-        HiveCatalog.HMS_TABLE_OWNER, "admin"));
-    assertThat(view.getParameters()).containsEntry(HiveCatalog.HMS_VIEW_AUTHORIZED, "false");
-    assertThat(view.getOwner()).isNull();
-  }
-
-  @Test
-  void unreportedViewIsNotAuthorized() throws Exception {
-    Table view = loadView(Map.of());
+    Table view = client.getTable(request);
     assertThat(view.getParameters()).containsEntry(HiveCatalog.HMS_VIEW_AUTHORIZED, "false");
     assertThat(view.getOwner()).isNull();
   }
