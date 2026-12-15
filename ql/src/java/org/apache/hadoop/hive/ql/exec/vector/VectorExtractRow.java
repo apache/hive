@@ -191,8 +191,8 @@ public class VectorExtractRow {
     final ColumnVector colVector = batch.cols[projectionColumnNum];
     final TypeInfo typeInfo = typeInfos[logicalColumnIndex];
     // try {
-      return extractRowColumn(
-          colVector, typeInfo, objectInspectors[logicalColumnIndex], batchIndex);
+    return extractRowColumn(
+        colVector, typeInfo, objectInspectors[logicalColumnIndex], batchIndex);
     // } catch (Exception e){
     //   throw new RuntimeException("Error evaluating column number " + projectionColumnNum +
     //       ", typeInfo " + typeInfo.toString() + ", batchIndex " + batchIndex);
@@ -214,55 +214,55 @@ public class VectorExtractRow {
 
     final Category category = typeInfo.getCategory();
     switch (category) {
-    case PRIMITIVE:
+      case PRIMITIVE:
       {
         final PrimitiveTypeInfo primitiveTypeInfo = (PrimitiveTypeInfo) typeInfo;
         final PrimitiveCategory primitiveCategory = primitiveTypeInfo.getPrimitiveCategory();
         final Writable primitiveWritable =
             VectorizedBatchUtil.getPrimitiveWritable(primitiveCategory);
         switch (primitiveCategory) {
-        case VOID:
-          return null;
-        case BOOLEAN:
-          ((BooleanWritable) primitiveWritable).set(
-              ((LongColumnVector) colVector).vector[adjustedIndex] != 0);
-          return primitiveWritable;
-        case BYTE:
-          ((ByteWritable) primitiveWritable).set(
-              (byte) ((LongColumnVector) colVector).vector[adjustedIndex]);
-          return primitiveWritable;
-        case SHORT:
-          ((ShortWritable) primitiveWritable).set(
-              (short) ((LongColumnVector) colVector).vector[adjustedIndex]);
-          return primitiveWritable;
-        case INT:
-          ((IntWritable) primitiveWritable).set(
-              (int) ((LongColumnVector) colVector).vector[adjustedIndex]);
-          return primitiveWritable;
-        case LONG:
-          ((LongWritable) primitiveWritable).set(
-              ((LongColumnVector) colVector).vector[adjustedIndex]);
-          return primitiveWritable;
-        case TIMESTAMP:
-          // From java.sql.Timestamp used by vectorization to serializable org.apache.hadoop.hive.common.type.Timestamp
-          java.sql.Timestamp ts =
-              ((TimestampColumnVector) colVector).asScratchTimestamp(adjustedIndex);
-          Timestamp serializableTS = Timestamp.ofEpochMilli(ts.getTime(), ts.getNanos());
-          ((TimestampWritableV2) primitiveWritable).set(serializableTS);
-          return primitiveWritable;
-        case DATE:
-          ((DateWritableV2) primitiveWritable).set(
-              (int) ((LongColumnVector) colVector).vector[adjustedIndex]);
-          return primitiveWritable;
-        case FLOAT:
-          ((FloatWritable) primitiveWritable).set(
-              (float) ((DoubleColumnVector) colVector).vector[adjustedIndex]);
-          return primitiveWritable;
-        case DOUBLE:
-          ((DoubleWritable) primitiveWritable).set(
-              ((DoubleColumnVector) colVector).vector[adjustedIndex]);
-          return primitiveWritable;
-        case BINARY:
+          case VOID:
+            return null;
+          case BOOLEAN:
+            ((BooleanWritable) primitiveWritable).set(
+                ((LongColumnVector) colVector).vector[adjustedIndex] != 0);
+            return primitiveWritable;
+          case BYTE:
+            ((ByteWritable) primitiveWritable).set(
+                (byte) ((LongColumnVector) colVector).vector[adjustedIndex]);
+            return primitiveWritable;
+          case SHORT:
+            ((ShortWritable) primitiveWritable).set(
+                (short) ((LongColumnVector) colVector).vector[adjustedIndex]);
+            return primitiveWritable;
+          case INT:
+            ((IntWritable) primitiveWritable).set(
+                (int) ((LongColumnVector) colVector).vector[adjustedIndex]);
+            return primitiveWritable;
+          case LONG:
+            ((LongWritable) primitiveWritable).set(
+                ((LongColumnVector) colVector).vector[adjustedIndex]);
+            return primitiveWritable;
+          case TIMESTAMP:
+            // From java.sql.Timestamp used by vectorization to serializable org.apache.hadoop.hive.common.type.Timestamp
+            java.sql.Timestamp ts =
+                ((TimestampColumnVector) colVector).asScratchTimestamp(adjustedIndex);
+            Timestamp serializableTS = Timestamp.ofEpochMilli(ts.getTime(), ts.getNanos());
+            ((TimestampWritableV2) primitiveWritable).set(serializableTS);
+            return primitiveWritable;
+          case DATE:
+            ((DateWritableV2) primitiveWritable).set(
+                (int) ((LongColumnVector) colVector).vector[adjustedIndex]);
+            return primitiveWritable;
+          case FLOAT:
+            ((FloatWritable) primitiveWritable).set(
+                (float) ((DoubleColumnVector) colVector).vector[adjustedIndex]);
+            return primitiveWritable;
+          case DOUBLE:
+            ((DoubleWritable) primitiveWritable).set(
+                ((DoubleColumnVector) colVector).vector[adjustedIndex]);
+            return primitiveWritable;
+          case BINARY:
           {
             final BytesColumnVector bytesColVector =
                 ((BytesColumnVector) colVector);
@@ -281,7 +281,7 @@ public class VectorExtractRow {
             }
             return primitiveWritable;
           }
-        case STRING:
+          case STRING:
           {
             final BytesColumnVector bytesColVector =
                 ((BytesColumnVector) colVector);
@@ -301,7 +301,7 @@ public class VectorExtractRow {
             }
             return primitiveWritable;
           }
-        case VARCHAR:
+          case VARCHAR:
           {
             final BytesColumnVector bytesColVector =
                 ((BytesColumnVector) colVector);
@@ -328,7 +328,7 @@ public class VectorExtractRow {
             }
             return primitiveWritable;
           }
-        case CHAR:
+          case CHAR:
           {
             final BytesColumnVector bytesColVector =
                 ((BytesColumnVector) colVector);
@@ -356,31 +356,31 @@ public class VectorExtractRow {
             }
             return primitiveWritable;
           }
-        case DECIMAL:
-          if (colVector instanceof Decimal64ColumnVector) {
-            Decimal64ColumnVector dec32ColVector = (Decimal64ColumnVector) colVector;
-            ((HiveDecimalWritable) primitiveWritable).deserialize64(
-                dec32ColVector.vector[adjustedIndex], dec32ColVector.scale);
-          } else {
-            // The HiveDecimalWritable set method will quickly copy the deserialized decimal writable fields.
-            ((HiveDecimalWritable) primitiveWritable).set(
-                ((DecimalColumnVector) colVector).vector[adjustedIndex]);
-          }
-          return primitiveWritable;
-        case INTERVAL_YEAR_MONTH:
-          ((HiveIntervalYearMonthWritable) primitiveWritable).set(
-              (int) ((LongColumnVector) colVector).vector[adjustedIndex]);
-          return primitiveWritable;
-        case INTERVAL_DAY_TIME:
-          ((HiveIntervalDayTimeWritable) primitiveWritable).set(
-              ((IntervalDayTimeColumnVector) colVector).asScratchIntervalDayTime(adjustedIndex));
-          return primitiveWritable;
-        default:
-          throw new RuntimeException("Primitive category " + primitiveCategory.name() +
-              " not supported");
+          case DECIMAL:
+            if (colVector instanceof Decimal64ColumnVector) {
+              Decimal64ColumnVector dec32ColVector = (Decimal64ColumnVector) colVector;
+              ((HiveDecimalWritable) primitiveWritable).deserialize64(
+                  dec32ColVector.vector[adjustedIndex], dec32ColVector.scale);
+            } else {
+              // The HiveDecimalWritable set method will quickly copy the deserialized decimal writable fields.
+              ((HiveDecimalWritable) primitiveWritable).set(
+                  ((DecimalColumnVector) colVector).vector[adjustedIndex]);
+            }
+            return primitiveWritable;
+          case INTERVAL_YEAR_MONTH:
+            ((HiveIntervalYearMonthWritable) primitiveWritable).set(
+                (int) ((LongColumnVector) colVector).vector[adjustedIndex]);
+            return primitiveWritable;
+          case INTERVAL_DAY_TIME:
+            ((HiveIntervalDayTimeWritable) primitiveWritable).set(
+                ((IntervalDayTimeColumnVector) colVector).asScratchIntervalDayTime(adjustedIndex));
+            return primitiveWritable;
+          default:
+            throw new RuntimeException("Primitive category " + primitiveCategory.name() +
+                " not supported");
         }
       }
-    case LIST:
+      case LIST:
       {
         final ListColumnVector listColumnVector = (ListColumnVector) colVector;
         final ListTypeInfo listTypeInfo = (ListTypeInfo) typeInfo;
@@ -399,7 +399,7 @@ public class VectorExtractRow {
         }
         return list;
       }
-    case MAP:
+      case MAP:
       {
         final MapColumnVector mapColumnVector = (MapColumnVector) colVector;
         final MapTypeInfo mapTypeInfo = (MapTypeInfo) typeInfo;
@@ -423,7 +423,7 @@ public class VectorExtractRow {
         }
         return map;
       }
-    case STRUCT:
+      case STRUCT:
       {
         final StructColumnVector structColumnVector = (StructColumnVector) colVector;
         final StructTypeInfo structTypeInfo = (StructTypeInfo) typeInfo;
@@ -447,7 +447,7 @@ public class VectorExtractRow {
         }
         return struct;
       }
-    case UNION:
+      case UNION:
       {
         final UnionTypeInfo unionTypeInfo = (UnionTypeInfo) typeInfo;
         final List<TypeInfo> objectTypeInfos = unionTypeInfo.getAllUnionObjectTypeInfos();
@@ -466,10 +466,10 @@ public class VectorExtractRow {
         standardUnion.setObject(object);
         return standardUnion;
       }
-    case UNKNOWN:
-      return null;
-    default:
-      throw new RuntimeException("Category " + category.name() + " not supported");
+      case UNKNOWN:
+        return null;
+      default:
+        throw new RuntimeException("Category " + category.name() + " not supported");
     }
   }
 
