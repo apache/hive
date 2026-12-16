@@ -20,9 +20,11 @@
 package org.apache.hadoop.hive.ql.metadata;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -30,6 +32,7 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.hadoop.hive.common.ValidTxnList;
 import org.apache.hadoop.hive.conf.Constants;
@@ -39,6 +42,15 @@ import org.apache.hadoop.hive.metastore.api.AllTableConstraintsRequest;
 import org.apache.hadoop.hive.metastore.api.CheckConstraintsRequest;
 import org.apache.hadoop.hive.metastore.api.CreateTableRequest;
 import org.apache.hadoop.hive.metastore.api.DefaultConstraintsRequest;
+import org.apache.hadoop.hive.metastore.api.ForeignKeysRequest;
+import org.apache.hadoop.hive.metastore.api.NotNullConstraintsRequest;
+import org.apache.hadoop.hive.metastore.api.PrimaryKeysRequest;
+import org.apache.hadoop.hive.metastore.api.SQLCheckConstraint;
+import org.apache.hadoop.hive.metastore.api.SQLDefaultConstraint;
+import org.apache.hadoop.hive.metastore.api.SQLForeignKey;
+import org.apache.hadoop.hive.metastore.api.SQLNotNullConstraint;
+import org.apache.hadoop.hive.metastore.api.SQLUniqueConstraint;
+import org.apache.hadoop.hive.metastore.api.UniqueConstraintsRequest;
 import org.apache.hadoop.hive.metastore.api.GetTableRequest;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.SQLAllTableConstraints;
@@ -220,5 +232,84 @@ public class TestSessionHiveMetaStoreClientQueryCache {
 
     verify(delegate, times(2)).getTableColumnStatistics(any(), any(), any(), any(), any(), any());
     verify(delegate, times(1)).getTable(any(GetTableRequest.class));
+  }
+
+  @Test
+  public void testTempTableDoesNotInheritPermanentTableConstraints() throws Exception {
+    HiveConf conf = startQuery("test_temp_table_constraints");
+    // a temporary table db.t shadows the permanent table db.t in this session
+    Table tempTable = new Table();
+    tempTable.setDbName("db");
+    tempTable.setTableName("t");
+    tempTable.setTemporary(true);
+    Map<String, org.apache.hadoop.hive.ql.metadata.Table> tempTables = new HashMap<>();
+    tempTables.put("t", new org.apache.hadoop.hive.ql.metadata.Table(tempTable));
+    SessionState.get().getTempTables().put("db", tempTables);
+
+    // the metastore would answer with the permanent table's constraints
+    IMetaStoreClient delegate = mock(IMetaStoreClient.class);
+    SQLAllTableConstraints all = new SQLAllTableConstraints();
+    all.setPrimaryKeys(new ArrayList<>(List.of(new SQLPrimaryKey())));
+    all.setForeignKeys(new ArrayList<>(List.of(new SQLForeignKey())));
+    all.setUniqueConstraints(new ArrayList<>(List.of(new SQLUniqueConstraint())));
+    all.setNotNullConstraints(new ArrayList<>(List.of(new SQLNotNullConstraint())));
+    all.setDefaultConstraints(new ArrayList<>(List.of(new SQLDefaultConstraint())));
+    all.setCheckConstraints(new ArrayList<>(List.of(new SQLCheckConstraint())));
+    when(delegate.getAllTableConstraints(any())).thenReturn(all);
+    when(delegate.getPrimaryKeys(any())).thenReturn(new ArrayList<>(List.of(new SQLPrimaryKey())));
+    when(delegate.getForeignKeys(any())).thenReturn(new ArrayList<>(List.of(new SQLForeignKey())));
+    when(delegate.getUniqueConstraints(any()))
+        .thenReturn(new ArrayList<>(List.of(new SQLUniqueConstraint())));
+    when(delegate.getNotNullConstraints(any()))
+        .thenReturn(new ArrayList<>(List.of(new SQLNotNullConstraint())));
+    when(delegate.getCheckConstraints(any()))
+        .thenReturn(new ArrayList<>(List.of(new SQLCheckConstraint())));
+    when(delegate.getDefaultConstraints(any()))
+        .thenReturn(new ArrayList<>(List.of(new SQLDefaultConstraint())));
+    SessionHiveMetaStoreClient client = SessionHiveMetaStoreClient.newClient(conf, delegate);
+
+    SQLAllTableConstraints result =
+        client.getAllTableConstraints(new AllTableConstraintsRequest("db", "t", "hive"));
+    assertTrue(result.getPrimaryKeys().isEmpty());
+    assertTrue(result.getForeignKeys().isEmpty());
+    assertTrue(result.getUniqueConstraints().isEmpty());
+    assertTrue(result.getNotNullConstraints().isEmpty());
+    assertTrue(result.getDefaultConstraints().isEmpty());
+    assertTrue(result.getCheckConstraints().isEmpty());
+    assertTrue(client.getPrimaryKeys(new PrimaryKeysRequest("db", "t")).isEmpty());
+    assertTrue(client.getForeignKeys(new ForeignKeysRequest(null, null, "db", "t")).isEmpty());
+    // foreign keys referencing the shadowed table must not surface either
+    assertTrue(client.getForeignKeys(new ForeignKeysRequest("db", "t", null, null)).isEmpty());
+    assertTrue(client.getUniqueConstraints(new UniqueConstraintsRequest("hive", "db", "t")).isEmpty());
+    assertTrue(client.getNotNullConstraints(new NotNullConstraintsRequest("hive", "db", "t")).isEmpty());
+    assertTrue(client.getCheckConstraints(new CheckConstraintsRequest("hive", "db", "t")).isEmpty());
+    assertTrue(client.getDefaultConstraints(new DefaultConstraintsRequest("hive", "db", "t")).isEmpty());
+
+    verify(delegate, never()).getAllTableConstraints(any());
+    verify(delegate, never()).getPrimaryKeys(any());
+    verify(delegate, never()).getForeignKeys(any());
+    verify(delegate, never()).getUniqueConstraints(any());
+    verify(delegate, never()).getNotNullConstraints(any());
+    verify(delegate, never()).getCheckConstraints(any());
+    verify(delegate, never()).getDefaultConstraints(any());
+
+    // table and database names are matched case-insensitively, as elsewhere
+    assertTrue(client.getNotNullConstraints(new NotNullConstraintsRequest("hive", "DB", "T")).isEmpty());
+    verify(delegate, never()).getNotNullConstraints(any());
+
+    // a table that is not shadowed still gets its constraints from the metastore
+    assertEquals(1,
+        client.getNotNullConstraints(new NotNullConstraintsRequest("hive", "db", "other")).size());
+    // temporary tables only exist in the default catalog
+    assertEquals(1,
+        client.getNotNullConstraints(new NotNullConstraintsRequest("spark", "db", "t")).size());
+    verify(delegate, times(2)).getNotNullConstraints(any());
+
+    // once the temporary table is dropped, the permanent table's constraints
+    // are visible again (the temp lookup must not pollute the query cache)
+    SessionState.get().getTempTables().get("db").remove("t");
+    assertEquals(1,
+        client.getNotNullConstraints(new NotNullConstraintsRequest("hive", "db", "t")).size());
+    verify(delegate, times(3)).getNotNullConstraints(any());
   }
 }

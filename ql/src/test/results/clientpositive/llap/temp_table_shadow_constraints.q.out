@@ -1,0 +1,74 @@
+PREHOOK: query: create table t_shadow(a string, b bigint not null) stored as orc
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@t_shadow
+POSTHOOK: query: create table t_shadow(a string, b bigint not null) stored as orc
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@t_shadow
+PREHOOK: query: create temporary table t_shadow(a string, b bigint) stored as orc
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@t_shadow
+POSTHOOK: query: create temporary table t_shadow(a string, b bigint) stored as orc
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@t_shadow
+PREHOOK: query: insert into t_shadow values ('x', null)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@t_shadow
+POSTHOOK: query: insert into t_shadow values ('x', null)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@t_shadow
+POSTHOOK: Lineage: t_shadow.a SCRIPT []
+POSTHOOK: Lineage: t_shadow.b SCRIPT []
+PREHOOK: query: select a, b from t_shadow
+PREHOOK: type: QUERY
+PREHOOK: Input: default@t_shadow
+#### A masked pattern was here ####
+POSTHOOK: query: select a, b from t_shadow
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@t_shadow
+#### A masked pattern was here ####
+x	NULL
+PREHOOK: query: drop table t_shadow
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@t_shadow
+PREHOOK: Output: database:default
+PREHOOK: Output: default@t_shadow
+POSTHOOK: query: drop table t_shadow
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@t_shadow
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@t_shadow
+PREHOOK: query: insert into t_shadow values ('y', 1)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@t_shadow
+POSTHOOK: query: insert into t_shadow values ('y', 1)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@t_shadow
+POSTHOOK: Lineage: t_shadow.a SCRIPT []
+POSTHOOK: Lineage: t_shadow.b SCRIPT []
+PREHOOK: query: select a, b from t_shadow
+PREHOOK: type: QUERY
+PREHOOK: Input: default@t_shadow
+#### A masked pattern was here ####
+POSTHOOK: query: select a, b from t_shadow
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@t_shadow
+#### A masked pattern was here ####
+y	1
+PREHOOK: query: drop table t_shadow
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@t_shadow
+PREHOOK: Output: database:default
+PREHOOK: Output: default@t_shadow
+POSTHOOK: query: drop table t_shadow
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@t_shadow
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@t_shadow
