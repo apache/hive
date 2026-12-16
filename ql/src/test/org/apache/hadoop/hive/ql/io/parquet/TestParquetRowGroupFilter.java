@@ -19,17 +19,26 @@
 
 package org.apache.hadoop.hive.ql.io.parquet;
 
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.net.SocketTimeoutException;
+import java.net.URI;
+import java.nio.channels.ClosedByInterruptException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.apache.hadoop.fs.FileStatus;
+import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.fs.RawLocalFileSystem;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.ql.exec.SerializationUtilities;
 import org.apache.hadoop.hive.ql.exec.Utilities;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatchCtx;
 import org.apache.hadoop.hive.ql.io.parquet.read.ParquetRecordReaderWrapper;
 import org.apache.hadoop.hive.ql.io.parquet.serde.ArrayWritableObjectInspector;
+import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetBloomFilters;
 import org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedParquetRecordReader;
 import org.apache.hadoop.hive.ql.plan.ExprNodeColumnDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeConstantDesc;
@@ -50,8 +59,13 @@ import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
 import org.apache.hadoop.mapred.FileSplit;
 import org.apache.hadoop.mapred.JobConf;
+import org.apache.parquet.filter2.compat.FilterCompat;
+import org.apache.parquet.filter2.predicate.FilterApi;
+import org.apache.parquet.hadoop.ParquetFileReader;
 import org.apache.parquet.hadoop.ParquetInputFormat;
 import org.apache.parquet.hadoop.metadata.BlockMetaData;
+import org.apache.parquet.hadoop.metadata.ParquetMetadata;
+import org.apache.parquet.hadoop.util.HadoopInputFile;
 import org.apache.parquet.io.api.RecordConsumer;
 import org.apache.parquet.schema.MessageType;
 import org.apache.parquet.schema.MessageTypeParser;
@@ -300,6 +314,102 @@ public class TestParquetRowGroupFilter extends AbstractTestParquetDirect {
 
     Assert.assertEquals("range predicate must be answered by statistics alone",
         1, filteredBlocksVectorized(inspector).size());
+  }
+
+  /**
+   * An interrupted bloom filter read fails the split instead of reading the row groups the filters would have
+   * dropped: the fragment is being killed. The caller gets the exception that was thrown, with the interrupt
+   * flag set again for a wrapper that consumed it.
+   */
+  @Test
+  public void testInterruptedBloomFilterReadIsRethrown() throws Exception {
+    writeBloomFilterFile();
+    ParquetMetadata footer = bloomTestFooter();
+    IOException[] interrupts = {
+        new InterruptedIOException("interrupted"),
+        new ClosedByInterruptException(),
+        new IOException("wrapped", new InterruptedException("interrupted"))};
+    for (IOException interrupt : interrupts) {
+      try {
+        Assert.assertSame(interrupt, Assert.assertThrows("expected a rethrow of " + interrupt, IOException.class,
+            () -> bloomFilteredBlocksFailingWith(footer, interrupt)));
+        Assert.assertTrue("interrupt flag not restored for " + interrupt, Thread.currentThread().isInterrupted());
+      } finally {
+        Thread.interrupted();
+      }
+    }
+  }
+
+  /** Whatever the bloom filter read fails with, an interrupted thread does not go on to read the row groups. */
+  @Test
+  public void testFailedBloomFilterReadOnAnInterruptedThreadIsRethrown() throws Exception {
+    writeBloomFilterFile();
+    ParquetMetadata footer = bloomTestFooter();
+    IOException failure = new IOException("failed");
+    Thread.currentThread().interrupt();
+    try {
+      Assert.assertSame(failure,
+          Assert.assertThrows(IOException.class, () -> bloomFilteredBlocksFailingWith(footer, failure)));
+      Assert.assertTrue("interrupt flag not kept", Thread.currentThread().isInterrupted());
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  /** Control for the two above: a read that fails on its own, a socket timeout included, keeps the row group. */
+  @Test
+  public void testFailedBloomFilterReadKeepsTheRowGroup() throws Exception {
+    writeBloomFilterFile();
+    ParquetMetadata footer = bloomTestFooter();
+    for (IOException failure : new IOException[] {
+        new IOException("failed"), new SocketTimeoutException("timed out")}) {
+      Assert.assertEquals("expected the row group kept after " + failure,
+          1, bloomFilteredBlocksFailingWith(footer, failure).size());
+      Assert.assertFalse("interrupt flag set for " + failure, Thread.currentThread().isInterrupted());
+    }
+  }
+
+  private ParquetMetadata bloomTestFooter() throws IOException {
+    try (ParquetFileReader reader = ParquetFileReader.open(HadoopInputFile.fromPath(bloomTestPath, conf))) {
+      return reader.getFooter();
+    }
+  }
+
+  /** Runs the bloom filter level for intCol = 51 over the bloom test file, opening it fails with {@code failure}. */
+  private List<BlockMetaData> bloomFilteredBlocksFailingWith(ParquetMetadata footer, IOException failure)
+      throws IOException {
+    JobConf job = new JobConf(conf);
+    job.setClass("fs." + FailingStatusFileSystem.SCHEME + ".impl", FailingStatusFileSystem.class,
+        FileSystem.class);
+    job.setBoolean("fs." + FailingStatusFileSystem.SCHEME + ".impl.disable.cache", true);
+    FailingStatusFileSystem.failure = failure;
+    try {
+      Path failing = new Path(FailingStatusFileSystem.SCHEME, null, bloomTestPath.toUri().getPath());
+      return ParquetBloomFilters.filterRowGroups(FilterCompat.get(FilterApi.eq(FilterApi.intColumn("intCol"), 51)),
+          footer.getBlocks(), footer.getFileMetaData(), failing, job, null, null);
+    } finally {
+      FailingStatusFileSystem.failure = null;
+    }
+  }
+
+  /** A local filesystem whose getFileStatus throws {@link #failure}. Opening a file starts with it. */
+  public static final class FailingStatusFileSystem extends RawLocalFileSystem {
+    static final String SCHEME = "failingstatus";
+    static volatile IOException failure;
+
+    @Override
+    public URI getUri() {
+      return URI.create(SCHEME + ":///");
+    }
+
+    @Override
+    public FileStatus getFileStatus(Path path) throws IOException {
+      IOException toThrow = failure;
+      if (toThrow != null) {
+        throw toThrow;
+      }
+      return super.getFileStatus(path);
+    }
   }
 
   /**
