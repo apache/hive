@@ -89,19 +89,22 @@ public class LlapZookeeperRegistryImpl
 
   private DistributedAtomicLong lockWindowEnd;
 
+  private final Clock clock;
+
   public LlapZookeeperRegistryImpl(String instanceName, Configuration conf) {
     this(instanceName, conf, new MonotonicClock());
   }
 
   @VisibleForTesting
-  public LlapZookeeperRegistryImpl(String instanceName, Configuration conf, Clock clock) {
+  LlapZookeeperRegistryImpl(String instanceName, Configuration conf, Clock clock) {
     super(instanceName, conf,
         HiveConf.getVar(conf, ConfVars.LLAP_ZK_REGISTRY_NAMESPACE), NAMESPACE_PREFIX,
         USER_SCOPE_PATH_PREFIX, WORKER_PREFIX, WORKER_GROUP,
         LlapProxy.isDaemon() ? SASL_LOGIN_CONTEXT_NAME : null,
         HiveConf.getVar(conf, ConfVars.LLAP_KERBEROS_PRINCIPAL),
         HiveConf.getVar(conf, ConfVars.LLAP_KERBEROS_KEYTAB_FILE),
-        ConfVars.LLAP_VALIDATE_ACLS, clock);
+        ConfVars.LLAP_VALIDATE_ACLS);
+    this.clock = clock;
     LOG.info("Llap Zookeeper Registry is enabled with registryid: " + instanceName);
   }
 
@@ -441,7 +444,7 @@ public class LlapZookeeperRegistryImpl
   @Override
   public LlapServiceInstanceSet getInstances(
       String component, long clusterReadyTimeoutMs) throws IOException {
-    PathChildrenCache instancesCache = ensureInstancesCache(clusterReadyTimeoutMs);
+    PathChildrenCache instancesCache = ensureInstancesCache(clusterReadyTimeoutMs, clock);
 
     // lazily create instances
     if (instances == null) {

@@ -130,8 +130,6 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
 
   private PathChildrenCache instancesCache; // Created on demand.
 
-  private final Clock clock;
-
   /** Local hostname. */
   protected static final String hostname = RegistryUtilities.getCanonicalHostName();
 
@@ -150,15 +148,6 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
   public ZkRegistryBase(String instanceName, Configuration conf, String rootNs, String nsPrefix,
       String userScopePathPrefix, String workerPrefix, String workerGroup,
       String zkSaslLoginContextName, String zkPrincipal, String zkKeytab, ConfVars aclsConfig) {
-    this(instanceName, conf, rootNs, nsPrefix, userScopePathPrefix, workerPrefix, workerGroup,
-        zkSaslLoginContextName, zkPrincipal, zkKeytab, aclsConfig, new MonotonicClock());
-  }
-
-  @VisibleForTesting
-  protected ZkRegistryBase(String instanceName, Configuration conf, String rootNs, String nsPrefix,
-      String userScopePathPrefix, String workerPrefix, String workerGroup,
-      String zkSaslLoginContextName, String zkPrincipal, String zkKeytab, ConfVars aclsConfig, Clock clock) {
-    this.clock = clock;
     this.conf = new Configuration(conf);
     this.saslLoginContextName = zkSaslLoginContextName;
     this.zkPrincipal = zkPrincipal;
@@ -645,9 +634,16 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
     this.stateChangeListeners.add(listener);
   }
 
+  protected final PathChildrenCache ensureInstancesCache(long clusterReadyTimeoutMs) throws IOException {
+    return ensureInstancesCache(clusterReadyTimeoutMs, new MonotonicClock());
+  }
+
+  /**
+   * Same as {@link #ensureInstancesCache(long)}, measuring the cluster-ready timeout with the given clock.
+   */
   @SuppressWarnings("resource") // Bogus warnings despite closeQuietly.
   protected final synchronized PathChildrenCache ensureInstancesCache(
-      long clusterReadyTimeoutMs) throws IOException {
+      long clusterReadyTimeoutMs, Clock clock) throws IOException {
     Preconditions.checkArgument(zooKeeperClient != null &&
             zooKeeperClient.getState() == CuratorFrameworkState.STARTED, "client is not started");
     // lazily create PathChildrenCache
@@ -655,7 +651,7 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
     if (instancesCache != null) return instancesCache;
     ExecutorService tp = Executors.newFixedThreadPool(1, new ThreadFactoryBuilder()
               .setDaemon(true).setNameFormat("StateChangeNotificationHandler").build());
-    long startTimeMs = clock.getTime();
+    long startTimeNs = clock.getTime() * 1000000L, deltaNs = clusterReadyTimeoutMs * 1000000L;
     long sleepTimeMs = Math.min(16, clusterReadyTimeoutMs);
     while (true) {
       instancesCache = new PathChildrenCache(zooKeeperClient, workersPath, true);
@@ -667,14 +663,14 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
       } catch (InvalidACLException e) {
         // PathChildrenCache tried to mkdir when the znode wasn't there, and failed.
         CloseableUtils.closeQuietly(instancesCache);
-        long elapsedMs = clock.getTime() - startTimeMs;
-        if (clusterReadyTimeoutMs == 0 || clusterReadyTimeoutMs <= elapsedMs) {
+        long elapsedNs = clock.getTime() * 1000000L - startTimeNs;
+        if (deltaNs == 0 || deltaNs <= elapsedNs) {
           LOG.error("Unable to start curator PathChildrenCache", e);
           throw new ClusterNotReadyException(e);
         }
         LOG.warn("The cluster is not started yet (InvalidACL); will retry");
         try {
-          Thread.sleep(Math.min(sleepTimeMs, clusterReadyTimeoutMs - elapsedMs));
+          Thread.sleep(Math.min(sleepTimeMs, (deltaNs - elapsedNs)/1000000L));
         } catch (InterruptedException e1) {
           Thread.currentThread().interrupt();
           LOG.error("Interrupted while retrying the PathChildrenCache startup", e1);
