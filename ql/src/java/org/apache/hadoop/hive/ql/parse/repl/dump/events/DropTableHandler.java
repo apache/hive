@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.ql.parse.repl.dump.events;
 import org.apache.hadoop.hive.metastore.api.NotificationEvent;
 import org.apache.hadoop.hive.metastore.messaging.DropTableMessage;
 import org.apache.hadoop.hive.ql.parse.repl.DumpType;
+import org.apache.hadoop.hive.ql.parse.repl.dump.Utils;
 import org.apache.hadoop.hive.ql.parse.repl.load.DumpMetaData;
 
 
@@ -38,6 +39,10 @@ class DropTableHandler extends AbstractEventHandler<DropTableMessage> {
   @Override
   public void handle(Context withinContext) throws Exception {
     LOG.info("Processing#{} DROP_TABLE message : {}", fromEventId(), eventMessageAsJSON);
+
+    if (Utils.shouldSkipMaterializedView(eventMessage.getTableType(), withinContext.hiveConf)) {
+      return;
+    }
 
     // If table is present in the list of tables to be bootstrapped, then remove it. Drop event can be ignored as
     // table will not be present at target. Anyways all the events related to this table is ignored.
