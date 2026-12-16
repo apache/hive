@@ -22,6 +22,7 @@ package org.apache.hadoop.hive.ql.parse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -993,7 +994,7 @@ public class TestSemanticAnalyzer {
     SemanticAnalyzer analyzer = analyzeLogical("insert into table2 select key, value from table1", Planner.CBO_OFF);
     String dest = analyzer.getQB().getParseInfo().getClauseNames().iterator().next();
     Operator<?> input = fileSinkFor(analyzer, "default.table2").getParentOperators().get(0);
-    assertTrue(input == analyzer.genInsertColumnListPlan(dest, analyzer.getQB(), input));
+    assertSame(input, analyzer.genInsertColumnListPlan(dest, analyzer.getQB(), input));
   }
 
   @Test
