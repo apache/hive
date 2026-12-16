@@ -42,17 +42,18 @@ public class JdoFilterForPushDown implements FilterForPushDown<Map<String, Objec
 
   public static JdoFilterForPushDown eval(Table table,
       PartitionExprRequestPolicy.PreparedFilter preparedFilter,
-      String defaultPartName, Configuration configuration) {
+      Configuration configuration) {
     TableName tableName = new TableName(table.getCatName(), table.getDbName(), table.getTableName());
     JdoFilterForPushDown jdoFilterForPushDown = new JdoFilterForPushDown(tableName);
     // A legacy expression that did not parse has a null tree. That is not pushable; the caller
     // prunes it in the Metastore instead of failing here.
-    if (preparedFilter.tree() == null) {
-      jdoFilterForPushDown.reject("partition filter was not parsed");
+    ExpressionTree tree = preparedFilter.tree();
+    if (tree == null) {
+      jdoFilterForPushDown.reject("Partition filter was not parsed");
       return jdoFilterForPushDown;
     }
     try {
-      preparedFilter.tree().accept(new ExpressionTree.JDOFilterGenerator(configuration, table.getPartitionKeys(),
+      tree.accept(new ExpressionTree.JDOFilterGenerator(configuration, table.getPartitionKeys(),
           jdoFilterForPushDown.filterBuilder, jdoFilterForPushDown.params));
     } catch (MetaException e) {
       try {

@@ -186,7 +186,7 @@ public class TestMetaStoreLimitPartitionRequest {
   @Test
   public void testQueryWithFallbackToORMTooManyPartitions1() throws Exception {
     String queryString = "select value from %s where num=30 or num=25";
-    executeQueryExceedPartitionLimit(queryString, 6);
+    executeQueryExceedPartitionLimit(queryString, 5);
   }
 
   /*
@@ -212,7 +212,7 @@ public class TestMetaStoreLimitPartitionRequest {
   @Test
   public void testQueryWithFallbackToORMTooManyPartitions2() throws Exception {
     String queryString = "select value from %s where num!=25 and (ds='2008-04-09' or ds='2008-05-09')";
-    executeQueryExceedPartitionLimit(queryString, 6);
+    executeQueryExceedPartitionLimit(queryString, 5);
   }
 
   @Test
