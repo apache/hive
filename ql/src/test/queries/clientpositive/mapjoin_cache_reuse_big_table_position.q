@@ -12,10 +12,17 @@ insert into mj_fact select pmod(cast(key as int), 7), cast(key as int) from src;
 analyze table mj_fact compute statistics for columns;
 analyze table mj_dim compute statistics for columns;
 
-explain
+-- both map joins show the same cache key
+explain debug
 select a.s1, b.s2 from
   (select sum(f.v) s1, count(*) c1 from mj_dim d join mj_fact f on d.k = f.k where d.flag = 1) a,
   (select sum(f.v) s2, count(*) c2 from mj_fact f join mj_dim d on f.k = d.k where d.flag = 1) b;
+
+-- outer joins: the big table position matters, so the cache keys differ
+explain debug
+select a.s1, b.s2 from
+  (select sum(f.v) s1, count(*) c1 from mj_dim d right outer join mj_fact f on d.k = f.k and d.flag = 1) a,
+  (select sum(f.v) s2, count(*) c2 from mj_fact f left outer join mj_dim d on f.k = d.k and d.flag = 1) b;
 
 select a.s1, a.c1, b.s2, b.c2 from
   (select sum(f.v) s1, count(*) c1 from mj_dim d join mj_fact f on d.k = f.k where d.flag = 1) a,
