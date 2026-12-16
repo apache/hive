@@ -57,8 +57,8 @@ import static org.junit.Assert.assertFalse;
  */
 public class TestThriftCLIServiceGeometry {
   private static final String POINT_HEX = "0101000000000000000000F03F0000000000000040";
-  private static final String QUERY = "select cast(unhex('" + POINT_HEX + "') as geometry('EPSG:3857')) as g, " +
-      "cast(unhex('" + POINT_HEX + "') as geometry) as g_default, unhex('" + POINT_HEX + "') as b";
+  private static final String QUERY = "select ST_GeomFromWKB(unhex('" + POINT_HEX + "'), 'EPSG:3857') as g, " +
+      "ST_GeomFromWKB(unhex('" + POINT_HEX + "'), 'OGC:CRS84') as g_default, unhex('" + POINT_HEX + "') as b";
 
   private EmbeddedThriftBinaryCLIService service;
 
