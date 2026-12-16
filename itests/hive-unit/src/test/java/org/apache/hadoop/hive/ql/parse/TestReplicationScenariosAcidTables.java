@@ -22,6 +22,7 @@ import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.LocatedFileStatus;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.RemoteIterator;
 import org.apache.hadoop.hdfs.MiniDFSCluster;
@@ -3477,6 +3478,97 @@ public class TestReplicationScenariosAcidTables extends BaseReplicationScenarios
             .run("use " + replicatedDbName)
             .run("show tables")
             .verifyResults(new String[]{"t1"});
+  }
+
+  @Test
+  public void testDroppedMaterializedViewEventsNotDumped() throws Throwable {
+    primary.run("use " + primaryDbName)
+            .run("CREATE TABLE t1(a int, b int) stored as orc TBLPROPERTIES ('transactional'='true')")
+            .run("insert into t1 values (1, 10)")
+            .run("create materialized view dropped_mv partitioned on (b) as select a, b from t1")
+            .dump(primaryDbName);
+    replica.load(replicatedDbName, primaryDbName)
+            .run("use " + replicatedDbName)
+            .run("show tables")
+            .verifyResults(new String[]{"t1"});
+
+    WarehouseInstance.Tuple incrementalDump = primary.run("use " + primaryDbName)
+            .run("insert into t1 values (2, 20)")
+            .run("alter materialized view dropped_mv rebuild")
+            .run("drop materialized view dropped_mv")
+            .dump(primaryDbName);
+
+    assertNoEventMentions(incrementalDump, "dropped_mv");
+
+    replica.load(replicatedDbName, primaryDbName)
+            .run("use " + replicatedDbName)
+            .run("show tables")
+            .verifyResults(new String[]{"t1"})
+            .run("select a from t1 order by a")
+            .verifyResults(new String[]{"1", "2"});
+  }
+
+  @Test
+  public void testTableReplacedByMaterializedViewWithSameName() throws Throwable {
+    primary.run("use " + primaryDbName)
+            .run("CREATE TABLE t1(a int) stored as orc TBLPROPERTIES ('transactional'='true')")
+            .run("CREATE TABLE reused(a int) stored as orc TBLPROPERTIES ('transactional'='true')")
+            .run("insert into t1 values (1)")
+            .run("insert into reused values (1)")
+            .dump(primaryDbName);
+    replica.load(replicatedDbName, primaryDbName)
+            .run("use " + replicatedDbName)
+            .run("show tables")
+            .verifyResults(new String[]{"t1", "reused"});
+
+    WarehouseInstance.Tuple incrementalDump = primary.run("use " + primaryDbName)
+            .run("insert into reused values (2)")
+            .run("drop table reused")
+            .run("create materialized view reused as select a from t1")
+            .dump(primaryDbName);
+
+    assertTrue("ALLOC_WRITE_ID event of the dropped table reused was not dumped",
+            hasAllocWriteIdEvent(incrementalDump, "reused"));
+
+    replica.load(replicatedDbName, primaryDbName)
+            .run("use " + replicatedDbName)
+            .run("show tables")
+            .verifyResults(new String[]{"t1"});
+  }
+
+  private boolean hasAllocWriteIdEvent(WarehouseInstance.Tuple dump, String tableName) throws Exception {
+    Path dumpPath = new Path(dump.dumpLocation, ReplUtils.REPL_HIVE_BASE_DIR);
+    FileSystem fs = dumpPath.getFileSystem(conf);
+    RemoteIterator<LocatedFileStatus> files = fs.listFiles(dumpPath, true);
+    while (files.hasNext()) {
+      Path file = files.next().getPath();
+      if (DumpMetaData.getDmdFileName().equals(file.getName()) && !file.getParent().equals(dumpPath)) {
+        DumpMetaData dmd = new DumpMetaData(file.getParent(), conf);
+        if (dmd.getDumpType() == DumpType.EVENT_ALLOC_WRITE_ID
+                && dmd.getPayload().contains("\"tableName\":\"" + tableName + "\"")) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private void assertNoEventMentions(WarehouseInstance.Tuple dump, String tableName) throws IOException {
+    Path dumpPath = new Path(dump.dumpLocation, ReplUtils.REPL_HIVE_BASE_DIR);
+    FileSystem fs = dumpPath.getFileSystem(conf);
+    RemoteIterator<LocatedFileStatus> files = fs.listFiles(dumpPath, true);
+    while (files.hasNext()) {
+      Path file = files.next().getPath();
+      boolean isEventMetadata = EximUtil.METADATA_NAME.equals(file.getName())
+              || (DumpMetaData.getDmdFileName().equals(file.getName()) && !file.getParent().equals(dumpPath));
+      if (isEventMetadata) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(fs.open(file), StandardCharsets.UTF_8))) {
+          String content = reader.lines().collect(Collectors.joining("\n"));
+          assertFalse("Event for " + tableName + " was dumped: " + file,
+                  content.toLowerCase().contains(tableName));
+        }
+      }
+    }
   }
 
   @Test

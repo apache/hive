@@ -328,6 +328,11 @@ public class Utils {
     return false;
   }
 
+  public static boolean shouldSkipMaterializedView(String tableType, HiveConf hiveConf) {
+    return TableType.MATERIALIZED_VIEW.name().equals(tableType)
+        && !hiveConf.getBoolVar(HiveConf.ConfVars.REPL_INCLUDE_MATERIALIZED_VIEWS);
+  }
+
   /**
    * validates if a table can be exported, similar to EximUtil.shouldExport with few replication
    * specific checks.
@@ -349,6 +354,10 @@ public class Utils {
 
     if (replicationSpec.isInReplicationScope()) {
       if (tableHandle.isTemporary()) {
+        return false;
+      }
+
+      if (shouldSkipMaterializedView(tableHandle.getTableType().name(), hiveConf)) {
         return false;
       }
 
