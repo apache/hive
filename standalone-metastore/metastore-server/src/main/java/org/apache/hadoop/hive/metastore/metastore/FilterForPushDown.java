@@ -9,12 +9,14 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
  */
+
 package org.apache.hadoop.hive.metastore.metastore;
 
 import java.util.List;
@@ -36,18 +38,20 @@ public interface FilterForPushDown<Params> {
 
   String getName();
 
+  @SuppressWarnings("rawtypes")
   static SqlFilterForPushDown getSqlFilter(List<FilterForPushDown> filters) {
     List<FilterForPushDown> sqlFilters =
-        filters.stream().filter(f -> f instanceof SqlFilterForPushDown).toList();
+        filters.stream().filter(SqlFilterForPushDown.class::isInstance).toList();
     if (!sqlFilters.isEmpty()) {
       return (SqlFilterForPushDown) sqlFilters.getFirst();
     }
     return null;
   }
 
+  @SuppressWarnings("rawtypes")
   static JdoFilterForPushDown getJdoFilter(List<FilterForPushDown> filters) {
     List<FilterForPushDown> jdoFilters =
-        filters.stream().filter(f -> f instanceof JdoFilterForPushDown).toList();
+        filters.stream().filter(JdoFilterForPushDown.class::isInstance).toList();
     if (!jdoFilters.isEmpty()) {
       return (JdoFilterForPushDown) jdoFilters.getFirst();
     }

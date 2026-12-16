@@ -247,7 +247,8 @@ public class GetPartitionsArgs {
         .includeParamKeyPattern(req.getIncludeParamKeyPattern()).build();
   }
 
-  /** Thrift fields only; caller must set {@link #preparedFilter} after {@link PartitionExprRequestPolicy#prepareFilter}. */
+  /** Thrift fields only;
+   * caller must set {@link #preparedFilter} after {@link PartitionExprRequestPolicy#prepareFilter}. */
   public static GetPartitionsArgs from(PartitionsByExprRequest req) {
     return new GetPartitionsArgsBuilder()
         .expr(req.getExpr())
