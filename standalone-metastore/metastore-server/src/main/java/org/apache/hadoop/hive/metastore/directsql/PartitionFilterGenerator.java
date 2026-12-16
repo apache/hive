@@ -105,8 +105,8 @@ public class PartitionFilterGenerator extends ExpressionTree.TreeVisitor {
         sqlFilterForPushDown.getParams(), sqlFilterForPushDown.getJoins(), defaultPartName, schema);
     tree.accept(visitor);
     if (visitor.filterBuffer.hasError()) {
-      sqlFilterForPushDown.error = visitor.filterBuffer.getErrorMessage();
-      LOG.info("Unable to push down SQL filter: " + sqlFilterForPushDown.error);
+      sqlFilterForPushDown.setError(visitor.filterBuffer.getErrorMessage());
+      LOG.info("Unable to push down SQL filter: {}", sqlFilterForPushDown.getError());
       return sqlFilterForPushDown;
     }
 

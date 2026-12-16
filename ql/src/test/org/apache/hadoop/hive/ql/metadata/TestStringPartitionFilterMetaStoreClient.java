@@ -269,7 +269,7 @@ public class TestStringPartitionFilterMetaStoreClient {
     return table;
   }
 
-  private static PartitionsByExprRequest serializedRequest(ExprNodeGenericFuncDesc expr) throws Exception {
+  private static PartitionsByExprRequest serializedRequest(ExprNodeGenericFuncDesc expr) {
     byte[] serialized = SerializationUtilities.serializeObjectWithTypeInformation(expr);
     PartitionsByExprRequest request = new PartitionsByExprRequest("db", "tbl", ByteBuffer.wrap(serialized));
     request.setCatName("hive");

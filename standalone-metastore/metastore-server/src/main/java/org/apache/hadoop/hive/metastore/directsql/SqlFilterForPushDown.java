@@ -36,12 +36,12 @@ import org.apache.hadoop.hive.metastore.metastore.FilterForPushDown;
  * slots when the SQL text is built.
  */
 public class SqlFilterForPushDown implements FilterForPushDown<List<Object>> {
-  final List<Object> params = new ArrayList<>();
-  final List<String> joins = new ArrayList<>();
-  String filter;
+  private final List<Object> params = new ArrayList<>();
+  private final List<String> joins = new ArrayList<>();
+  private String filter;
   /** Why {@link #filter} stayed null. Empty when the filter was pushed down. */
-  String error;
-  TableName tableName;
+  private String error;
+  private final TableName tableName;
 
   public SqlFilterForPushDown(TableName tableName) {
     this.tableName = tableName;
@@ -91,6 +91,10 @@ public class SqlFilterForPushDown implements FilterForPushDown<List<Object>> {
   @Override
   public String getError() {
     return error;
+  }
+
+  public void setError(String error) {
+    this.error = error;
   }
 
   @Override
