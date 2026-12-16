@@ -204,6 +204,7 @@ public final class PartitionExprRequestPolicy {
       if (expressionTree != null) {
         return new PreparedFilter(ExprKind.STRING, expressionTree, new DefaultPartitionExpressionProxy());
       }
+      // @TODO Attach partition names to the exception so client can prune them directly without an extra ask
       throw clientEvalRequired("the partition filter cannot be pushed down: " + decodeFilter(expr));
     }
 
