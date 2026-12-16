@@ -22,10 +22,11 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletionService;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import com.google.common.base.Stopwatch;
@@ -88,7 +89,8 @@ public class MapredParquetInputFormat extends FileInputFormat<NullWritable, Arra
    * Lists the input paths as {@link FileInputFormat} does, on {@code hive.compute.splits.num.threads} threads, without
    * its glob: on an object store the glob of a partition directory costs a HEAD and a LIST before the directory's own
    * LIST. The glob is FileInputFormat's contract, as its input paths may be patterns, not a Hadoop defect to wait out:
-   * Hive's input paths are literal directories, since partition names escape the glob characters.
+   * Hive's input paths are literal directories, since partition names escape the glob characters. The subdirectories
+   * of a walked input path are listed on the pool too, as their parent's listing returns them.
    */
   @Override
   protected FileStatus[] listStatus(JobConf job) throws IOException {
@@ -103,21 +105,31 @@ public class MapredParquetInputFormat extends FileInputFormat<NullWritable, Arra
         && (jobFilter == null || jobFilter.accept(path));
 
     Stopwatch stopwatch = Stopwatch.createStarted();
-    int numThreads = Math.min(dirs.length, HiveConf.getIntVar(job, HiveConf.ConfVars.HIVE_COMPUTE_SPLITS_NUM_THREADS));
+    int numThreads = HiveConf.getIntVar(job, HiveConf.ConfVars.HIVE_COMPUTE_SPLITS_NUM_THREADS);
     // named after the caller, as the Tez AM initializes the vertices' inputs at once
-    ExecutorService pool = Executors.newFixedThreadPool(numThreads, new ThreadFactoryBuilder().setDaemon(true)
-        .setNameFormat(Thread.currentThread().getName().replace("%", "%%") + " Parquet-ListStatus-%d").build());
+    ThreadPoolExecutor pool = new ThreadPoolExecutor(numThreads, numThreads, 0L, TimeUnit.MILLISECONDS,
+        new LinkedBlockingQueue<>(), new ThreadFactoryBuilder().setDaemon(true)
+            .setNameFormat(Thread.currentThread().getName().replace("%", "%%") + " Parquet-ListStatus-%d").build());
     try {
-      List<Future<List<FileStatus>>> listings = new ArrayList<>(dirs.length);
+      CompletionService<List<FileStatus>> listings = new ExecutorCompletionService<>(pool);
       for (Path dir : dirs) {
-        listings.add(pool.submit(() -> listInputPath(job, dir, filter, recursive)));
+        listings.submit(() -> listInputPath(job, dir, filter, false));
       }
       List<FileStatus> result = new ArrayList<>();
-      for (Future<List<FileStatus>> listing : listings) {
-        result.addAll(listing.get());
+      int pending = dirs.length;
+      while (pending > 0) {
+        for (FileStatus status : listings.take().get()) {
+          if (recursive && status.isDirectory()) {
+            listings.submit(() -> listInputPath(job, status.getPath(), filter, true));
+            pending++;
+          } else {
+            result.add(status);
+          }
+        }
+        pending--;
       }
       LOG.info("Listed {} input files under {} input paths on {} threads in {} ms", result.size(), dirs.length,
-          numThreads, stopwatch.elapsed(TimeUnit.MILLISECONDS));
+          pool.getLargestPoolSize(), stopwatch.elapsed(TimeUnit.MILLISECONDS));
       return result.toArray(new FileStatus[0]);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -132,37 +144,34 @@ public class MapredParquetInputFormat extends FileInputFormat<NullWritable, Arra
   }
 
   /**
-   * Lists an input path: its files and subdirectories, or all the files under it when recursive. On S3A a recursive
-   * path is listed flat, as Trino lists a partition: one paged LIST whatever its depth. Elsewhere listFiles walks the
-   * tree as FileInputFormat does, but also into the directories the filter rejects, such as the staging directory of a
-   * running insert, so FileInputFormat's walk is kept.
+   * Lists an input path, or a subdirectory of a walked one: its files and subdirectories. An input path is listed one
+   * level deep, so a hidden directory in it, such as the staging directory of a running or failed insert, is skipped
+   * whole. On S3A a subdirectory is listed flat: one paged LIST of all the files under it whatever its depth. Elsewhere
+   * listFiles also walks into the directories the filter rejects, so the caller walks the subdirectories listed here.
    */
-  private List<FileStatus> listInputPath(JobConf job, Path dir, PathFilter filter, boolean recursive)
+  private static List<FileStatus> listInputPath(JobConf job, Path dir, PathFilter filter, boolean subdirectory)
       throws IOException {
     FileSystem fs = dir.getFileSystem(job);
+    int depth = fs.makeQualified(dir).depth();
+    RemoteIterator<LocatedFileStatus> statuses =
+        subdirectory && FileUtils.isS3a(fs) ? fs.listFiles(dir, true) : fs.listLocatedStatus(dir);
     List<FileStatus> result = new ArrayList<>();
-    if (recursive && !FileUtils.isS3a(fs)) {
-      addInputPathRecursively(result, fs, dir, filter);
-    } else {
-      int depth = fs.makeQualified(dir).depth();
-      RemoteIterator<LocatedFileStatus> statuses = recursive ? fs.listFiles(dir, true) : fs.listLocatedStatus(dir);
-      while (statuses.hasNext()) {
-        LocatedFileStatus status = statuses.next();
-        if (accepts(filter, status.getPath(), depth)) {
-          result.add(shrinkStatus(status));
-        }
+    while (statuses.hasNext()) {
+      LocatedFileStatus status = statuses.next();
+      if (accepts(filter, status.getPath(), depth)) {
+        result.add(shrinkStatus(status));
       }
     }
     return result;
   }
 
   /**
-   * Whether the filter accepts the path and each directory between it and the input path at the given depth, as
-   * FileInputFormat's walk skips the directories the filter rejects. A path directly in the input path is the only one
-   * checked, so a flat partition and a listing that is not recursive check each entry once.
+   * Whether the filter accepts the path and each directory between it and the listed directory at the given depth, as
+   * FileInputFormat's walk skips the directories the filter rejects. A path directly in the listed directory is the
+   * only one checked, so a listing one level deep checks each entry once.
    */
-  private static boolean accepts(PathFilter filter, Path path, int inputDepth) {
-    return filter.accept(path) && (path.depth() <= inputDepth + 1 || accepts(filter, path.getParent(), inputDepth));
+  private static boolean accepts(PathFilter filter, Path path, int listedDepth) {
+    return filter.accept(path) && (path.depth() <= listedDepth + 1 || accepts(filter, path.getParent(), listedDepth));
   }
 
   @SuppressWarnings({ "unchecked", "rawtypes" })
