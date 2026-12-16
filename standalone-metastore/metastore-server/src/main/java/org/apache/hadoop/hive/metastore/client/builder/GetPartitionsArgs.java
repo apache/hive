@@ -56,8 +56,7 @@ public class GetPartitionsArgs {
   }
 
   public PartitionExprRequestPolicy.PreparedFilter getPreparedFilter() {
-    boolean isEmptyExpr = expr == null || expr.length == 0 || (expr.length == 1 && expr[0] == -1);
-    if (!isEmptyExpr && preparedFilter == null) {
+    if (!PartitionExprRequestPolicy.isEmptyExpr(expr) && preparedFilter == null) {
       throw new IllegalArgumentException("Null PreparedFilter in GetPartitionsArgs");
     }
     return preparedFilter == null ? PartitionExprRequestPolicy.PreparedFilter.none() : preparedFilter;

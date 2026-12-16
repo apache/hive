@@ -190,10 +190,10 @@ public final class PartitionExprRequestPolicy {
   public static PreparedFilter prepareFilter(Configuration configuration,
       GetPartitionsArgs args, String api, TableName table) throws MetaException {
     byte[] expr = args.getExpr();
-    if (expr == null || expr.length == 0 || (expr.length == 1 && expr[0] == -1)) {
+    if (isEmptyExpr(expr)) {
       return PreparedFilter.none();
     }
-
+    
     String defaultPartName = StringUtils.isEmpty(args.getDefaultPartName()) ?
         MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME) : args.getDefaultPartName();
 
@@ -205,7 +205,7 @@ public final class PartitionExprRequestPolicy {
         return new PreparedFilter(ExprKind.STRING, expressionTree, new DefaultPartitionExpressionProxy());
       }
       // @TODO Attach partition names to the exception so client can prune them directly without an extra ask
-      throw clientEvalRequired("the partition filter cannot be pushed down: " + decodeFilter(expr));
+      throw clientEvalRequired("The partition filter cannot be pushed down: " + decodeFilter(expr));
     }
 
     // Older HS2 MSCK repair drops partitions with a UTF-8
@@ -233,7 +233,7 @@ public final class PartitionExprRequestPolicy {
 
   /** Message when a plain-text filter parsed but cannot be pushed down or JVM-pruned in the Metastore. */
   public static final String PUSH_DOWN_FAILED_DETAIL =
-      "the partition filter cannot be pushed down to the Metastore database";
+      "The partition filter cannot be pushed down to the Metastore database";
 
   /**
    * Builds the error that tells a client that the Metastore did not evaluate the expression, and that the
@@ -259,7 +259,7 @@ public final class PartitionExprRequestPolicy {
    * Builds the error for a serialized expression that this Metastore does not accept.
    */
   public static MetaException denyLegacy() {
-    return clientEvalRequired("serialized partition expressions are not accepted by this Metastore, "
+    return clientEvalRequired("Serialized expressions are not accepted by this Metastore, "
         + "send a plain-text filter (exprIsUtf8) or list the partition names and filter them in the client; "
         + "see " + ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED.getVarname());
   }
@@ -356,5 +356,9 @@ public final class PartitionExprRequestPolicy {
   /** @return whether serialized expressions of legacy clients are accepted. */
   public static boolean isLegacyAllowed(Configuration conf) {
     return MetastoreConf.getBoolVar(conf, ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED);
+  }
+
+  public static boolean isEmptyExpr(byte[] expr) {
+    return expr == null || expr.length == 0 || (expr.length == 1 && expr[0] == -1);
   }
 }
