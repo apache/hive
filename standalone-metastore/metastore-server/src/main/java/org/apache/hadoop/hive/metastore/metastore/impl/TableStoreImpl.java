@@ -1481,45 +1481,6 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     return paramDecl.toString();
   }
 
-  /**
-   * Makes a JDO query filter string for tables or partitions.
-   * @param dbName Database name.
-   * @param table Table. If null, the query returned is over tables in a database.
-   *   If not null, the query returned is over partitions in a table.
-   * @param tree The expression tree from which JDOQL filter will be made.
-   * @param params Parameters for the filter. Some parameters may be added here.
-   * @param isValidatedFilter Whether the filter was pre-validated for JDOQL pushdown
-   *   by the client; if it was and we fail to create a filter, we will throw.
-   * @return Resulting filter. Can be null if isValidatedFilter is false, and there was error.
-   */
-  private String makeQueryFilterString(String catName, String dbName, Table table,
-      ExpressionTree tree, Map<String, Object> params,
-      boolean isValidatedFilter) throws MetaException {
-    assert tree != null;
-    ExpressionTree.FilterBuilder queryBuilder = new ExpressionTree.FilterBuilder(isValidatedFilter);
-    if (table != null) {
-      queryBuilder.append("table.tableName == t1 && table.database.name == t2 && table.database.catalogName == t3");
-      params.put("t1", table.getTableName());
-      params.put("t2", table.getDbName());
-      params.put("t3", table.getCatName());
-    } else {
-      queryBuilder.append("database.name == dbName && database.catalogName == catName");
-      params.put("dbName", dbName);
-      params.put("catName", catName);
-    }
-
-    tree.accept(new ExpressionTree.JDOFilterGenerator(conf,
-        table != null ? table.getPartitionKeys() : null, queryBuilder, params));
-    if (queryBuilder.hasError()) {
-      assert !isValidatedFilter;
-      LOG.debug("JDO filter pushdown cannot be used: {}", queryBuilder.getErrorMessage());
-      return null;
-    }
-    String jdoFilter = queryBuilder.getFilter();
-    LOG.debug("jdoFilter = {}", jdoFilter);
-    return jdoFilter;
-  }
-
   private List<String> getPartitionNamesViaOrm(String catName, String dbName, String tblName,
       JdoFilterForPushDown jdoFilter, String order, Integer maxParts) throws MetaException {
     Map<String, Object> params = jdoFilter.getParams();
@@ -1531,14 +1492,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     params.put("t1", tblName);
     params.put("t2", dbName);
     params.put("t3", catName);
-    return queryPartitionNames(filter, params, order, maxParts);
-  }
-
-  private List<String> queryPartitionNames(String jdoFilter, Map<String, Object> params, String order,
-      Integer maxParts) throws MetaException {
     try (QueryWrapper query = new QueryWrapper(pm.newQuery(
         "select partitionName from org.apache.hadoop.hive.metastore.model.MPartition"))) {
-      query.setFilter(jdoFilter);
+      query.setFilter(filter);
       List<Object[]> orderSpecs = MetaStoreUtils.makeOrderSpecs(order);
       StringBuilder builder = new StringBuilder();
       for (Object[] spec : orderSpecs) {
@@ -2776,7 +2732,28 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       Map<String, Object> params) throws MetaException {
     ExpressionTree tree = (filter != null && !filter.isEmpty())
         ? PartFilterExprUtil.parseFilterTree(filter) : ExpressionTree.EMPTY_TREE;
-    return makeQueryFilterString(catName, dbName, convertToTable(mtable), tree, params, true);
+    assert tree != null;
+    ExpressionTree.FilterBuilder queryBuilder = new ExpressionTree.FilterBuilder(true);
+    if (mtable != null) {
+      queryBuilder.append("table.tableName == t1 && table.database.name == t2 && table.database.catalogName == t3");
+      params.put("t1", mtable.getTableName());
+      params.put("t2", mtable.getDatabase().getName());
+      params.put("t3", mtable.getDatabase().getCatalogName());
+    } else {
+      queryBuilder.append("database.name == dbName && database.catalogName == catName");
+      params.put("dbName", dbName);
+      params.put("catName", catName);
+    }
+
+    tree.accept(new ExpressionTree.JDOFilterGenerator(conf,
+        mtable != null ? convertToFieldSchemas(mtable.getPartitionKeys()) : null, queryBuilder, params));
+    if (queryBuilder.hasError()) {
+      LOG.debug("JDO filter pushdown cannot be used: {}", queryBuilder.getErrorMessage());
+      return null;
+    }
+    String jdoFilter = queryBuilder.getFilter();
+    LOG.debug("jdoFilter = {}", jdoFilter);
+    return jdoFilter;
   }
 
   @Override

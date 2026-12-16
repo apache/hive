@@ -17,7 +17,8 @@ dfs -ls ${hiveconf:hive.metastore.warehouse.dir}/test_db.db/test_tbl/dt=2025-04-
 
 show partitions test_db.test_tbl;
 
-alter table test_db.test_tbl drop partition (dt='2025-04-01',hr='12');
+-- Cannot drop a subset of partitions in an archive
+alter table test_db.test_tbl drop partition (dt='2025-04-01');
 dfs -ls ${hiveconf:hive.metastore.warehouse.dir}/test_db.db/test_tbl/dt=2025-04-01/;
 dfs -ls ${hiveconf:hive.metastore.warehouse.dir}/test_db.db/test_tbl/dt=2025-04-01/data.har/;
 

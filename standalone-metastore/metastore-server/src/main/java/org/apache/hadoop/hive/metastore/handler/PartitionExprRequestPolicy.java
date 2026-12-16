@@ -137,6 +137,7 @@ public final class PartitionExprRequestPolicy {
       return new PreparedFilter(ExprKind.FILTER, parseFilterTree(filter), new DefaultPartitionExpressionProxy());
     }
 
+    @SuppressWarnings("rawtypes")
     public List<FilterForPushDown> eval(Table table,
         GetPartitionsArgs args, Configuration configuration,
         boolean allowSql, boolean allowJdo) throws MetaException {
@@ -145,7 +146,7 @@ public final class PartitionExprRequestPolicy {
         filters.add(SqlFilterForPushDown.eval(table, this, args.getDefaultPartName(), configuration));
       }
       if (allowJdo) {
-        filters.add(JdoFilterForPushDown.eval(table, this, args.getDefaultPartName(), configuration));
+        filters.add(JdoFilterForPushDown.eval(table, this, configuration));
       }
       if (filters.isEmpty()) {
         throw new MetaException("Neither direct sql nor jdo is allowed");
@@ -210,11 +211,11 @@ public final class PartitionExprRequestPolicy {
     // filter such as (p1='a' AND p2='b') and does not set the field, because it did not exist.
     // Those bytes are parsed. Anything that is not a valid filter stays a serialized expression.
     ExpressionTree expressionTree = tryParseFilter(expr);
+    boolean allowed = isLegacyAllowed(configuration);
     if (expressionTree != null) {
       return new PreparedFilter(ExprKind.STRING, expressionTree, new DefaultPartitionExpressionProxy());
     }
-    // audited before deserializing, so that payloads which fail to deserialize are audited too
-    boolean allowed = isLegacyAllowed(configuration);
+    // Audited before deserializing, so that payloads which fail to deserialize are audited too
     auditLegacyExpr(api, table, allowed);
     if (!allowed) {
       inc(MetricsConstants.EXPR_REQ_LEGACY_REJECTED);
@@ -225,12 +226,7 @@ public final class PartitionExprRequestPolicy {
     // Try to turn the serialized expression into a filter the database can compile. A failure here
     // is not a reason to ask the client to prune: the legacy proxy can still evaluate the bytes
     // while listing partition names.
-    ExpressionTree parsed = null;
-    try {
-      parsed = makeExpressionTree(expressionProxy, expr, defaultPartName, configuration);
-    } catch (MetaException ignored) {
-      LOG.info("Legacy partition expression could not be parsed for pushdown; pruning in the Metastore");
-    }
+    ExpressionTree parsed = makeExpressionTree(expressionProxy, expr, defaultPartName, configuration);
     return new PreparedFilter(ExprKind.LEGACY, parsed, expressionProxy);
   }
 
