@@ -59,6 +59,7 @@ import org.apache.hadoop.hive.metastore.api.StringColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.Timestamp;
 import org.apache.hadoop.hive.metastore.api.TimestampColumnStatsData;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
+import org.apache.hadoop.hive.ql.exec.UDFArgumentException;
 import org.apache.hadoop.hive.ql.metadata.Hive;
 import org.apache.hadoop.hive.ql.metadata.Partition;
 import org.apache.hadoop.hive.ql.metadata.Table;
@@ -456,7 +457,7 @@ class TestStatsUtils {
   @ParameterizedTest(name = "{0}")
   @MethodSource("conditionalExpressionNdvCases")
   void testGetColStatisticsFromExpressionConditionalNdv(String scenarioName, long numRows, long ndvA,
-      ExprNodeDesc expr, long expectedNdv) throws Exception {
+      ExprNodeDesc expr, long expectedNdv) {
     Statistics stats = new Statistics(numRows, numRows * 8, 0, 0);
     stats.setColumnStats(Arrays.asList(createColStats("p", 2, 0), createColStats("q", 2, 0),
         createColStats("a", ndvA, 0), createColStats("b", 200, 0)));
@@ -468,7 +469,7 @@ class TestStatsUtils {
 
   // HIVE-29368: the NDV of CASE, IF and COALESCE is the sum of the NDVs of their possible results,
   // capped at the row count
-  private static Stream<Arguments> conditionalExpressionNdvCases() throws Exception {
+  private static Stream<Arguments> conditionalExpressionNdvCases() throws UDFArgumentException {
     return Stream.of(
         Arguments.of("caseConstants", 1000L, 100L,
             caseWhen(constant("A"), constant("B"), constant("C")), 3L),
@@ -493,7 +494,7 @@ class TestStatsUtils {
   }
 
   /** CASE WHEN p THEN r1 WHEN q THEN r2 [WHEN p THEN r3] ELSE rn END: the conditions alternate p and q. */
-  private static ExprNodeDesc caseWhen(ExprNodeDesc... results) throws Exception {
+  private static ExprNodeDesc caseWhen(ExprNodeDesc... results) throws UDFArgumentException {
     List<ExprNodeDesc> args = new ArrayList<>();
     for (int i = 0; i < results.length - 1; i++) {
       args.add(new ExprNodeColumnDesc(TypeInfoFactory.booleanTypeInfo, i % 2 == 0 ? "p" : "q", "t", false));
@@ -503,7 +504,7 @@ class TestStatsUtils {
     return ExprNodeGenericFuncDesc.newInstance(new GenericUDFWhen(), "when", args);
   }
 
-  private static ExprNodeDesc coalesce(ExprNodeDesc... args) throws Exception {
+  private static ExprNodeDesc coalesce(ExprNodeDesc... args) throws UDFArgumentException {
     return ExprNodeGenericFuncDesc.newInstance(new GenericUDFCoalesce(), "coalesce", Arrays.asList(args));
   }
 
