@@ -50,6 +50,7 @@ import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.iceberg.catalog.ViewCatalog;
 import org.apache.iceberg.exceptions.NoSuchTableException;
 import org.apache.iceberg.hive.HMSTablePropertyHelper;
+import org.apache.iceberg.hive.HiveCatalog;
 import org.apache.iceberg.hive.HiveOperationsBase;
 import org.apache.iceberg.hive.HiveSchemaUtil;
 import org.apache.iceberg.hive.IcebergCatalogProperties;
@@ -210,8 +211,11 @@ public class HiveRESTCatalogClient extends BaseMetaStoreClient {
         if (!viewCatalog.viewExists(id)) {
           throw new NoSuchObjectException();
         }
-        return MetastoreUtil.buildMinimalHMSView(
+        Table hmsView = MetastoreUtil.buildMinimalHMSView(
             tableRequest.getCatName(), tableRequest.getDbName(), tableRequest.getTblName());
+        // The REST catalog may not be fully trusted: the view is authorized on its underlying tables, and has no owner
+        hmsView.getParameters().put(HiveCatalog.HMS_VIEW_AUTHORIZED, "false");
+        return hmsView;
       }
       throw new NoSuchObjectException();
     }

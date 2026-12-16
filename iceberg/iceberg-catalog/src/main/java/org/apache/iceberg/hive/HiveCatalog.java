@@ -96,6 +96,28 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
   public static final String EXTERNAL_WAREHOUSE_LOCATION = "external-warehouse";
 
   public static final String HMS_TABLE_OWNER = "hive.metastore.table.owner";
+
+  /**
+   * HMS view parameter that HiveMetaStoreAuthorizer sets to {@code false} on views created or altered by a
+   * non-superuser, making them deferred-authorization views: HiveServer2 checks the reader's privileges on the
+   * tables such a view references.
+   * <p>The marker is sticky through this catalog: an update keeps the parameters HMS recorded, and a superuser's
+   * update does not clear the marker. Once a non-superuser has written a view's SQL, readers keep being
+   * authorized on the underlying tables; only dropping and re-creating the view as a superuser lifts it.</p>
+   */
+  public static final String HMS_VIEW_AUTHORIZED = "Authorized";
+
+  /**
+   * Whether a view property names state HMS owns rather than the client: the recorded owner and the
+   * authorization marker. Such properties are never copied from view properties into HMS.
+   *
+   * @param key the view property name
+   * @return true for {@link #HMS_TABLE_OWNER} and {@link #HMS_VIEW_AUTHORIZED}
+   */
+  public static boolean isHmsOwnedViewProperty(String key) {
+    return HMS_TABLE_OWNER.equalsIgnoreCase(key) || HMS_VIEW_AUTHORIZED.equalsIgnoreCase(key);
+  }
+
   public static final String HMS_DB_OWNER = "hive.metastore.database.owner";
   public static final String HMS_DB_OWNER_TYPE = "hive.metastore.database.owner-type";
 

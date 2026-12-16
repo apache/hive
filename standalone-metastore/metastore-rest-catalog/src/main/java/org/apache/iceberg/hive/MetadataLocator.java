@@ -29,6 +29,7 @@ import org.apache.hadoop.hive.metastore.api.GetProjectionsSpec;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.Table;
+import org.apache.hadoop.hive.metastore.api.UnknownDBException;
 import org.apache.hadoop.hive.metastore.client.builder.GetTableProjectionsSpecBuilder;
 import org.apache.iceberg.BaseMetastoreTableOperations;
 import org.apache.iceberg.ClientPool;
@@ -123,10 +124,10 @@ public class MetadataLocator {
         }
       }
       return null;
-    } catch (NoSuchObjectException e) {
-      // NoSuchObjectException is a TException subclass HMS raises for an unknown database or catalog.
-      // Like an empty getTables result, it means the object does not exist, so we return null and let
-      // callers treat null uniformly as not-found (matching the missing-table case above).
+    } catch (NoSuchObjectException | UnknownDBException e) {
+      // HMS raises these for an unknown catalog or database. Like an empty getTables result, they mean the
+      // object does not exist, so we return null and let callers treat null uniformly as not-found (matching
+      // the missing-table case above).
       LOGGER.debug("Table {} not found: {}", baseTableIdentifier, e.getMessage());
       return null;
     } catch (TException e) {
