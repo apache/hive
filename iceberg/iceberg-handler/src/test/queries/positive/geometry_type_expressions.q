@@ -6,18 +6,18 @@ CREATE EXTERNAL TABLE geometry_expr (id INT, geom GEOMETRY, geom_3857 GEOMETRY('
 STORED BY ICEBERG tblproperties('format-version'='3');
 
 INSERT INTO geometry_expr VALUES
-(1, unhex('0101000000000000000000F03F0000000000000040'), unhex('010100000000000000000008400000000000001040')),
-(2, NULL, unhex('0101000000000000000000F03F0000000000000040')),
-(3, unhex('010100000000000000000008400000000000001040'), NULL);
+(1, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857')),
+(2, NULL, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')),
+(3, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'), NULL);
 
--- Casts between binary and geometry, and between geometry types with the same CRS
-SELECT hex(CAST(CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857')) AS BINARY));
+-- Conversions between binary and geometry, and casts between geometry types with the same CRS
+SELECT hex(ST_AsBinary(ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')));
 
-SELECT hex(CAST(CAST(geom_3857 AS GEOMETRY('EPSG:3857')) AS BINARY)) FROM geometry_expr;
+SELECT hex(ST_AsBinary(CAST(geom_3857 AS GEOMETRY('EPSG:3857')))) FROM geometry_expr;
 
-SELECT hex(CAST(CAST(CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:32632')) AS GEOMETRY('epsg:32632')) AS BINARY));
+SELECT hex(ST_AsBinary(CAST(ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:32632') AS GEOMETRY('epsg:32632'))));
 
-SELECT hex(CAST(CAST(geom AS GEOMETRY('OGC:CRS84')) AS BINARY)) FROM geometry_expr;
+SELECT hex(ST_AsBinary(CAST(geom AS GEOMETRY('OGC:CRS84')))) FROM geometry_expr;
 
 -- CRS spellings that differ only in case are kept as written, but values can be used across them
 CREATE EXTERNAL TABLE geometry_expr_case (id INT, g_upper GEOMETRY('EPSG:32632'), g_lower GEOMETRY('epsg:32632'))
@@ -26,14 +26,14 @@ STORED BY ICEBERG tblproperties('format-version'='3');
 DESCRIBE geometry_expr_case;
 
 INSERT INTO geometry_expr_case SELECT 1,
-    CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('epsg:32632')),
-    CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY('EPSG:32632'));
+    ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'epsg:32632'),
+    ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:32632');
 
 INSERT INTO geometry_expr_case SELECT id + 1, g_lower, g_upper FROM geometry_expr_case;
 
 INSERT INTO geometry_expr_case SELECT 3, g_upper, g_upper FROM geometry_expr_case WHERE id = 1;
 
-SELECT id, hex(CAST(g_upper AS BINARY)), hex(CAST(g_lower AS BINARY)) FROM geometry_expr_case;
+SELECT id, hex(ST_AsBinary(g_upper)), hex(ST_AsBinary(g_lower)) FROM geometry_expr_case;
 
 SELECT id FROM geometry_expr_case WHERE g_upper = g_lower;
 
@@ -50,27 +50,27 @@ SELECT g_lower AS u FROM geometry_expr_case;
 
 DESCRIBE geometry_expr_case_union;
 
-SELECT hex(CAST(u AS BINARY)), count(*) FROM geometry_expr_case_union GROUP BY u;
+SELECT hex(ST_AsBinary(u)), count(*) FROM geometry_expr_case_union GROUP BY u;
 
 -- Casting does not transform coordinates: the CRS is relabeled by casting through binary
-SELECT id, hex(CAST(CAST(CAST(geom AS BINARY) AS GEOMETRY('EPSG:3857')) AS BINARY)) FROM geometry_expr;
+SELECT id, hex(ST_AsBinary(ST_GeomFromWKB(ST_AsBinary(geom), 'EPSG:3857'))) FROM geometry_expr;
 
 CREATE TABLE geometry_expr_relabel STORED BY ICEBERG tblproperties('format-version'='3') AS
-SELECT id, CAST(CAST(geom AS BINARY) AS GEOMETRY('EPSG:4326')) AS geom_4326 FROM geometry_expr;
+SELECT id, ST_GeomFromWKB(ST_AsBinary(geom), 'EPSG:4326') AS geom_4326 FROM geometry_expr;
 
 DESCRIBE geometry_expr_relabel;
 
-SELECT id, hex(CAST(geom_4326 AS BINARY)) FROM geometry_expr_relabel;
+SELECT id, hex(ST_AsBinary(geom_4326)) FROM geometry_expr_relabel;
 
 -- Typed NULL values
 SELECT CAST(NULL AS GEOMETRY), CAST(NULL AS GEOMETRY('EPSG:3857')) IS NULL;
 
-SELECT hex(CAST(CAST(CAST(NULL AS BINARY) AS GEOMETRY) AS BINARY));
+SELECT hex(ST_AsBinary(ST_GeomFromWKB(CAST(NULL AS BINARY), 'OGC:CRS84')));
 
 -- Conditional expressions keep the geometry type when both sides have the same CRS
 CREATE TABLE geometry_expr_conditional STORED BY ICEBERG tblproperties('format-version'='3') AS
 SELECT id,
-    COALESCE(geom_3857, CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))) AS c_coalesce,
+    COALESCE(geom_3857, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')) AS c_coalesce,
     CASE WHEN id = 1 THEN geom_3857 ELSE NULL END AS c_case,
     IF(id = 2, geom_3857, NULL) AS c_if,
     NVL(geom_3857, geom_3857) AS c_nvl,
@@ -79,48 +79,48 @@ FROM geometry_expr;
 
 DESCRIBE geometry_expr_conditional;
 
-SELECT id, hex(CAST(c_coalesce AS BINARY)), hex(CAST(c_case AS BINARY)), hex(CAST(c_if AS BINARY)),
-    hex(CAST(c_nvl AS BINARY)), hex(CAST(c_default_crs AS BINARY))
+SELECT id, hex(ST_AsBinary(c_coalesce)), hex(ST_AsBinary(c_case)), hex(ST_AsBinary(c_if)),
+    hex(ST_AsBinary(c_nvl)), hex(ST_AsBinary(c_default_crs))
 FROM geometry_expr_conditional;
 
 -- Set operations over geometry columns with the same CRS, including a constant
 CREATE TABLE geometry_expr_union STORED BY ICEBERG tblproperties('format-version'='3') AS
 SELECT geom_3857 AS u FROM geometry_expr
 UNION ALL
-SELECT CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY('EPSG:3857')) AS u;
+SELECT ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857') AS u;
 
 DESCRIBE geometry_expr_union;
 
-SELECT hex(CAST(u AS BINARY)) FROM geometry_expr_union;
+SELECT hex(ST_AsBinary(u)) FROM geometry_expr_union;
 
-SELECT hex(CAST(u AS BINARY)) FROM (
+SELECT hex(ST_AsBinary(u)) FROM (
     SELECT geom AS u FROM geometry_expr
     UNION
     SELECT geom AS u FROM geometry_expr) t;
 
 -- Constant geometry values keep their type after constant folding
 EXPLAIN CBO
-SELECT CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857')) FROM geometry_expr;
+SELECT ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857') FROM geometry_expr;
 
 EXPLAIN
-SELECT CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857')) FROM geometry_expr;
+SELECT ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857') FROM geometry_expr;
 
 EXPLAIN
 SELECT id FROM geometry_expr
-WHERE geom_3857 = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'));
+WHERE geom_3857 = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857');
 
 CREATE TABLE geometry_expr_constant STORED BY ICEBERG tblproperties('format-version'='3') AS
-SELECT id, CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857')) AS c,
+SELECT id, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857') AS c,
     CAST(NULL AS GEOMETRY('EPSG:3857')) AS n
 FROM geometry_expr;
 
 DESCRIBE geometry_expr_constant;
 
-SELECT id, hex(CAST(c AS BINARY)), n FROM geometry_expr_constant;
+SELECT id, hex(ST_AsBinary(c)), n FROM geometry_expr_constant;
 
 -- WKT is converted to geometry through the spatial functions
 INSERT INTO geometry_expr
-SELECT 4, ST_AsBinary(ST_GeomFromText('POINT (7 8)')), CAST(ST_AsBinary(ST_GeomFromText('POINT (9 10)')) AS GEOMETRY('EPSG:3857'));
+SELECT 4, ST_GeomFromWKB(ST_AsBinary(ST_GeomFromText('POINT (7 8)')), 'OGC:CRS84'), ST_GeomFromWKB(ST_AsBinary(ST_GeomFromText('POINT (9 10)')), 'EPSG:3857');
 
-SELECT id, ST_AsText(ST_GeomFromWKB(CAST(geom AS BINARY))), ST_AsText(ST_GeomFromWKB(CAST(geom_3857 AS BINARY)))
+SELECT id, ST_AsText(ST_GeomFromWKB(ST_AsBinary(geom))), ST_AsText(ST_GeomFromWKB(ST_AsBinary(geom_3857)))
 FROM geometry_expr WHERE id = 4;

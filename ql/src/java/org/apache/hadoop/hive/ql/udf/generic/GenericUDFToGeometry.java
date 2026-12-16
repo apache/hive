@@ -24,7 +24,6 @@ import org.apache.hadoop.hive.ql.exec.Description;
 import org.apache.hadoop.hive.ql.exec.UDFArgumentException;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.ql.udf.SettableUDF;
-import org.apache.hadoop.hive.serde2.geospatial.WkbValidator;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorConverter.BinaryConverter;
@@ -33,22 +32,18 @@ import org.apache.hadoop.hive.serde2.objectinspector.primitive.SettableBinaryObj
 import org.apache.hadoop.hive.serde2.typeinfo.GeometryTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
-import org.apache.hadoop.io.BytesWritable;
 
 @Description(name = "geometry",
-    value = "CAST(<value> AS GEOMETRY[('<crs>')]) - Converts WKB binary to a geometry value.",
-    extended = "Only binary values in the well-known binary (WKB) format, geometry values or NULL can be cast "
-        + "into geometry. Binary values must be valid ISO WKB; extended WKB (EWKB) is rejected. Strings are not "
-        + "converted implicitly: use unhex() for hex-encoded WKB and ST_AsBinary(ST_GeomFromText(...)) for WKT. "
-        + "The coordinate reference system defaults to OGC:CRS84. "
-        + "A geometry value can only be cast to a geometry type with the same coordinate reference system.\n"
+    value = "CAST(<value> AS GEOMETRY[('<crs>')]) - Converts NULL or a geometry value to a geometry type.",
+    extended = "Only NULL and geometry values with the same coordinate reference system can be cast to geometry; "
+        + "the coordinate reference system defaults to OGC:CRS84. To build a geometry from well-known binary (WKB) "
+        + "use ST_GeomFromWKB(<wkb>, '<crs>'), and to get the WKB of a geometry use ST_AsBinary(<geometry>).\n"
         + "Example:\n"
-        + "  > SELECT CAST(ST_AsBinary(ST_Point(1, 2)) AS GEOMETRY('EPSG:4326'));")
+        + "  > SELECT CAST(NULL AS GEOMETRY('EPSG:4326'));")
 public class GenericUDFToGeometry extends GenericUDF implements SettableUDF, Serializable {
   private static final long serialVersionUID = 1L;
 
   private transient BinaryConverter converter;
-  private transient boolean validateWkb;
 
   // The geometry type info needs to be set prior to initialization,
   // and must be preserved when the plan is serialized to other processes.
@@ -68,19 +63,17 @@ public class GenericUDFToGeometry extends GenericUDF implements SettableUDF, Ser
       if (!typeInfo.isCompatibleWith(argumentOI.getTypeInfo())) {
         throw new UDFArgumentException("Cannot cast " + argumentOI.getTypeName() + " to "
             + typeInfo.getQualifiedName() + ": the coordinate reference systems differ. Casting does not "
-            + "transform coordinates; to relabel the CRS use CAST(CAST(value AS BINARY) AS "
-            + typeInfo.getQualifiedName() + ")");
+            + "transform coordinates; to relabel the CRS use ST_GeomFromWKB(ST_AsBinary(value), '"
+            + typeInfo.getCrs() + "')");
       }
-      break;
-    case BINARY:
-      validateWkb = true;
       break;
     case VOID:
       break;
     default:
-      throw new UDFArgumentException("Only binary data in the WKB format can be cast into geometry, but got "
-          + argumentOI.getTypeName() + ". Convert hex-encoded WKB with unhex() and WKT with "
-          + "ST_AsBinary(ST_GeomFromText(...)) first");
+      throw new UDFArgumentException("Cannot convert " + argumentOI.getTypeName() + " to "
+          + typeInfo.getQualifiedName() + ": use ST_GeomFromWKB(<wkb>, '" + typeInfo.getCrs()
+          + "') to build a geometry from well-known binary (WKB). Convert hex-encoded WKB with unhex() and WKT "
+          + "with ST_AsBinary(ST_GeomFromText(...)) first");
     }
 
     SettableBinaryObjectInspector outputOI = (SettableBinaryObjectInspector)
@@ -95,15 +88,7 @@ public class GenericUDFToGeometry extends GenericUDF implements SettableUDF, Ser
     if (o0 == null) {
       return null;
     }
-    BytesWritable value = (BytesWritable) converter.convert(o0);
-    if (validateWkb) {
-      try {
-        WkbValidator.validate(value.getBytes(), 0, value.getLength());
-      } catch (IllegalArgumentException e) {
-        throw new HiveException("Cannot cast binary to " + typeInfo.getQualifiedName() + ": " + e.getMessage(), e);
-      }
-    }
-    return value;
+    return converter.convert(o0);
   }
 
   @Override

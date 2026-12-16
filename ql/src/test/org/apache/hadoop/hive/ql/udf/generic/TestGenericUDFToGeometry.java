@@ -19,7 +19,6 @@
 package org.apache.hadoop.hive.ql.udf.generic;
 
 import org.apache.hadoop.hive.ql.exec.UDFArgumentException;
-import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorFactory;
@@ -28,8 +27,8 @@ import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hadoop.io.BytesWritable;
 import org.junit.jupiter.api.Test;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -52,13 +51,19 @@ public class TestGenericUDFToGeometry {
   }
 
   @Test
-  public void testBinaryToGeometry() throws Exception {
+  public void testBinaryIsRejected() {
+    UDFArgumentException e = assertThrows(UDFArgumentException.class, () -> udf("EPSG:3857").initialize(
+        new ObjectInspector[] { PrimitiveObjectInspectorFactory.javaByteArrayObjectInspector }));
+    assertTrue(e.getMessage().contains("ST_GeomFromWKB(<wkb>, 'EPSG:3857')"), e.getMessage());
+  }
+
+  @Test
+  public void testNull() throws Exception {
     GenericUDFToGeometry udf = udf("EPSG:3857");
     PrimitiveObjectInspector output = (PrimitiveObjectInspector) udf.initialize(
-        new ObjectInspector[] { PrimitiveObjectInspectorFactory.javaByteArrayObjectInspector });
+        new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableVoidObjectInspector });
     assertEquals(TypeInfoFactory.getGeometryTypeInfo("EPSG:3857"), output.getTypeInfo());
-    assertEquals(new BytesWritable(WKB_POINT),
-        udf.evaluate(new GenericUDF.DeferredObject[] { new GenericUDF.DeferredJavaObject(WKB_POINT) }));
+    assertNull(udf.evaluate(new GenericUDF.DeferredObject[] { new GenericUDF.DeferredJavaObject(null) }));
   }
 
   @Test
@@ -80,22 +85,10 @@ public class TestGenericUDFToGeometry {
         () -> udf("EPSG:3857").initialize(new ObjectInspector[] { geometryInspector("EPSG:4326") }));
     assertTrue(e.getMessage().contains("geometry('EPSG:4326')"), e.getMessage());
     assertTrue(e.getMessage().contains("geometry('EPSG:3857')"), e.getMessage());
+    assertTrue(e.getMessage().contains("ST_GeomFromWKB(ST_AsBinary(value), 'EPSG:3857')"), e.getMessage());
 
     assertThrows(UDFArgumentException.class, () -> udf("EPSG:3857").initialize(
         new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableGeometryObjectInspector }));
-  }
-
-  @Test
-  public void testInvalidWkbIsRejected() throws Exception {
-    GenericUDFToGeometry udf = udf("EPSG:3857");
-    udf.initialize(new ObjectInspector[] { PrimitiveObjectInspectorFactory.javaByteArrayObjectInspector });
-    byte[] ewkb = new byte[] {0x01, 0x01, 0x00, 0x00, 0x20, (byte) 0xe6, 0x10, 0x00, 0x00};
-    for (byte[] invalid : new byte[][] {new byte[] {0x01, 0x01}, ewkb, "POINT (1 2)".getBytes(UTF_8)}) {
-      HiveException e = assertThrows(HiveException.class,
-          () -> udf.evaluate(new GenericUDF.DeferredObject[] { new GenericUDF.DeferredJavaObject(invalid) }));
-      assertTrue(e.getMessage().startsWith("Cannot cast binary to geometry('EPSG:3857'): Invalid WKB: "),
-          e.getMessage());
-    }
   }
 
   @Test

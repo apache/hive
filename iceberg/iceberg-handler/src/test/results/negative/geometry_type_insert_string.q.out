@@ -6,4 +6,4 @@ POSTHOOK: query: CREATE EXTERNAL TABLE geometry_insert_string (id INT, geom GEOM
 POSTHOOK: type: CREATETABLE
 POSTHOOK: Output: database:default
 POSTHOOK: Output: default@geometry_insert_string
-FAILED: UDFArgumentException Only binary data in the WKB format can be cast into geometry, but got string. Convert hex-encoded WKB with unhex() and WKT with ST_AsBinary(ST_GeomFromText(...)) first
+FAILED: UDFArgumentException Cannot convert string to geometry: use ST_GeomFromWKB(<wkb>, 'OGC:CRS84') to build a geometry from well-known binary (WKB). Convert hex-encoded WKB with unhex() and WKT with ST_AsBinary(ST_GeomFromText(...)) first

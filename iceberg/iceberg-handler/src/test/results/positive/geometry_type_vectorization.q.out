@@ -9,18 +9,18 @@ POSTHOOK: type: CREATETABLE
 POSTHOOK: Output: database:default
 POSTHOOK: Output: default@geometry_vec
 PREHOOK: query: INSERT INTO geometry_vec VALUES
-(1, unhex('0101000000000000000000F03F0000000000000040'), unhex('010100000000000000000008400000000000001040')),
-(2, unhex('010100000000000000000008400000000000001040'), NULL),
-(3, NULL, unhex('0101000000000000000000F03F0000000000000040')),
-(4, unhex('0101000000000000000000F03F0000000000000040'), unhex('0101000000000000000000F03F0000000000000040'))
+(1, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857')),
+(2, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'), NULL),
+(3, NULL, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')),
+(4, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857'))
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
 PREHOOK: Output: default@geometry_vec
 POSTHOOK: query: INSERT INTO geometry_vec VALUES
-(1, unhex('0101000000000000000000F03F0000000000000040'), unhex('010100000000000000000008400000000000001040')),
-(2, unhex('010100000000000000000008400000000000001040'), NULL),
-(3, NULL, unhex('0101000000000000000000F03F0000000000000040')),
-(4, unhex('0101000000000000000000F03F0000000000000040'), unhex('0101000000000000000000F03F0000000000000040'))
+(1, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857')),
+(2, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'), NULL),
+(3, NULL, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')),
+(4, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857'))
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@geometry_vec
@@ -104,11 +104,11 @@ STAGE PLANS:
       Processor Tree:
         ListSink
 
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_vec WHERE geom IS NOT NULL
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_vec WHERE geom IS NOT NULL
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_vec WHERE geom IS NOT NULL
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_vec WHERE geom IS NOT NULL
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -116,12 +116,12 @@ POSTHOOK: Output: hdfs://### HDFS PATH ###
 2	010100000000000000000008400000000000001040	NULL
 4	0101000000000000000000F03F0000000000000040	0101000000000000000000F03F0000000000000040
 PREHOOK: query: EXPLAIN VECTORIZATION DETAIL
-SELECT hex(CAST(geom AS BINARY)), count(*) FROM geometry_vec GROUP BY geom
+SELECT hex(ST_AsBinary(geom)), count(*) FROM geometry_vec GROUP BY geom
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
 POSTHOOK: query: EXPLAIN VECTORIZATION DETAIL
-SELECT hex(CAST(geom AS BINARY)), count(*) FROM geometry_vec GROUP BY geom
+SELECT hex(ST_AsBinary(geom)), count(*) FROM geometry_vec GROUP BY geom
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -232,13 +232,13 @@ STAGE PLANS:
                 outputColumnNames: _col0, _col1
                 Statistics: Num rows: 2 Data size: 288 Basic stats: COMPLETE Column stats: NONE
                 Select Operator
-                  expressions: hex(CAST( _col0 AS BINARY)) (type: string), _col1 (type: bigint)
+                  expressions: hex(ST_AsBinary(_col0)) (type: string), _col1 (type: bigint)
                   outputColumnNames: _col0, _col1
                   Select Vectorization:
                       className: VectorSelectOperator
                       native: true
                       projectedOutputColumnNums: [3, 1]
-                      selectExpressions: VectorUDFAdaptor(hex(CAST( _col0 AS BINARY)))(children: VectorUDFAdaptor(CAST( _col0 AS BINARY)) -> 2:binary) -> 3:string
+                      selectExpressions: VectorUDFAdaptor(hex(ST_AsBinary(_col0)))(children: VectorUDFAdaptor(ST_AsBinary(_col0)) -> 2:binary) -> 3:string
                   Statistics: Num rows: 2 Data size: 288 Basic stats: COMPLETE Column stats: NONE
                   File Output Operator
                     compressed: false
@@ -257,11 +257,11 @@ STAGE PLANS:
       Processor Tree:
         ListSink
 
-PREHOOK: query: SELECT hex(CAST(geom AS BINARY)), count(*) FROM geometry_vec GROUP BY geom
+PREHOOK: query: SELECT hex(ST_AsBinary(geom)), count(*) FROM geometry_vec GROUP BY geom
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT hex(CAST(geom AS BINARY)), count(*) FROM geometry_vec GROUP BY geom
+POSTHOOK: query: SELECT hex(ST_AsBinary(geom)), count(*) FROM geometry_vec GROUP BY geom
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -270,13 +270,13 @@ POSTHOOK: Output: hdfs://### HDFS PATH ###
 NULL	1
 PREHOOK: query: EXPLAIN VECTORIZATION DETAIL
 SELECT id FROM geometry_vec
-WHERE geom_3857 = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+WHERE geom_3857 = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
 POSTHOOK: query: EXPLAIN VECTORIZATION DETAIL
 SELECT id FROM geometry_vec
-WHERE geom_3857 = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+WHERE geom_3857 = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -351,22 +351,22 @@ STAGE PLANS:
         ListSink
 
 PREHOOK: query: SELECT id FROM geometry_vec
-WHERE geom_3857 = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+WHERE geom_3857 = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
 POSTHOOK: query: SELECT id FROM geometry_vec
-WHERE geom_3857 = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+WHERE geom_3857 = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 3
 4
-PREHOOK: query: SELECT a.id, b.id FROM geometry_vec a JOIN geometry_vec b ON CAST(a.geom AS BINARY) = CAST(b.geom_3857 AS BINARY)
+PREHOOK: query: SELECT a.id, b.id FROM geometry_vec a JOIN geometry_vec b ON ST_AsBinary(a.geom) = ST_AsBinary(b.geom_3857)
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT a.id, b.id FROM geometry_vec a JOIN geometry_vec b ON CAST(a.geom AS BINARY) = CAST(b.geom_3857 AS BINARY)
+POSTHOOK: query: SELECT a.id, b.id FROM geometry_vec a JOIN geometry_vec b ON ST_AsBinary(a.geom) = ST_AsBinary(b.geom_3857)
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -375,11 +375,11 @@ POSTHOOK: Output: hdfs://### HDFS PATH ###
 2	1
 4	3
 4	4
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)) FROM geometry_vec ORDER BY geom, id
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)) FROM geometry_vec ORDER BY geom, id
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)) FROM geometry_vec ORDER BY geom, id
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)) FROM geometry_vec ORDER BY geom, id
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -387,22 +387,22 @@ POSTHOOK: Output: hdfs://### HDFS PATH ###
 2	010100000000000000000008400000000000001040
 3	NULL
 4	0101000000000000000000F03F0000000000000040
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_vec WHERE geom IS NOT NULL
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_vec WHERE geom IS NOT NULL
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_vec WHERE geom IS NOT NULL
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_vec WHERE geom IS NOT NULL
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1	0101000000000000000000F03F0000000000000040	010100000000000000000008400000000000001040
 2	010100000000000000000008400000000000001040	NULL
 4	0101000000000000000000F03F0000000000000040	0101000000000000000000F03F0000000000000040
-PREHOOK: query: SELECT hex(CAST(geom AS BINARY)), count(*) FROM geometry_vec GROUP BY geom
+PREHOOK: query: SELECT hex(ST_AsBinary(geom)), count(*) FROM geometry_vec GROUP BY geom
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT hex(CAST(geom AS BINARY)), count(*) FROM geometry_vec GROUP BY geom
+POSTHOOK: query: SELECT hex(ST_AsBinary(geom)), count(*) FROM geometry_vec GROUP BY geom
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -410,22 +410,22 @@ POSTHOOK: Output: hdfs://### HDFS PATH ###
 0101000000000000000000F03F0000000000000040	2
 NULL	1
 PREHOOK: query: SELECT id FROM geometry_vec
-WHERE geom_3857 = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+WHERE geom_3857 = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
 POSTHOOK: query: SELECT id FROM geometry_vec
-WHERE geom_3857 = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+WHERE geom_3857 = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 3
 4
-PREHOOK: query: SELECT a.id, b.id FROM geometry_vec a JOIN geometry_vec b ON CAST(a.geom AS BINARY) = CAST(b.geom_3857 AS BINARY)
+PREHOOK: query: SELECT a.id, b.id FROM geometry_vec a JOIN geometry_vec b ON ST_AsBinary(a.geom) = ST_AsBinary(b.geom_3857)
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT a.id, b.id FROM geometry_vec a JOIN geometry_vec b ON CAST(a.geom AS BINARY) = CAST(b.geom_3857 AS BINARY)
+POSTHOOK: query: SELECT a.id, b.id FROM geometry_vec a JOIN geometry_vec b ON ST_AsBinary(a.geom) = ST_AsBinary(b.geom_3857)
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -434,11 +434,11 @@ POSTHOOK: Output: hdfs://### HDFS PATH ###
 2	1
 4	3
 4	4
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)) FROM geometry_vec ORDER BY geom, id
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)) FROM geometry_vec ORDER BY geom, id
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_vec
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)) FROM geometry_vec ORDER BY geom, id
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)) FROM geometry_vec ORDER BY geom, id
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_vec
 POSTHOOK: Output: hdfs://### HDFS PATH ###

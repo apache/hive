@@ -495,43 +495,43 @@ TBLPROPERTIES (
   'write.metadata.delete-after-commit.enabled'='true', 
   'write.update.mode'='merge-on-read')
 PREHOOK: query: insert into ice_geom select 1,
-    unhex('0101000000000000000000F03F0000000000000040'),
-    unhex('010100000000000000000008400000000000001040'),
-    named_struct('loc', CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY), 'name', 'a'),
-    array(CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY),
-          CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY))
+    ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'),
+    ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857'),
+    named_struct('loc', ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), 'name', 'a'),
+    array(ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'),
+          ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'))
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
 PREHOOK: Output: ice_rest@ice_geom
 POSTHOOK: query: insert into ice_geom select 1,
-    unhex('0101000000000000000000F03F0000000000000040'),
-    unhex('010100000000000000000008400000000000001040'),
-    named_struct('loc', CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY), 'name', 'a'),
-    array(CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY),
-          CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY))
+    ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'),
+    ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857'),
+    named_struct('loc', ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), 'name', 'a'),
+    array(ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'),
+          ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'))
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: ice_rest@ice_geom
-PREHOOK: query: insert into ice_geom select 2, unhex('010100000000000000000008400000000000001040'), NULL,
+PREHOOK: query: insert into ice_geom select 2, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'), NULL,
     CAST(NULL AS STRUCT<loc: GEOMETRY, name: STRING>), CAST(NULL AS ARRAY<GEOMETRY>)
 union all
 select 3, NULL, NULL, CAST(NULL AS STRUCT<loc: GEOMETRY, name: STRING>), CAST(NULL AS ARRAY<GEOMETRY>)
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
 PREHOOK: Output: ice_rest@ice_geom
-POSTHOOK: query: insert into ice_geom select 2, unhex('010100000000000000000008400000000000001040'), NULL,
+POSTHOOK: query: insert into ice_geom select 2, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'), NULL,
     CAST(NULL AS STRUCT<loc: GEOMETRY, name: STRING>), CAST(NULL AS ARRAY<GEOMETRY>)
 union all
 select 3, NULL, NULL, CAST(NULL AS STRUCT<loc: GEOMETRY, name: STRING>), CAST(NULL AS ARRAY<GEOMETRY>)
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: ice_rest@ice_geom
-PREHOOK: query: select id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)), hex(CAST(info.loc AS BINARY)), size(path)
+PREHOOK: query: select id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)), hex(ST_AsBinary(info.loc)), size(path)
 from ice_geom
 PREHOOK: type: QUERY
 PREHOOK: Input: ice_rest@ice_geom
 #### A masked pattern was here ####
-POSTHOOK: query: select id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)), hex(CAST(info.loc AS BINARY)), size(path)
+POSTHOOK: query: select id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)), hex(ST_AsBinary(info.loc)), size(path)
 from ice_geom
 POSTHOOK: type: QUERY
 POSTHOOK: Input: ice_rest@ice_geom
@@ -539,21 +539,21 @@ POSTHOOK: Input: ice_rest@ice_geom
 1	0101000000000000000000F03F0000000000000040	010100000000000000000008400000000000001040	0101000000000000000000F03F0000000000000040	2
 2	010100000000000000000008400000000000001040	NULL	NULL	-1
 3	NULL	NULL	NULL	-1
-PREHOOK: query: select id, ST_AsText(ST_GeomFromWKB(CAST(geom AS BINARY))) from ice_geom where geom is not null
+PREHOOK: query: select id, ST_AsText(ST_GeomFromWKB(ST_AsBinary(geom))) from ice_geom where geom is not null
 PREHOOK: type: QUERY
 PREHOOK: Input: ice_rest@ice_geom
 #### A masked pattern was here ####
-POSTHOOK: query: select id, ST_AsText(ST_GeomFromWKB(CAST(geom AS BINARY))) from ice_geom where geom is not null
+POSTHOOK: query: select id, ST_AsText(ST_GeomFromWKB(ST_AsBinary(geom))) from ice_geom where geom is not null
 POSTHOOK: type: QUERY
 POSTHOOK: Input: ice_rest@ice_geom
 #### A masked pattern was here ####
 1	POINT (1 2)
 2	POINT (3 4)
-PREHOOK: query: select id from ice_geom where geom = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY)
+PREHOOK: query: select id from ice_geom where geom = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84')
 PREHOOK: type: QUERY
 PREHOOK: Input: ice_rest@ice_geom
 #### A masked pattern was here ####
-POSTHOOK: query: select id from ice_geom where geom = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY)
+POSTHOOK: query: select id from ice_geom where geom = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84')
 POSTHOOK: type: QUERY
 POSTHOOK: Input: ice_rest@ice_geom
 #### A masked pattern was here ####
@@ -577,11 +577,11 @@ POSTHOOK: query: delete from ice_geom where id = 2
 POSTHOOK: type: QUERY
 POSTHOOK: Input: ice_rest@ice_geom
 POSTHOOK: Output: ice_rest@ice_geom
-PREHOOK: query: select id, hex(CAST(geom AS BINARY)) from ice_geom
+PREHOOK: query: select id, hex(ST_AsBinary(geom)) from ice_geom
 PREHOOK: type: QUERY
 PREHOOK: Input: ice_rest@ice_geom
 #### A masked pattern was here ####
-POSTHOOK: query: select id, hex(CAST(geom AS BINARY)) from ice_geom
+POSTHOOK: query: select id, hex(ST_AsBinary(geom)) from ice_geom
 POSTHOOK: type: QUERY
 POSTHOOK: Input: ice_rest@ice_geom
 #### A masked pattern was here ####
@@ -609,12 +609,12 @@ POSTHOOK: type: DESCTABLE
 POSTHOOK: Input: ice_rest@ice_geom_v
 id                  	int                 	                    
 geom_3857           	geometry('EPSG:3857')	                    
-PREHOOK: query: select id, hex(CAST(geom_3857 AS BINARY)) from ice_geom_v
+PREHOOK: query: select id, hex(ST_AsBinary(geom_3857)) from ice_geom_v
 PREHOOK: type: QUERY
 PREHOOK: Input: ice_rest@ice_geom
 PREHOOK: Input: ice_rest@ice_geom_v
 #### A masked pattern was here ####
-POSTHOOK: query: select id, hex(CAST(geom_3857 AS BINARY)) from ice_geom_v
+POSTHOOK: query: select id, hex(ST_AsBinary(geom_3857)) from ice_geom_v
 POSTHOOK: type: QUERY
 POSTHOOK: Input: ice_rest@ice_geom
 POSTHOOK: Input: ice_rest@ice_geom_v
