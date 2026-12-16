@@ -12,6 +12,11 @@ TBLPROPERTIES ('format-version'='2', 'write.parquet.bloom-filter-enabled.column.
 INSERT INTO llap_bloom_parquet VALUES
 (2, 'two'), (4, 'four'), (6, 'six'), (8, 'eight'), (10, 'ten');
 
+-- One task, so the counters below do not depend on the slots available to the cluster. RECORDS_IN_Map_1
+-- shows whether the reader pruned the row group: 0 if it did, 5 if it read it and the filter dropped the rows
+set tez.grouping.split-count=1;
+set hive.exec.post.hooks=org.apache.hadoop.hive.ql.hooks.PostExecTezSummaryPrinter;
+
 -- absent from the bloom filter but inside the min/max range, so only the bloom filter can prune it;
 -- this first read fills the cache
 SELECT count(*) FROM llap_bloom_parquet WHERE id = 5;
