@@ -268,22 +268,7 @@ public class TestSessionHiveMetaStoreClientQueryCache {
         .thenReturn(new ArrayList<>(List.of(new SQLDefaultConstraint())));
     SessionHiveMetaStoreClient client = SessionHiveMetaStoreClient.newClient(conf, delegate);
 
-    SQLAllTableConstraints result =
-        client.getAllTableConstraints(new AllTableConstraintsRequest("db", "t", "hive"));
-    assertTrue(result.getPrimaryKeys().isEmpty());
-    assertTrue(result.getForeignKeys().isEmpty());
-    assertTrue(result.getUniqueConstraints().isEmpty());
-    assertTrue(result.getNotNullConstraints().isEmpty());
-    assertTrue(result.getDefaultConstraints().isEmpty());
-    assertTrue(result.getCheckConstraints().isEmpty());
-    assertTrue(client.getPrimaryKeys(new PrimaryKeysRequest("db", "t")).isEmpty());
-    assertTrue(client.getForeignKeys(new ForeignKeysRequest(null, null, "db", "t")).isEmpty());
-    // foreign keys referencing the shadowed table must not surface either
-    assertTrue(client.getForeignKeys(new ForeignKeysRequest("db", "t", null, null)).isEmpty());
-    assertTrue(client.getUniqueConstraints(new UniqueConstraintsRequest("hive", "db", "t")).isEmpty());
-    assertTrue(client.getNotNullConstraints(new NotNullConstraintsRequest("hive", "db", "t")).isEmpty());
-    assertTrue(client.getCheckConstraints(new CheckConstraintsRequest("hive", "db", "t")).isEmpty());
-    assertTrue(client.getDefaultConstraints(new DefaultConstraintsRequest("hive", "db", "t")).isEmpty());
+    assertNoConstraintsForShadowedTempTable(client);
 
     verify(delegate, never()).getAllTableConstraints(any());
     verify(delegate, never()).getPrimaryKeys(any());
@@ -311,5 +296,25 @@ public class TestSessionHiveMetaStoreClientQueryCache {
     assertEquals(1,
         client.getNotNullConstraints(new NotNullConstraintsRequest("hive", "db", "t")).size());
     verify(delegate, times(3)).getNotNullConstraints(any());
+  }
+
+  private static void assertNoConstraintsForShadowedTempTable(SessionHiveMetaStoreClient client)
+      throws Exception {
+    SQLAllTableConstraints result =
+        client.getAllTableConstraints(new AllTableConstraintsRequest("db", "t", "hive"));
+    assertTrue(result.getPrimaryKeys().isEmpty());
+    assertTrue(result.getForeignKeys().isEmpty());
+    assertTrue(result.getUniqueConstraints().isEmpty());
+    assertTrue(result.getNotNullConstraints().isEmpty());
+    assertTrue(result.getDefaultConstraints().isEmpty());
+    assertTrue(result.getCheckConstraints().isEmpty());
+    assertTrue(client.getPrimaryKeys(new PrimaryKeysRequest("db", "t")).isEmpty());
+    assertTrue(client.getForeignKeys(new ForeignKeysRequest(null, null, "db", "t")).isEmpty());
+    // foreign keys referencing the shadowed table must not surface either
+    assertTrue(client.getForeignKeys(new ForeignKeysRequest("db", "t", null, null)).isEmpty());
+    assertTrue(client.getUniqueConstraints(new UniqueConstraintsRequest("hive", "db", "t")).isEmpty());
+    assertTrue(client.getNotNullConstraints(new NotNullConstraintsRequest("hive", "db", "t")).isEmpty());
+    assertTrue(client.getCheckConstraints(new CheckConstraintsRequest("hive", "db", "t")).isEmpty());
+    assertTrue(client.getDefaultConstraints(new DefaultConstraintsRequest("hive", "db", "t")).isEmpty());
   }
 }
