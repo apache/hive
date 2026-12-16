@@ -27,10 +27,8 @@ import org.apache.curator.test.TestingServer;
 import org.apache.curator.utils.CloseableUtils;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.llap.registry.LlapServiceInstance;
-import org.apache.hadoop.hive.llap.testhelpers.ControlledClock;
 import org.apache.hadoop.hive.registry.ClusterNotReadyException;
 import org.apache.hadoop.hive.registry.ServiceInstanceSet;
-import org.apache.hadoop.yarn.util.MonotonicClock;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.data.ACL;
 import org.junit.After;
@@ -47,6 +45,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static java.lang.Integer.parseInt;
 import static org.junit.Assert.assertEquals;
@@ -188,19 +188,23 @@ public class TestLlapZookeeperRegistryImpl {
   @Test
   public void testClusterNotReadyExceptionAfterRetriesWithSecureAcl() throws Exception {
     // Given
-    ControlledClock clock = new ControlledClock(new MonotonicClock());
-    clock.setTime(0);
+    AtomicLong nanoTime = new AtomicLong();
     LlapZookeeperRegistryImpl underTest =
-            new LlapZookeeperRegistryImpl("ClientRegistryRetryTimeoutTest", hiveConf, clock);
+            new LlapZookeeperRegistryImpl("ClientRegistryRetryTimeoutTest", hiveConf) {
+              @Override
+              protected long getNanoTime() {
+                return nanoTime.get();
+              }
+            };
 
     ACLProvider aclProvider = mock(ACLProvider.class);
     List<ACL> secureAcls = new ArrayList<>();
     secureAcls.addAll(ZooDefs.Ids.READ_ACL_UNSAFE);
     secureAcls.addAll(ZooDefs.Ids.CREATOR_ALL_ACL);
     // Each attempt asks for the ACL once, then fails with InvalidACLException.
-    // It takes 40ms on the controlled clock, however long it really takes on this host.
+    // It takes 40ms on the test's clock, however long it really takes on this host.
     when(aclProvider.getAclForPath(any())).thenAnswer(invocation -> {
-      clock.setTime(clock.getTime() + 40);
+      nanoTime.addAndGet(TimeUnit.MILLISECONDS.toNanos(40));
       return secureAcls;
     });
     CuratorFramework curatorFrameworkWithAclProvider = CuratorFrameworkFactory

@@ -63,8 +63,6 @@ import org.apache.hadoop.registry.client.binding.RegistryUtils.ServiceRecordMars
 import org.apache.hadoop.registry.client.types.ServiceRecord;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
-import org.apache.hadoop.yarn.util.Clock;
-import org.apache.hadoop.yarn.util.MonotonicClock;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.KeeperException.InvalidACLException;
@@ -634,16 +632,15 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
     this.stateChangeListeners.add(listener);
   }
 
-  protected final PathChildrenCache ensureInstancesCache(long clusterReadyTimeoutMs) throws IOException {
-    return ensureInstancesCache(clusterReadyTimeoutMs, new MonotonicClock());
+  /** The time source for the cluster-ready timeout in {@link #ensureInstancesCache(long)}. */
+  @VisibleForTesting
+  protected long getNanoTime() {
+    return System.nanoTime();
   }
 
-  /**
-   * Same as {@link #ensureInstancesCache(long)}, measuring the cluster-ready timeout with the given clock.
-   */
   @SuppressWarnings("resource") // Bogus warnings despite closeQuietly.
   protected final synchronized PathChildrenCache ensureInstancesCache(
-      long clusterReadyTimeoutMs, Clock clock) throws IOException {
+      long clusterReadyTimeoutMs) throws IOException {
     Preconditions.checkArgument(zooKeeperClient != null &&
             zooKeeperClient.getState() == CuratorFrameworkState.STARTED, "client is not started");
     // lazily create PathChildrenCache
@@ -651,7 +648,8 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
     if (instancesCache != null) return instancesCache;
     ExecutorService tp = Executors.newFixedThreadPool(1, new ThreadFactoryBuilder()
               .setDaemon(true).setNameFormat("StateChangeNotificationHandler").build());
-    long startTimeNs = clock.getTime() * 1000000L, deltaNs = clusterReadyTimeoutMs * 1000000L;
+    long startTimeNs = getNanoTime();
+    long deltaNs = clusterReadyTimeoutMs * 1000000L;
     long sleepTimeMs = Math.min(16, clusterReadyTimeoutMs);
     while (true) {
       instancesCache = new PathChildrenCache(zooKeeperClient, workersPath, true);
@@ -663,7 +661,7 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
       } catch (InvalidACLException e) {
         // PathChildrenCache tried to mkdir when the znode wasn't there, and failed.
         CloseableUtils.closeQuietly(instancesCache);
-        long elapsedNs = clock.getTime() * 1000000L - startTimeNs;
+        long elapsedNs = getNanoTime() - startTimeNs;
         if (deltaNs == 0 || deltaNs <= elapsedNs) {
           LOG.error("Unable to start curator PathChildrenCache", e);
           throw new ClusterNotReadyException(e);

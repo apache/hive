@@ -57,8 +57,6 @@ import org.apache.hadoop.registry.client.types.ServiceRecord;
 import org.apache.hadoop.yarn.api.records.ApplicationId;
 import org.apache.hadoop.yarn.api.records.ContainerId;
 import org.apache.hadoop.yarn.api.records.Resource;
-import org.apache.hadoop.yarn.util.Clock;
-import org.apache.hadoop.yarn.util.MonotonicClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -89,14 +87,7 @@ public class LlapZookeeperRegistryImpl
 
   private DistributedAtomicLong lockWindowEnd;
 
-  private final Clock clock;
-
   public LlapZookeeperRegistryImpl(String instanceName, Configuration conf) {
-    this(instanceName, conf, new MonotonicClock());
-  }
-
-  @VisibleForTesting
-  LlapZookeeperRegistryImpl(String instanceName, Configuration conf, Clock clock) {
     super(instanceName, conf,
         HiveConf.getVar(conf, ConfVars.LLAP_ZK_REGISTRY_NAMESPACE), NAMESPACE_PREFIX,
         USER_SCOPE_PATH_PREFIX, WORKER_PREFIX, WORKER_GROUP,
@@ -104,7 +95,6 @@ public class LlapZookeeperRegistryImpl
         HiveConf.getVar(conf, ConfVars.LLAP_KERBEROS_PRINCIPAL),
         HiveConf.getVar(conf, ConfVars.LLAP_KERBEROS_KEYTAB_FILE),
         ConfVars.LLAP_VALIDATE_ACLS);
-    this.clock = clock;
     LOG.info("Llap Zookeeper Registry is enabled with registryid: " + instanceName);
   }
 
@@ -444,7 +434,7 @@ public class LlapZookeeperRegistryImpl
   @Override
   public LlapServiceInstanceSet getInstances(
       String component, long clusterReadyTimeoutMs) throws IOException {
-    PathChildrenCache instancesCache = ensureInstancesCache(clusterReadyTimeoutMs, clock);
+    PathChildrenCache instancesCache = ensureInstancesCache(clusterReadyTimeoutMs);
 
     // lazily create instances
     if (instances == null) {
