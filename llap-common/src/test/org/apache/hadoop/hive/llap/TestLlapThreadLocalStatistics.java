@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.llap;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Iterables;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.statistics.IOStatisticsAggregator;
 import org.apache.hadoop.fs.statistics.IOStatisticsContext;
 import org.apache.hadoop.fs.statistics.IOStatisticsSnapshot;
 import org.apache.hadoop.fs.statistics.MeanStatistic;
@@ -171,10 +172,11 @@ public class TestLlapThreadLocalStatistics {
     context.reset();
     context.getAggregator().aggregate(createIOStatistics(3, 1, 50));
 
-    LlapThreadLocalStatistics before = new LlapThreadLocalStatistics(mxBean, true);
+    IOStatisticsContext taskContext = LlapThreadLocalStatistics.getIOStatisticsContext(true);
+    LlapThreadLocalStatistics before = new LlapThreadLocalStatistics(mxBean, taskContext);
     // what a filesystem stream does on close: merges its statistics into the thread's context
     context.getAggregator().aggregate(createIOStatistics(4, 2, 60));
-    LlapThreadLocalStatistics after = new LlapThreadLocalStatistics(mxBean, true);
+    LlapThreadLocalStatistics after = new LlapThreadLocalStatistics(mxBean, taskContext);
 
     TezCounters counters = new TezCounters();
     after.subtract(before).fill(counters);
@@ -183,6 +185,36 @@ public class TestLlapThreadLocalStatistics {
     Assert.assertEquals(4, group.findCounter("ACTION_HTTP_GET_REQUEST").getValue());
     Assert.assertEquals(60, group.findCounter("ACTION_HTTP_GET_REQUEST.MEAN.SUM").getValue());
     context.reset();
+  }
+
+  @Test
+  public void testIOStatisticsContextReplacedDuringTask() {
+    Assume.assumeTrue("thread level IOStatistics is disabled", IOStatisticsContext.enabled());
+    IOStatisticsContext taskContext = LlapThreadLocalStatistics.getIOStatisticsContext(true);
+    taskContext.reset();
+    LlapThreadLocalStatistics before = new LlapThreadLocalStatistics(mxBean, taskContext);
+    // a stream captures the thread's context on open
+    IOStatisticsAggregator streamAggregator = IOStatisticsContext.getCurrentIOStatisticsContext().getAggregator();
+    // Hadoop only weakly references the thread's context, after a GC a new one is returned for the thread
+    IOStatisticsContext.setThreadIOStatisticsContext(null);
+    Assert.assertNotSame(taskContext, IOStatisticsContext.getCurrentIOStatisticsContext());
+    // the stream merges its statistics on close into the context it captured
+    streamAggregator.aggregate(createIOStatistics(4, 2, 60));
+    LlapThreadLocalStatistics after = new LlapThreadLocalStatistics(mxBean, taskContext);
+
+    TezCounters counters = new TezCounters();
+    after.subtract(before).fill(counters);
+
+    CounterGroup group = counters.getGroup(LlapThreadLocalStatistics.STORAGE_STATISTICS_GROUP);
+    Assert.assertEquals(4, group.findCounter("ACTION_HTTP_GET_REQUEST").getValue());
+    Assert.assertEquals(60, group.findCounter("ACTION_HTTP_GET_REQUEST.MEAN.SUM").getValue());
+    IOStatisticsContext.setThreadIOStatisticsContext(null);
+  }
+
+  @Test
+  public void testIOStatisticsContextNotCollected() {
+    Assert.assertNull(LlapThreadLocalStatistics.getIOStatisticsContext(false));
+    Assert.assertNull(new LlapThreadLocalStatistics(mxBean, (IOStatisticsContext) null).ioStatistics);
   }
 
   private IOStatisticsSnapshot createIOStatistics(long requests, long meanSamples, long meanSum) {

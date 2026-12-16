@@ -5098,6 +5098,10 @@ public class HiveConf extends Configuration {
         "Whether LLAP daemons should add the thread level storage statistics (Hadoop IOStatistics) of the\n" +
         "tasks and LLAP IO to the query counters, in the 'Storage Statistics' counter group. Only the\n" +
         "filesystems that update the thread level IOStatisticsContext (e.g. S3A) contribute to these counters.\n" +
+        "The statistics of a stream end up in the context of the thread that opened it, so reads through\n" +
+        "streams opened on other threads are not counted, and the counters depend on what the input stream\n" +
+        "implementation records (e.g. the S3A analytics stream does not record the bytes of vectored reads).\n" +
+        "This is read from the configuration of the LLAP daemons, setting it in a session has no effect.\n" +
         "Note that this can add a large number of counters, which counts against tez.counters.max."),
     LLAP_USE_KERBEROS("hive.llap.kerberos.enabled", true,
         "If LLAP is configured for Kerberos authentication. This could be useful when cluster\n" +

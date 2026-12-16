@@ -29,6 +29,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
+import org.apache.hadoop.fs.statistics.IOStatisticsContext;
 import org.apache.hadoop.hive.llap.LlapThreadLocalStatistics;
 import org.apache.hadoop.hive.llap.LlapUtil;
 import org.apache.hadoop.hive.llap.io.encoded.TezCounterSource;
@@ -124,12 +125,13 @@ public class StatsRecordingThreadPool extends ThreadPoolExecutor {
       }
 
       // clone thread local file system statistics
-      LlapThreadLocalStatistics statsBefore = new LlapThreadLocalStatistics(mxBean, collectIOStatistics);
+      IOStatisticsContext ioStatisticsContext = LlapThreadLocalStatistics.getIOStatisticsContext(collectIOStatistics);
+      LlapThreadLocalStatistics statsBefore = new LlapThreadLocalStatistics(mxBean, ioStatisticsContext);
       setupMDCFromNDC(actualCallable);
       try {
         return actualCallable.call();
       } finally {
-        updateCounters(statsBefore, actualCallable);
+        updateCounters(statsBefore, ioStatisticsContext, actualCallable);
         MDC.clear();
       }
     }
@@ -169,13 +171,13 @@ public class StatsRecordingThreadPool extends ThreadPoolExecutor {
     }
 
     private void updateCounters(final LlapThreadLocalStatistics statsBefore,
-        final Callable<V> actualCallable) {
+        final IOStatisticsContext ioStatisticsContext, final Callable<V> actualCallable) {
       Thread thread = Thread.currentThread();
       final TezCounters tezCounters = getTezCounters(actualCallable);
 
       if (tezCounters != null) {
         if (statsBefore != null) {
-          LlapThreadLocalStatistics currentStats = new LlapThreadLocalStatistics(mxBean, collectIOStatistics);
+          LlapThreadLocalStatistics currentStats = new LlapThreadLocalStatistics(mxBean, ioStatisticsContext);
           currentStats.subtract(statsBefore).fill(tezCounters);
 
           if (LOG.isDebugEnabled()) {

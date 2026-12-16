@@ -80,12 +80,28 @@ public class LlapThreadLocalStatistics {
    * ones that belong to the same scheme.
    */
   public LlapThreadLocalStatistics(ThreadMXBean mxBean) {
-    this(mxBean, false);
+    this(mxBean, FileSystem.getAllStatistics());
   }
 
-  public LlapThreadLocalStatistics(ThreadMXBean mxBean, boolean collectIOStatistics) {
+  /**
+   * @param ioStatisticsContext the thread's IOStatisticsContext to snapshot, or null to not collect IOStatistics.
+   *                            The same instance has to be passed for the snapshots before and after a task, see
+   *                            {@link #getIOStatisticsContext(boolean)}.
+   */
+  public LlapThreadLocalStatistics(ThreadMXBean mxBean, IOStatisticsContext ioStatisticsContext) {
     this(mxBean, FileSystem.getAllStatistics(),
-        collectIOStatistics ? IOStatisticsContext.getCurrentIOStatisticsContext().snapshot() : null);
+        ioStatisticsContext == null ? null : ioStatisticsContext.snapshot());
+  }
+
+  /**
+   * Returns the current thread's IOStatisticsContext if IOStatistics should be collected, otherwise null.
+   * Hadoop only keeps a weak reference to a thread's context, so the caller has to keep a reference to it until the
+   * snapshot after the task. Otherwise the context can be garbage collected in the meantime, and the filesystem
+   * streams that captured it on open merge their statistics into an instance that is no longer returned for the
+   * thread.
+   */
+  public static IOStatisticsContext getIOStatisticsContext(boolean collectIOStatistics) {
+    return collectIOStatistics ? IOStatisticsContext.getCurrentIOStatisticsContext() : null;
   }
 
   public LlapThreadLocalStatistics(ThreadMXBean mxBean, List<FileSystem.Statistics> allStatistics) {
