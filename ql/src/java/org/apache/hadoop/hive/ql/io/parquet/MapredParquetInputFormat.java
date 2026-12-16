@@ -26,8 +26,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
-import com.google.common.base.Throwables;
+import com.google.common.base.Stopwatch;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 
 import org.apache.hadoop.conf.Configuration;
@@ -54,6 +55,7 @@ import org.apache.hadoop.mapred.FileInputFormat;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.RecordReader;
 import org.apache.hadoop.mapreduce.security.TokenCache;
+import org.apache.hadoop.util.functional.FutureIO;
 import org.apache.parquet.hadoop.ParquetInputFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -100,9 +102,11 @@ public class MapredParquetInputFormat extends FileInputFormat<NullWritable, Arra
     PathFilter filter = path -> FileUtils.HIDDEN_FILES_PATH_FILTER.accept(path)
         && (jobFilter == null || jobFilter.accept(path));
 
+    Stopwatch stopwatch = Stopwatch.createStarted();
     int numThreads = Math.min(dirs.length, HiveConf.getIntVar(job, HiveConf.ConfVars.HIVE_COMPUTE_SPLITS_NUM_THREADS));
-    ExecutorService pool = Executors.newFixedThreadPool(numThreads,
-        new ThreadFactoryBuilder().setDaemon(true).setNameFormat("Parquet-ListStatus-%d").build());
+    // named after the caller, as the Tez AM initializes the vertices' inputs at once
+    ExecutorService pool = Executors.newFixedThreadPool(numThreads, new ThreadFactoryBuilder().setDaemon(true)
+        .setNameFormat(Thread.currentThread().getName().replace("%", "%%") + " Parquet-ListStatus-%d").build());
     try {
       List<Future<List<FileStatus>>> listings = new ArrayList<>(dirs.length);
       for (Path dir : dirs) {
@@ -112,15 +116,14 @@ public class MapredParquetInputFormat extends FileInputFormat<NullWritable, Arra
       for (Future<List<FileStatus>> listing : listings) {
         result.addAll(listing.get());
       }
-      LOG.info("Total input files to process : {}", result.size());
+      LOG.info("Listed {} input files under {} input paths on {} threads in {} ms", result.size(), dirs.length,
+          numThreads, stopwatch.elapsed(TimeUnit.MILLISECONDS));
       return result.toArray(new FileStatus[0]);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new InterruptedIOException("Interrupted while listing the input paths");
     } catch (ExecutionException e) {
-      Throwables.throwIfInstanceOf(e.getCause(), IOException.class);
-      Throwables.throwIfUnchecked(e.getCause());
-      throw new IOException(e.getCause());
+      throw FutureIO.unwrapInnerException(e);
     } finally {
       // Drops the listings still queued after a failure and waits for the running ones to stop.
       pool.shutdownNow();
