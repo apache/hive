@@ -708,7 +708,7 @@ public class StatsUtils {
           found = true;
         }
       }
-      range = found ? new Range(min, max) : null;
+      range = rangeOrUnknown(found, min, max);
     } else if (colTypeLowerCase.equals(serdeConstants.FLOAT_TYPE_NAME)
         || colTypeLowerCase.equals(serdeConstants.DOUBLE_TYPE_NAME)
         || colTypeLowerCase.startsWith(serdeConstants.DECIMAL_TYPE_NAME)) {
@@ -723,12 +723,16 @@ public class StatsUtils {
           found = true;
         }
       }
-      range = found ? new Range(min, max) : null;
+      range = rangeOrUnknown(found, min, max);
     } else {
       // Columns statistics for complex datatypes are not supported yet
       return null;
     }
     return range;
+  }
+
+  private static Range rangeOrUnknown(boolean found, Number min, Number max) {
+    return found ? new Range(min, max) : null;
   }
 
   private static long getAvgColSize(final ColumnInfo columnInfo, HiveConf conf) {
