@@ -730,12 +730,12 @@ public class MetaStoreDirectSql {
       String defaultPartName, String order, Integer max) throws MetaException {
     boolean doTrace = LOG.isDebugEnabled();
     List<Object[]> orderSpecs = MetaStoreUtils.makeOrderSpecs(order);
-    String catName = normalizeIdentifier(filter.tableName.getCat());
-    String dbName = normalizeIdentifier(filter.tableName.getDb());
-    String tblName = normalizeIdentifier(filter.tableName.getTable());
-    String sqlFilter = filter.filter;
-    List<Object> paramsForFilter = filter.params;
-    List<String> joins =  filter.joins;
+    String catName = normalizeIdentifier(filter.getTableName().getCat());
+    String dbName = normalizeIdentifier(filter.getTableName().getDb());
+    String tblName = normalizeIdentifier(filter.getTableName().getTable());
+    String sqlFilter = filter.getFilter();
+    List<Object> paramsForFilter = filter.getParams();
+    List<String> joins =  filter.getJoins();
     if (joins.isEmpty()) {
       for (int i = 0; i < partitionKeys.size(); i++) {
         joins.add(null);
@@ -861,7 +861,7 @@ public class MetaStoreDirectSql {
       SqlFilterForPushDown filter, boolean isAcidTable,
       GetPartitionsArgs args) throws MetaException {
     List<Long> partitionIds = getPartitionIdsViaSqlFilter(catName,
-        dbName, tableName, filter.filter, filter.params,
+        dbName, tableName, filter.getFilter(), filter.getParams(),
         Collections.singletonList(filter.getJoinClauses()), args.getMax());
 
     return getPartitionsByPartitionIdsInBatch(catName, dbName, tableName, partitionIds, isAcidTable, args);
@@ -932,7 +932,7 @@ public class MetaStoreDirectSql {
       switch(filterSpec.getFilterMode()) {
       case BY_EXPR:
         partitionIds =
-            getPartitionIdsViaSqlFilter(catName, dbName, tblName, filter.filter, filter.params,
+            getPartitionIdsViaSqlFilter(catName, dbName, tblName, filter.getFilter(), filter.getParams(),
                 Collections.singletonList(filter.getJoinClauses()), null);
         break;
       case BY_NAMES:
@@ -1354,14 +1354,14 @@ public class MetaStoreDirectSql {
       + "     and " + DBS + ".\"NAME\" = ? "
       + filter.getJoinClauses()
       + " where " + DBS + ".\"CTLG_NAME\" = ? "
-      + (filter.filter == null || filter.filter.trim().isEmpty() ? "" : (" and " + filter.filter));
+      + (StringUtils.isBlank(filter.getFilter())? "" : (" and " + filter.getFilter()));
 
-    Object[] params = new Object[filter.params.size() + 3];
-    params[0] = normalizeIdentifier(filter.tableName.getTable());
-    params[1] = normalizeIdentifier(filter.tableName.getDb());
-    params[2] = normalizeIdentifier(filter.tableName.getCat());
-    for (int i = 0; i < filter.params.size(); ++i) {
-      params[i + 3] = filter.params.get(i);
+    Object[] params = new Object[filter.getParams().size() + 3];
+    params[0] = normalizeIdentifier(filter.getTableName().getTable());
+    params[1] = normalizeIdentifier(filter.getTableName().getDb());
+    params[2] = normalizeIdentifier(filter.getTableName().getCat());
+    for (int i = 0; i < filter.getParams().size(); ++i) {
+      params[i + 3] = filter.getParams().get(i);
     }
 
     try (QueryWrapper query = new QueryWrapper(pm.newQuery("javax.jdo.query.SQL", queryText))) {
