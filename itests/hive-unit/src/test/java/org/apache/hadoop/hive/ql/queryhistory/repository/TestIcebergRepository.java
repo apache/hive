@@ -20,8 +20,10 @@ package org.apache.hadoop.hive.ql.queryhistory.repository;
 
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.ServiceContext;
 import org.apache.hadoop.hive.ql.queryhistory.QueryHistoryService;
+import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.hive.ql.queryhistory.schema.DummyRecord;
 import org.apache.hadoop.hive.ql.queryhistory.schema.IcebergRecord;
 import org.apache.hadoop.hive.ql.queryhistory.schema.Record;
@@ -40,6 +42,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.lang.reflect.Field;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -71,6 +75,44 @@ public class TestIcebergRepository {
     repository.flush(queryHistoryQueue);
 
     checkRecords(conf, repository, record);
+  }
+
+  @Test
+  public void testFlushDoesNotLeakQueryState() throws Exception {
+    HiveConf conf = new HiveConf();
+    conf.set("iceberg.engine.hive.lock-enabled", "false");
+    conf.setBoolVar(HiveConf.ConfVars.HIVE_CLI_TEZ_INITIALIZE_SESSION, false);
+    conf.setIntVar(HiveConf.ConfVars.HIVE_QUERY_HISTORY_BATCH_SIZE, 0);
+
+    QueryHistoryService service = QueryHistoryService.newInstance(conf, serviceContext);
+    service.start();
+    IcebergRepository repository = (IcebergRepository) service.getRepository();
+
+    SessionState sessionState = SessionState.get();
+    Assert.assertNotNull("SessionState must exist for query history repository flush", sessionState);
+    Map<String, QueryState> queryStateMap = getQueryStateMap(sessionState);
+    int baselineQueryStateCount = queryStateMap.size();
+
+    for (int i = 0; i < 10; i++) {
+      Queue<Record> queue = new LinkedBlockingQueue<>();
+      queue.add(new DummyRecord());
+      repository.flush(queue);
+
+      Assert.assertEquals("QueryState map must not grow across flushes (iteration " + i + ")",
+          baselineQueryStateCount, queryStateMap.size());
+      long leakedFlushQueryStates = queryStateMap.keySet().stream()
+          .filter(queryId -> queryId.startsWith("queryhistory_"))
+          .count();
+      Assert.assertEquals("Synthetic flush QueryState must be removed after flush (iteration " + i + ")",
+          0, leakedFlushQueryStates);
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, QueryState> getQueryStateMap(SessionState sessionState) throws Exception {
+    Field queryStateMapField = SessionState.class.getDeclaredField("queryStateMap");
+    queryStateMapField.setAccessible(true);
+    return (Map<String, QueryState>) queryStateMapField.get(sessionState);
   }
 
   private void checkRecords(HiveConf conf, IcebergRepository repository, Record record)

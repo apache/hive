@@ -134,22 +134,28 @@ public class IcebergRepository extends AbstractRepository implements QueryHistor
     }
 
     try {
-      prepareConfForWrite();
-      JobConf jobConf = new JobConf(conf);
+      String queryHistoryId = newQueryHistoryId();
+      String jobId = prepareConfForWrite(queryHistoryId);
+      QueryState queryState = new QueryState.Builder().withGenerateNewQueryId(false).withHiveConf(conf).build();
+      try (SessionState.QueryStateRegistration ignored =
+          SessionState.get().registerQueryState(queryHistoryId, queryState)) {
+        SessionStateUtil.addCommitInfo(SessionState.getSessionConf(), tableDesc.getTableName(), jobId, 1,
+            Maps.fromProperties(tableDesc.getProperties()));
 
-      RecordWriter writer = outputFormat.getHiveRecordWriter(jobConf, null, null, false, null, null);
-      while (!records.isEmpty()) {
-        writeRecord(writer, records.poll());
+        JobConf jobConf = new JobConf(conf);
+        RecordWriter writer = outputFormat.getHiveRecordWriter(jobConf, null, null, false, null, null);
+        while (!records.isEmpty()) {
+          writeRecord(writer, records.poll());
+        }
+
+        writer.close(false);
+
+        TaskAttemptContext context = new TaskAttemptContextImpl(jobConf, TaskAttemptID.forName(
+            conf.get("mapred.task.id")), null);
+        OutputCommitter committer = storageHandler.getOutputCommitter();
+        committer.commitTask(context);
+        storageHandler.storageHandlerCommit(HiveConf.getProperties(conf), Context.Operation.OTHER, icebergExecutor);
       }
-
-      writer.close(false);
-
-      TaskAttemptContext context = new TaskAttemptContextImpl(jobConf, TaskAttemptID.forName(
-          conf.get("mapred.task.id")), null);
-      OutputCommitter committer = storageHandler.getOutputCommitter();
-      committer.commitTask(context);
-      storageHandler.storageHandlerCommit(HiveConf.getProperties(conf), Context.Operation.OTHER, icebergExecutor);
-
     } catch (Exception e) {
       throw new RuntimeException(e);
     }
@@ -160,11 +166,14 @@ public class IcebergRepository extends AbstractRepository implements QueryHistor
     writer.write(w);
   }
 
-  private void prepareConfForWrite() {
+  private String newQueryHistoryId() {
     GregorianCalendar gc = new GregorianCalendar();
-    String queryHistoryId = "queryhistory_" + String.format("%1$4d%2$02d%3$02d%4$02d%5$02d%6$02d",
+    return "queryhistory_" + String.format("%1$4d%2$02d%3$02d%4$02d%5$02d%6$02d",
         gc.get(Calendar.YEAR), gc.get(Calendar.MONTH) + 1, gc.get(Calendar.DAY_OF_MONTH), gc.get(Calendar.HOUR_OF_DAY),
         gc.get(Calendar.MINUTE), gc.get(Calendar.SECOND)) + "_" + UUID.randomUUID();
+  }
+
+  private String prepareConfForWrite(String queryHistoryId) {
     conf.set(HiveConf.ConfVars.HIVE_QUERY_ID.varname, queryHistoryId);
     SessionState.getSessionConf().set(HiveConf.ConfVars.HIVE_QUERY_ID.varname, queryHistoryId);
 
@@ -173,11 +182,6 @@ public class IcebergRepository extends AbstractRepository implements QueryHistor
     conf.set("mapred.task.id", String.format("attempt_%s_r_000000_0", jobIdPostFix));
     conf.set("iceberg.mr.output.tables", tableDesc.getTableName());
 
-    QueryState queryState = new QueryState.Builder().withGenerateNewQueryId(false).withHiveConf(conf).build();
-    SessionState.get().addQueryState(queryHistoryId, queryState);
-
-    String jobId = String.format("job_%s", jobIdPostFix);
-    SessionStateUtil.addCommitInfo(SessionState.getSessionConf(), tableDesc.getTableName(), jobId, 1,
-        Maps.fromProperties(tableDesc.getProperties()));
+    return String.format("job_%s", jobIdPostFix);
   }
 }
