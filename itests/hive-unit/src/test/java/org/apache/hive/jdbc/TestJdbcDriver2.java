@@ -1150,7 +1150,7 @@ public class TestJdbcDriver2 {
       stmt.execute("create table geometry_table (id int, g geometry, g_3857 geometry('EPSG:3857')) " +
           "stored by iceberg tblproperties ('format-version'='3')");
       stmt.execute("insert into geometry_table values " +
-          "(1, cast(unhex('" + pointHex + "') as geometry), cast(unhex('" + pointHex + "') as geometry('EPSG:3857')))," +
+          "(1, ST_GeomFromWKB(unhex('" + pointHex + "'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('" + pointHex + "'), 'EPSG:3857'))," +
           "(2, null, null)");
 
       try (ResultSet res = stmt.executeQuery("select g, g_3857 from geometry_table order by id")) {

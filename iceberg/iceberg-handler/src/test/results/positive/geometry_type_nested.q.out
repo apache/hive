@@ -60,20 +60,20 @@ TBLPROPERTIES (
   'write.metadata.delete-after-commit.enabled'='true', 
   'write.update.mode'='merge-on-read')
 PREHOOK: query: INSERT INTO geometry_nested SELECT 1,
-    array(CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY),
-          CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY)),
-    named_struct('g', CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857')), 'n', 1),
-    map('k1', CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY),
-        'k2', CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY))
+    array(ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'),
+          ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84')),
+    named_struct('g', ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857'), 'n', 1),
+    map('k1', ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'),
+        'k2', ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'))
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
 PREHOOK: Output: default@geometry_nested
 POSTHOOK: query: INSERT INTO geometry_nested SELECT 1,
-    array(CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY),
-          CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY)),
-    named_struct('g', CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857')), 'n', 1),
-    map('k1', CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY),
-        'k2', CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY))
+    array(ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'),
+          ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84')),
+    named_struct('g', ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857'), 'n', 1),
+    map('k1', ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'),
+        'k2', ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'))
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@geometry_nested
@@ -105,14 +105,14 @@ POSTHOOK: query: INSERT INTO geometry_nested SELECT 3,
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@geometry_nested
-PREHOOK: query: SELECT id, size(a), hex(CAST(a[0] AS BINARY)), hex(CAST(a[1] AS BINARY)), hex(CAST(s.g AS BINARY)), s.n,
-    hex(CAST(m['k1'] AS BINARY)), hex(CAST(m['k2'] AS BINARY)), size(m)
+PREHOOK: query: SELECT id, size(a), hex(ST_AsBinary(a[0])), hex(ST_AsBinary(a[1])), hex(ST_AsBinary(s.g)), s.n,
+    hex(ST_AsBinary(m['k1'])), hex(ST_AsBinary(m['k2'])), size(m)
 FROM geometry_nested
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_nested
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, size(a), hex(CAST(a[0] AS BINARY)), hex(CAST(a[1] AS BINARY)), hex(CAST(s.g AS BINARY)), s.n,
-    hex(CAST(m['k1'] AS BINARY)), hex(CAST(m['k2'] AS BINARY)), size(m)
+POSTHOOK: query: SELECT id, size(a), hex(ST_AsBinary(a[0])), hex(ST_AsBinary(a[1])), hex(ST_AsBinary(s.g)), s.n,
+    hex(ST_AsBinary(m['k1'])), hex(ST_AsBinary(m['k2'])), size(m)
 FROM geometry_nested
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_nested
@@ -131,51 +131,51 @@ POSTHOOK: Output: hdfs://### HDFS PATH ###
 1	false	false	false
 2	true	true	true
 3	true	false	false
-PREHOOK: query: SELECT id, pos, hex(CAST(e AS BINARY)) FROM geometry_nested LATERAL VIEW posexplode(a) t AS pos, e
+PREHOOK: query: SELECT id, pos, hex(ST_AsBinary(e)) FROM geometry_nested LATERAL VIEW posexplode(a) t AS pos, e
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_nested
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, pos, hex(CAST(e AS BINARY)) FROM geometry_nested LATERAL VIEW posexplode(a) t AS pos, e
+POSTHOOK: query: SELECT id, pos, hex(ST_AsBinary(e)) FROM geometry_nested LATERAL VIEW posexplode(a) t AS pos, e
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_nested
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1	0	0101000000000000000000F03F0000000000000040
 1	1	010100000000000000000008400000000000001040
 3	0	NULL
-PREHOOK: query: SELECT id, k, hex(CAST(v AS BINARY)) FROM geometry_nested LATERAL VIEW explode(m) t AS k, v
+PREHOOK: query: SELECT id, k, hex(ST_AsBinary(v)) FROM geometry_nested LATERAL VIEW explode(m) t AS k, v
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_nested
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, k, hex(CAST(v AS BINARY)) FROM geometry_nested LATERAL VIEW explode(m) t AS k, v
+POSTHOOK: query: SELECT id, k, hex(ST_AsBinary(v)) FROM geometry_nested LATERAL VIEW explode(m) t AS k, v
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_nested
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1	k1	010100000000000000000008400000000000001040
 1	k2	0101000000000000000000F03F0000000000000040
 3	k	NULL
-PREHOOK: query: SELECT id, ST_AsText(ST_GeomFromWKB(CAST(s.g AS BINARY))) FROM geometry_nested WHERE s.g IS NOT NULL
+PREHOOK: query: SELECT id, ST_AsText(ST_GeomFromWKB(ST_AsBinary(s.g))) FROM geometry_nested WHERE s.g IS NOT NULL
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_nested
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, ST_AsText(ST_GeomFromWKB(CAST(s.g AS BINARY))) FROM geometry_nested WHERE s.g IS NOT NULL
+POSTHOOK: query: SELECT id, ST_AsText(ST_GeomFromWKB(ST_AsBinary(s.g))) FROM geometry_nested WHERE s.g IS NOT NULL
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_nested
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1	POINT (1 2)
-PREHOOK: query: SELECT id FROM geometry_nested WHERE s.g = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+PREHOOK: query: SELECT id FROM geometry_nested WHERE s.g = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_nested
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id FROM geometry_nested WHERE s.g = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+POSTHOOK: query: SELECT id FROM geometry_nested WHERE s.g = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_nested
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1
-PREHOOK: query: SELECT id FROM geometry_nested WHERE array_contains(a, CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY))
+PREHOOK: query: SELECT id FROM geometry_nested WHERE array_contains(a, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'))
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_nested
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id FROM geometry_nested WHERE array_contains(a, CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY))
+POSTHOOK: query: SELECT id FROM geometry_nested WHERE array_contains(a, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'))
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_nested
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -208,33 +208,33 @@ id                  	int
 a                   	array<geometry>     	                    
 s                   	struct<g:geometry('EPSG:3857'),n:int>	                    
 m                   	map<string,geometry>	                    
-PREHOOK: query: SELECT id, size(a), hex(CAST(s.g AS BINARY)), size(m) FROM geometry_nested_ctas
+PREHOOK: query: SELECT id, size(a), hex(ST_AsBinary(s.g)), size(m) FROM geometry_nested_ctas
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_nested_ctas
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, size(a), hex(CAST(s.g AS BINARY)), size(m) FROM geometry_nested_ctas
+POSTHOOK: query: SELECT id, size(a), hex(ST_AsBinary(s.g)), size(m) FROM geometry_nested_ctas
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_nested_ctas
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1	2	0101000000000000000000F03F0000000000000040	2
 2	-1	NULL	-1
 3	1	NULL	1
-PREHOOK: query: SELECT id, hex(CAST(a[0] AS BINARY)), hex(CAST(s.g AS BINARY)), hex(CAST(m['k1'] AS BINARY)) FROM geometry_nested
+PREHOOK: query: SELECT id, hex(ST_AsBinary(a[0])), hex(ST_AsBinary(s.g)), hex(ST_AsBinary(m['k1'])) FROM geometry_nested
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_nested
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(a[0] AS BINARY)), hex(CAST(s.g AS BINARY)), hex(CAST(m['k1'] AS BINARY)) FROM geometry_nested
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(a[0])), hex(ST_AsBinary(s.g)), hex(ST_AsBinary(m['k1'])) FROM geometry_nested
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_nested
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1	0101000000000000000000F03F0000000000000040	0101000000000000000000F03F0000000000000040	010100000000000000000008400000000000001040
 2	NULL	NULL	NULL
 3	NULL	NULL	NULL
-PREHOOK: query: SELECT id, hex(CAST(a[0] AS BINARY)), hex(CAST(s.g AS BINARY)), hex(CAST(m['k1'] AS BINARY)) FROM geometry_nested
+PREHOOK: query: SELECT id, hex(ST_AsBinary(a[0])), hex(ST_AsBinary(s.g)), hex(ST_AsBinary(m['k1'])) FROM geometry_nested
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_nested
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(a[0] AS BINARY)), hex(CAST(s.g AS BINARY)), hex(CAST(m['k1'] AS BINARY)) FROM geometry_nested
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(a[0])), hex(ST_AsBinary(s.g)), hex(ST_AsBinary(m['k1'])) FROM geometry_nested
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_nested
 POSTHOOK: Output: hdfs://### HDFS PATH ###

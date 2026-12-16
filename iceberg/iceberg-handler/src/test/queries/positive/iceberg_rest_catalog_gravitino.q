@@ -139,35 +139,35 @@ tblproperties ('format-version'='3');
 show create table ice_geom;
 
 insert into ice_geom select 1,
-    unhex('0101000000000000000000F03F0000000000000040'),
-    unhex('010100000000000000000008400000000000001040'),
-    named_struct('loc', CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY), 'name', 'a'),
-    array(CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY),
-          CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY));
+    ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'),
+    ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857'),
+    named_struct('loc', ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), 'name', 'a'),
+    array(ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'),
+          ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'));
 
-insert into ice_geom select 2, unhex('010100000000000000000008400000000000001040'), NULL,
+insert into ice_geom select 2, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'), NULL,
     CAST(NULL AS STRUCT<loc: GEOMETRY, name: STRING>), CAST(NULL AS ARRAY<GEOMETRY>)
 union all
 select 3, NULL, NULL, CAST(NULL AS STRUCT<loc: GEOMETRY, name: STRING>), CAST(NULL AS ARRAY<GEOMETRY>);
 
-select id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)), hex(CAST(info.loc AS BINARY)), size(path)
+select id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)), hex(ST_AsBinary(info.loc)), size(path)
 from ice_geom;
 
-select id, ST_AsText(ST_GeomFromWKB(CAST(geom AS BINARY))) from ice_geom where geom is not null;
+select id, ST_AsText(ST_GeomFromWKB(ST_AsBinary(geom))) from ice_geom where geom is not null;
 
-select id from ice_geom where geom = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY);
+select id from ice_geom where geom = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84');
 
 describe ice_geom;
 
 delete from ice_geom where id = 2;
 
-select id, hex(CAST(geom AS BINARY)) from ice_geom;
+select id, hex(ST_AsBinary(geom)) from ice_geom;
 
 create view ice_geom_v tblproperties ('view-format'='iceberg')
 as select id, geom_3857 from ice_geom where geom_3857 is not null;
 
 desc ice_geom_v;
-select id, hex(CAST(geom_3857 AS BINARY)) from ice_geom_v;
+select id, hex(ST_AsBinary(geom_3857)) from ice_geom_v;
 
 drop view ice_geom_v;
 drop table ice_geom;

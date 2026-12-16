@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.metastore.HiveMetaHook;
+import org.apache.hadoop.hive.serde2.typeinfo.GeospatialTypeInfo;
 import org.apache.iceberg.CatalogProperties;
 import org.apache.iceberg.CatalogUtil;
 import org.apache.iceberg.FileFormat;
@@ -53,7 +54,6 @@ import org.apache.iceberg.expressions.Expressions;
 import org.apache.iceberg.hadoop.HadoopCatalog;
 import org.apache.iceberg.hadoop.HadoopTables;
 import org.apache.iceberg.hive.HiveCatalog;
-import org.apache.iceberg.hive.HiveSchemaUtil;
 import org.apache.iceberg.hive.IcebergCatalogProperties;
 import org.apache.iceberg.mr.Catalogs;
 import org.apache.iceberg.mr.InputFormatConfig;
@@ -669,7 +669,9 @@ public abstract class TestTables {
       return value.toString();
     } else if (type.typeId() == Type.TypeID.GEOMETRY) {
       String hex = HexFormat.of().formatHex(ByteBuffers.toByteArray((ByteBuffer) value));
-      return String.format("CAST(unhex('%s') AS %s)", hex, HiveSchemaUtil.convertToTypeString(type));
+      String crs = ((Types.GeometryType) type).crs();
+      return String.format("ST_GeomFromWKB(unhex('%s'), '%s')", hex,
+          crs == null ? GeospatialTypeInfo.DEFAULT_CRS : crs);
     } else {
       return String.format(template, value.toString());
     }

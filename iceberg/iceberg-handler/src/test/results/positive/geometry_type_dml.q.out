@@ -9,15 +9,15 @@ POSTHOOK: type: CREATETABLE
 POSTHOOK: Output: database:default
 POSTHOOK: Output: default@geometry_dml
 PREHOOK: query: INSERT INTO geometry_dml VALUES
-(1, unhex('0101000000000000000000F03F0000000000000040'), unhex('010100000000000000000008400000000000001040')),
-(2, unhex('010100000000000000000008400000000000001040'), NULL),
+(1, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857')),
+(2, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'), NULL),
 (3, NULL, NULL)
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
 PREHOOK: Output: default@geometry_dml
 POSTHOOK: query: INSERT INTO geometry_dml VALUES
-(1, unhex('0101000000000000000000F03F0000000000000040'), unhex('010100000000000000000008400000000000001040')),
-(2, unhex('010100000000000000000008400000000000001040'), NULL),
+(1, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857')),
+(2, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84'), NULL),
 (3, NULL, NULL)
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
@@ -28,33 +28,33 @@ PREHOOK: Input: default@geometry_dml
 POSTHOOK: query: ALTER TABLE geometry_dml CREATE TAG before_dml
 POSTHOOK: type: ALTERTABLE_CREATETAG
 POSTHOOK: Input: default@geometry_dml
-PREHOOK: query: UPDATE geometry_dml SET geom = unhex('010100000000000000000008400000000000001040') WHERE id = 1
+PREHOOK: query: UPDATE geometry_dml SET geom = ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84') WHERE id = 1
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml
 PREHOOK: Output: default@geometry_dml
 PREHOOK: Output: default@geometry_dml
-POSTHOOK: query: UPDATE geometry_dml SET geom = unhex('010100000000000000000008400000000000001040') WHERE id = 1
+POSTHOOK: query: UPDATE geometry_dml SET geom = ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84') WHERE id = 1
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml
 POSTHOOK: Output: default@geometry_dml
 POSTHOOK: Output: default@geometry_dml
-PREHOOK: query: UPDATE geometry_dml SET geom_3857 = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+PREHOOK: query: UPDATE geometry_dml SET geom_3857 = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 WHERE geom_3857 IS NULL
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml
 PREHOOK: Output: default@geometry_dml
 PREHOOK: Output: default@geometry_dml
-POSTHOOK: query: UPDATE geometry_dml SET geom_3857 = CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY('EPSG:3857'))
+POSTHOOK: query: UPDATE geometry_dml SET geom_3857 = ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857')
 WHERE geom_3857 IS NULL
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml
 POSTHOOK: Output: default@geometry_dml
 POSTHOOK: Output: default@geometry_dml
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -69,27 +69,27 @@ POSTHOOK: query: DELETE FROM geometry_dml WHERE geom IS NULL
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml
 POSTHOOK: Output: default@geometry_dml
-PREHOOK: query: DELETE FROM geometry_dml WHERE geom_3857 = CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY('EPSG:3857'))
+PREHOOK: query: DELETE FROM geometry_dml WHERE geom_3857 = ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857')
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml
 PREHOOK: Output: default@geometry_dml
-POSTHOOK: query: DELETE FROM geometry_dml WHERE geom_3857 = CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY('EPSG:3857'))
+POSTHOOK: query: DELETE FROM geometry_dml WHERE geom_3857 = ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857')
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml
 POSTHOOK: Output: default@geometry_dml
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 2	010100000000000000000008400000000000001040	0101000000000000000000F03F0000000000000040
 PREHOOK: query: MERGE INTO geometry_dml t
-USING (SELECT 2 AS id, CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY) AS geom
+USING (SELECT 2 AS id, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84') AS geom
        UNION ALL
-       SELECT 4 AS id, CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY) AS geom) s
+       SELECT 4 AS id, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84') AS geom) s
 ON t.id = s.id
 WHEN MATCHED THEN UPDATE SET geom = s.geom
 WHEN NOT MATCHED THEN INSERT VALUES (s.id, s.geom, NULL)
@@ -100,9 +100,9 @@ PREHOOK: Output: default@geometry_dml
 PREHOOK: Output: default@geometry_dml
 PREHOOK: Output: default@merge_tmp_table
 POSTHOOK: query: MERGE INTO geometry_dml t
-USING (SELECT 2 AS id, CAST(unhex('0101000000000000000000F03F0000000000000040') AS GEOMETRY) AS geom
+USING (SELECT 2 AS id, ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'OGC:CRS84') AS geom
        UNION ALL
-       SELECT 4 AS id, CAST(unhex('010100000000000000000008400000000000001040') AS GEOMETRY) AS geom) s
+       SELECT 4 AS id, ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'OGC:CRS84') AS geom) s
 ON t.id = s.id
 WHEN MATCHED THEN UPDATE SET geom = s.geom
 WHEN NOT MATCHED THEN INSERT VALUES (s.id, s.geom, NULL)
@@ -113,21 +113,21 @@ POSTHOOK: Output: default@geometry_dml
 POSTHOOK: Output: default@geometry_dml
 POSTHOOK: Output: default@merge_tmp_table
 POSTHOOK: Lineage: merge_tmp_table.val EXPRESSION [(geometry_dml)geometry_dml.null, ]
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 2	0101000000000000000000F03F0000000000000040	0101000000000000000000F03F0000000000000040
 4	010100000000000000000008400000000000001040	NULL
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM default.geometry_dml.tag_before_dml
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM default.geometry_dml.tag_before_dml
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml@tag_before_dml
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM default.geometry_dml.tag_before_dml
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM default.geometry_dml.tag_before_dml
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml@tag_before_dml
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -144,11 +144,11 @@ SELECT id, geom, geom_3857 FROM default.geometry_dml.tag_before_dml WHERE geom I
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml@tag_before_dml
 POSTHOOK: Output: default@geometry_dml
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -180,11 +180,11 @@ POSTHOOK: query: INSERT INTO geometry_dml_target (id, geom_3857) SELECT id + 10,
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml
 POSTHOOK: Output: default@geometry_dml_target
-PREHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml_target
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml_target
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml_target
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml_target
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM geometry_dml_target
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml_target
 POSTHOOK: Output: hdfs://### HDFS PATH ###
@@ -240,28 +240,28 @@ num_falses
 bit_vector          	                    
 comment             	                    
 COLUMN_STATS_ACCURATE	{\"BASIC_STATS\":\"true\",\"COLUMN_STATS\":{\"id\":\"true\"}}
-PREHOOK: query: SELECT content, record_count, hex(CAST(readable_metrics.geom_3857.lower_bound AS BINARY)),
-    hex(CAST(readable_metrics.geom_3857.upper_bound AS BINARY)), readable_metrics.geom_3857.null_value_count
+PREHOOK: query: SELECT content, record_count, hex(ST_AsBinary(readable_metrics.geom_3857.lower_bound)),
+    hex(ST_AsBinary(readable_metrics.geom_3857.upper_bound)), readable_metrics.geom_3857.null_value_count
 FROM default.geometry_dml_target.files
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml_target
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT content, record_count, hex(CAST(readable_metrics.geom_3857.lower_bound AS BINARY)),
-    hex(CAST(readable_metrics.geom_3857.upper_bound AS BINARY)), readable_metrics.geom_3857.null_value_count
+POSTHOOK: query: SELECT content, record_count, hex(ST_AsBinary(readable_metrics.geom_3857.lower_bound)),
+    hex(ST_AsBinary(readable_metrics.geom_3857.upper_bound)), readable_metrics.geom_3857.null_value_count
 FROM default.geometry_dml_target.files
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml_target
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 0	2	010100000000000000000008400000000000001040	010100000000000000000008400000000000001040	1
 0	2	010100000000000000000008400000000000001040	010100000000000000000008400000000000001040	1
-PREHOOK: query: SELECT ST_AsText(ST_GeomFromWKB(CAST(readable_metrics.geom.lower_bound AS BINARY))),
-    ST_AsText(ST_GeomFromWKB(CAST(readable_metrics.geom.upper_bound AS BINARY)))
+PREHOOK: query: SELECT ST_AsText(ST_GeomFromWKB(ST_AsBinary(readable_metrics.geom.lower_bound))),
+    ST_AsText(ST_GeomFromWKB(ST_AsBinary(readable_metrics.geom.upper_bound)))
 FROM default.geometry_dml_target.files WHERE readable_metrics.geom.lower_bound IS NOT NULL
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml_target
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT ST_AsText(ST_GeomFromWKB(CAST(readable_metrics.geom.lower_bound AS BINARY))),
-    ST_AsText(ST_GeomFromWKB(CAST(readable_metrics.geom.upper_bound AS BINARY)))
+POSTHOOK: query: SELECT ST_AsText(ST_GeomFromWKB(ST_AsBinary(readable_metrics.geom.lower_bound))),
+    ST_AsText(ST_GeomFromWKB(ST_AsBinary(readable_metrics.geom.upper_bound)))
 FROM default.geometry_dml_target.files WHERE readable_metrics.geom.lower_bound IS NOT NULL
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml_target
@@ -291,11 +291,11 @@ POSTHOOK: type: DESCTABLE
 POSTHOOK: Input: default@geometry_dml_mv
 id                  	int                 	                    
 geom_3857           	geometry('EPSG:3857')	                    
-PREHOOK: query: SELECT id, hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml_mv
+PREHOOK: query: SELECT id, hex(ST_AsBinary(geom_3857)) FROM geometry_dml_mv
 PREHOOK: type: QUERY
 PREHOOK: Input: default@geometry_dml_mv
 PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: SELECT id, hex(CAST(geom_3857 AS BINARY)) FROM geometry_dml_mv
+POSTHOOK: query: SELECT id, hex(ST_AsBinary(geom_3857)) FROM geometry_dml_mv
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@geometry_dml_mv
 POSTHOOK: Output: hdfs://### HDFS PATH ###

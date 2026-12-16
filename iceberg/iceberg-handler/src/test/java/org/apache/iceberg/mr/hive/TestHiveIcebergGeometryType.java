@@ -75,13 +75,13 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
 
     shell.executeStatement(String.format(
         "INSERT INTO %s VALUES " +
-            "(1, CAST(unhex('%s') AS GEOMETRY), CAST(unhex('%s') AS GEOMETRY('EPSG:3857'))), " +
-            "(2, unhex('%s'), NULL), " +
+            "(1, ST_GeomFromWKB(unhex('%s'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('%s'), 'EPSG:3857')), " +
+            "(2, ST_GeomFromWKB(unhex('%s'), 'OGC:CRS84'), NULL), " +
             "(3, NULL, NULL)",
         table, POINT_1_2, POINT_3_4, POINT_3_4));
 
     List<Object[]> rows = shell.executeStatement(String.format(
-        "SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM %s ORDER BY id", table));
+        "SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM %s ORDER BY id", table));
 
     Assert.assertEquals(3, rows.size());
     Assert.assertArrayEquals(new Object[] {1, POINT_1_2, POINT_3_4}, rows.get(0));
@@ -94,7 +94,7 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     Assert.assertEquals(2, rows.get(0)[0]);
 
     rows = shell.executeStatement(String.format(
-        "SELECT ST_AsText(ST_GeomFromWKB(CAST(geom AS BINARY))) FROM %s WHERE id = 1", table));
+        "SELECT ST_AsText(ST_GeomFromWKB(ST_AsBinary(geom))) FROM %s WHERE id = 1", table));
     Assert.assertEquals(1, rows.size());
     Assert.assertEquals("POINT (1 2)", rows.get(0)[0]);
   }
@@ -125,8 +125,8 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
         hmsColumnTypes(identifier));
 
     List<Object[]> rows = shell.executeStatement(String.format(
-        "SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)), hex(CAST(info.loc AS BINARY)), " +
-            "hex(CAST(path[1] AS BINARY)) FROM %s", identifier));
+        "SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)), hex(ST_AsBinary(info.loc)), " +
+            "hex(ST_AsBinary(path[1])) FROM %s", identifier));
     Assert.assertEquals(1, rows.size());
     Assert.assertArrayEquals(new Object[] {1, POINT_1_2, POINT_3_4, POINT_1_2, POINT_3_4}, rows.get(0));
 
@@ -134,9 +134,11 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     Assert.assertEquals("geometry('EPSG:4326')", hmsColumnTypes(identifier).get(5));
 
     shell.executeStatement(String.format(
-        "INSERT INTO %s SELECT 2, CAST(unhex('%s') AS GEOMETRY), CAST(unhex('%s') AS GEOMETRY('EPSG:3857')), " +
-            "named_struct('loc', CAST(unhex('%s') AS GEOMETRY)), array(CAST(unhex('%s') AS GEOMETRY)), " +
-            "CAST(unhex('%s') AS GEOMETRY('EPSG:4326'))",
+        "INSERT INTO %s SELECT 2, ST_GeomFromWKB(unhex('%s'), 'OGC:CRS84'), " +
+            "ST_GeomFromWKB(unhex('%s'), 'EPSG:3857'), " +
+            "named_struct('loc', ST_GeomFromWKB(unhex('%s'), 'OGC:CRS84')), " +
+            "array(ST_GeomFromWKB(unhex('%s'), 'OGC:CRS84')), " +
+            "ST_GeomFromWKB(unhex('%s'), 'EPSG:4326')",
         identifier, POINT_3_4, POINT_1_2, POINT_3_4, POINT_1_2, POINT_1_2));
 
     Record written;
@@ -180,19 +182,22 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     Assert.assertEquals("geometry", rows.get(1)[1]);
 
     shell.executeStatement(String.format(
-        "INSERT INTO %s VALUES (2, unhex('%s')), (3, CAST(unhex('%s') AS GEOMETRY))",
-        identifier, POINT_3_4, POINT_1_2));
+        "INSERT INTO %s VALUES (2, ST_GeomFromWKB(unhex('%s'), 'OGC:CRS84')), (3, NULL)",
+        identifier, POINT_3_4));
     rows = shell.executeStatement(String.format(
-        "SELECT id, hex(CAST(geom AS BINARY)) FROM %s ORDER BY id", identifier));
+        "SELECT id, hex(ST_AsBinary(geom)) FROM %s ORDER BY id", identifier));
     Assert.assertEquals(3, rows.size());
     Assert.assertArrayEquals(new Object[] {1, POINT_1_2}, rows.get(0));
     Assert.assertArrayEquals(new Object[] {2, POINT_3_4}, rows.get(1));
-    Assert.assertArrayEquals(new Object[] {3, POINT_1_2}, rows.get(2));
+    Assert.assertArrayEquals(new Object[] {3, null}, rows.get(2));
 
     rows = shell.executeStatement(String.format(
-        "SELECT id FROM %s WHERE geom = CAST(unhex('%s') AS GEOMETRY) ORDER BY id", identifier, POINT_1_2));
+        "SELECT id FROM %s WHERE geom = ST_GeomFromWKB(unhex('%s'), 'OGC:CRS84')", identifier, POINT_1_2));
+    Assert.assertEquals(1, rows.size());
     Assert.assertArrayEquals(new Object[] {1}, rows.get(0));
-    Assert.assertArrayEquals(new Object[] {3}, rows.get(1));
+
+    Assert.assertThrows(IllegalArgumentException.class, () -> shell.executeStatement(String.format(
+        "INSERT INTO %s VALUES (4, unhex('%s'))", identifier, POINT_1_2)));
 
     Assert.assertThrows(IllegalArgumentException.class, () -> shell.executeStatement(String.format(
         "SELECT id FROM %s WHERE geom = unhex('%s')", identifier, POINT_1_2)));
@@ -227,10 +232,11 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     Assert.assertEquals("geometry('EPSG:3857')", rows.get(2)[1]);
 
     shell.executeStatement(String.format(
-        "INSERT INTO %s VALUES (1, unhex('%s'), unhex('%s'))", table, POINT_1_2, POINT_3_4));
+        "INSERT INTO %s VALUES (1, ST_GeomFromWKB(unhex('%s'), 'OGC:CRS84'), ST_GeomFromWKB(unhex('%s'), 'EPSG:3857'))",
+        table, POINT_1_2, POINT_3_4));
 
     rows = shell.executeStatement(String.format(
-        "SELECT id, hex(CAST(geom AS BINARY)), hex(CAST(geom_3857 AS BINARY)) FROM %s", table));
+        "SELECT id, hex(ST_AsBinary(geom)), hex(ST_AsBinary(geom_3857)) FROM %s", table));
     Assert.assertEquals(1, rows.size());
     Assert.assertArrayEquals(new Object[] {1, POINT_1_2, POINT_3_4}, rows.get(0));
   }
@@ -243,7 +249,8 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     shell.executeStatement(String.format(
         "CREATE EXTERNAL TABLE %s (id INT, geom GEOMETRY('EPSG:4326')) STORED BY ICEBERG " +
             "TBLPROPERTIES ('format-version'='3')", source));
-    shell.executeStatement(String.format("INSERT INTO %s VALUES (1, unhex('%s'))", source, POINT_1_2));
+    shell.executeStatement(String.format(
+        "INSERT INTO %s VALUES (1, ST_GeomFromWKB(unhex('%s'), 'EPSG:4326'))", source, POINT_1_2));
 
     shell.executeStatement(String.format(
         "CREATE EXTERNAL TABLE %s STORED BY ICEBERG TBLPROPERTIES ('format-version'='3') AS SELECT * FROM %s",
@@ -253,24 +260,30 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     Assert.assertEquals(Types.GeometryType.of("EPSG:4326"), icebergTable.schema().findType("geom"));
 
     List<Object[]> rows = shell.executeStatement(String.format(
-        "SELECT id, hex(CAST(geom AS BINARY)) FROM %s", target));
+        "SELECT id, hex(ST_AsBinary(geom)) FROM %s", target));
     Assert.assertEquals(1, rows.size());
     Assert.assertArrayEquals(new Object[] {1, POINT_1_2}, rows.get(0));
   }
 
   @Test
-  public void testGeometryTypeRejectsString() {
+  public void testGeometryTypeRejectsStringAndBinary() {
     TableIdentifier table = TableIdentifier.of("default", "geometry_type_string");
 
     shell.executeStatement(String.format(
-        "CREATE EXTERNAL TABLE %s (id INT, geom GEOMETRY) STORED BY ICEBERG " +
+        "CREATE EXTERNAL TABLE %s (id INT, geom GEOMETRY('EPSG:3857')) STORED BY ICEBERG " +
             "TBLPROPERTIES ('format-version'='3')", table));
 
-    for (String value : new String[] {"'POINT (1 2)'", "CAST('POINT (1 2)' AS GEOMETRY)"}) {
+    for (String value : new String[] {"'POINT (1 2)'", "CAST('POINT (1 2)' AS GEOMETRY('EPSG:3857'))",
+        "unhex('" + POINT_1_2 + "')", "CAST(unhex('" + POINT_1_2 + "') AS GEOMETRY('EPSG:3857'))"}) {
       IllegalArgumentException exception = Assert.assertThrows(IllegalArgumentException.class, () ->
           shell.executeStatement(String.format("INSERT INTO %s SELECT 1, %s", table, value)));
-      Assert.assertTrue(exception.getMessage(), exception.getMessage().contains("Only binary data in the WKB format"));
+      Assert.assertTrue(exception.getMessage(),
+          exception.getMessage().contains("use ST_GeomFromWKB(<wkb>, 'EPSG:3857')"));
     }
+
+    IllegalArgumentException exception = Assert.assertThrows(IllegalArgumentException.class, () ->
+        shell.executeStatement(String.format("SELECT CAST(geom AS BINARY) FROM %s", table)));
+    Assert.assertTrue(exception.getMessage(), exception.getMessage().contains("use ST_AsBinary(<geometry>)"));
   }
 
   @Test
@@ -317,12 +330,13 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     shell.executeStatement(String.format(
         "CREATE EXTERNAL TABLE %s (id INT, geom GEOMETRY('EPSG:3857')) STORED BY ICEBERG STORED AS AVRO " +
             "TBLPROPERTIES ('format-version'='3')", table));
-    shell.executeStatement(String.format("INSERT INTO %s VALUES (1, unhex('%s')), (2, NULL)", table, POINT_1_2));
+    shell.executeStatement(String.format(
+        "INSERT INTO %s VALUES (1, ST_GeomFromWKB(unhex('%s'), 'EPSG:3857')), (2, NULL)", table, POINT_1_2));
 
     Table icebergTable = testTables.loadTable(table);
     Assert.assertEquals(Types.GeometryType.of("EPSG:3857"), icebergTable.schema().findType("geom"));
     List<Object[]> rows = shell.executeStatement(String.format(
-        "SELECT id, hex(CAST(geom AS BINARY)) FROM %s ORDER BY id", table));
+        "SELECT id, hex(ST_AsBinary(geom)) FROM %s ORDER BY id", table));
     Assert.assertEquals(2, rows.size());
     Assert.assertArrayEquals(new Object[] {1, POINT_1_2}, rows.get(0));
     Assert.assertArrayEquals(new Object[] {2, null}, rows.get(1));
@@ -340,14 +354,15 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     String ewkbWithSrid = "0101000020E6100000000000000000F03F0000000000000040";
     for (String wkb : new String[] {truncated, ewkbWithSrid}) {
       IllegalArgumentException exception = Assert.assertThrows(IllegalArgumentException.class, () ->
-          shell.executeStatement(String.format("INSERT INTO %s SELECT 1, unhex('%s')", table, wkb)));
+          shell.executeStatement(String.format(
+              "INSERT INTO %s SELECT 1, ST_GeomFromWKB(unhex('%s'), 'OGC:CRS84')", table, wkb)));
       Assert.assertTrue(exception.getMessage(), exception.getMessage().contains("Invalid WKB"));
     }
 
     shell.executeStatement(String.format(
-        "INSERT INTO %s SELECT 1, ST_AsBinary(ST_GeomFromText('POINT (1 2)'))", table));
+        "INSERT INTO %s SELECT 1, ST_GeomFromWKB(ST_AsBinary(ST_GeomFromText('POINT (1 2)')), 'OGC:CRS84')", table));
     List<Object[]> rows = shell.executeStatement(String.format(
-        "SELECT id, hex(CAST(geom AS BINARY)) FROM %s", table));
+        "SELECT id, hex(ST_AsBinary(geom)) FROM %s", table));
     Assert.assertEquals(1, rows.size());
     Assert.assertArrayEquals(new Object[] {1, "00000000013FF00000000000004000000000000000"}, rows.get(0));
   }
@@ -363,7 +378,8 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     shell.executeStatement(String.format(
         "CREATE EXTERNAL TABLE %s (id INT, geom GEOMETRY('EPSG:3857')) STORED BY ICEBERG " +
             "TBLPROPERTIES ('format-version'='3')", target));
-    shell.executeStatement(String.format("INSERT INTO %s VALUES (1, unhex('%s'))", source, POINT_1_2));
+    shell.executeStatement(String.format(
+        "INSERT INTO %s VALUES (1, ST_GeomFromWKB(unhex('%s'), 'EPSG:4326'))", source, POINT_1_2));
 
     for (String select : new String[] {"geom", "CAST(geom AS GEOMETRY('EPSG:3857'))"}) {
       IllegalArgumentException exception = Assert.assertThrows(IllegalArgumentException.class, () ->
@@ -372,14 +388,14 @@ public class TestHiveIcebergGeometryType extends HiveIcebergStorageHandlerWithEn
     }
 
     shell.executeStatement(String.format(
-        "INSERT INTO %s SELECT id, CAST(CAST(geom AS BINARY) AS GEOMETRY('EPSG:3857')) FROM %s", target, source));
+        "INSERT INTO %s SELECT id, ST_GeomFromWKB(ST_AsBinary(geom), 'EPSG:3857') FROM %s", target, source));
     List<Object[]> rows = shell.executeStatement(String.format(
-        "SELECT id, hex(CAST(geom AS BINARY)) FROM %s", target));
+        "SELECT id, hex(ST_AsBinary(geom)) FROM %s", target));
     Assert.assertEquals(1, rows.size());
     Assert.assertArrayEquals(new Object[] {1, POINT_1_2}, rows.get(0));
 
     rows = shell.executeStatement(String.format(
-        "SELECT hex(CAST(CAST(CAST(unhex('%s') AS GEOMETRY('EPSG:3857')) AS GEOMETRY('epsg:3857')) AS BINARY))",
+        "SELECT hex(ST_AsBinary(CAST(ST_GeomFromWKB(unhex('%s'), 'EPSG:3857') AS GEOMETRY('epsg:3857'))))",
         POINT_1_2));
     Assert.assertArrayEquals(new Object[] {POINT_1_2}, rows.get(0));
   }

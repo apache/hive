@@ -25,6 +25,7 @@ import org.apache.hadoop.hive.ql.exec.UDFArgumentLengthException;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector;
+import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.BinaryObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.HiveCharObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.HiveVarcharObjectInspector;
@@ -54,6 +55,10 @@ public class GenericUDFToBinary extends GenericUDF {
           "The function BINARY takes only primitive types");
     }
 
+    if (argumentOI.getPrimitiveCategory() == PrimitiveCategory.GEOMETRY) {
+      throw new UDFArgumentException("Cannot convert " + argumentOI.getTypeName() + " to binary: use "
+          + "ST_AsBinary(<geometry>) to get the well-known binary (WKB) of a geometry");
+    }
     if (!((argumentOI instanceof BinaryObjectInspector)
         || (argumentOI instanceof HiveCharObjectInspector)
         || (argumentOI instanceof HiveVarcharObjectInspector)
