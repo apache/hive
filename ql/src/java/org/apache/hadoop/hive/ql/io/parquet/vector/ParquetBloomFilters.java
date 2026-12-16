@@ -30,6 +30,7 @@ import java.util.TreeMap;
 import javax.annotation.Nullable;
 
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.hive.common.JavaUtils;
 import org.apache.hadoop.hive.common.io.CacheTag;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBufferOrBuffers;
 import org.apache.hadoop.hive.conf.HiveConf;
@@ -114,6 +115,11 @@ public final class ParquetBloomFilters {
         }
       });
     } catch (Exception e) {
+      if (JavaUtils.isInterrupt(e)) {
+        // the fragment is being killed; the flag is set again for a wrapper that consumed the interrupt
+        Thread.currentThread().interrupt();
+        throw e;
+      }
       if (cacheOnly) {
         // a miss is the answer the caller asked for, as it is of every other read this mode makes
         throw e;
