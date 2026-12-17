@@ -988,6 +988,56 @@ class DirectSqlUpdatePart extends DirectSqlBase {
 
   private Map<Long, Long> updateCDInBatch(List<Long> cdIds, List<Long> sdIds, Map<Long, Long> sdIdToCdId,
                                           Map<Long, List<FieldSchema>> sdIdToNewColumns) throws MetaException {
+    Map<Long, List<Pair<Integer, FieldSchema>>> cdIdToColIdxPair = getColumnsByCdId(cdIds);
+    List<Long> newCdIds = new ArrayList<>();
+    Map<Long, List<FieldSchema>> newCdIdToCols = new HashMap<>();
+    Map<Long, Long> oldCdIdToNewCdId = new HashMap<>();
+    Map<Long, Long> sdIdToNewCdId = new HashMap<>();
+    // oldCdId -> [(oldIdx, newIdx)], used to update KEY_CONSTRAINTS
+    Map<Long, List<Pair<Integer, Integer>>> oldCdIdToColIdxPairs = new HashMap<>();
+    // Partitions share a new CD only if they had the same old CD and were given the same columns.
+    Map<Pair<Long, List<FieldSchema>>, Long> oldCdIdAndNewColsToNewCdId = new HashMap<>();
+    Map<Long, List<FieldSchema>> oldCdIdToOldCols = new HashMap<>();
+    for (Long sdId : sdIds) {
+      Long cdId = sdIdToCdId.get(sdId);
+      List<FieldSchema> oldCols =
+          oldCdIdToOldCols.computeIfAbsent(cdId, id -> toOrderedColumns(cdIdToColIdxPair.get(id)));
+
+      List<FieldSchema> newCols = sdIdToNewColumns.get(sdId);
+      // Use the new column descriptor only if the old column descriptor differs from the new one.
+      if (newCols == null || oldCols.equals(newCols)) {
+        continue;
+      }
+      Pair<Long, List<FieldSchema>> key = Pair.of(cdId, newCols);
+      Long newCdId = oldCdIdAndNewColsToNewCdId.get(key);
+      if (newCdId == null) {
+        newCdId = getModelIdentity(pm, MColumnDescriptor.class);
+        newCdIds.add(newCdId);
+        newCdIdToCols.put(newCdId, newCols);
+        oldCdIdAndNewColsToNewCdId.put(key, newCdId);
+        // Constraints on the old CD follow the first new CD made from it, as in the JDO path,
+        // where the first partition altered away from a CD takes its constraints along.
+        if (oldCdIdToNewCdId.putIfAbsent(cdId, newCdId) == null) {
+          List<Pair<Integer, Integer>> idxPairs = getColumnIndexPairs(oldCols, newCols);
+          if (!idxPairs.isEmpty()) {
+            oldCdIdToColIdxPairs.put(cdId, idxPairs);
+          }
+        }
+      }
+      sdIdToNewCdId.put(sdId, newCdId);
+    }
+
+    insertCDInBatch(newCdIds, newCdIdToCols);
+    // TODO: followed the jdo implement now, but it should be an error in such case:
+    //       partitions use the default table cd, when changing partition cd with
+    //       constraint key mapping, the constraints will be update unexpected.
+    updateKeyConstraintsInBatch(oldCdIdToNewCdId, oldCdIdToColIdxPairs);
+
+    return sdIdToNewCdId;
+  }
+
+  /** Reads the columns of the given CDs from COLUMNS_V2, as (INTEGER_IDX, column) pairs per CD_ID. */
+  private Map<Long, List<Pair<Integer, FieldSchema>>> getColumnsByCdId(List<Long> cdIds) throws MetaException {
     Map<Long, List<Pair<Integer, FieldSchema>>> cdIdToColIdxPair = new HashMap<>();
     Batchable.runBatched(maxBatchSize, cdIds, new Batchable<Long, Void>() {
       @Override
@@ -1010,48 +1060,28 @@ class DirectSqlUpdatePart extends DirectSqlBase {
         return null;
       }
     });
-    List<Long> newCdIds = new ArrayList<>();
-    Map<Long, List<FieldSchema>> newCdIdToCols = new HashMap<>();
-    Map<Long, Long> oldCdIdToNewCdId = new HashMap<>();
-    Map<Long, Long> sdIdToNewCdId = new HashMap<>();
-    // oldCdId -> [(oldIdx, newIdx)], used to update KEY_CONSTRAINTS
-    Map<Long, List<Pair<Integer, Integer>>> oldCdIdToColIdxPairs = new HashMap<>();
-    for (Long sdId : sdIds) {
-      Long cdId = sdIdToCdId.get(sdId);
-      if (oldCdIdToNewCdId.containsKey(cdId)) {
-        sdIdToNewCdId.put(sdId, oldCdIdToNewCdId.get(cdId));
-        continue;
-      }
-      List<Pair<Integer, FieldSchema>> cols = cdIdToColIdxPair.get(cdId);
-      // Placeholder to avoid IndexOutOfBoundsException.
-      List<FieldSchema> oldCols = new ArrayList<>(Collections.nCopies(cols.size(), null));
-      cols.forEach(pair -> oldCols.set(pair.getLeft(), pair.getRight()));
+    return cdIdToColIdxPair;
+  }
 
-      List<FieldSchema> newCols = sdIdToNewColumns.get(sdId);
-      // Use the new column descriptor only if the old column descriptor differs from the new one.
-      if (!oldCols.equals(newCols) && newCols != null) {
-        Long newCdId = getModelIdentity(pm, MColumnDescriptor.class);
-        newCdIds.add(newCdId);
-        newCdIdToCols.put(newCdId, newCols);
-        oldCdIdToNewCdId.put(cdId, newCdId);
-        sdIdToNewCdId.put(sdId, newCdId);
-        for (int i = 0; i < oldCols.size(); i++) {
-          FieldSchema oldCol = oldCols.get(i);
-          int newIdx = newCols.indexOf(oldCol);
-          if (newIdx != -1) {
-            oldCdIdToColIdxPairs.computeIfAbsent(cdId, k -> new ArrayList<>()).add(Pair.of(i, newIdx));
-          }
-        }
+  /** Orders (INTEGER_IDX, column) pairs into a column list. */
+  private static List<FieldSchema> toOrderedColumns(List<Pair<Integer, FieldSchema>> cols) {
+    // Placeholder to avoid IndexOutOfBoundsException.
+    List<FieldSchema> orderedCols = new ArrayList<>(Collections.nCopies(cols.size(), null));
+    cols.forEach(pair -> orderedCols.set(pair.getLeft(), pair.getRight()));
+    return orderedCols;
+  }
+
+  /** (old index, new index) of every old column that is also among the new columns. */
+  private static List<Pair<Integer, Integer>> getColumnIndexPairs(List<FieldSchema> oldCols,
+      List<FieldSchema> newCols) {
+    List<Pair<Integer, Integer>> idxPairs = new ArrayList<>();
+    for (int i = 0; i < oldCols.size(); i++) {
+      int newIdx = newCols.indexOf(oldCols.get(i));
+      if (newIdx != -1) {
+        idxPairs.add(Pair.of(i, newIdx));
       }
     }
-
-    insertCDInBatch(newCdIds, newCdIdToCols);
-    // TODO: followed the jdo implement now, but it should be an error in such case:
-    //       partitions use the default table cd, when changing partition cd with
-    //       constraint key mapping, the constraints will be update unexpected.
-    updateKeyConstraintsInBatch(oldCdIdToNewCdId, oldCdIdToColIdxPairs);
-
-    return sdIdToNewCdId;
+    return idxPairs;
   }
 
   private void insertCDInBatch(List<Long> ids, Map<Long, List<FieldSchema>> idToCols)
