@@ -495,7 +495,6 @@ public class TestSharedWorkOptimizer {
     Operator<?> rsB1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
     Operator<?> rsB2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
 
-    // same as case 3 with a left semi join and an inner join: both are non-outer, but the join types differ
     setupJoinOperatorsAndTest(ts1, rsA2, rsA1, ts2, rsB1, rsB2, 0, 1,
             JoinType.LEFTSEMI.ordinal(), JoinType.INNER.ordinal(), false);
   }
@@ -515,7 +514,6 @@ public class TestSharedWorkOptimizer {
     Operator<?> rsB1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
     Operator<?> rsB2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
 
-    // same as case 3 with an anti join and an inner join
     setupJoinOperatorsAndTest(ts1, rsA2, rsA1, ts2, rsB1, rsB2, 0, 1,
             JoinType.ANTI.ordinal(), JoinType.INNER.ordinal(), false);
   }
