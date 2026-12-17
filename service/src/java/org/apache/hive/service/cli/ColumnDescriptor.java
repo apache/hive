@@ -21,7 +21,6 @@ package org.apache.hive.service.cli;
 
 import org.apache.hadoop.hive.serde2.thrift.Type;
 import org.apache.hive.service.rpc.thrift.TColumnDesc;
-import org.apache.hive.service.rpc.thrift.TProtocolVersion;
 
 
 /**
@@ -78,12 +77,6 @@ public class ColumnDescriptor {
     tColumnDesc.setComment(comment);
     tColumnDesc.setTypeDesc(type.toTTypeDesc());
     tColumnDesc.setPosition(position);
-    return tColumnDesc;
-  }
-
-  public TColumnDesc toTColumnDesc(TProtocolVersion protocolVersion) {
-    TColumnDesc tColumnDesc = toTColumnDesc();
-    tColumnDesc.setTypeDesc(type.toTTypeDesc(protocolVersion));
     return tColumnDesc;
   }
 

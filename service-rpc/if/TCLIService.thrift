@@ -70,11 +70,8 @@ enum TProtocolVersion {
   // V11 adds timestamp with local time zone type
   HIVE_CLI_SERVICE_PROTOCOL_V11
 
-  // V12 adds variant type
+  // V12 adds variant and geometry types
   HIVE_CLI_SERVICE_PROTOCOL_V12
-
-  // V13 adds geometry type
-  HIVE_CLI_SERVICE_PROTOCOL_V13
 }
 
 enum TTypeId {
