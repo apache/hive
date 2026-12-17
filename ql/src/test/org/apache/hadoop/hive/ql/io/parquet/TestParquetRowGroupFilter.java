@@ -32,6 +32,7 @@ import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.RawLocalFileSystem;
+import org.apache.hadoop.hive.common.type.HiveChar;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.ql.exec.SerializationUtilities;
 import org.apache.hadoop.hive.ql.exec.Utilities;
@@ -66,6 +67,7 @@ import org.apache.parquet.hadoop.ParquetInputFormat;
 import org.apache.parquet.hadoop.metadata.BlockMetaData;
 import org.apache.parquet.hadoop.metadata.ParquetMetadata;
 import org.apache.parquet.hadoop.util.HadoopInputFile;
+import org.apache.parquet.io.api.Binary;
 import org.apache.parquet.io.api.RecordConsumer;
 import org.apache.parquet.schema.MessageType;
 import org.apache.parquet.schema.MessageTypeParser;
@@ -314,6 +316,58 @@ public class TestParquetRowGroupFilter extends AbstractTestParquetDirect {
 
     Assert.assertEquals("range predicate must be answered by statistics alone",
         1, filteredBlocksVectorized(inspector).size());
+  }
+
+  /**
+   * Hive writes CHAR values without their trailing spaces, while a CHAR literal reaches the reader padded to
+   * the column length. The bloom filter matches exact bytes, so a padded literal would drop the row group
+   * holding the value. The stored values bracket the literals, so statistics keep the row group and only the
+   * bloom filter decides.
+   */
+  @Test
+  public void testBloomFilterMatchesPaddedCharLiteral() throws Exception {
+    columnNames = "charCol";
+    columnTypes = "char(10)";
+    StructObjectInspector inspector = getObjectInspector(columnNames, columnTypes);
+    MessageType fileSchema = MessageTypeParser.parseMessageType(
+        "message hive_schema {\n"
+            + "  optional binary charCol (UTF8);\n"
+            + "}\n"
+    );
+
+    conf.set(ColumnProjectionUtils.READ_COLUMN_NAMES_CONF_STR, columnNames);
+    conf.set("columns", columnNames);
+    conf.set("columns.types", columnTypes);
+
+    bloomTestPath = writeDirect("BloomFilterPaddedCharLiteral", fileSchema,
+        consumer -> {
+          for (String value : new String[] {"aaa", "abc", "zzz"}) {
+            consumer.startMessage();
+            consumer.startField("charCol", 0);
+            consumer.addBinary(Binary.fromString(value));
+            consumer.endField("charCol", 0);
+            consumer.endMessage();
+          }
+        },
+        builder -> builder.withBloomFilterEnabled("charCol", true));
+
+    Assert.assertEquals("row group holding the value of a padded CHAR literal must be read",
+        1, filteredBlocksForCharEquals(inspector, "abc").size());
+    Assert.assertEquals("row group must be dropped by the bloom filter on a CHAR column",
+        0, filteredBlocksForCharEquals(inspector, "abd").size());
+  }
+
+  private List<BlockMetaData> filteredBlocksForCharEquals(StructObjectInspector inspector, String value)
+      throws Exception {
+    TypeInfo charType = TypeInfoFactory.getCharTypeInfo(10);
+    List<ExprNodeDesc> children = Lists.newArrayList(
+        new ExprNodeColumnDesc(charType, "charCol", "T", false),
+        new ExprNodeConstantDesc(charType, new HiveChar(value, 10)));
+    ExprNodeGenericFuncDesc predicate =
+        new ExprNodeGenericFuncDesc(inspector, new GenericUDFOPEqual(), children);
+    conf.set(TableScanDesc.FILTER_EXPR_CONF_STR, SerializationUtilities.serializeExpression(predicate));
+
+    return filteredBlocksVectorized(inspector);
   }
 
   /**
