@@ -19,9 +19,11 @@
 package org.apache.hadoop.hive.metastore;
 
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.hive.common.StatsSetupConst;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
 import org.apache.hadoop.hive.metastore.api.Database;
+import org.apache.hadoop.hive.metastore.api.EnvironmentContext;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
 import org.apache.hadoop.hive.metastore.api.InvalidObjectException;
@@ -44,9 +46,11 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
+import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -162,6 +166,189 @@ public class TestHMSColumnDescriptorReuse {
     objectStore.addPartition(newPart(tbl2, "England"));
 
     assertEquals(2, countColumnDescriptors());
+  }
+
+  @Test
+  public void testCascadeSharesTableColumnDescriptorViaDirectSql() throws Exception {
+    checkCascadeSharesTableColumnDescriptor(true);
+  }
+
+  @Test
+  public void testCascadeSharesTableColumnDescriptorViaJdo() throws Exception {
+    checkCascadeSharesTableColumnDescriptor(false);
+  }
+
+  /**
+   * Mimics ALTER TABLE ... CASCADE as HiveAlterHandler runs it: alter the table, then alter the
+   * partitions in more than one alterPartitions call (one per batch). Every partition should end
+   * up on the table's CD, not on one new CD per batch.
+   */
+  private void checkCascadeSharesTableColumnDescriptor(boolean tryDirectSql) throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.TRY_DIRECT_SQL, tryDirectSql);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+
+    Table tbl1 = newTable(Arrays.asList(id, fname), Collections.singletonList(country));
+    objectStore.createTable(tbl1);
+    for (String value : Arrays.asList("US", "Greece", "Italy", "Germany")) {
+      objectStore.addPartition(newPart(tbl1, value));
+    }
+    assertEquals(1, countColumnDescriptors());
+
+    FieldSchema lname = new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl2 = newTable(Arrays.asList(id, fname, lname), Collections.singletonList(country));
+    objectStore.alterTable(DEFAULT_CATALOG_NAME, tbl1.getDbName(), tbl1.getTableName(), tbl2, null);
+    alterPartitions(tbl2, "US", "Greece");
+    alterPartitions(tbl2, "Italy", "Germany");
+
+    assertEquals(1, countColumnDescriptors());
+    assertAllPartitionsUseTableColumnDescriptor(4);
+    assertPartitionColumns(tbl2.getSd().getCols(), "US", "Greece", "Italy", "Germany");
+  }
+
+  @Test
+  public void testCascadeHealsFragmentedColumnDescriptors() throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+
+    // Partitions added with a schema that differs from the table's each get a CD of their own:
+    // this is the shape of tables whose partitions were cascaded before HIVE-29042 or replicated.
+    Table tbl1 = newTable(Arrays.asList(id, fname), Collections.singletonList(country));
+    objectStore.createTable(tbl1);
+    FieldSchema lname = new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl2 = newTable(Arrays.asList(id, fname, lname), Collections.singletonList(country));
+    objectStore.alterTable(DEFAULT_CATALOG_NAME, tbl1.getDbName(), tbl1.getTableName(), tbl2, null);
+    for (String value : Arrays.asList("US", "Greece", "Italy")) {
+      objectStore.addPartition(newPart(tbl1, value));
+    }
+    assertEquals(4, countColumnDescriptors());
+
+    FieldSchema address = new FieldSchema("address", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl3 = newTable(Arrays.asList(id, fname, lname, address), Collections.singletonList(country));
+    objectStore.alterTable(DEFAULT_CATALOG_NAME, tbl1.getDbName(), tbl1.getTableName(), tbl3, null);
+    alterPartitions(tbl3, "US", "Greece", "Italy");
+
+    // The old per-partition CDs are dropped once nothing references them.
+    assertEquals(1, countColumnDescriptors());
+    assertAllPartitionsUseTableColumnDescriptor(3);
+    assertPartitionColumns(tbl3.getSd().getCols(), "US", "Greece", "Italy");
+  }
+
+  @Test
+  public void testAlterPartitionToOtherSchemaKeepsOwnColumnDescriptor() throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+
+    Table tbl1 = newTable(Arrays.asList(id, fname), Collections.singletonList(country));
+    objectStore.createTable(tbl1);
+    objectStore.addPartition(newPart(tbl1, "US"));
+    objectStore.addPartition(newPart(tbl1, "Greece"));
+
+    // Partition-level schema evolution: the partition must not be pointed at the table's CD.
+    FieldSchema lname = new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "");
+    Table partSchema = newTable(Arrays.asList(id, fname, lname), Collections.singletonList(country));
+    alterPartitions(partSchema, "US");
+
+    assertEquals(2, countColumnDescriptors());
+    assertPartitionColumns(tbl1.getSd().getCols(), "Greece");
+    assertPartitionColumns(partSchema.getSd().getCols(), "US");
+  }
+
+  /**
+   * ALTER TABLE ... CASCADE as HiveServer2 sends it: one alter_table call with the CASCADE flag,
+   * which HiveAlterHandler turns into alterTable plus one alterPartitions call per batch, all in
+   * one transaction.
+   */
+  @Test
+  public void testCascadeThroughMetastoreApiSharesTableColumnDescriptor() throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.TRY_DIRECT_SQL, true);
+    MetastoreConf.setLongVar(conf, MetastoreConf.ConfVars.BATCH_RETRIEVE_MAX, 2);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+
+    Table tbl1 = newTable(Arrays.asList(id, fname), Collections.singletonList(country));
+    tbl1.getSd().setLocation(Files.createTempDirectory("person").toUri().toString());
+    try (HiveMetaStoreClient client = new HiveMetaStoreClient(conf)) {
+      client.createTable(tbl1);
+      for (String value : Arrays.asList("US", "Greece", "Italy", "Germany")) {
+        client.add_partition(newPart(tbl1, value));
+      }
+
+      FieldSchema lname = new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "");
+      Table tbl2 = tbl1.deepCopy();
+      tbl2.getSd().setCols(Arrays.asList(id, fname, lname));
+      EnvironmentContext cascade = new EnvironmentContext();
+      cascade.putToProperties(StatsSetupConst.CASCADE, StatsSetupConst.TRUE);
+      client.alter_table_with_environmentContext(tbl1.getDbName(), tbl1.getTableName(), tbl2, cascade);
+    }
+
+    // Without reusing the table's CD this was 3: the table's, plus one new CD per batch of 2.
+    assertEquals(1, countColumnDescriptors());
+    assertAllPartitionsUseTableColumnDescriptor(4);
+  }
+
+  private void alterPartitions(Table tbl, String... values) throws Exception {
+    List<List<String>> partVals = new ArrayList<>();
+    List<Partition> parts = new ArrayList<>();
+    for (String value : values) {
+      partVals.add(Collections.singletonList(value));
+      parts.add(newPart(tbl, value));
+    }
+    Deadline.registerIfNot(30 * 1000);
+    Deadline.startTimer("alterPartitions");
+    try {
+      objectStore.alterPartitions(DEFAULT_CATALOG_NAME, tbl.getDbName(), tbl.getTableName(), partVals, parts,
+          -1, null);
+    } finally {
+      Deadline.stopTimer();
+    }
+  }
+
+  private void assertPartitionColumns(List<FieldSchema> expected, String... values) throws Exception {
+    GetPartitionsByNamesRequest request = new GetPartitionsByNamesRequest("default", "person");
+    List<String> names = new ArrayList<>();
+    for (String value : values) {
+      names.add("country=" + value);
+    }
+    request.setNames(names);
+    Deadline.registerIfNot(30 * 1000);
+    Deadline.startTimer("assertPartitionColumns");
+    try {
+      List<Partition> partitions = objectStore.getPartitionsByNames("hive", "default", "person",
+          GetPartitionsArgs.from(request));
+      assertEquals(values.length, partitions.size());
+      for (Partition p : partitions) {
+        assertEquals(p.getValues().toString(), expected, p.getSd().getCols());
+      }
+    } finally {
+      Deadline.stopTimer();
+    }
+  }
+
+  private void assertAllPartitionsUseTableColumnDescriptor(int expectedPartitions) throws Exception {
+    try (Connection c = TestTxnDbUtil.getConnection(conf);
+        PreparedStatement ps = c.prepareStatement(
+            "SELECT ps.\"CD_ID\", ts.\"CD_ID\" FROM \"PARTITIONS\" p "
+                + "JOIN \"SDS\" ps ON p.\"SD_ID\" = ps.\"SD_ID\" "
+                + "JOIN \"TBLS\" t ON p.\"TBL_ID\" = t.\"TBL_ID\" "
+                + "JOIN \"SDS\" ts ON t.\"SD_ID\" = ts.\"SD_ID\" "
+                + "WHERE t.\"TBL_NAME\" = 'person'");
+        ResultSet rs = ps.executeQuery()) {
+      int partitions = 0;
+      while (rs.next()) {
+        partitions++;
+        assertEquals("partition CD_ID should be the table's", rs.getLong(2), rs.getLong(1));
+      }
+      assertEquals(expectedPartitions, partitions);
+    }
   }
 
   @Test

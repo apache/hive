@@ -48,14 +48,17 @@ import org.apache.hadoop.hive.metastore.messaging.EventMessage;
 import org.apache.hadoop.hive.metastore.model.MColumnDescriptor;
 import org.apache.hadoop.hive.metastore.model.MPartitionColumnStatistics;
 import org.apache.hadoop.hive.metastore.model.MStringList;
+import org.apache.hadoop.hive.metastore.model.MTable;
 import org.apache.hadoop.hive.metastore.tools.SQLGenerator;
 import org.apache.hadoop.hive.metastore.txn.TxnUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.apache.hadoop.conf.Configuration;
 
+import javax.jdo.JDOHelper;
 import javax.jdo.PersistenceManager;
 import javax.jdo.datastore.JDOConnection;
+import javax.jdo.identity.LongIdentity;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -79,6 +82,7 @@ import static org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils
 import static org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils.extractSqlLong;
 import static org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils.getModelIdentity;
 import static org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils.makeParams;
+import static org.apache.hadoop.hive.metastore.metastore.impl.TableStoreImpl.convertToFieldSchemas;
 import static org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils.getPartValsFromName;
 
 /**
@@ -522,8 +526,8 @@ class DirectSqlUpdatePart extends DirectSqlBase {
     }
   }
 
-  public void alterPartitions(Map<List<String>, Long> partValuesToId, Map<Long, Long> partIdToSdId,
-                              List<Partition> newParts) throws MetaException {
+  public void alterPartitions(MTable table, Map<List<String>, Long> partValuesToId,
+                              Map<Long, Long> partIdToSdId, List<Partition> newParts) throws MetaException {
     List<Long> partIds = new ArrayList<>(newParts.size());
     Map<Long, Optional<Map<String, String>>> partParamsOpt = new HashMap<>();
     Map<Long, StorageDescriptor> idToSd = new HashMap<>();
@@ -539,7 +543,35 @@ class DirectSqlUpdatePart extends DirectSqlBase {
     // so only PARTITIONS and PARTITION_PARAMS need to update.
     updatePartitionsInBatch(partValuesToId, newParts);
     updateParamTableInBatch("\"PARTITION_PARAMS\"", "\"PART_ID\"", partIds, partParamsOpt);
-    updateStorageDescriptorInBatch(idToSd);
+    updateStorageDescriptorInBatch(idToSd, table);
+  }
+
+  /** The table's current column descriptor: its CD_ID and its columns. */
+  private record TableColumnDescriptor(long cdId, List<FieldSchema> cols) { }
+
+  /**
+   * Looks up the table's current column descriptor, so that partitions whose columns match the
+   * table's can point at it instead of getting a copy of their own. This mirrors what the JDO path
+   * does in {@code TableStoreImpl#getColumnDescriptor}.
+   * @return the table's column descriptor, or null if the table has none.
+   */
+  private TableColumnDescriptor getTableColumnDescriptor(MTable table) {
+    if (table == null || table.getSd() == null || table.getSd().getCD() == null
+        || table.getSd().getCD().getCols() == null) {
+      return null;
+    }
+    MColumnDescriptor tableCd = table.getSd().getCD();
+    if (JDOHelper.isNew(tableCd)) {
+      // The table's CD was created in this transaction (e.g. by the alter table that precedes
+      // an ALTER TABLE ... CASCADE). Make sure its row is in CDS before SDS rows reference it.
+      pm.flush();
+    }
+    Object storeId = pm.getObjectId(tableCd);
+    if (!(storeId instanceof LongIdentity)) {
+      return null;
+    }
+    return new TableColumnDescriptor((Long) ((LongIdentity) storeId).getKeyAsObject(),
+        convertToFieldSchemas(tableCd.getCols()));
   }
 
   private <T> List<Long> filterIdsByNonNullValue(List<Long> ids, Map<Long, T> map) {
@@ -600,7 +632,7 @@ class DirectSqlUpdatePart extends DirectSqlBase {
         .run(paramTable, idColumn, ids, newParamsOpt);
   }
 
-  private void updateStorageDescriptorInBatch(Map<Long, StorageDescriptor> idToSd)
+  private void updateStorageDescriptorInBatch(Map<Long, StorageDescriptor> idToSd, MTable table)
       throws MetaException {
     Map<Long, Long> sdIdToCdId = new HashMap<>();
     Map<Long, Long> sdIdToSerdeId = new HashMap<>();
@@ -653,7 +685,8 @@ class DirectSqlUpdatePart extends DirectSqlBase {
     updateBucketColsInBatch(idToBucketCols, validSdIds);
     updateSortColsInBatch(idToSortCols, validSdIds);
     updateSkewedInfoInBatch(idToSkewedInfo, validSdIds);
-    Map<Long, Long> sdIdToNewCdId = updateCDInBatch(cdIds.stream().toList(), validSdIds, sdIdToCdId, sdIdToNewColumns);
+    Map<Long, Long> sdIdToNewCdId =
+        updateCDInBatch(cdIds.stream().toList(), validSdIds, sdIdToCdId, sdIdToNewColumns, table);
     updateSerdeInBatch(serdeIds, serdeIdToSerde);
     updateParamTableInBatch("\"SERDE_PARAMS\"", "\"SERDE_ID\"", serdeIds, serdeParamsOpt);
 
@@ -987,7 +1020,8 @@ class DirectSqlUpdatePart extends DirectSqlBase {
   }
 
   private Map<Long, Long> updateCDInBatch(List<Long> cdIds, List<Long> sdIds, Map<Long, Long> sdIdToCdId,
-                                          Map<Long, List<FieldSchema>> sdIdToNewColumns) throws MetaException {
+                                          Map<Long, List<FieldSchema>> sdIdToNewColumns,
+                                          MTable table) throws MetaException {
     Map<Long, List<Pair<Integer, FieldSchema>>> cdIdToColIdxPair = new HashMap<>();
     Batchable.runBatched(maxBatchSize, cdIds, new Batchable<Long, Void>() {
       @Override
@@ -1016,6 +1050,10 @@ class DirectSqlUpdatePart extends DirectSqlBase {
     Map<Long, Long> sdIdToNewCdId = new HashMap<>();
     // oldCdId -> [(oldIdx, newIdx)], used to update KEY_CONSTRAINTS
     Map<Long, List<Pair<Integer, Integer>>> oldCdIdToColIdxPairs = new HashMap<>();
+    // Looked up only once some partition needs a new CD, so alters that keep the columns
+    // (e.g. stats updates) don't pay for loading the table's columns.
+    TableColumnDescriptor tableCd = null;
+    boolean tableCdLoaded = false;
     for (Long sdId : sdIds) {
       Long cdId = sdIdToCdId.get(sdId);
       if (oldCdIdToNewCdId.containsKey(cdId)) {
@@ -1030,9 +1068,20 @@ class DirectSqlUpdatePart extends DirectSqlBase {
       List<FieldSchema> newCols = sdIdToNewColumns.get(sdId);
       // Use the new column descriptor only if the old column descriptor differs from the new one.
       if (!oldCols.equals(newCols) && newCols != null) {
-        Long newCdId = getModelIdentity(pm, MColumnDescriptor.class);
-        newCdIds.add(newCdId);
-        newCdIdToCols.put(newCdId, newCols);
+        if (!tableCdLoaded) {
+          tableCd = getTableColumnDescriptor(table);
+          tableCdLoaded = true;
+        }
+        Long newCdId;
+        if (tableCd != null && newCols.equals(tableCd.cols())) {
+          // The partition now has the table's schema (e.g. ALTER TABLE ... CASCADE): share the
+          // table's CD instead of writing another copy of the same columns.
+          newCdId = tableCd.cdId();
+        } else {
+          newCdId = getModelIdentity(pm, MColumnDescriptor.class);
+          newCdIds.add(newCdId);
+          newCdIdToCols.put(newCdId, newCols);
+        }
         oldCdIdToNewCdId.put(cdId, newCdId);
         sdIdToNewCdId.put(sdId, newCdId);
         for (int i = 0; i < oldCols.size(); i++) {

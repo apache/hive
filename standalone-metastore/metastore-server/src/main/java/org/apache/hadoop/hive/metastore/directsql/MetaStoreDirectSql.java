@@ -724,7 +724,7 @@ public class MetaStoreDirectSql {
       }
     }
 
-    directSqlUpdatePart.alterPartitions(partValuesToId, partIdToSdId, newParts);
+    directSqlUpdatePart.alterPartitions(table, partValuesToId, partIdToSdId, newParts);
     return newParts;
   }
 
