@@ -369,46 +369,59 @@ public class TestMurmurHashExpression {
     }
   }
 
+  @Test
+  public void testMurmurHashOverwritesNullsOfItsOutput() throws HiveException {
+    assertMurmurHashOverwritesNullsOfItsOutput(false);
+  }
+
+  @Test
+  public void testMurmurHashOverwritesNullsOfItsOutputSelectedInUse() throws HiveException {
+    assertMurmurHashOverwritesNullsOfItsOutput(true);
+  }
+
   /**
    * The output is a scratch column that an earlier expression of the batch left with NULLs. A hash is never NULL,
    * so every row it writes must read as not NULL.
    */
-  @Test
-  public void testMurmurHashOverwritesNullsOfItsOutput() throws HiveException {
-    for (boolean selectedInUse : new boolean[] { false, true }) {
-      LongColumnVector output = new LongColumnVector(SIZE);
-      output.noNulls = false;
-      Arrays.fill(output.isNull, true);
+  private void assertMurmurHashOverwritesNullsOfItsOutput(boolean selectedInUse) throws HiveException {
+    LongColumnVector output = new LongColumnVector(SIZE);
+    output.noNulls = false;
+    Arrays.fill(output.isNull, true);
 
-      VectorizedRowBatch vrb = new VectorizedRowBatch(3, SIZE);
-      vrb.cols[0] = ColumnVectorGenUtil.generateColumnVector(
-          TypeInfoFactory.getPrimitiveTypeInfo("int"), false, false, SIZE, rand);
-      vrb.cols[1] = ColumnVectorGenUtil.generateColumnVector(
-          TypeInfoFactory.getPrimitiveTypeInfo("int"), false, false, SIZE, rand);
-      vrb.cols[2] = output;
-      if (selectedInUse) {
-        vrb.selectedInUse = true;
-        vrb.size = SIZE / 2;
-        for (int j = 0; j < vrb.size; j++) {
-          vrb.selected[j] = 2 * j + 1;
-        }
-      }
-
-      new MurmurHashIntColIntCol(0, 1, 2).evaluate(vrb);
-
-      for (int j = 0; j < vrb.size; j++) {
-        int i = selectedInUse ? vrb.selected[j] : j;
-        Assert.assertTrue("row " + i, output.noNulls || !output.isNull[i]);
-      }
+    VectorizedRowBatch vrb = new VectorizedRowBatch(3, SIZE);
+    vrb.cols[0] = ColumnVectorGenUtil.generateColumnVector(
+        TypeInfoFactory.getPrimitiveTypeInfo("int"), false, false, SIZE, rand);
+    vrb.cols[1] = ColumnVectorGenUtil.generateColumnVector(
+        TypeInfoFactory.getPrimitiveTypeInfo("int"), false, false, SIZE, rand);
+    vrb.cols[2] = output;
+    if (selectedInUse) {
+      selectOddRows(vrb);
     }
+
+    new MurmurHashIntColIntCol(0, 1, 2).evaluate(vrb);
+
+    for (int j = 0; j < vrb.size; j++) {
+      int i = selectedInUse ? vrb.selected[j] : j;
+      Assert.assertTrue("row " + i, output.noNulls || !output.isNull[i]);
+    }
+  }
+
+  @Test
+  public void testNestedMurmurHashOverScratchColumnsWithNulls() throws HiveException {
+    assertNestedMurmurHashOverScratchColumnsWithNulls(false);
+  }
+
+  @Test
+  public void testNestedMurmurHashOverScratchColumnsWithNullsSelectedInUse() throws HiveException {
+    assertNestedMurmurHashOverScratchColumnsWithNulls(true);
   }
 
   /**
    * The key of a multi-column semijoin, hash(hash(a, b), c), with both scratch columns left with NULLs by earlier
-   * expressions of the batch: the result equals the one over clean scratch columns.
+   * expressions of the batch: the result equals the one over clean scratch columns. With a selection the inner hash
+   * keeps noNulls false on its output, so the outer one reads the isNull entries the inner one cleared.
    */
-  @Test
-  public void testNestedMurmurHashOverScratchColumnsWithNulls() throws HiveException {
+  private void assertNestedMurmurHashOverScratchColumnsWithNulls(boolean selectedInUse) throws HiveException {
     VectorizedRowBatch clean = new VectorizedRowBatch(5, SIZE);
     for (int c = 0; c < 3; c++) {
       clean.cols[c] = ColumnVectorGenUtil.generateColumnVector(
@@ -423,6 +436,10 @@ public class TestMurmurHashExpression {
       dirty.cols[c].noNulls = false;
       Arrays.fill(dirty.cols[c].isNull, true);
     }
+    if (selectedInUse) {
+      selectOddRows(clean);
+      selectOddRows(dirty);
+    }
 
     for (VectorizedRowBatch vrb : new VectorizedRowBatch[] { clean, dirty }) {
       MurmurHashIntColIntCol outer = new MurmurHashIntColIntCol(3, 2, 4);
@@ -432,9 +449,18 @@ public class TestMurmurHashExpression {
 
     LongColumnVector expected = (LongColumnVector) clean.cols[4];
     LongColumnVector actual = (LongColumnVector) dirty.cols[4];
-    for (int i = 0; i < SIZE; i++) {
+    for (int j = 0; j < dirty.size; j++) {
+      int i = selectedInUse ? dirty.selected[j] : j;
       Assert.assertTrue("row " + i, actual.noNulls || !actual.isNull[i]);
       Assert.assertEquals("row " + i, expected.vector[i], actual.vector[i]);
+    }
+  }
+
+  private void selectOddRows(VectorizedRowBatch vrb) {
+    vrb.selectedInUse = true;
+    vrb.size = SIZE / 2;
+    for (int j = 0; j < vrb.size; j++) {
+      vrb.selected[j] = 2 * j + 1;
     }
   }
 
