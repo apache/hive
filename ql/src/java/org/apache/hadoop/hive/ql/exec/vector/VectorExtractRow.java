@@ -122,7 +122,6 @@ public class VectorExtractRow {
     allocateArrays(count);
 
     for (int i = 0; i < count; i++) {
-
       int projectionColumnNum = projectedColumns.get(i);
 
       StructField field = fields.get(i);
@@ -190,13 +189,8 @@ public class VectorExtractRow {
     final int projectionColumnNum = projectionColumnNums[logicalColumnIndex];
     final ColumnVector colVector = batch.cols[projectionColumnNum];
     final TypeInfo typeInfo = typeInfos[logicalColumnIndex];
-    // try {
     return extractRowColumn(
         colVector, typeInfo, objectInspectors[logicalColumnIndex], batchIndex);
-    // } catch (Exception e){
-    //   throw new RuntimeException("Error evaluating column number " + projectionColumnNum +
-    //       ", typeInfo " + typeInfo.toString() + ", batchIndex " + batchIndex);
-    // }
   }
 
   public Object extractRowColumn(
@@ -214,8 +208,7 @@ public class VectorExtractRow {
 
     final Category category = typeInfo.getCategory();
     switch (category) {
-      case PRIMITIVE:
-      {
+      case PRIMITIVE: {
         final PrimitiveTypeInfo primitiveTypeInfo = (PrimitiveTypeInfo) typeInfo;
         final PrimitiveCategory primitiveCategory = primitiveTypeInfo.getPrimitiveCategory();
         final Writable primitiveWritable =
@@ -262,8 +255,7 @@ public class VectorExtractRow {
             ((DoubleWritable) primitiveWritable).set(
                 ((DoubleColumnVector) colVector).vector[adjustedIndex]);
             return primitiveWritable;
-          case BINARY:
-          {
+          case BINARY: {
             final BytesColumnVector bytesColVector =
                 ((BytesColumnVector) colVector);
             final byte[] bytes = bytesColVector.vector[adjustedIndex];
@@ -281,8 +273,7 @@ public class VectorExtractRow {
             }
             return primitiveWritable;
           }
-          case STRING:
-          {
+          case STRING: {
             final BytesColumnVector bytesColVector =
                 ((BytesColumnVector) colVector);
             final byte[] bytes = bytesColVector.vector[adjustedIndex];
@@ -301,8 +292,7 @@ public class VectorExtractRow {
             }
             return primitiveWritable;
           }
-          case VARCHAR:
-          {
+          case VARCHAR: {
             final BytesColumnVector bytesColVector =
                 ((BytesColumnVector) colVector);
             final byte[] bytes = bytesColVector.vector[adjustedIndex];
@@ -328,8 +318,7 @@ public class VectorExtractRow {
             }
             return primitiveWritable;
           }
-          case CHAR:
-          {
+          case CHAR: {
             final BytesColumnVector bytesColVector =
                 ((BytesColumnVector) colVector);
             final byte[] bytes = bytesColVector.vector[adjustedIndex];
@@ -380,8 +369,7 @@ public class VectorExtractRow {
                 " not supported");
         }
       }
-      case LIST:
-      {
+      case LIST: {
         final ListColumnVector listColumnVector = (ListColumnVector) colVector;
         final ListTypeInfo listTypeInfo = (ListTypeInfo) typeInfo;
         final ListObjectInspector listObjectInspector = (ListObjectInspector) objectInspector;
@@ -399,8 +387,7 @@ public class VectorExtractRow {
         }
         return list;
       }
-      case MAP:
-      {
+      case MAP: {
         final MapColumnVector mapColumnVector = (MapColumnVector) colVector;
         final MapTypeInfo mapTypeInfo = (MapTypeInfo) typeInfo;
         final MapObjectInspector mapObjectInspector = (MapObjectInspector) objectInspector;
@@ -423,8 +410,7 @@ public class VectorExtractRow {
         }
         return map;
       }
-      case STRUCT:
-      {
+      case STRUCT: {
         final StructColumnVector structColumnVector = (StructColumnVector) colVector;
         final StructTypeInfo structTypeInfo = (StructTypeInfo) typeInfo;
         final StandardStructObjectInspector structInspector =
@@ -447,8 +433,7 @@ public class VectorExtractRow {
         }
         return struct;
       }
-      case UNION:
-      {
+      case UNION: {
         final UnionTypeInfo unionTypeInfo = (UnionTypeInfo) typeInfo;
         final List<TypeInfo> objectTypeInfos = unionTypeInfo.getAllUnionObjectTypeInfos();
         final UnionObjectInspector unionInspector = (UnionObjectInspector) objectInspector;
@@ -476,9 +461,9 @@ public class VectorExtractRow {
   /**
    * Extract an row object from a VectorizedRowBatch at batchIndex.
    *
-   * @param batch
-   * @param batchIndex
-   * @param objects
+   * @param batch VRB instance to lookup the row from
+   * @param batchIndex index of the row within this batch
+   * @param objects output
    */
   public void extractRow(VectorizedRowBatch batch, int batchIndex, Object[] objects) {
     for (int i = 0; i < projectionColumnNums.length; i++) {
