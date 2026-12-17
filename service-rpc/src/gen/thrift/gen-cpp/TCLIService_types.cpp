@@ -25,8 +25,7 @@ int _kTProtocolVersionValues[] = {
   TProtocolVersion::HIVE_CLI_SERVICE_PROTOCOL_V9,
   TProtocolVersion::HIVE_CLI_SERVICE_PROTOCOL_V10,
   TProtocolVersion::HIVE_CLI_SERVICE_PROTOCOL_V11,
-  TProtocolVersion::HIVE_CLI_SERVICE_PROTOCOL_V12,
-  TProtocolVersion::HIVE_CLI_SERVICE_PROTOCOL_V13
+  TProtocolVersion::HIVE_CLI_SERVICE_PROTOCOL_V12
 };
 const char* _kTProtocolVersionNames[] = {
   "HIVE_CLI_SERVICE_PROTOCOL_V1",
@@ -40,8 +39,7 @@ const char* _kTProtocolVersionNames[] = {
   "HIVE_CLI_SERVICE_PROTOCOL_V9",
   "HIVE_CLI_SERVICE_PROTOCOL_V10",
   "HIVE_CLI_SERVICE_PROTOCOL_V11",
-  "HIVE_CLI_SERVICE_PROTOCOL_V12",
-  "HIVE_CLI_SERVICE_PROTOCOL_V13"
+  "HIVE_CLI_SERVICE_PROTOCOL_V12"
 };
 const std::map<int, const char*> _TProtocolVersion_VALUES_TO_NAMES(::apache::thrift::TEnumIterator(12, _kTProtocolVersionValues, _kTProtocolVersionNames), ::apache::thrift::TEnumIterator(-1, nullptr, nullptr));
 

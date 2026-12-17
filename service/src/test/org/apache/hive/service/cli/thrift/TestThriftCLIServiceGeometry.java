@@ -49,11 +49,10 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 
 /**
- * Clients that predate GEOMETRY (protocol below V13) must see geometry columns as BINARY, while newer clients get
- * GEOMETRY with its CRS. The values are sent the same way to both.
+ * Geometry columns are described as GEOMETRY with their CRS, and their values are sent as WKB, whatever protocol the
+ * client requests: like VARIANT, GEOMETRY is not gated on the protocol version.
  */
 public class TestThriftCLIServiceGeometry {
   private static final String POINT_HEX = "0101000000000000000000F03F0000000000000040";
@@ -79,23 +78,15 @@ public class TestThriftCLIServiceGeometry {
   }
 
   @Test
-  public void testClientBeforeV13SeesBinary() throws Exception {
-    List<TColumnDesc> columns = runQuery(TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V12);
+  public void testGeometryWithCrs() throws Exception {
+    for (TProtocolVersion protocol : new TProtocolVersion[] {
+        TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V10, TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V12}) {
+      List<TColumnDesc> columns = runQuery(protocol);
 
-    for (int i = 0; i < 3; i++) {
-      TPrimitiveTypeEntry entry = columns.get(i).getTypeDesc().getTypes().get(0).getPrimitiveEntry();
-      assertEquals(TTypeId.BINARY_TYPE, entry.getType());
-      assertFalse(entry.isSetTypeQualifiers());
+      assertGeometry(columns.get(0), "EPSG:3857");
+      assertGeometry(columns.get(1), "OGC:CRS84");
+      assertEquals(TTypeId.BINARY_TYPE, columns.get(2).getTypeDesc().getTypes().get(0).getPrimitiveEntry().getType());
     }
-  }
-
-  @Test
-  public void testV13ClientSeesGeometryWithCrs() throws Exception {
-    List<TColumnDesc> columns = runQuery(TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V13);
-
-    assertGeometry(columns.get(0), "EPSG:3857");
-    assertGeometry(columns.get(1), "OGC:CRS84");
-    assertEquals(TTypeId.BINARY_TYPE, columns.get(2).getTypeDesc().getTypes().get(0).getPrimitiveEntry().getType());
   }
 
   private static void assertGeometry(TColumnDesc column, String crs) {
