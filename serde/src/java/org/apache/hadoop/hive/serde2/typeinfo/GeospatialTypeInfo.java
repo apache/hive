@@ -35,6 +35,12 @@ public abstract class GeospatialTypeInfo extends PrimitiveTypeInfo {
 
   public static final String DEFAULT_CRS = "OGC:CRS84";
 
+  /**
+   * Prefix of an Iceberg CRS that names a table property holding a PROJJSON definition. Such a CRS is not
+   * self-describing: the same string can mean different CRSs in different tables.
+   */
+  private static final String PROJJSON_PREFIX = "projjson:";
+
   private String crs;
 
   // no-arg constructor to make kyro happy.
@@ -53,6 +59,10 @@ public abstract class GeospatialTypeInfo extends PrimitiveTypeInfo {
     }
     if (crs.isBlank() || crs.indexOf('\'') >= 0) {
       throw new IllegalArgumentException("Invalid CRS: '" + crs + "'");
+    }
+    if (crs.regionMatches(true, 0, PROJJSON_PREFIX, 0, PROJJSON_PREFIX.length())) {
+      throw new IllegalArgumentException("Unsupported CRS: '" + crs + "'. A " + PROJJSON_PREFIX +
+          " CRS refers to a PROJJSON definition in a table property, which is not supported");
     }
     return DEFAULT_CRS.equalsIgnoreCase(crs) ? DEFAULT_CRS : crs;
   }

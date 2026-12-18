@@ -141,6 +141,15 @@ public class TestGeometryTypeInfo {
   }
 
   @Test
+  public void testProjjsonCrsIsRejected() {
+    Assert.assertThrows(IllegalArgumentException.class, () -> new GeometryTypeInfo("projjson:crs_prop"));
+    Assert.assertThrows(IllegalArgumentException.class, () -> TypeInfoFactory.getGeometryTypeInfo("PROJJSON:p"));
+    Assert.assertThrows(IllegalArgumentException.class,
+        () -> TypeInfoUtils.getTypeInfoFromTypeString("geometry('ProjJson:p')"));
+    Assert.assertEquals("my:projjson:p", new GeometryTypeInfo("my:projjson:p").getCrs());
+  }
+
+  @Test
   public void testBinaryClassesStillResolveToBinary() {
     Assert.assertEquals(TypeInfoFactory.binaryTypeInfo,
         TypeInfoFactory.getPrimitiveTypeInfoFromPrimitiveWritable(BytesWritable.class));

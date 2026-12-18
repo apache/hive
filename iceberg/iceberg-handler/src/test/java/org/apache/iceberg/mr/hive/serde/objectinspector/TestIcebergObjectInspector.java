@@ -239,6 +239,15 @@ public class TestIcebergObjectInspector {
     Assertions.assertEquals("geometry('EPSG:3857')", geometry3857Field.getFieldObjectInspector().getTypeName());
   }
 
+  @Test
+  public void testGeometryProjjsonCrsIsRejected() {
+    Schema projjson = new Schema(optional(1, "geom", Types.GeometryType.of("projjson:crs_prop")));
+    IllegalArgumentException exception = Assertions.assertThrows(IllegalArgumentException.class,
+        () -> IcebergObjectInspector.create(projjson));
+    Assertions.assertTrue(exception.getMessage().contains("Unsupported CRS: 'projjson:crs_prop'"),
+        exception.getMessage());
+  }
+
   private static ObjectInspector getPrimitiveObjectInspector(Class<?> clazz) {
     PrimitiveTypeInfo typeInfo = (PrimitiveTypeInfo) TypeInfoFactory.getPrimitiveTypeInfoFromJavaPrimitive(clazz);
     return PrimitiveObjectInspectorFactory.getPrimitiveJavaObjectInspector(typeInfo);
