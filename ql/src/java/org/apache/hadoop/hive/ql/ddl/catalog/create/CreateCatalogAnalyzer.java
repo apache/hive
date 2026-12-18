@@ -19,6 +19,7 @@
 
 package org.apache.hadoop.hive.ql.ddl.catalog.create;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.ql.QueryState;
@@ -71,6 +72,10 @@ public class CreateCatalogAnalyzer extends BaseSemanticAnalyzer {
         default:
           throw new SemanticException("Unrecognized token in CREATE CATALOG statement");
       }
+    }
+
+    if (StringUtils.isBlank(locationUrl)) {
+      throw new SemanticException("You must specify a location for the catalog");
     }
 
     // Set default type to hive if not specified

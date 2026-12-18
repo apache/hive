@@ -717,11 +717,11 @@ public abstract class BaseHandler implements IHMSHandler {
       ms.getDatabase(DEFAULT_CATALOG_NAME, DEFAULT_DATABASE_NAME);
     } catch (NoSuchObjectException e) {
       LOG.info("Started creating a default database with name: {}", DEFAULT_DATABASE_NAME);
-      Database db = new Database(DEFAULT_DATABASE_NAME, DEFAULT_DATABASE_COMMENT, null, null);
-      db.setCatalogName(DEFAULT_CATALOG_NAME);
-      db.setLocationUri(wh.getDefaultDatabasePath(db, true).toString());
+      Database db = new Database(DEFAULT_DATABASE_NAME, DEFAULT_DATABASE_COMMENT,
+          wh.getDefaultDatabasePath(DEFAULT_DATABASE_NAME, true).toString(), null);
       db.setOwnerName(PUBLIC);
       db.setOwnerType(PrincipalType.ROLE);
+      db.setCatalogName(DEFAULT_CATALOG_NAME);
       long time = System.currentTimeMillis() / 1000;
       db.setCreateTime((int) time);
       db.setType(DatabaseType.NATIVE);

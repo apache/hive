@@ -27,6 +27,7 @@ import org.apache.hadoop.hive.metastore.api.DataConnector;
 import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.DatabaseType;
 import org.apache.hadoop.hive.metastore.api.PrincipalType;
+import org.apache.hadoop.hive.ql.ErrorMsg;
 import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.ddl.DDLUtils;
 import org.apache.hadoop.hive.ql.exec.TaskFactory;
@@ -55,6 +56,9 @@ public class CreateDatabaseAnalyzer extends BaseSemanticAnalyzer {
     Pair<String, String> catDbNamePair = DDLUtils.getCatDbNamePair((ASTNode) root.getChild(0));
     String catalogName = Optional.ofNullable(catDbNamePair.getLeft())
             .orElse(HiveUtils.getCurrentCatalogOrDefault(conf));
+    if (getCatalog(catalogName, false) == null) {
+      throw new SemanticException(ErrorMsg.CATALOG_NOT_EXISTS, catalogName);
+    }
 
     String databaseName = catDbNamePair.getRight();
 

@@ -22,6 +22,7 @@ package org.apache.hadoop.hive.ql.ddl.database.create;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.AlreadyExistsException;
+import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.DatabaseType;
 import org.apache.hadoop.hive.metastore.api.PrincipalType;
@@ -87,12 +88,24 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
     String dbName = database.getName().toLowerCase();
     boolean isDefaultCatalog = HiveUtils.isDefaultCatalog(catalogName, context.getConf());
 
+    String catalogLocation = null;
+    if (!isDefaultCatalog) {
+      Catalog catalog = context.getDb().getCatalog(catalogName);
+      if (catalog == null) {
+        throw new HiveException(ErrorMsg.CATALOG_NOT_EXISTS, catalogName);
+      }
+      catalogLocation = catalog.getLocationUri();
+      if (StringUtils.isEmpty(catalogLocation)) {
+        throw new HiveException("Catalog " + catalogName + " does not have a location");
+      }
+    }
+
     // -------- External location --------
     if (database.isSetLocationUri()) {
       database.setLocationUri(Utilities.getQualifiedPath(context.getConf(), new Path(database.getLocationUri())));
     } else {
-      String rootDir = getExternalRootDir(isDefaultCatalog);
-      Path path = buildDbPath(rootDir, catalogName, dbName, isDefaultCatalog);
+      String rootDir = getExternalRootDir(catalogLocation, isDefaultCatalog);
+      Path path = buildDbPath(rootDir, dbName, isDefaultCatalog);
       database.setLocationUri(Utilities.getQualifiedPath(context.getConf(), path));
     }
 
@@ -101,14 +114,11 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
       database.setManagedLocationUri(Utilities.getQualifiedPath(context.getConf(),
           new Path(database.getManagedLocationUri())));
     } else {
-      String rootDir = MetastoreConf.getVar(
-              context.getConf(),
-              isDefaultCatalog
-                      ? MetastoreConf.ConfVars.WAREHOUSE
-                      : MetastoreConf.ConfVars.WAREHOUSE_CATALOG
-      );
+      String rootDir = isDefaultCatalog
+              ? MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE)
+              : catalogLocation;
 
-      Path path = buildDbPath(rootDir, catalogName, dbName, isDefaultCatalog);
+      Path path = buildDbPath(rootDir, dbName, isDefaultCatalog);
       String qualifiedPath = Utilities.getQualifiedPath(context.getConf(), path);
       if (!qualifiedPath.equals(database.getLocationUri())) {
         database.setManagedLocationUri(qualifiedPath);
@@ -116,29 +126,27 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
     }
   }
 
-  private Path buildDbPath(String rootDir, String catalogName, String dbName, boolean isDefaultCatalog) {
-    return isDefaultCatalog
-            ? new Path(rootDir, dbName + DATABASE_PATH_SUFFIX)
-            : new Path(rootDir + "/" + catalogName, dbName + DATABASE_PATH_SUFFIX);
+  private Path buildDbPath(String rootDir, String dbName, boolean isDefaultCatalog) {
+    if (!isDefaultCatalog && Warehouse.DEFAULT_DATABASE_NAME.equalsIgnoreCase(dbName)) {
+      return new Path(rootDir);
+    }
+    return new Path(rootDir, dbName + DATABASE_PATH_SUFFIX);
   }
 
-  private String getExternalRootDir(boolean isDefaultCatalog) {
-    MetastoreConf.ConfVars externalVar = isDefaultCatalog
-            ? MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL
-            : MetastoreConf.ConfVars.WAREHOUSE_CATALOG_EXTERNAL;
+  private String getExternalRootDir(String catalogLocation, boolean isDefaultCatalog) {
+    if (!isDefaultCatalog) {
+      return catalogLocation;
+    }
 
-    String rootDir = MetastoreConf.getVar(context.getConf(), externalVar);
+    String rootDir = MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL);
     if (rootDir != null && !rootDir.trim().isEmpty()) {
       return rootDir;
     }
 
-    MetastoreConf.ConfVars fallbackVar = isDefaultCatalog
-            ? MetastoreConf.ConfVars.WAREHOUSE
-            : MetastoreConf.ConfVars.WAREHOUSE_CATALOG;
-
     LOG.warn("{} is not set, falling back to {}. This could cause external tables to use managed tablespace.",
-            externalVar.getVarname(), fallbackVar.getVarname());
+            MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL.getVarname(),
+            MetastoreConf.ConfVars.WAREHOUSE.getVarname());
 
-    return MetastoreConf.getVar(context.getConf(), fallbackVar);
+    return MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE);
   }
 }

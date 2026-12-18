@@ -29,6 +29,7 @@ import org.apache.hadoop.fs.PathFilter;
 import org.apache.hadoop.hive.common.repl.ReplConst;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.Warehouse;
+import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
@@ -395,35 +396,36 @@ public class EximUtil {
       String dbName = database.getName().toLowerCase();
       boolean isDefaultCatalog = HiveUtils.isDefaultCatalog(catName, conf);
 
-      // external warehouse root
-      String whLocation = MetastoreConf.getVar(conf,
-              isDefaultCatalog ? MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL : MetastoreConf.ConfVars.WAREHOUSE_CATALOG_EXTERNAL,
-              MetastoreConf.getVar(conf,
-                      isDefaultCatalog ? MetastoreConf.ConfVars.WAREHOUSE : MetastoreConf.ConfVars.WAREHOUSE_CATALOG));
+      Path dbDerivedLoc;
+      Path dbDerivedManagedLoc;
+      if (isDefaultCatalog) {
+        // External and managed roots for the default catalog continue to use the configured warehouse paths.
+        String whLocation = MetastoreConf.getVar(conf, MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL,
+                MetastoreConf.getVar(conf, MetastoreConf.ConfVars.WAREHOUSE));
+        dbDerivedLoc = new Path(whLocation, dbName + DATABASE_PATH_SUFFIX);
 
-      if (!isDefaultCatalog) {
-        whLocation = new Path(whLocation, catName).toString();
+        String whManagedLocation = MetastoreConf.getVar(conf, MetastoreConf.ConfVars.WAREHOUSE);
+        dbDerivedManagedLoc = new Path(whManagedLocation, dbName + DATABASE_PATH_SUFFIX);
+      } else {
+        Catalog catalog = Hive.get((HiveConf) conf).getCatalog(catName);
+        if (catalog == null || StringUtils.isBlank(catalog.getLocationUri())) {
+          throw new SemanticException("Catalog " + catName + " does not exist or does not have a location");
+        }
+        Path catalogLocation = new Path(catalog.getLocationUri());
+        dbDerivedLoc = Warehouse.DEFAULT_DATABASE_NAME.equalsIgnoreCase(dbName)
+                ? catalogLocation
+                : new Path(catalogLocation, dbName + DATABASE_PATH_SUFFIX);
+        dbDerivedManagedLoc = dbDerivedLoc;
       }
 
-      Path dbDerivedLoc = new Path(whLocation, dbName + DATABASE_PATH_SUFFIX);
       String defaultDbLoc = Utilities.getQualifiedPath((HiveConf) conf, dbDerivedLoc);
       database.putToParameters(ReplConst.REPL_IS_CUSTOM_DB_LOC,
               Boolean.toString(!defaultDbLoc.equals(database.getLocationUri())));
 
-      // managed warehouse root
-      String whManagedLocatoion = MetastoreConf.getVar(conf,
-              isDefaultCatalog ? MetastoreConf.ConfVars.WAREHOUSE
-                      : MetastoreConf.ConfVars.WAREHOUSE_CATALOG);
-
-      if (!isDefaultCatalog) {
-        whManagedLocatoion = new Path(whManagedLocatoion, catName).toString();
-      }
-      Path dbDerivedManagedLoc = new Path(whManagedLocatoion, dbName
-              + DATABASE_PATH_SUFFIX);
       String defaultDbManagedLoc = Utilities.getQualifiedPath((HiveConf) conf, dbDerivedManagedLoc);
       database.getParameters().put(ReplConst.REPL_IS_CUSTOM_DB_MANAGEDLOC, Boolean.toString(
               !(database.getManagedLocationUri() == null
-                      ||defaultDbManagedLoc.equals(database.getManagedLocationUri()))));
+                      || defaultDbManagedLoc.equals(database.getManagedLocationUri()))));
     } catch (HiveException ex) {
       throw new SemanticException(ex);
     }

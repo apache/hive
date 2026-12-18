@@ -39,10 +39,6 @@ public class AlterCatalogSetLocationAnalyzer extends AbstractAlterCatalogAnalyze
   @Override
   protected AbstractAlterCatalogDesc buildAlterCatalogDesc(ASTNode root) throws SemanticException {
     String catalogName = getUnescapedName((ASTNode) root.getChild(0));
-    String newLocation = unescapeSQLString(root.getChild(1).getText());
-
-    outputs.add(toWriteEntity(newLocation));
-
-    return new AlterCatalogSetLocationDesc(catalogName, newLocation);
+    throw new SemanticException("Location of catalog " + catalogName + " can't be changed.");
   }
 }

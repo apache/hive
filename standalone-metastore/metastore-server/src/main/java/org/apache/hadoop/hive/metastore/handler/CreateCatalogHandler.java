@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.Map;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.metastore.HMSHandler;
 import org.apache.hadoop.hive.metastore.IHMSHandler;
@@ -68,7 +69,7 @@ public class CreateCatalogHandler
       throw new InvalidObjectException(catalog.getName() + " is not a valid catalog name");
     }
 
-    if (catalog.getLocationUri() == null) {
+    if (StringUtils.isBlank(catalog.getLocationUri())) {
       throw new InvalidObjectException("You must specify a path for the catalog");
     }
   }
