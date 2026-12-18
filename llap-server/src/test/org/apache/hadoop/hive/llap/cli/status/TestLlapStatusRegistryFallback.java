@@ -79,6 +79,36 @@ public class TestLlapStatusRegistryFallback {
   }
 
   @Test
+  public void testUpdateStatusFromEmptyDynamicRegistryReportsAppNotFound() {
+    AppStatusBuilder builder = new AppStatusBuilder();
+
+    LlapStatusServiceDriver.updateStatusFromEmptyRegistry(builder, true, true);
+
+    assertEquals(State.APP_NOT_FOUND, builder.getState());
+    assertEquals(Integer.valueOf(0), builder.getLiveInstances());
+  }
+
+  @Test
+  public void testUpdateStatusFromEmptyFixedRegistryKeepsLaunching() {
+    AppStatusBuilder builder = new AppStatusBuilder();
+
+    LlapStatusServiceDriver.updateStatusFromEmptyRegistry(builder, true, false);
+
+    assertEquals(State.LAUNCHING, builder.getState());
+    assertEquals(Integer.valueOf(0), builder.getLiveInstances());
+  }
+
+  @Test
+  public void testUpdateStatusFromEmptyYarnRegistryValidationKeepsLaunching() {
+    AppStatusBuilder builder = new AppStatusBuilder();
+
+    LlapStatusServiceDriver.updateStatusFromEmptyRegistry(builder, false, true);
+
+    assertEquals(State.LAUNCHING, builder.getState());
+    assertEquals(Integer.valueOf(0), builder.getLiveInstances());
+  }
+
+  @Test
   public void testUsesRegistryBasedLlapStatusFromExternalSessions() {
     Configuration conf = new Configuration(false);
     HiveConf.setBoolVar(conf, HiveConf.ConfVars.HIVE_SERVER2_TEZ_USE_EXTERNAL_SESSIONS, true);

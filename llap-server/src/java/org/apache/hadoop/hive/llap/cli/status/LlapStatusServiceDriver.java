@@ -452,9 +452,7 @@ public class LlapStatusServiceDriver {
 
     if (serviceInstances == null || serviceInstances.isEmpty()) {
       LOG.debug("No information found in the LLAP registry");
-      appStatusBuilder.setLiveInstances(0);
-      appStatusBuilder.setState(State.LAUNCHING);
-      appStatusBuilder.clearRunningLlapInstances();
+      updateStatusFromEmptyRegistry(appStatusBuilder, registryOnly, llapRegistry.isDynamic());
     } else if (registryOnly) {
       List<LlapInstance> registryInstances = new LinkedList<>();
       for (LlapServiceInstance serviceInstance : serviceInstances) {
@@ -579,6 +577,13 @@ public class LlapStatusServiceDriver {
     } else {
       appStatusBuilder.setState(State.LAUNCHING);
     }
+  }
+
+  static void updateStatusFromEmptyRegistry(AppStatusBuilder appStatusBuilder, boolean registryOnly,
+      boolean dynamicRegistry) {
+    appStatusBuilder.setLiveInstances(0);
+    appStatusBuilder.setState(registryOnly && dynamicRegistry ? State.APP_NOT_FOUND : State.LAUNCHING);
+    appStatusBuilder.clearRunningLlapInstances();
   }
 
   /**
