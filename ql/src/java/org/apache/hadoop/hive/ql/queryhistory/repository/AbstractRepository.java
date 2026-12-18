@@ -29,7 +29,6 @@ import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
 import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.metadata.Hive;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
-import org.apache.hadoop.hive.ql.metadata.HiveUtils;
 import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.parse.PartitionTransform;
 import org.apache.hadoop.hive.ql.parse.TransformSpec;
@@ -41,8 +40,6 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.getDefaultCatalog;
 
 public abstract class AbstractRepository implements QueryHistoryRepository {
   protected Logger LOG = LoggerFactory.getLogger(getClass());
@@ -86,12 +83,9 @@ public abstract class AbstractRepository implements QueryHistoryRepository {
       db = hive.getDatabase(QUERY_HISTORY_DB_NAME);
       if (db == null) {
         LOG.warn("Database ({}) for query history table hasn't been found, auto-creating one", QUERY_HISTORY_DB_NAME);
-        // TODO catalog. The Hive Query History functionality is currently limited to the default catalog. Depend on HIVE-29561
+        String location = getDatabaseLocation(QUERY_HISTORY_DB_NAME);
         db = new Database(QUERY_HISTORY_DB_NAME, QUERY_HISTORY_DB_COMMENT,
-            null, null);
-        db.setCatalogName(getDefaultCatalog(conf));
-        String location = getDatabaseLocation(db);
-        db.setLocationUri(location);
+            location, null);
         hive.createDatabase(db, false);
       }
       return db;
@@ -100,8 +94,8 @@ public abstract class AbstractRepository implements QueryHistoryRepository {
     }
   }
 
-  private String getDatabaseLocation(Database db) throws Exception {
-    return warehouse.getDefaultExternalDatabasePath(db).toUri().toString();
+  private String getDatabaseLocation(String databaseName) throws Exception {
+    return warehouse.getDefaultExternalDatabasePath(databaseName).toUri().toString();
   }
 
   protected Table initTable(Hive hive, Database db) {

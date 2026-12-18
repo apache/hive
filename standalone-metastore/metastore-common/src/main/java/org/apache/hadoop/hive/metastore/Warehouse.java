@@ -74,14 +74,10 @@ public class Warehouse {
   private static final String CAT_DB_TABLE_SEPARATOR = ".";
 
   private Path whRoot;
-  private Path whCatRoot;
   private Path whRootExternal;
-  private Path whCatRootExternal;
   private final Configuration conf;
   private final String whRootString;
-  private final String whCatRootString;
   private final String whRootExternalString;
-  private final String whCatRootExternalString;
   private final boolean isTenantBasedStorage;
 
   public static final Logger LOG = LoggerFactory.getLogger("hive.metastore.warehouse");
@@ -91,24 +87,15 @@ public class Warehouse {
 
   public Warehouse(Configuration conf) throws MetaException {
     this.conf = conf;
-
-    whRootString = getRequiredVar(conf, ConfVars.WAREHOUSE);
-    whCatRootString = getRequiredVar(conf, ConfVars.WAREHOUSE_CATALOG);
-
+    whRootString = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE);
+    if (StringUtils.isBlank(whRootString)) {
+      throw new MetaException(ConfVars.WAREHOUSE.getVarname()
+          + " is not set in the config or blank");
+    }
     whRootExternalString = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE_EXTERNAL);
-    whCatRootExternalString = MetastoreConf.getVar(conf, ConfVars.WAREHOUSE_CATALOG_EXTERNAL);
-
     cm = ReplChangeManager.getInstance(conf);
     storageAuthCheck = MetastoreConf.getBoolVar(conf, ConfVars.AUTHORIZATION_STORAGE_AUTH_CHECKS);
     isTenantBasedStorage = MetastoreConf.getBoolVar(conf, ConfVars.ALLOW_TENANT_BASED_STORAGE);
-  }
-
-  private static String getRequiredVar(Configuration conf, ConfVars var) throws MetaException {
-    String value = MetastoreConf.getVar(conf, var);
-    if (StringUtils.isBlank(value)) {
-      throw new MetaException(var.getVarname() + " is not set in the config or blank");
-    }
-    return value;
   }
 
   /**
@@ -170,61 +157,26 @@ public class Warehouse {
    * This involves opening the FileSystem corresponding to the warehouse root
    * dir (but that should be ok given that this is only called during DDL
    * statements for non-external tables).
-   *
-   * @deprecated use {@link #getWhRoot(String)}
    */
   public Path getWhRoot() throws MetaException {
-    return getWhRoot(DEFAULT_CATALOG_NAME);
-  }
-
-  public Path getWhRoot(String catalogName) throws MetaException {
-    boolean isDefault = DEFAULT_CATALOG_NAME.equals(catalogName.trim());
-
-    Path rootDir = isDefault ? whRoot : whCatRoot;
-    if (rootDir == null) {
-      rootDir = getDnsPath(new Path(isDefault ? whRootString : whCatRootString));
-      if (isDefault) {
-        whRoot = rootDir;
-      } else {
-        whCatRoot = rootDir;
-      }
+    if (whRoot != null) {
+      return whRoot;
     }
-
-    return isDefault ? rootDir : new Path(rootDir, catalogName);
+    whRoot = getDnsPath(new Path(whRootString));
+    return whRoot;
   }
 
-
-
-  /**
-   * @deprecated use {@link #getWhRootExternal(String)}
-   */
   public Path getWhRootExternal() throws MetaException {
-    return getWhRootExternal(DEFAULT_CATALOG_NAME);
-  }
-
-  public Path getWhRootExternal(String catalogName) throws MetaException {
-    boolean isDefault = DEFAULT_CATALOG_NAME.equals(catalogName.trim());
-
-    Path rootExDir = isDefault ? whRootExternal : whCatRootExternal;
-    if (rootExDir != null) {
-      return rootExDir;
+    if (whRootExternal != null) {
+      return whRootExternal;
     }
-
-    if (isDefault) {
-      rootExDir = hasExternalWarehouseRoot()
-              ? getDnsPath(new Path(whRootExternalString))
-              : getWhRoot(catalogName);
-      whRootExternal = rootExDir;
-      return rootExDir;
+    if (!hasExternalWarehouseRoot()) {
+      whRootExternal = getWhRoot();
+    } else {
+      whRootExternal = getDnsPath(new Path(whRootExternalString));
     }
-
-    rootExDir = hasExternalWarehouseRoot(catalogName)
-            ? getDnsPath(new Path(whCatRootExternalString, catalogName))
-            : getWhRoot(catalogName);
-    whCatRootExternal = rootExDir;
-    return rootExDir;
+    return whRootExternal;
   }
-
 
   /**
    * Build the database path based on catalog name and database name.  This should only be used
@@ -240,19 +192,19 @@ public class Warehouse {
    */
   public Path determineDatabasePath(Catalog cat, Database db) throws MetaException {
     if (db.getType() == DatabaseType.REMOTE) {
-      return getDefaultDatabasePath(db, true);
+      return getDefaultDatabasePath(cat, db, true);
     }
     if (db.isSetLocationUri()) {
       return getDnsPath(new Path(db.getLocationUri()));
     }
-    if (cat.getName().equalsIgnoreCase(DEFAULT_CATALOG_NAME)) {
+    if (isDefaultCatalog(cat == null ? null : cat.getName())) {
       if (db.getName().equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {
-        return getWhRootExternal(cat.getName());
+        return getWhRootExternal();
       } else {
-        return new Path(getWhRootExternal(cat.getName()), dbDirFromDbName(db));
+        return new Path(getWhRootExternal(), dbDirFromDbName(db));
       }
     } else {
-      return new Path(getDnsPath(new Path(cat.getLocationUri())), dbDirFromDbName(db));
+      return getDefaultDatabasePath(cat, db, false);
     }
   }
 
@@ -274,7 +226,7 @@ public class Warehouse {
     }
     if (db.getCatalogName().equalsIgnoreCase(DEFAULT_CATALOG_NAME) &&
         db.getName().equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {
-      return getWhRoot(DEFAULT_CATALOG_NAME);
+      return getWhRoot();
     }
     // this is for backward-compatibility where certain DBs do not have managedLocationUri set
     return new Path(db.getLocationUri());
@@ -290,9 +242,10 @@ public class Warehouse {
    */
   public Path getDatabaseExternalPath(Database db) throws MetaException {
       Path dbPath = new Path(db.getLocationUri());
-      if (FileUtils.isSubdirectory(getWhRoot(db.getCatalogName()).toString(), dbPath.toString() + Path.SEPARATOR)) {
+      if (isDefaultCatalog(db.getCatalogName()) &&
+          FileUtils.isSubdirectory(getWhRoot().toString(), dbPath.toString() + Path.SEPARATOR)) {
         // db metadata incorrect, find new location based on external warehouse root
-        dbPath = getDefaultExternalDatabasePath(db);
+        dbPath = getDefaultExternalDatabasePath(db.getName());
       }
       return getDnsPath(dbPath);
   }
@@ -313,15 +266,12 @@ public class Warehouse {
       return new Path(db.getLocationUri());
     }
     if (db.getName().equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {
-      return getWhRoot(db.getCatalogName());
+      return getWhRoot();
     }
 
-    return new Path(getWhRoot(db.getCatalogName()), db.getName().toLowerCase() + DATABASE_WAREHOUSE_SUFFIX);
+    return new Path(getWhRoot(), db.getName().toLowerCase() + DATABASE_WAREHOUSE_SUFFIX);
   }
 
-  /**
-   * @deprecated use {@link #getDefaultDatabasePath(Database)}
-   */
   public Path getDefaultDatabasePath(String dbName) throws MetaException {
     // TODO CAT - I am fairly certain that most calls to this are in error.  This should only be
     // used when the database location is unset, which should never happen except when a
@@ -331,56 +281,49 @@ public class Warehouse {
     return getDefaultDatabasePath(dbName, false);
   }
 
-  public Path getDefaultDatabasePath(Database db) throws MetaException {
-    return getDefaultDatabasePath(db, false);
-  }
-
-  /**
-   * @deprecated use {@link #getDefaultExternalDatabasePath(Database)}
-   */
   public Path getDefaultExternalDatabasePath(String dbName) throws MetaException {
     return getDefaultDatabasePath(dbName, true);
   }
 
-  public Path getDefaultExternalDatabasePath(Database db) throws MetaException {
-    return getDefaultDatabasePath(db, true);
-  }
-
-  /**
-   * @deprecated use {@link #getDefaultDatabasePath(Database, boolean)}
-   */
   // should only be used to determine paths before the creation of databases
   public Path getDefaultDatabasePath(String dbName, boolean inExternalWH) throws MetaException {
-    Database db = new Database();
-    db.setName(dbName);
-    db.setCatalogName(DEFAULT_CATALOG_NAME);
-    return getDefaultDatabasePath(db, inExternalWH);
-  }
-
-  public Path getDefaultDatabasePath(Database db, boolean inExternalWH) throws MetaException {
-    String catalogName = db.getCatalogName() != null ? db.getCatalogName() : DEFAULT_CATALOG_NAME;
-    String dbName = db.getName();
-
-    Path whRoot = inExternalWH ? getWhRootExternal(catalogName) : getWhRoot(catalogName);
-
-    if (dbName.equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {
-      return whRoot;
+    if (inExternalWH) {
+      if (dbName.equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {
+        return getWhRootExternal();
+      }
+      return new Path(getWhRootExternal(), dbName.toLowerCase() + DATABASE_WAREHOUSE_SUFFIX);
+    } else {
+      if (dbName.equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {
+        return getWhRoot();
+      }
+      return new Path(getWhRoot(), dbName.toLowerCase() + DATABASE_WAREHOUSE_SUFFIX);
     }
-
-    return new Path(whRoot, dbName.toLowerCase() + DATABASE_WAREHOUSE_SUFFIX);
   }
 
   /**
-   * @deprecated use {@link #hasExternalWarehouseRoot(String)}
+   * Get the default database path for the given catalog. Non-default catalogs use the
+   * catalog's own location as their warehouse root.
    */
-  private boolean hasExternalWarehouseRoot() {
-    return hasExternalWarehouseRoot(DEFAULT_CATALOG_NAME);
+  public Path getDefaultDatabasePath(Catalog cat, Database db, boolean inExternalWH) throws MetaException {
+    if (cat == null || isDefaultCatalog(cat.getName())) {
+      return getDefaultDatabasePath(db.getName(), inExternalWH);
+    }
+    if (StringUtils.isBlank(cat.getLocationUri())) {
+      throw new MetaException("Catalog " + cat.getName() + " does not have a location");
+    }
+    Path whRoot = getDnsPath(new Path(cat.getLocationUri()));
+    if (db.getName().equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {
+      return whRoot;
+    }
+    return new Path(whRoot, db.getName().toLowerCase() + DATABASE_WAREHOUSE_SUFFIX);
   }
 
-  private boolean hasExternalWarehouseRoot(String catalogName) {
-    return catalogName.equalsIgnoreCase(DEFAULT_CATALOG_NAME)
-            ? !StringUtils.isBlank(whRootExternalString)
-            : !StringUtils.isBlank(whCatRootExternalString);
+  private boolean hasExternalWarehouseRoot() {
+    return !StringUtils.isBlank(whRootExternalString);
+  }
+
+  private static boolean isDefaultCatalog(String catalogName) {
+    return catalogName == null || catalogName.equalsIgnoreCase(DEFAULT_CATALOG_NAME);
   }
 
   /**
@@ -400,10 +343,11 @@ public class Warehouse {
     Path dbPath = null;
     if (isExternal) {
       dbPath = new Path(db.getLocationUri());
-      if (FileUtils.isSubdirectory(getWhRoot(db.getCatalogName()).toString(), dbPath.toString()) ||
-          getWhRoot(db.getCatalogName()).equals(dbPath)) {
+      if (isDefaultCatalog(db.getCatalogName()) &&
+          (FileUtils.isSubdirectory(getWhRoot().toString(), dbPath.toString()) ||
+           getWhRoot().equals(dbPath))) {
         // db metadata incorrect, find new location based on external warehouse root
-        dbPath = getDefaultExternalDatabasePath(db);
+        dbPath = getDefaultExternalDatabasePath(db.getName());
       }
     } else {
       dbPath = getDatabaseManagedPath(db);

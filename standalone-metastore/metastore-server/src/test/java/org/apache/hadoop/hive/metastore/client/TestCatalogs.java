@@ -24,6 +24,7 @@ import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.annotation.MetastoreCheckinTest;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.Database;
+import org.apache.hadoop.hive.metastore.api.InvalidObjectException;
 import org.apache.hadoop.hive.metastore.api.InvalidOperationException;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
@@ -152,21 +153,12 @@ public class TestCatalogs extends MetaStoreClientTest {
 
 
     // Update catalogs
-    // Update location
-    Catalog newCat = new Catalog(client.getCatalog(catNames[0]));
-    String newLocation = MetaStoreTestUtils.getTestWarehouseDir("a_different_location");
-    newCat.setLocationUri(newLocation);
-    client.alterCatalog(catNames[0], newCat);
-    Catalog fetchedNewCat = client.getCatalog(catNames[0]);
-    Assert.assertEquals(newLocation, fetchedNewCat.getLocationUri());
-    Assert.assertEquals(description[0], fetchedNewCat.getDescription());
-
     // Update description
-    newCat = new Catalog(client.getCatalog(catNames[1]));
+    Catalog newCat = new Catalog(client.getCatalog(catNames[1]));
     String newDescription = "an even more descriptive description";
     newCat.setDescription(newDescription);
     client.alterCatalog(catNames[1], newCat);
-    fetchedNewCat = client.getCatalog(catNames[1]);
+    Catalog fetchedNewCat = client.getCatalog(catNames[1]);
     Assert.assertEquals(location[1], fetchedNewCat.getLocationUri());
     Assert.assertEquals(newDescription, fetchedNewCat.getDescription());
 
@@ -184,6 +176,26 @@ public class TestCatalogs extends MetaStoreClientTest {
   @Test(expected = NoSuchObjectException.class)
   public void getNonExistentCatalog() throws TException {
     client.getCatalog("noSuchCatalog");
+  }
+
+  @Test(expected = InvalidObjectException.class)
+  public void createCatalogWithoutLocation() throws TException {
+    Catalog cat = new Catalog();
+    cat.setName("no_location");
+    client.createCatalog(cat);
+  }
+
+  @Test(expected = InvalidOperationException.class)
+  public void alterChangeLocation() throws TException {
+    String catName = "alter_change_location";
+    new CatalogBuilder()
+        .setName(catName)
+        .setLocation(MetaStoreTestUtils.getTestWarehouseDir(catName))
+        .create(client);
+
+    Catalog newCat = client.getCatalog(catName);
+    newCat.setLocationUri(MetaStoreTestUtils.getTestWarehouseDir("a_different_location"));
+    client.alterCatalog(catName, newCat);
   }
 
   @Test(expected = MetaException.class)

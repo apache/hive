@@ -565,10 +565,17 @@ public class ObjectStore implements RawStore, Configurable {
     boolean committed = false;
     try {
       MCatalog mCat = getMCatalog(catName);
-      if (org.apache.commons.lang3.StringUtils.isNotBlank(cat.getLocationUri())) {
-        mCat.setLocationUri(cat.getLocationUri());
+      String newLocation = cat.getLocationUri();
+      if (StringUtils.isNotBlank(newLocation) && !newLocation.equals(mCat.getLocationUri())) {
+        boolean isLegacyDefaultCatalogLocation =
+            Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(mCat.getName())
+                && "TBD".equals(mCat.getLocationUri());
+        if (!isLegacyDefaultCatalogLocation) {
+          throw new InvalidOperationException("Location of catalog " + catName + " can't be changed.");
+        }
+        mCat.setLocationUri(newLocation);
       }
-      if (org.apache.commons.lang3.StringUtils.isNotBlank(cat.getDescription())) {
+      if (StringUtils.isNotBlank(cat.getDescription())) {
         mCat.setDescription(cat.getDescription());
       }
       mCat.setParameters(cat.getParameters());
