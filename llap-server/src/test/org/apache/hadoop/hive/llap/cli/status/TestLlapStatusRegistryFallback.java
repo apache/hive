@@ -246,16 +246,6 @@ public class TestLlapStatusRegistryFallback {
     }
 
     @Override
-    public String getExternalHostname() {
-      return host;
-    }
-
-    @Override
-    public int getExternalClientsRpcPort() {
-      return 0;
-    }
-
-    @Override
     public Resource getResource() {
       return null;
     }
