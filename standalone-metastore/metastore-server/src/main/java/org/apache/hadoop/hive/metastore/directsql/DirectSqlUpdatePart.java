@@ -1050,22 +1050,18 @@ class DirectSqlUpdatePart extends DirectSqlBase {
         continue;
       }
       List<FieldSchema> oldCols = toOrderedColumns(cdIdToColIdxPair.get(cdId));
-      if (keepsColumnDescriptor(cdId, oldCols, newCols, tableCdId, tableCd)) {
-        continue;
-      }
-      Long newCdId = getCdIdIfTableColumns(tableCd.get(), newCols);
-      if (newCdId == null) {
-        newCdId = getModelIdentity(pm, MColumnDescriptor.class);
-        newCdIds.add(newCdId);
-        newCdIdToCols.put(newCdId, newCols);
-      }
-      assignedCdIdToCols.put(newCdId, newCols);
-      sdIdToNewCdId.put(sdId, newCdId);
-      // Constraints on the old CD follow the first CD a partition moves to from it.
-      if (oldCdIdToNewCdId.putIfAbsent(cdId, newCdId) == null) {
-        List<Pair<Integer, Integer>> idxPairs = getColumnIndexPairs(oldCols, newCols);
-        if (!idxPairs.isEmpty()) {
-          oldCdIdToColIdxPairs.put(cdId, idxPairs);
+      if (!keepsColumnDescriptor(cdId, oldCols, newCols, tableCdId, tableCd)) {
+        Long newCdId = getCdIdIfTableColumns(tableCd.get(), newCols);
+        if (newCdId == null) {
+          newCdId = getModelIdentity(pm, MColumnDescriptor.class);
+          newCdIds.add(newCdId);
+          newCdIdToCols.put(newCdId, newCols);
+        }
+        assignedCdIdToCols.put(newCdId, newCols);
+        sdIdToNewCdId.put(sdId, newCdId);
+        // Constraints on the old CD follow the first CD a partition moves to from it.
+        if (oldCdIdToNewCdId.putIfAbsent(cdId, newCdId) == null) {
+          putColumnIndexPairs(oldCdIdToColIdxPairs, cdId, oldCols, newCols);
         }
       }
     }
@@ -1143,9 +1139,12 @@ class DirectSqlUpdatePart extends DirectSqlBase {
     return orderedCols;
   }
 
-  /** (old index, new index) of every old column that is also among the new columns. */
-  private static List<Pair<Integer, Integer>> getColumnIndexPairs(List<FieldSchema> oldCols,
-      List<FieldSchema> newCols) {
+  /**
+   * Records, for the old CD, the (old index, new index) of every old column that is also among the
+   * new columns. Nothing is recorded if no old column is kept.
+   */
+  private static void putColumnIndexPairs(Map<Long, List<Pair<Integer, Integer>>> oldCdIdToColIdxPairs,
+      Long oldCdId, List<FieldSchema> oldCols, List<FieldSchema> newCols) {
     List<Pair<Integer, Integer>> idxPairs = new ArrayList<>();
     for (int i = 0; i < oldCols.size(); i++) {
       int newIdx = newCols.indexOf(oldCols.get(i));
@@ -1153,7 +1152,9 @@ class DirectSqlUpdatePart extends DirectSqlBase {
         idxPairs.add(Pair.of(i, newIdx));
       }
     }
-    return idxPairs;
+    if (!idxPairs.isEmpty()) {
+      oldCdIdToColIdxPairs.put(oldCdId, idxPairs);
+    }
   }
 
   private void insertCDInBatch(List<Long> ids, Map<Long, List<FieldSchema>> idToCols)
