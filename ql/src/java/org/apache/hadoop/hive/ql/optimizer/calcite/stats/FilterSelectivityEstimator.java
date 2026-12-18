@@ -526,9 +526,10 @@ public class FilterSelectivityEstimator extends RexVisitorImpl<Double> {
       return rawSelectivity;
     }
     Double rowCount = mq.getRowCount(childRel);
+    rowCount = rowCount == null ? 0 : rowCount;
     // we can't use getN() of the histogram sketch, because the number of rows might have changed in the meantime
     double nonNulls = Math.max(0, rowCount - colStatistics.getNumNulls());
-    return nonNulls * rawSelectivity / rowCount;
+    return nonNulls * rawSelectivity / Math.max(1, rowCount);
   }
 
   private Double computeBetweenPredicateSelectivity(RexCall call) {
