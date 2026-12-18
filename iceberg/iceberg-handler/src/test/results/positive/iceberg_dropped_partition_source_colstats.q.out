@@ -1,0 +1,176 @@
+PREHOOK: query: create external table ice_dropped_colstats (id int, p string, q string, region string)
+  partitioned by spec (p, region)
+  stored by iceberg stored as parquet
+  tblproperties ('format-version'='2')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_dropped_colstats
+POSTHOOK: query: create external table ice_dropped_colstats (id int, p string, q string, region string)
+  partitioned by spec (p, region)
+  stored by iceberg stored as parquet
+  tblproperties ('format-version'='2')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_dropped_colstats
+PREHOOK: query: insert into ice_dropped_colstats values
+  (1, 'a', 'x', 'eu'), (2, 'a', 'x', 'us'), (3, 'a', 'x', null), (4, 'a', 'x', 'eu')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_dropped_colstats
+POSTHOOK: query: insert into ice_dropped_colstats values
+  (1, 'a', 'x', 'eu'), (2, 'a', 'x', 'us'), (3, 'a', 'x', null), (4, 'a', 'x', 'eu')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_dropped_colstats
+PREHOOK: query: alter table ice_dropped_colstats set partition spec (p, q)
+PREHOOK: type: ALTERTABLE_SETPARTSPEC
+PREHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: query: alter table ice_dropped_colstats set partition spec (p, q)
+POSTHOOK: type: ALTERTABLE_SETPARTSPEC
+POSTHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: Output: default@ice_dropped_colstats
+PREHOOK: query: insert into ice_dropped_colstats values (10, 'a', 'x', 'eu')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_dropped_colstats
+POSTHOOK: query: insert into ice_dropped_colstats values (10, 'a', 'x', 'eu')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_dropped_colstats
+PREHOOK: query: analyze table ice_dropped_colstats compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: default@ice_dropped_colstats
+PREHOOK: Output: default@ice_dropped_colstats
+PREHOOK: Output: default@ice_dropped_colstats@p=a/q=x
+PREHOOK: Output: default@ice_dropped_colstats@p=a/region=__HIVE_DEFAULT_PARTITION__
+PREHOOK: Output: default@ice_dropped_colstats@p=a/region=eu
+PREHOOK: Output: default@ice_dropped_colstats@p=a/region=us
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: analyze table ice_dropped_colstats compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: Output: default@ice_dropped_colstats
+POSTHOOK: Output: default@ice_dropped_colstats@p=a/q=x
+POSTHOOK: Output: default@ice_dropped_colstats@p=a/region=__HIVE_DEFAULT_PARTITION__
+POSTHOOK: Output: default@ice_dropped_colstats@p=a/region=eu
+POSTHOOK: Output: default@ice_dropped_colstats@p=a/region=us
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+PREHOOK: query: alter table ice_dropped_colstats create tag colstats_tag
+PREHOOK: type: ALTERTABLE_CREATETAG
+PREHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: query: alter table ice_dropped_colstats create tag colstats_tag
+POSTHOOK: type: ALTERTABLE_CREATETAG
+POSTHOOK: Input: default@ice_dropped_colstats
+PREHOOK: query: truncate table ice_dropped_colstats
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@ice_dropped_colstats
+POSTHOOK: query: truncate table ice_dropped_colstats
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@ice_dropped_colstats
+PREHOOK: query: alter table ice_dropped_colstats drop column region
+PREHOOK: type: ALTERTABLE_DROPCOL
+PREHOOK: Input: default@ice_dropped_colstats
+PREHOOK: Output: default@ice_dropped_colstats
+POSTHOOK: query: alter table ice_dropped_colstats drop column region
+POSTHOOK: type: ALTERTABLE_DROPCOL
+POSTHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: Output: default@ice_dropped_colstats
+PREHOOK: query: alter table ice_dropped_colstats execute set_current_snapshot('colstats_tag')
+PREHOOK: type: ALTERTABLE_EXECUTE
+PREHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: query: alter table ice_dropped_colstats execute set_current_snapshot('colstats_tag')
+POSTHOOK: type: ALTERTABLE_EXECUTE
+POSTHOOK: Input: default@ice_dropped_colstats
+PREHOOK: query: explain select id from ice_dropped_colstats where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_colstats
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: explain select id from ice_dropped_colstats where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: ice_dropped_colstats
+                  filterExpr: (p = 'a') (type: boolean)
+                  Statistics: Num rows: #Masked# Data size: #Masked# Basic stats: PARTIAL Column stats: PARTIAL
+                  Select Operator
+                    expressions: id (type: int)
+                    outputColumnNames: _col0
+                    Statistics: Num rows: #Masked# Data size: #Masked# Basic stats: PARTIAL Column stats: PARTIAL
+                    File Output Operator
+                      compressed: false
+                      Statistics: Num rows: #Masked# Data size: #Masked# Basic stats: PARTIAL Column stats: PARTIAL
+                      table:
+                          input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                          output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                          serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+            Execution mode: vectorized
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select min(id), max(id) from ice_dropped_colstats where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_colstats
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select min(id), max(id) from ice_dropped_colstats where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1	10
+PREHOOK: query: analyze table ice_dropped_colstats compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: default@ice_dropped_colstats
+PREHOOK: Output: default@ice_dropped_colstats
+PREHOOK: Output: default@ice_dropped_colstats@p=a/q=x
+PREHOOK: Output: default@ice_dropped_colstats@p=a/region=__HIVE_DEFAULT_PARTITION__
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: analyze table ice_dropped_colstats compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: Output: default@ice_dropped_colstats
+POSTHOOK: Output: default@ice_dropped_colstats@p=a/q=x
+POSTHOOK: Output: default@ice_dropped_colstats@p=a/region=__HIVE_DEFAULT_PARTITION__
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+PREHOOK: query: select min(id), max(id) from ice_dropped_colstats where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_colstats
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select min(id), max(id) from ice_dropped_colstats where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1	10
+PREHOOK: query: select min(id), max(id) from ice_dropped_colstats where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_colstats
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select min(id), max(id) from ice_dropped_colstats where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1	10
+PREHOOK: query: drop table ice_dropped_colstats
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@ice_dropped_colstats
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_dropped_colstats
+POSTHOOK: query: drop table ice_dropped_colstats
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@ice_dropped_colstats
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_dropped_colstats

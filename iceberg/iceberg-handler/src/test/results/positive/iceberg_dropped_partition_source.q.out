@@ -241,72 +241,6 @@ STAGE PLANS:
       Processor Tree:
         ListSink
 
-PREHOOK: query: explain select count(*) from ice_dropped_src where id = 3
-PREHOOK: type: QUERY
-PREHOOK: Input: default@ice_dropped_src
-PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: explain select count(*) from ice_dropped_src where id = 3
-POSTHOOK: type: QUERY
-POSTHOOK: Input: default@ice_dropped_src
-POSTHOOK: Output: hdfs://### HDFS PATH ###
-Explain
-STAGE DEPENDENCIES:
-  Stage-1 is a root stage
-  Stage-0 depends on stages: Stage-1
-
-STAGE PLANS:
-  Stage: Stage-1
-    Tez
-#### A masked pattern was here ####
-      Edges:
-        Reducer 2 <- Map 1 (CUSTOM_SIMPLE_EDGE)
-#### A masked pattern was here ####
-      Vertices:
-        Map 1 
-            Map Operator Tree:
-                TableScan
-                  alias: ice_dropped_src
-                  filterExpr: (id = 3) (type: boolean)
-                  Statistics: Num rows: 6 Data size: 24 Basic stats: COMPLETE Column stats: COMPLETE
-                  Filter Operator
-                    predicate: (id = 3) (type: boolean)
-                    Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
-                    Select Operator
-                      Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
-                      Group By Operator
-                        aggregations: count()
-                        minReductionHashAggr: 0.4
-                        mode: hash
-                        outputColumnNames: _col0
-                        Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
-                        Reduce Output Operator
-                          null sort order: 
-                          sort order: 
-                          Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
-                          value expressions: _col0 (type: bigint)
-            Execution mode: vectorized
-        Reducer 2 
-            Execution mode: vectorized
-            Reduce Operator Tree:
-              Group By Operator
-                aggregations: count(VALUE._col0)
-                mode: mergepartial
-                outputColumnNames: _col0
-                Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
-                File Output Operator
-                  compressed: false
-                  Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
-                  table:
-                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
-                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
-                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
-
-  Stage: Stage-0
-    Fetch Operator
-      limit: -1
-      Processor Tree:
-        ListSink
-
 PREHOOK: query: select * from ice_dropped_src where id = 3
 PREHOOK: type: QUERY
 PREHOOK: Input: default@ice_dropped_src
@@ -354,3 +288,158 @@ POSTHOOK: type: DROPTABLE
 POSTHOOK: Input: default@ice_dropped_src
 POSTHOOK: Output: database:default
 POSTHOOK: Output: default@ice_dropped_src
+PREHOOK: query: create external table ice_dropped_cnt (id int, p string, q string, region string)
+  partitioned by spec (p, region)
+  stored by iceberg stored as parquet
+  tblproperties ('format-version'='2')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_dropped_cnt
+POSTHOOK: query: create external table ice_dropped_cnt (id int, p string, q string, region string)
+  partitioned by spec (p, region)
+  stored by iceberg stored as parquet
+  tblproperties ('format-version'='2')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_dropped_cnt
+PREHOOK: query: insert into ice_dropped_cnt values
+  (1, 'a', 'x', 'eu'), (2, 'a', 'x', 'eu'), (3, 'a', 'x', 'eu'), (4, 'a', 'x', 'us'), (5, 'b', 'x', 'eu')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_dropped_cnt
+POSTHOOK: query: insert into ice_dropped_cnt values
+  (1, 'a', 'x', 'eu'), (2, 'a', 'x', 'eu'), (3, 'a', 'x', 'eu'), (4, 'a', 'x', 'us'), (5, 'b', 'x', 'eu')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_dropped_cnt
+col1	col2	col3	col4
+PREHOOK: query: alter table ice_dropped_cnt set partition spec (p, q)
+PREHOOK: type: ALTERTABLE_SETPARTSPEC
+PREHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: query: alter table ice_dropped_cnt set partition spec (p, q)
+POSTHOOK: type: ALTERTABLE_SETPARTSPEC
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: default@ice_dropped_cnt
+PREHOOK: query: insert into ice_dropped_cnt values (6, 'a', 'x', 'eu')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_dropped_cnt
+POSTHOOK: query: insert into ice_dropped_cnt values (6, 'a', 'x', 'eu')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_dropped_cnt
+col1	col2	col3	col4
+PREHOOK: query: alter table ice_dropped_cnt create tag cnt_tag
+PREHOOK: type: ALTERTABLE_CREATETAG
+PREHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: query: alter table ice_dropped_cnt create tag cnt_tag
+POSTHOOK: type: ALTERTABLE_CREATETAG
+POSTHOOK: Input: default@ice_dropped_cnt
+PREHOOK: query: truncate table ice_dropped_cnt
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@ice_dropped_cnt
+POSTHOOK: query: truncate table ice_dropped_cnt
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@ice_dropped_cnt
+PREHOOK: query: alter table ice_dropped_cnt drop column region
+PREHOOK: type: ALTERTABLE_DROPCOL
+PREHOOK: Input: default@ice_dropped_cnt
+PREHOOK: Output: default@ice_dropped_cnt
+POSTHOOK: query: alter table ice_dropped_cnt drop column region
+POSTHOOK: type: ALTERTABLE_DROPCOL
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: default@ice_dropped_cnt
+PREHOOK: query: alter table ice_dropped_cnt execute set_current_snapshot('cnt_tag')
+PREHOOK: type: ALTERTABLE_EXECUTE
+PREHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: query: alter table ice_dropped_cnt execute set_current_snapshot('cnt_tag')
+POSTHOOK: type: ALTERTABLE_EXECUTE
+POSTHOOK: Input: default@ice_dropped_cnt
+PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_cnt
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+_c0
+5
+PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_cnt
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+_c0
+5
+PREHOOK: query: insert into ice_dropped_cnt values (7, 'a', 'x')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_dropped_cnt
+POSTHOOK: query: insert into ice_dropped_cnt values (7, 'a', 'x')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_dropped_cnt
+col1	col2	col3
+PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_cnt
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+_c0
+6
+PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_cnt
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+_c0
+6
+PREHOOK: query: analyze table ice_dropped_cnt compute statistics
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_cnt
+PREHOOK: Output: default@ice_dropped_cnt
+POSTHOOK: query: analyze table ice_dropped_cnt compute statistics
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: default@ice_dropped_cnt
+ice_dropped_cnt.id	ice_dropped_cnt.p	ice_dropped_cnt.q
+PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_cnt
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+_c0
+6
+PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_dropped_cnt
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+_c0
+6
+PREHOOK: query: drop table ice_dropped_cnt
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@ice_dropped_cnt
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_dropped_cnt
+POSTHOOK: query: drop table ice_dropped_cnt
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@ice_dropped_cnt
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_dropped_cnt

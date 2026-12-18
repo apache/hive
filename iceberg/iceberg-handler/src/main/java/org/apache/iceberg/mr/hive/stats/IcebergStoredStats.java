@@ -21,6 +21,7 @@ package org.apache.iceberg.mr.hive.stats;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -340,7 +341,11 @@ public final class IcebergStoredStats {
       StatisticsFile statsFile, Configuration conf, boolean bounded) {
     Set<String> changed =
         partitionsChangedSince(table, snapshot, statsFile.snapshotId(), conf, bounded);
-    return partition -> changed != null && !changed.contains(partition);
+    // an entry named for a field of no value now stands for every partition of a spec whose source was dropped
+    Set<String> droppedSourceSegments = IcebergTableUtil.droppedSourceSegments(table);
+    return partition -> changed != null && !changed.contains(partition) &&
+        (droppedSourceSegments.isEmpty() ||
+            Arrays.stream(partition.split("/")).noneMatch(droppedSourceSegments::contains));
   }
 
   public static PartitionStatisticsFile getPartitionStatsFile(Table table, long snapshotId) {

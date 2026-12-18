@@ -36,6 +36,7 @@ import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.hadoop.conf.Configuration;
@@ -502,6 +503,28 @@ public class IcebergTableUtil {
       }
     }
     return renamed ? String.join("/", parts) : path;
+  }
+
+  /**
+   * Whether the spec partitions on a column that was dropped. The partitions of its files then share
+   * the one name {@link #toPartitionName} gives them, so what is kept by partition name cannot tell them apart.
+   */
+  public static boolean hasDroppedSource(PartitionSpec spec) {
+    return droppedSourceFields(spec).findAny().isPresent();
+  }
+
+  /** The path segments {@link #toPartitionName} renders for a field of the table's specs whose source was dropped. */
+  public static Set<String> droppedSourceSegments(Table table) {
+    return table.specs().values().stream()
+        .flatMap(IcebergTableUtil::droppedSourceFields)
+        .map(field -> field.name() + "=" + ConfVars.DEFAULT_PARTITION_NAME.defaultStrVal)
+        .collect(Collectors.toSet());
+  }
+
+  /** The fields whose source column was dropped; a void field stores no value, so none is lost with it. */
+  private static Stream<PartitionField> droppedSourceFields(PartitionSpec spec) {
+    Schema schema = spec.schema();
+    return spec.fields().stream().filter(f -> !f.transform().isVoid() && schema.findField(f.sourceId()) == null);
   }
 
   /**

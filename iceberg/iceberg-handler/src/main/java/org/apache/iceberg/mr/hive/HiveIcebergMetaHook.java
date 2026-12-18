@@ -851,16 +851,23 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
         removedCols);
   }
 
-  /** Refuses to drop a column that an older partition spec partitions on while files of that spec are live. */
+  /**
+   * Refuses to drop a column that the current partition spec holds a void field on, or that an older partition spec
+   * partitions on while files of that spec are live.
+   */
   private void checkNoLiveSpecPartitionsOn(List<FieldSchema> droppedCols) {
-    int currentSpecId = icebergTable.spec().specId();
+    PartitionSpec currentSpec = icebergTable.spec();
     Schema schema = icebergTable.schema();
     // read the manifests only once an older spec turns out to partition on a dropped column
     Supplier<Set<Integer>> liveSpecs = Suppliers.memoize(() -> IcebergTableUtil.liveSpecIds(icebergTable));
     for (FieldSchema col : droppedCols) {
       int sourceId = schema.caseInsensitiveFindField(col.getName()).fieldId();
+      Preconditions.checkArgument(
+          currentSpec.fields().stream().noneMatch(f -> f.sourceId() == sourceId && f.transform().isVoid()),
+          "Cannot drop column '%s': the current partition spec still holds a void field on it, " +
+              "which a format version 1 table keeps for a removed partition field", col.getName());
       for (PartitionSpec spec : icebergTable.specs().values()) {
-        if (spec.specId() != currentSpecId &&
+        if (spec.specId() != currentSpec.specId() &&
             spec.fields().stream().anyMatch(f -> f.sourceId() == sourceId && !f.transform().isVoid())) {
           Preconditions.checkArgument(!liveSpecs.get().contains(spec.specId()),
               "Cannot drop column '%s': the table still holds files of partition spec %s, which partitions on it; " +

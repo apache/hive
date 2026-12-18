@@ -23,6 +23,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.iceberg.PartitionData;
 import org.apache.iceberg.PartitionSpec;
 import org.apache.iceberg.PartitionStatistics;
@@ -60,11 +62,19 @@ public final class IcebergPartitionStatsReader {
     }
     Map<String, PartitionStatistics> result = Maps.newHashMap();
     Types.StructType partitionType = Partitioning.partitionType(table);
+    Set<Integer> droppedSourceSpecs = table.specs().values().stream()
+        .filter(IcebergTableUtil::hasDroppedSource)
+        .map(PartitionSpec::specId)
+        .collect(Collectors.toSet());
 
     try (CloseableIterable<PartitionStatistics> records =
         table.newPartitionStatisticsScan().useSnapshot(snapshot.snapshotId()).scan()) {
       LOG.info("Using partition stats from: {}", statsFile.path());
       for (PartitionStatistics partitionStats : records) {
+        // such a spec names all its partitions alike, so its entries would overwrite each other and undercount
+        if (droppedSourceSpecs.contains(partitionStats.specId())) {
+          continue;
+        }
         PartitionSpec spec = table.specs().get(partitionStats.specId());
         PartitionData data = IcebergTableUtil.toPartitionData(partitionStats.partition(), partitionType,
             spec.partitionType());
