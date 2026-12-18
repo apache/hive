@@ -331,6 +331,33 @@ public class TestHMSColumnDescriptorReuse {
     assertEquals(2, countColumnDescriptors());
   }
 
+  @Test
+  public void testAlterPartitionKeepingOwnColumnsKeepsColumnDescriptor() throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl1 = newTable(Arrays.asList(id, fname), Collections.singletonList(country));
+    objectStore.createTable(tbl1);
+    objectStore.addPartition(newPart(tbl1, "US"));
+    // ALTER TABLE ... ADD COLUMNS without CASCADE: the partition keeps the old columns on its CD.
+    FieldSchema lname = new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl2 = newTable(Arrays.asList(id, fname, lname), Collections.singletonList(country));
+    objectStore.alterTable(DEFAULT_CATALOG_NAME, tbl1.getDbName(), tbl1.getTableName(), tbl2, null);
+    long partId = lookupPartitionId("country=US");
+    long cdId = lookupPartitionCdId(partId);
+
+    // Alters that keep the partition's columns, e.g. stats updates, leave it on its CD: its columns
+    // are not the table's, so there is no CD to move it to.
+    for (int i = 0; i < 3; i++) {
+      alterPartitions(tbl1, "US");
+    }
+
+    assertEquals(cdId, lookupPartitionCdId(partId));
+    assertEquals(2, countColumnDescriptors());
+    assertPartitionColumns(tbl1.getSd().getCols(), "US");
+  }
+
   /**
    * ALTER TABLE ... CASCADE as HiveServer2 sends it: one alter_table call with the CASCADE flag,
    * which HiveAlterHandler turns into alterTable plus one alterPartitions call per batch, all in

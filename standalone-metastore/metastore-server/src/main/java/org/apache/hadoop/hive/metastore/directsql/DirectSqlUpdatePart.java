@@ -56,7 +56,6 @@ import org.slf4j.LoggerFactory;
 import org.apache.hadoop.conf.Configuration;
 
 import com.google.common.base.Suppliers;
-import javax.jdo.JDOHelper;
 import javax.jdo.PersistenceManager;
 import javax.jdo.datastore.JDOConnection;
 import java.sql.Connection;
@@ -561,18 +560,15 @@ class DirectSqlUpdatePart extends DirectSqlBase {
         || table.getSd().getCD().getCols() == null) {
       return null;
     }
+    // A CD created earlier in this transaction (e.g. by the alter table that precedes an
+    // ALTER TABLE ... CASCADE) already has its CD_ID and its CDS row: in a datastore transaction
+    // DataNucleus inserts it when it is made persistent.
     MColumnDescriptor tableCd = table.getSd().getCD();
-    if (JDOHelper.isNew(tableCd)) {
-      // The table's CD was created in this transaction (e.g. by the alter table that precedes
-      // an ALTER TABLE ... CASCADE). Make sure its row is in CDS before SDS rows reference it.
-      pm.flush();
-    }
     return new TableColumnDescriptor(tableCd.getId(), convertToFieldSchemas(tableCd.getCols()));
   }
 
   /**
-   * The table's CD_ID as far as it is known without loading the table's columns: 0 for a CD created
-   * in this transaction and not flushed yet, -1 if the table has no CD.
+   * The table's CD_ID, read without loading the table's columns, or -1 if the table has no CD.
    */
   private static long getTableCdIdWithoutColumns(MTable table) {
     return table != null && table.getSd() != null && table.getSd().getCD() != null
