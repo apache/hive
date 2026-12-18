@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.metastore.security;
 import static org.apache.hadoop.fs.CommonConfigurationKeys.HADOOP_SECURITY_AUTHENTICATION;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.UnknownHostException;
@@ -28,8 +29,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.PrivilegedAction;
 import java.security.PrivilegedExceptionAction;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 import javax.security.auth.callback.Callback;
 import javax.security.auth.callback.CallbackHandler;
@@ -61,7 +64,6 @@ import org.apache.thrift.transport.TSaslServerTransport;
 import org.apache.thrift.transport.TSocket;
 import org.apache.thrift.transport.TTransport;
 import org.apache.thrift.transport.TTransportException;
-import org.apache.hadoop.hive.metastore.security.TMessageSizeTransport;
 import org.apache.thrift.transport.TTransportFactory;
 
 /**
@@ -716,6 +718,12 @@ public abstract class HadoopThriftAuthBridge {
       private final TTransportFactory wrapped;
       private Throwable cause = null;
 
+      // Reuse one TMessageSizeTransport wrapper per connection so reads and output flush() share
+      // the same counter. Weak keys/values match TSaslServerTransport.Factory so entries are
+      // dropped when the connection closes and is garbage collected.
+      private final Map<TTransport, WeakReference<TMessageSizeTransport>> transportMap =
+          Collections.synchronizedMap(new WeakHashMap<>());
+
       public TUGIAssumingTransportFactory(TTransportFactory wrapped, UserGroupInformation ugi) {
         assert wrapped != null;
         assert ugi != null;
@@ -750,11 +758,30 @@ public abstract class HadoopThriftAuthBridge {
         if (saslTransport == null) {
           return null;
         }
-        try {
-          return new TMessageSizeTransport(saslTransport);
-        } catch (TTransportException ex) {
-          LOG.warn("Failed to wrap server transport with TMessageSizeTransport", ex);
-          return saslTransport;
+        return getOrCreateMessageSizeTransport(trans, saslTransport);
+      }
+
+      /**
+       * Returns the cached {@link TMessageSizeTransport} for {@code trans} if it is still
+       * alive and wraps {@code saslTransport}, otherwise creates, caches, and returns a new one.
+       */
+      private TTransport getOrCreateMessageSizeTransport(
+          TTransport trans, TTransport saslTransport) {
+        // Synchronize lookup and insert for concurrent callers.
+        synchronized (transportMap) {
+          WeakReference<TMessageSizeTransport> cachedRef = transportMap.get(trans);
+          TMessageSizeTransport existing = cachedRef == null ? null : cachedRef.get();
+          if (existing != null && existing.getWrapped() == saslTransport) {
+            return existing;
+          }
+          try {
+            TMessageSizeTransport wrapper = new TMessageSizeTransport(saslTransport);
+            transportMap.put(trans, new WeakReference<>(wrapper));
+            return wrapper;
+          } catch (TTransportException ex) {
+            LOG.warn("Failed to wrap server transport with TMessageSizeTransport", ex);
+            return saslTransport;
+          }
         }
       }
     }

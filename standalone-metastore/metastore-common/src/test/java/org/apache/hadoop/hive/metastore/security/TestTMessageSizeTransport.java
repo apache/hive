@@ -17,15 +17,16 @@
  */
 package org.apache.hadoop.hive.metastore.security;
 
-import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
+import org.apache.hadoop.hive.metastore.security.HadoopThriftAuthBridge.Server.TUGIAssumingTransportFactory;
+import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.thrift.TConfiguration;
 import org.apache.thrift.transport.TMemoryInputTransport;
+import org.apache.thrift.transport.TTransport;
 import org.apache.thrift.transport.TTransportException;
+import org.apache.thrift.transport.TTransportFactory;
 import org.junit.Assert;
 import org.junit.Test;
-import org.junit.experimental.categories.Category;
 
-@Category(MetastoreUnitTest.class)
 public class TestTMessageSizeTransport {
 
   private static TMessageSizeTransport newTransport(int maxMessageSize, byte[] data) throws TTransportException {
@@ -83,5 +84,59 @@ public class TestTMessageSizeTransport {
 
     Assert.assertEquals(3, wrapped.getBufferPosition());
     Assert.assertEquals(7, transport.getBytesRemainingInBuffer());
+  }
+
+  // Mimics TSaslServerTransport.Factory by returning the same transport every time.
+  private static TTransportFactory fixedTransportFactory(TTransport perConnection) {
+    return new TTransportFactory() {
+      @Override
+      public TTransport getTransport(TTransport trans) {
+        return perConnection;
+      }
+    };
+  }
+
+  private static TUGIAssumingTransportFactory serverFactory(
+      TTransport sasl) throws Exception {
+    return new TUGIAssumingTransportFactory(
+        fixedTransportFactory(sasl), UserGroupInformation.getCurrentUser());
+  }
+
+  @Test
+  public void testServerFactoryReturnsOneWrapperPerConnection() throws Exception {
+    TTransport base = new TMemoryInputTransport(new byte[0]);
+    TTransport sasl = new TMemoryInputTransport(new byte[0]);
+    TUGIAssumingTransportFactory factory = serverFactory(sasl);
+    // TThreadPoolServer calls the factory once for the input and once for the output transport.
+    TTransport input = factory.getTransport(base);
+    TTransport output = factory.getTransport(base);
+    Assert.assertTrue(input instanceof TMessageSizeTransport);
+    Assert.assertSame(sasl, ((TMessageSizeTransport) input).getWrapped());
+    Assert.assertSame("input and output side must share one message size counter", input, output);
+  }
+
+  @Test
+  public void testFlushOnOutputSideResetsCounterOfInputSide() throws Exception {
+    TConfiguration conf = new TConfiguration();
+    conf.setMaxMessageSize(10);
+    TTransport sasl = new TMemoryInputTransport(conf, new byte[8]);
+    conf.setMaxMessageSize(4);
+    TUGIAssumingTransportFactory factory = serverFactory(sasl);
+    TTransport base = new TMemoryInputTransport(new byte[0]);
+    TTransport input = factory.getTransport(base);
+    TTransport output = factory.getTransport(base);
+    byte[] buf = new byte[4];
+    // Request 1 consumes the full 4-byte limit (remainingMessageSize = 0).
+    input.readAll(buf, 0, 4);
+    // Response 1 flushes the output side, so the next request resets remainingMessageSize to 4.
+    output.flush();
+    input.readAll(buf, 0, 4);
+    // Without a flush in between, remainingMessageSize is 0 again.
+    try {
+      input.readAll(buf, 0, 1);
+      Assert.fail("Expected TTransportException once the per-message limit was exceeded");
+    } catch (TTransportException e) {
+      Assert.assertEquals(TTransportException.MESSAGE_SIZE_LIMIT, e.getType());
+    }
   }
 }
