@@ -60,7 +60,7 @@ public class GenericUDFToGeometry extends GenericUDF implements SettableUDF, Ser
     PrimitiveObjectInspector argumentOI = (PrimitiveObjectInspector) arguments[0];
     switch (argumentOI.getPrimitiveCategory()) {
     case GEOMETRY:
-      if (!typeInfo.isCompatibleWith(argumentOI.getTypeInfo())) {
+      if (!typeInfo.equals(argumentOI.getTypeInfo())) {
         throw new UDFArgumentException("Cannot cast " + argumentOI.getTypeName() + " to "
             + typeInfo.getQualifiedName() + ": the coordinate reference systems differ. Casting does not "
             + "transform coordinates; to relabel the CRS use ST_GeomFromWKB(ST_AsBinary(value), '"

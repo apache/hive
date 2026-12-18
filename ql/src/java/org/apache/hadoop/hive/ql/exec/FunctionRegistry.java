@@ -225,7 +225,6 @@ import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector.Category;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorUtils;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorUtils.PrimitiveGrouping;
-import org.apache.hadoop.hive.serde2.typeinfo.GeospatialTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.HiveDecimalUtils;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.StructTypeInfo;
@@ -1011,7 +1010,7 @@ public final class FunctionRegistry {
     boolean isGeospatialA = a.getPrimitiveCategory() == typeCategory;
     boolean isGeospatialB = b.getPrimitiveCategory() == typeCategory;
     if (isGeospatialA && isGeospatialB) {
-      return ((GeospatialTypeInfo) a).isCompatibleWith(b) ? a : null;
+      return a.equals(b) ? a : null;
     }
     if (isGeospatialA) {
       return a;

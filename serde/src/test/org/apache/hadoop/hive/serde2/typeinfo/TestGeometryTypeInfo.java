@@ -84,26 +84,27 @@ public class TestGeometryTypeInfo {
   }
 
   @Test
-  public void testCrsSpellingIsKept() {
+  public void testKnownAuthoritiesAreUpperCased() {
     GeometryTypeInfo upper = TypeInfoFactory.getGeometryTypeInfo("EPSG:3857");
     GeometryTypeInfo lower = TypeInfoFactory.getGeometryTypeInfo("epsg:3857");
-    Assert.assertNotEquals(upper, lower);
-    Assert.assertEquals("epsg:3857", lower.getCrs());
-    Assert.assertEquals("geometry('epsg:3857')", PrimitiveObjectInspectorFactory
-        .getPrimitiveWritableObjectInspector(lower).getTypeName());
+    Assert.assertEquals(upper, lower);
+    Assert.assertEquals("EPSG:3857", lower.getCrs());
     Assert.assertEquals("geometry('EPSG:3857')", PrimitiveObjectInspectorFactory
-        .getPrimitiveWritableObjectInspector(upper).getTypeName());
+        .getPrimitiveWritableObjectInspector(lower).getTypeName());
+    Assert.assertEquals("EPSG:3857", new GeometryTypeInfo("Epsg:3857").getCrs());
+    Assert.assertEquals("SRID:3857", new GeometryTypeInfo("srid:3857").getCrs());
+    Assert.assertEquals("OGC:crs83", new GeometryTypeInfo("ogc:crs83").getCrs());
+    Assert.assertEquals("OGC:CRS84", new GeometryTypeInfo("ogc:Crs84").getCrs());
   }
 
   @Test
-  public void testCrsCompatibilityIgnoresCase() {
-    GeometryTypeInfo upper = TypeInfoFactory.getGeometryTypeInfo("EPSG:3857");
-    GeometryTypeInfo lower = TypeInfoFactory.getGeometryTypeInfo("epsg:3857");
-    Assert.assertTrue(upper.isCompatibleWith(lower));
-    Assert.assertTrue(lower.isCompatibleWith(upper));
-    Assert.assertFalse(upper.isCompatibleWith(TypeInfoFactory.geometryTypeInfo));
-    Assert.assertFalse(upper.isCompatibleWith(TypeInfoFactory.binaryTypeInfo));
-    Assert.assertFalse(upper.isCompatibleWith(null));
+  public void testOtherCrsAreCaseSensitive() {
+    GeometryTypeInfo upper = TypeInfoFactory.getGeometryTypeInfo("ESRI:102100");
+    GeometryTypeInfo lower = TypeInfoFactory.getGeometryTypeInfo("esri:102100");
+    Assert.assertEquals("esri:102100", lower.getCrs());
+    Assert.assertNotEquals(upper, lower);
+    Assert.assertFalse(TypeInfoUtils.implicitConvertible(upper, lower));
+    Assert.assertEquals("epsg3857", new GeometryTypeInfo("epsg3857").getCrs());
   }
 
   @Test
@@ -117,7 +118,7 @@ public class TestGeometryTypeInfo {
     List<TypeInfo> typeInfos = TypeInfoUtils.getTypeInfosFromTypeString(
         "int,geometry('srid:3857'),struct<g:geometry('EPSG:4326'),b:binary>,array<geometry>");
     Assert.assertEquals(4, typeInfos.size());
-    Assert.assertEquals(TypeInfoFactory.getGeometryTypeInfo("srid:3857"), typeInfos.get(1));
+    Assert.assertEquals(TypeInfoFactory.getGeometryTypeInfo("SRID:3857"), typeInfos.get(1));
     StructTypeInfo struct = (StructTypeInfo) typeInfos.get(2);
     Assert.assertEquals(TypeInfoFactory.getGeometryTypeInfo("EPSG:4326"), struct.getStructFieldTypeInfo("g"));
     Assert.assertEquals(TypeInfoFactory.binaryTypeInfo, struct.getStructFieldTypeInfo("b"));
