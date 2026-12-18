@@ -59,7 +59,6 @@ import com.google.common.base.Suppliers;
 import javax.jdo.JDOHelper;
 import javax.jdo.PersistenceManager;
 import javax.jdo.datastore.JDOConnection;
-import javax.jdo.identity.LongIdentity;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -568,12 +567,16 @@ class DirectSqlUpdatePart extends DirectSqlBase {
       // an ALTER TABLE ... CASCADE). Make sure its row is in CDS before SDS rows reference it.
       pm.flush();
     }
-    Object storeId = pm.getObjectId(tableCd);
-    if (!(storeId instanceof LongIdentity)) {
-      return null;
-    }
-    return new TableColumnDescriptor((Long) ((LongIdentity) storeId).getKeyAsObject(),
-        convertToFieldSchemas(tableCd.getCols()));
+    return new TableColumnDescriptor(tableCd.getId(), convertToFieldSchemas(tableCd.getCols()));
+  }
+
+  /**
+   * The table's CD_ID as far as it is known without loading the table's columns: 0 for a CD created
+   * in this transaction and not flushed yet, -1 if the table has no CD.
+   */
+  private static long getTableCdIdWithoutColumns(MTable table) {
+    return table != null && table.getSd() != null && table.getSd().getCD() != null
+        ? table.getSd().getCD().getId() : -1;
   }
 
   private <T> List<Long> filterIdsByNonNullValue(List<Long> ids, Map<Long, T> map) {
@@ -1031,19 +1034,23 @@ class DirectSqlUpdatePart extends DirectSqlBase {
     Map<Long, Long> sdIdToNewCdId = new HashMap<>();
     // oldCdId -> [(oldIdx, newIdx)], used to update KEY_CONSTRAINTS
     Map<Long, List<Pair<Integer, Integer>>> oldCdIdToColIdxPairs = new HashMap<>();
-    // Looked up only once some partition needs a new CD, so alters that keep the columns
-    // (e.g. stats updates) don't pay for loading the table's columns.
+    // CD_ID -> columns of every CD a partition is moved to in this call, new or the table's.
+    Map<Long, List<FieldSchema>> assignedCdIdToCols = new HashMap<>();
+    // The table's columns are loaded only for partitions that may move to the table's CD, so alters
+    // of partitions already on it that keep their columns (e.g. stats updates) don't pay for it.
     Supplier<TableColumnDescriptor> tableCd = Suppliers.memoize(() -> getTableColumnDescriptor(table));
+    long tableCdId = getTableCdIdWithoutColumns(table);
     for (Long sdId : sdIds) {
       Long cdId = sdIdToCdId.get(sdId);
-      if (oldCdIdToNewCdId.containsKey(cdId)) {
-        sdIdToNewCdId.put(sdId, oldCdIdToNewCdId.get(cdId));
+      List<FieldSchema> newCols = sdIdToNewColumns.get(sdId);
+      // Partitions that had the same CD share the CD the first of them moved to, if they get its columns.
+      Long reusedCdId = oldCdIdToNewCdId.get(cdId);
+      if (reusedCdId != null && Objects.equals(assignedCdIdToCols.get(reusedCdId), newCols)) {
+        sdIdToNewCdId.put(sdId, reusedCdId);
         continue;
       }
       List<FieldSchema> oldCols = toOrderedColumns(cdIdToColIdxPair.get(cdId));
-      List<FieldSchema> newCols = sdIdToNewColumns.get(sdId);
-      // Use the new column descriptor only if the old column descriptor differs from the new one.
-      if (newCols == null || oldCols.equals(newCols)) {
+      if (keepsColumnDescriptor(cdId, oldCols, newCols, tableCdId, tableCd)) {
         continue;
       }
       Long newCdId = getCdIdIfTableColumns(tableCd.get(), newCols);
@@ -1052,11 +1059,14 @@ class DirectSqlUpdatePart extends DirectSqlBase {
         newCdIds.add(newCdId);
         newCdIdToCols.put(newCdId, newCols);
       }
-      oldCdIdToNewCdId.put(cdId, newCdId);
+      assignedCdIdToCols.put(newCdId, newCols);
       sdIdToNewCdId.put(sdId, newCdId);
-      List<Pair<Integer, Integer>> idxPairs = getColumnIndexPairs(oldCols, newCols);
-      if (!idxPairs.isEmpty()) {
-        oldCdIdToColIdxPairs.put(cdId, idxPairs);
+      // Constraints on the old CD follow the first CD a partition moves to from it.
+      if (oldCdIdToNewCdId.putIfAbsent(cdId, newCdId) == null) {
+        List<Pair<Integer, Integer>> idxPairs = getColumnIndexPairs(oldCols, newCols);
+        if (!idxPairs.isEmpty()) {
+          oldCdIdToColIdxPairs.put(cdId, idxPairs);
+        }
       }
     }
 
@@ -1076,6 +1086,26 @@ class DirectSqlUpdatePart extends DirectSqlBase {
    */
   private static Long getCdIdIfTableColumns(TableColumnDescriptor tableCd, List<FieldSchema> newCols) {
     return tableCd != null && newCols.equals(tableCd.cols()) ? tableCd.cdId() : null;
+  }
+
+  /**
+   * Whether a partition stays on its CD: it is given no columns, or it keeps its columns and is
+   * already on the table's CD or on one whose columns are not the table's. A partition that keeps
+   * the table's columns on a CD of its own moves to the table's CD, as on the JDO path.
+   */
+  private static boolean keepsColumnDescriptor(long cdId, List<FieldSchema> oldCols, List<FieldSchema> newCols,
+      long tableCdId, Supplier<TableColumnDescriptor> tableCd) {
+    if (newCols == null) {
+      return true;
+    }
+    if (!oldCols.equals(newCols)) {
+      return false;
+    }
+    if (cdId == tableCdId) {
+      return true;
+    }
+    TableColumnDescriptor table = tableCd.get();
+    return table == null || table.cdId() == cdId || !newCols.equals(table.cols());
   }
 
   /** Reads the columns of the given CDs from COLUMNS_V2, as (INTEGER_IDX, column) pairs per CD_ID. */

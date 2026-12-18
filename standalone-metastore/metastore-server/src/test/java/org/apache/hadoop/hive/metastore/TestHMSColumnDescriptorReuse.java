@@ -261,6 +261,77 @@ public class TestHMSColumnDescriptorReuse {
   }
 
   /**
+   * Partitions that share an old CD whose columns are the table's again, e.g. after ALTER TABLE
+   * without CASCADE and back: the table has a CD of its own, the partitions stay on the old one.
+   */
+  private Table createTableWithPartitionsOnOldColumnDescriptor(FieldSchema... cols) throws Exception {
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl1 = newTable(Arrays.asList(cols), Collections.singletonList(country));
+    objectStore.createTable(tbl1);
+    for (String value : Arrays.asList("US", "Greece", "Italy")) {
+      objectStore.addPartition(newPart(tbl1, value));
+    }
+    FieldSchema lname = new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "");
+    List<FieldSchema> wider = new ArrayList<>(Arrays.asList(cols));
+    wider.add(lname);
+    Table tbl2 = newTable(wider, Collections.singletonList(country));
+    objectStore.alterTable(DEFAULT_CATALOG_NAME, tbl1.getDbName(), tbl1.getTableName(), tbl2, null);
+    Table tbl3 = newTable(Arrays.asList(cols), Collections.singletonList(country));
+    objectStore.alterTable(DEFAULT_CATALOG_NAME, tbl1.getDbName(), tbl1.getTableName(), tbl3, null);
+    // The table's CD and the old CD the partitions still share.
+    assertEquals(2, countColumnDescriptors());
+    return tbl3;
+  }
+
+  @Test
+  public void testAlterPartitionsKeepingTableColumnsMovesToTableColumnDescriptor() throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl = createTableWithPartitionsOnOldColumnDescriptor(id, fname);
+
+    // The columns don't change (as in a stats update), but they are the table's: as on the JDO path,
+    // the partitions move to the table's CD and the old CD is dropped.
+    alterPartitions(tbl, "US", "Greece", "Italy");
+
+    assertEquals(1, countColumnDescriptors());
+    assertAllPartitionsUseTableColumnDescriptor(3);
+    assertPartitionColumns(tbl.getSd().getCols(), "US", "Greece", "Italy");
+  }
+
+  @Test
+  public void testAlterPartitionsFromSharedColumnDescriptorToDifferentSchemas() throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl = createTableWithPartitionsOnOldColumnDescriptor(id, fname);
+
+    // In one call, partitions that share an old CD keep the table's columns or get other ones.
+    // Moving the first to the table's CD must not give the others the table's columns.
+    FieldSchema address = new FieldSchema("address", ColumnType.STRING_TYPE_NAME, "");
+    Table otherSchema = newTable(Arrays.asList(id, fname, address), tbl.getPartitionKeys());
+    List<Partition> parts = Arrays.asList(newPart(tbl, "US"), newPart(otherSchema, "Greece"),
+        newPart(tbl, "Italy"));
+    List<List<String>> partVals = new ArrayList<>();
+    for (Partition part : parts) {
+      partVals.add(part.getValues());
+    }
+    Deadline.registerIfNot(30 * 1000);
+    Deadline.startTimer("alterPartitions");
+    try {
+      objectStore.alterPartitions(DEFAULT_CATALOG_NAME, tbl.getDbName(), tbl.getTableName(), partVals, parts,
+          -1, null);
+    } finally {
+      Deadline.stopTimer();
+    }
+
+    assertPartitionColumns(tbl.getSd().getCols(), "US", "Italy");
+    assertPartitionColumns(otherSchema.getSd().getCols(), "Greece");
+    // The table's CD, shared by US and Italy, and Greece's own; the old CD is dropped.
+    assertEquals(2, countColumnDescriptors());
+  }
+
+  /**
    * ALTER TABLE ... CASCADE as HiveServer2 sends it: one alter_table call with the CASCADE flag,
    * which HiveAlterHandler turns into alterTable plus one alterPartitions call per batch, all in
    * one transaction.
