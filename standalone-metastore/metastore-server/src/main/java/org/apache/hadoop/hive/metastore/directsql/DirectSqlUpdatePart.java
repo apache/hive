@@ -66,6 +66,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -996,7 +997,8 @@ class DirectSqlUpdatePart extends DirectSqlBase {
     // oldCdId -> [(oldIdx, newIdx)], used to update KEY_CONSTRAINTS
     Map<Long, List<Pair<Integer, Integer>>> oldCdIdToColIdxPairs = new HashMap<>();
     // Partitions share a new CD only if they had the same old CD and were given the same columns.
-    Map<Pair<Long, List<FieldSchema>>, Long> oldCdIdAndNewColsToNewCdId = new HashMap<>();
+    // Groups are kept in the order they were first seen, which decides who takes the constraints.
+    Map<Pair<Long, List<FieldSchema>>, List<Long>> oldCdIdAndNewColsToSdIds = new LinkedHashMap<>();
     Map<Long, List<FieldSchema>> oldCdIdToOldCols = new HashMap<>();
     for (Long sdId : sdIds) {
       Long cdId = sdIdToCdId.get(sdId);
@@ -1008,23 +1010,24 @@ class DirectSqlUpdatePart extends DirectSqlBase {
       if (newCols == null || oldCols.equals(newCols)) {
         continue;
       }
-      Pair<Long, List<FieldSchema>> key = Pair.of(cdId, newCols);
-      Long newCdId = oldCdIdAndNewColsToNewCdId.get(key);
-      if (newCdId == null) {
-        newCdId = getModelIdentity(pm, MColumnDescriptor.class);
-        newCdIds.add(newCdId);
-        newCdIdToCols.put(newCdId, newCols);
-        oldCdIdAndNewColsToNewCdId.put(key, newCdId);
-        // Constraints on the old CD follow the first new CD made from it, as in the JDO path,
-        // where the first partition altered away from a CD takes its constraints along.
-        if (oldCdIdToNewCdId.putIfAbsent(cdId, newCdId) == null) {
-          List<Pair<Integer, Integer>> idxPairs = getColumnIndexPairs(oldCols, newCols);
-          if (!idxPairs.isEmpty()) {
-            oldCdIdToColIdxPairs.put(cdId, idxPairs);
-          }
+      oldCdIdAndNewColsToSdIds.computeIfAbsent(Pair.of(cdId, newCols), k -> new ArrayList<>()).add(sdId);
+    }
+
+    for (Map.Entry<Pair<Long, List<FieldSchema>>, List<Long>> group : oldCdIdAndNewColsToSdIds.entrySet()) {
+      Long cdId = group.getKey().getLeft();
+      List<FieldSchema> newCols = group.getKey().getRight();
+      Long newCdId = getModelIdentity(pm, MColumnDescriptor.class);
+      newCdIds.add(newCdId);
+      newCdIdToCols.put(newCdId, newCols);
+      group.getValue().forEach(sdId -> sdIdToNewCdId.put(sdId, newCdId));
+      // Constraints on the old CD follow the first new CD made from it, as in the JDO path,
+      // where the first partition altered away from a CD takes its constraints along.
+      if (oldCdIdToNewCdId.putIfAbsent(cdId, newCdId) == null) {
+        List<Pair<Integer, Integer>> idxPairs = getColumnIndexPairs(oldCdIdToOldCols.get(cdId), newCols);
+        if (!idxPairs.isEmpty()) {
+          oldCdIdToColIdxPairs.put(cdId, idxPairs);
         }
       }
-      sdIdToNewCdId.put(sdId, newCdId);
     }
 
     insertCDInBatch(newCdIds, newCdIdToCols);
