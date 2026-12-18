@@ -1131,7 +1131,7 @@ public final class TypeInfoUtils {
 
     // Geospatial values are never implicitly converted between coordinate reference systems
     if (from instanceof GeospatialTypeInfo && to instanceof GeospatialTypeInfo) {
-      return ((GeospatialTypeInfo) to).isCompatibleWith(from);
+      return false;
     }
 
     // Reimplemented to use PrimitiveCategory rather than TypeInfo, because

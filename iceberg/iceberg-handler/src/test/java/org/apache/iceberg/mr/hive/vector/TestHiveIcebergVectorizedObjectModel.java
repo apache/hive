@@ -25,6 +25,7 @@ import java.nio.ByteBuffer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -39,7 +40,10 @@ import org.apache.hadoop.hive.ql.exec.vector.VectorExtractRow;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.serde2.ColumnProjectionUtils;
+import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
+import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspectorUtils;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.TaskAttemptID;
 import org.apache.hadoop.mapreduce.InputSplit;
@@ -159,11 +163,16 @@ public class TestHiveIcebergVectorizedObjectModel extends DataTestBase {
       List<Record> records) throws HiveException {
     VectorExtractRow extractRow = new VectorExtractRow();
     extractRow.init(rowTypeInfos);
+    ObjectInspector[] writableOIs = Arrays.stream(rowTypeInfos)
+        .map(TypeInfoUtils::getStandardWritableObjectInspectorFromTypeInfo)
+        .toArray(ObjectInspector[]::new);
+    Object[] writables = new Object[rowTypeInfos.length];
     for (int i = 0; i < batch.size; i++) {
       int batchIndex = batch.isSelectedInUse() ? batch.selected[i] : i;
+      extractRow.extractRow(batch, batchIndex, writables);
       List<Object> row = Lists.newArrayList();
       for (int column = 0; column < schema.columns().size(); column++) {
-        row.add(extractRow.accessor(batch).apply(batchIndex).apply(column));
+        row.add(ObjectInspectorUtils.copyToStandardJavaObject(writables[column], writableOIs[column]));
       }
       records.add((Record) convert(schema.asStruct(), row));
     }

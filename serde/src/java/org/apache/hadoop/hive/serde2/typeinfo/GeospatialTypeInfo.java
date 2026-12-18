@@ -18,6 +18,8 @@
 
 package org.apache.hadoop.hive.serde2.typeinfo;
 
+import java.util.List;
+
 /**
  * Common base of the geospatial types. Values are WKB-encoded byte arrays, and the type carries
  * the coordinate reference system (CRS) of the values.
@@ -26,9 +28,9 @@ package org.apache.hadoop.hive.serde2.typeinfo;
  * the default CRS and {@code geometry('EPSG:3857')} otherwise. The CRS is quoted because it may
  * contain characters, such as ':', that are separators in type strings.
  *
- * Types are equal only if their parameters are spelled the same, so that the spelling of a CRS does not depend on
- * which equal type was cached first. Values can still be converted between types whose parameters differ only in
- * case, see {@link #isCompatibleWith}.
+ * The authority prefixes Hive understands ({@code EPSG:}, {@code OGC:}, {@code SRID:}) are upper-cased, as is the
+ * default CRS, so e.g. {@code geometry('epsg:3857')} is {@code geometry('EPSG:3857')}. Any other CRS is
+ * case-sensitive. Types are equal only if their CRSs are.
  */
 public abstract class GeospatialTypeInfo extends PrimitiveTypeInfo {
   private static final long serialVersionUID = 1L;
@@ -40,6 +42,8 @@ public abstract class GeospatialTypeInfo extends PrimitiveTypeInfo {
    * self-describing: the same string can mean different CRSs in different tables.
    */
   private static final String PROJJSON_PREFIX = "projjson:";
+
+  private static final List<String> KNOWN_AUTHORITIES = List.of("EPSG:", "OGC:", "SRID:");
 
   private String crs;
 
@@ -64,7 +68,15 @@ public abstract class GeospatialTypeInfo extends PrimitiveTypeInfo {
       throw new IllegalArgumentException("Unsupported CRS: '" + crs + "'. A " + PROJJSON_PREFIX +
           " CRS refers to a PROJJSON definition in a table property, which is not supported");
     }
-    return DEFAULT_CRS.equalsIgnoreCase(crs) ? DEFAULT_CRS : crs;
+    if (DEFAULT_CRS.equalsIgnoreCase(crs)) {
+      return DEFAULT_CRS;
+    }
+    for (String authority : KNOWN_AUTHORITIES) {
+      if (crs.regionMatches(true, 0, authority, 0, authority.length())) {
+        return authority + crs.substring(authority.length());
+      }
+    }
+    return crs;
   }
 
   public String getCrs() {
@@ -127,14 +139,5 @@ public abstract class GeospatialTypeInfo extends PrimitiveTypeInfo {
   @Override
   public int hashCode() {
     return getQualifiedName().hashCode();
-  }
-
-  /**
-   * Whether values of the other type can be used as values of this type: both are the same kind of geospatial
-   * type and their parameters match case-insensitively, as Iceberg compares them.
-   */
-  public boolean isCompatibleWith(TypeInfo other) {
-    return other != null && getClass() == other.getClass()
-        && getQualifiedName().equalsIgnoreCase(((GeospatialTypeInfo) other).getQualifiedName());
   }
 }

@@ -19,7 +19,7 @@ SELECT hex(ST_AsBinary(CAST(ST_GeomFromWKB(unhex('0101000000000000000000F03F0000
 
 SELECT hex(ST_AsBinary(CAST(geom AS GEOMETRY('OGC:CRS84')))) FROM geometry_expr;
 
--- CRS spellings that differ only in case are kept as written, but values can be used across them
+-- Known CRS authorities are upper-cased, so spellings that differ only in their case are the same type
 CREATE EXTERNAL TABLE geometry_expr_case (id INT, g_upper GEOMETRY('EPSG:32632'), g_lower GEOMETRY('epsg:32632'))
 STORED BY ICEBERG tblproperties('format-version'='3');
 
