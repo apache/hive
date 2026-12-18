@@ -23,7 +23,6 @@ import java.io.Serializable;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.ql.QueryProperties;
 import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.ddl.DDLWork;
@@ -35,7 +34,6 @@ import org.apache.hadoop.hive.ql.hooks.WriteEntity;
 import org.apache.hadoop.hive.ql.hooks.WriteEntity.WriteType;
 import org.apache.hadoop.hive.ql.io.AcidUtils;
 import org.apache.hadoop.hive.ql.metadata.Table;
-import org.apache.hadoop.hive.ql.optimizer.ppr.PartitionExpressionForMetastore;
 import org.apache.hadoop.hive.ql.parse.ASTNode;
 import org.apache.hadoop.hive.ql.parse.HiveParser;
 import org.apache.hadoop.hive.ql.parse.ParseUtils;
@@ -75,15 +73,8 @@ public class MsckAnalyzer extends AbstractFunctionAnalyzer {
         false);
     byte[] filterExp = null;
     if (partitionSpecs != null & !partitionSpecs.isEmpty()) {
-      // expression proxy class needs to be PartitionExpressionForMetastore since we intend to use the
-      // filterPartitionsByExpr of PartitionExpressionForMetastore for partition pruning down the line.
-      // Bail out early if expressionProxyClass is not configured properly.
-      String expressionProxyClass = conf.get(MetastoreConf.ConfVars.EXPRESSION_PROXY_CLASS.getVarname());
-      if (!PartitionExpressionForMetastore.class.getCanonicalName().equals(expressionProxyClass)) {
-        throw new SemanticException("Invalid expression proxy class. The config metastore.expression.proxy needs " +
-            "to be set to org.apache.hadoop.hive.ql.optimizer.ppr.PartitionExpressionForMetastore");
-      }
-      // fetch the first value of partitionSpecs map since it will always have one key, value pair
+      // Serialized for HMS listing (UTF-8 on the wire via StringPartitionFilterMetaStoreClient) and for local
+      // filesystem pruning in HiveMetaStoreChecker via PartitionExpressionForMetastore.
       filterExp = SerializationUtilities.serializeObjectWithTypeInformation(
           (Serializable) ((List) partitionSpecs.values().toArray()[0]).get(0));
     }

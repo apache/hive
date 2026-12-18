@@ -58,9 +58,7 @@ import org.apache.hadoop.hive.metastore.api.SkewedInfo;
 import org.apache.hadoop.hive.metastore.api.SourceTable;
 import org.apache.hadoop.hive.metastore.api.StorageDescriptor;
 import org.apache.hadoop.hive.metastore.api.TableParamsUpdate;
-import org.apache.hadoop.hive.metastore.directsql.MetaStoreDirectSql;
 import org.apache.hadoop.hive.metastore.PartFilterExprUtil;
-import org.apache.hadoop.hive.metastore.PartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.PartitionProjectionEvaluator;
 import org.apache.hadoop.hive.metastore.PersistenceManagerProvider;
 import org.apache.hadoop.hive.metastore.QueryWrapper;
@@ -92,6 +90,10 @@ import org.apache.hadoop.hive.metastore.api.UnknownPartitionException;
 import org.apache.hadoop.hive.metastore.api.UnknownTableException;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
+import org.apache.hadoop.hive.metastore.directsql.SqlFilterForPushDown;
+import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
+import org.apache.hadoop.hive.metastore.metastore.FilterForPushDown;
+import org.apache.hadoop.hive.metastore.metastore.JdoFilterForPushDown;
 import org.apache.hadoop.hive.metastore.metastore.RawStoreBundle;
 import org.apache.hadoop.hive.metastore.metastore.iface.ColStatsStore;
 import org.apache.hadoop.hive.metastore.metastore.iface.PrivilegeStore;
@@ -141,6 +143,7 @@ import static org.apache.hadoop.hive.metastore.ObjectStore.isCurrentStatsValidFo
 import static org.apache.hadoop.hive.metastore.ObjectStore.makeParameterDeclarationString;
 import static org.apache.hadoop.hive.metastore.ObjectStore.verifyStatsChangeCtx;
 import static org.apache.hadoop.hive.metastore.conf.MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS;
+import static org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy.PreparedFilter.fromFilterString;
 import static org.apache.hadoop.hive.metastore.metastore.impl.PrivilegeStoreImpl.getPrincipalTypeFromStr;
 import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.getDefaultCatalog;
 import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.newMetaException;
@@ -151,7 +154,6 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   private final static Logger LOG = LoggerFactory.getLogger(TableStoreImpl.class);
   protected int batchSize = NO_BATCHING;
   private boolean areTxnStatsSupported = false;
-  private PartitionExpressionProxy expressionProxy = null;
   private Configuration conf;
 
   @Override
@@ -161,7 +163,6 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
         MetastoreConf.ConfVars.RAWSTORE_PARTITION_BATCH_SIZE);
     this.areTxnStatsSupported = MetastoreConf.getBoolVar(baseStore.getConf(),
         MetastoreConf.ConfVars.HIVE_TXN_STATS_ENABLED);
-    this.expressionProxy = PartFilterExprUtil.createExpressionProxy(store.getConf());
     this.conf = store.getConf();
   }
 
@@ -1397,31 +1398,66 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
 
     MTable mTable = ensureGetMTable(tableName);
     List<FieldSchema> partitionKeys = convertToFieldSchemas(mTable.getPartitionKeys());
-    String filter = args.getFilter();
-    final ExpressionTree tree = (filter != null && !filter.isEmpty())
-        ? PartFilterExprUtil.parseFilterTree(filter) : ExpressionTree.EMPTY_TREE;
+    CompiledPartitionFilter compiled = compilePartitionFilter(convertToTable(mTable),
+        fromFilterString(args.getFilter()), args);
     return new GetListHelper<TableName, String>(this, tableName) {
-      private final MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
-
       @Override
-      protected boolean canUseDirectSql() throws MetaException {
-        return getDirectSql().generateSqlFilterForPushdown(catName, dbName, tblName,
-            partitionKeys, tree, null, filter);
+      protected boolean canUseDirectSql() {
+        return compiled.prepared.isEmpty() || compiled.sqlPushDown;
       }
 
       @Override
       protected List<String> getSqlResult() throws MetaException {
-        return getDirectSql().getPartitionNamesViaSql(filter, partitionKeys,
+        return getDirectSql().getPartitionNamesViaSql(compiled.sql, partitionKeys,
             getDefaultPartitionName(args.getDefaultPartName()), null, args.getMax());
+      }
+
+      @Override
+      protected boolean canUseJdoQuery() {
+        return compiled.prepared.isEmpty() || compiled.jdoPushDown;
       }
 
       @Override
       protected List<String> getJdoResult()
           throws MetaException, NoSuchObjectException, InvalidObjectException {
-        return getPartitionNamesViaOrm(catName, dbName, tblName, tree, null,
-            args.getMax(), true, partitionKeys);
+        return getPartitionNamesViaOrm(catName, dbName, tblName, compiled.jdo, null, args.getMax());
       }
     }.run(false);
+  }
+
+  /**
+   * Compiles a plain-text partition filter for direct SQL and JDO before {@link GetHelper} runs.
+   * A string that neither engine can compile throws here, instead of from a direct-SQL attempt
+   * that {@link GetHelper} would treat as recoverable.
+   */
+  private CompiledPartitionFilter compilePartitionFilter(Table table,
+      PartitionExprRequestPolicy.PreparedFilter prepared, GetPartitionsArgs args)
+      throws MetaException {
+    List<FilterForPushDown> compiled = prepared.eval(table, args, conf,
+        MetastoreConf.getBoolVar(conf, MetastoreConf.ConfVars.TRY_DIRECT_SQL), true);
+    SqlFilterForPushDown sql = FilterForPushDown.getSqlFilter(compiled);
+    JdoFilterForPushDown jdo = FilterForPushDown.getJdoFilter(compiled);
+    return new CompiledPartitionFilter(prepared, sql, jdo,
+        sql != null && sql.canPushDown(), jdo != null && jdo.canPushDown());
+  }
+
+  private record CompiledPartitionFilter(PartitionExprRequestPolicy.PreparedFilter prepared,
+      SqlFilterForPushDown sql, JdoFilterForPushDown jdo, boolean sqlPushDown, boolean jdoPushDown) {
+  }
+
+  /** AND the filter strings of a BY_EXPR projection request. */
+  private static String andFilterExpressions(List<String> filters) {
+    StringBuilder filterBuilder = new StringBuilder();
+    int len = filters.size();
+    for (int i = 0; i < len; i++) {
+      filterBuilder.append('(');
+      filterBuilder.append(filters.get(i));
+      filterBuilder.append(')');
+      if (i + 1 < len) {
+        filterBuilder.append(" AND ");
+      }
+    }
+    return filterBuilder.toString();
   }
 
   private String makeParameterDeclarationStringObj(Map<String, Object> params) {
@@ -1436,80 +1472,20 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     return paramDecl.toString();
   }
 
-  /**
-   * Makes a JDO query filter string for tables or partitions.
-   * @param dbName Database name.
-   * @param table Table. If null, the query returned is over tables in a database.
-   *   If not null, the query returned is over partitions in a table.
-   * @param tree The expression tree from which JDOQL filter will be made.
-   * @param params Parameters for the filter. Some parameters may be added here.
-   * @param isValidatedFilter Whether the filter was pre-validated for JDOQL pushdown
-   *   by the client; if it was and we fail to create a filter, we will throw.
-   * @return Resulting filter. Can be null if isValidatedFilter is false, and there was error.
-   */
-  private String makeQueryFilterString(String catName, String dbName, Table table,
-      ExpressionTree tree, Map<String, Object> params,
-      boolean isValidatedFilter) throws MetaException {
-    assert tree != null;
-    ExpressionTree.FilterBuilder queryBuilder = new ExpressionTree.FilterBuilder(isValidatedFilter);
-    if (table != null) {
-      queryBuilder.append("table.tableName == t1 && table.database.name == t2 && table.database.catalogName == t3");
-      params.put("t1", table.getTableName());
-      params.put("t2", table.getDbName());
-      params.put("t3", table.getCatName());
-    } else {
-      queryBuilder.append("database.name == dbName && database.catalogName == catName");
-      params.put("dbName", dbName);
-      params.put("catName", catName);
+  private List<String> getPartitionNamesViaOrm(String catName, String dbName, String tblName,
+      JdoFilterForPushDown jdoFilter, String order, Integer maxParts) throws MetaException {
+    Map<String, Object> params = jdoFilter.getParams();
+    String exprFilter = jdoFilter.getFilter();
+    String filter = "table.tableName == t1 && table.database.name == t2 && table.database.catalogName == t3";
+    if (exprFilter != null && !exprFilter.isEmpty()) {
+      filter = filter + " && " + exprFilter;
     }
-
-    tree.accept(new ExpressionTree.JDOFilterGenerator(conf,
-        table != null ? table.getPartitionKeys() : null, queryBuilder, params));
-    if (queryBuilder.hasError()) {
-      assert !isValidatedFilter;
-      LOG.debug("JDO filter pushdown cannot be used: {}", queryBuilder.getErrorMessage());
-      return null;
-    }
-    String jdoFilter = queryBuilder.getFilter();
-    LOG.debug("jdoFilter = {}", jdoFilter);
-    return jdoFilter;
-  }
-
-  private String makeQueryFilterString(String catName, String dbName, String tblName,
-      ExpressionTree tree, Map<String, Object> params,
-      boolean isValidatedFilter, List<FieldSchema> partitionKeys) throws MetaException {
-    assert tree != null;
-    ExpressionTree.FilterBuilder queryBuilder = new ExpressionTree.FilterBuilder(isValidatedFilter);
-    queryBuilder.append("table.tableName == t1 && table.database.name == t2 && table.database.catalogName == t3");
     params.put("t1", tblName);
     params.put("t2", dbName);
     params.put("t3", catName);
-    tree.accept(new ExpressionTree.JDOFilterGenerator(conf, partitionKeys, queryBuilder, params));
-    if (queryBuilder.hasError()) {
-      assert !isValidatedFilter;
-      LOG.debug("JDO filter pushdown cannot be used: {}", queryBuilder.getErrorMessage());
-      return null;
-    }
-    String jdoFilter = queryBuilder.getFilter();
-    LOG.debug("jdoFilter = {}", jdoFilter);
-    return jdoFilter;
-  }
-
-
-  private List<String> getPartitionNamesViaOrm(String catName, String dbName, String tblName,
-      ExpressionTree tree, String order, Integer maxParts, boolean isValidatedFilter,
-      List<FieldSchema> partitionKeys) throws MetaException {
-    Map<String, Object> params = new HashMap<String, Object>();
-    String jdoFilter = makeQueryFilterString(catName, dbName, tblName, tree,
-        params, isValidatedFilter, partitionKeys);
-    if (jdoFilter == null) {
-      assert !isValidatedFilter;
-      throw new MetaException("Failed to generate filter.");
-    }
-
     try (QueryWrapper query = new QueryWrapper(pm.newQuery(
         "select partitionName from org.apache.hadoop.hive.metastore.model.MPartition"))) {
-      query.setFilter(jdoFilter);
+      query.setFilter(filter);
       List<Object[]> orderSpecs = MetaStoreUtils.makeOrderSpecs(order);
       StringBuilder builder = new StringBuilder();
       for (Object[] spec : orderSpecs) {
@@ -1569,69 +1545,65 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   }
 
   @Override
-  public List<String> listPartitionNames(TableName tableName, String defaultPartName, byte[] exprBytes, String order,
-      int maxParts) throws MetaException, NoSuchObjectException {
-    final String defaultPartitionName = getDefaultPartitionName(defaultPartName);
-    final boolean isEmptyFilter = exprBytes == null || (exprBytes.length == 1 && exprBytes[0] == -1);
-    ExpressionTree tmp = null;
-    if (!isEmptyFilter) {
-      tmp = PartFilterExprUtil.makeExpressionTree(expressionProxy, exprBytes,
-          getDefaultPartitionName(defaultPartName), conf);
-    }
+  public List<String> listPartitionNames(TableName tableName, GetPartitionsArgs args, String order)
+      throws MetaException, NoSuchObjectException {
+    final String defaultPartitionName = getDefaultPartitionName(args.getDefaultPartName());
+    final int maxParts = args.getMax();
+    final PartitionExprRequestPolicy.PreparedFilter preparedFilter = args.getPreparedFilter();
     String catName = normalizeIdentifier(tableName.getCat());
     String dbName = normalizeIdentifier(tableName.getDb());
     String tblName = normalizeIdentifier(tableName.getTable());
-    final ExpressionTree exprTree = tmp;
+    MTable mTable = ensureGetMTable(tableName);
+    // A string filter that neither engine can compile throws here. From getSqlResult, GetHelper
+    // would treat that client-eval error as a recoverable direct-SQL failure and fall through to JDO.
+    CompiledPartitionFilter compiledFilter = compilePartitionFilter(convertToTable(mTable), preparedFilter, args);
     return new GetListHelper<TableName, String>(this, tableName) {
-      private List<String> getPartNamesPrunedByExpr(Table table, boolean isJdoQuery) throws MetaException {
-        int max = isEmptyFilter ? maxParts : -1;
+      @Override
+      protected boolean canUseDirectSql() {
+        return preparedFilter.isEmptyOrLegacy() || compiledFilter.sqlPushDown;
+      }
+
+      @Override
+      protected List<String> getSqlResult() throws MetaException {
+        if (compiledFilter.sqlPushDown) {
+          return getDirectSql().getPartitionNamesViaSql(compiledFilter.sql, getTable().getPartitionKeys(),
+              defaultPartitionName, order, maxParts);
+        }
+        return listNamesThenPrune(false);
+      }
+
+      @Override
+      protected boolean canUseJdoQuery() {
+        return preparedFilter.isEmptyOrLegacy() || compiledFilter.jdoPushDown;
+      }
+
+      @Override
+      protected List<String> getJdoResult() throws MetaException, NoSuchObjectException {
+        if (compiledFilter.jdoPushDown) {
+          return getPartitionNamesViaOrm(catName, dbName, tblName, compiledFilter.jdo, order, maxParts);
+        }
+        if (preparedFilter.kind() == PartitionExprRequestPolicy.ExprKind.STRING) {
+          throw PartitionExprRequestPolicy.clientEvalRequired(
+              PartitionExprRequestPolicy.PUSH_DOWN_FAILED_DETAIL);
+        }
+        return listNamesThenPrune(true);
+      }
+
+      /** Empty filters keep {@code max}. A legacy filter lists every name, then prunes in the Metastore. */
+      private List<String> listNamesThenPrune(boolean jdoQuery) throws MetaException {
+        Table table = getTable();
+        int max = preparedFilter.isEmpty() ? maxParts : -1;
         List<String> result;
-        if (isJdoQuery) {
-          result = getPartitionNamesViaOrm(catName, dbName, tblName, ExpressionTree.EMPTY_TREE,
-              order, max, true, table.getPartitionKeys());
+        if (jdoQuery) {
+          JdoFilterForPushDown jdoFilterForPushDown = new JdoFilterForPushDown(new TableName(catName, dbName, tblName));
+          result = getPartitionNamesViaOrm(catName, dbName, tblName, jdoFilterForPushDown, order, max);
         } else {
-          MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown(table, false);
+          SqlFilterForPushDown filter = new SqlFilterForPushDown(tableName);
           result = getDirectSql().getPartitionNamesViaSql(filter, table.getPartitionKeys(),
               defaultPartitionName, order, max);
         }
-        if (!isEmptyFilter) {
-          prunePartitionNamesByExpr(catName, dbName, tblName, result,
-              new GetPartitionsArgs.GetPartitionsArgsBuilder()
-                  .expr(exprBytes).defaultPartName(defaultPartName).max(maxParts).build());
-        }
-        return result;
-      }
-      @Override
-      protected List<String> getSqlResult() throws MetaException {
-        MetaStoreDirectSql.SqlFilterForPushdown filter =
-            new MetaStoreDirectSql.SqlFilterForPushdown(getTable(), false);
-        List<String> partNames = null;
-        Table table = getTable();
-        if (exprTree != null) {
-          if (getDirectSql().generateSqlFilterForPushdown(table.getCatName(), table.getDbName(), table.getTableName(),
-              getTable().getPartitionKeys(), exprTree, defaultPartitionName, filter)) {
-            partNames = getDirectSql().getPartitionNamesViaSql(filter, table.getPartitionKeys(),
-                defaultPartitionName, order, (int)maxParts);
-          }
-        }
-        if (partNames == null) {
-          partNames = getPartNamesPrunedByExpr(table, false);
-        }
-        return partNames;
-      }
-      @Override
-      protected List<String> getJdoResult() throws MetaException, NoSuchObjectException {
-        List<String> result = null;
-        if (exprTree != null) {
-          try {
-            result = getPartitionNamesViaOrm(catName, dbName, tblName, exprTree, order,
-                maxParts, true, getTable().getPartitionKeys());
-          } catch (MetaException e) {
-            result = null;
-          }
-        }
-        if (result == null) {
-          result = getPartNamesPrunedByExpr(getTable(), true);
+        if (!preparedFilter.isEmpty()) {
+          prunePartitionNamesByExpr(catName, dbName, tblName, result, args);
         }
         return result;
       }
@@ -1642,25 +1614,26 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       List<String> result, GetPartitionsArgs args) throws MetaException {
     MTable mTable = getMTable(catName, dbName, tblName);
     List<FieldSchema> partitionKeys = convertToFieldSchemas(mTable.getPartitionKeys());
-    boolean hasUnknownPartitions = expressionProxy.filterPartitionsByExpr(
+    boolean hasUnknownPartitions = args.getPreparedFilter().expressionProxy().filterPartitionsByExpr(
         partitionKeys,
         args.getExpr(),
         getDefaultPartitionName(args.getDefaultPartName()),
         result);
-    if (args.getMax() >= 0 && result.size() > args.getMax()) {
-      result = result.subList(0, args.getMax());
-    }
+    trimToMax(result, args.getMax());
     return hasUnknownPartitions;
+  }
+
+  /** {@code max} of 0 keeps nothing and a negative max keeps the whole list. The caller's list is shrunk in place. */
+  private static void trimToMax(List<?> values, int max) {
+    if (max >= 0 && values.size() > max) {
+      values.subList(max, values.size()).clear();
+    }
   }
 
   @Override
   public boolean getPartitionsByExpr(TableName tableName, List<Partition> result, GetPartitionsArgs args)
       throws TException {
     assert result != null;
-    byte[] expr = args.getExpr();
-    final ExpressionTree exprTree = expr.length != 0 ? PartFilterExprUtil.makeExpressionTree(
-        expressionProxy, expr,
-        getDefaultPartitionName(args.getDefaultPartName()), conf) : ExpressionTree.EMPTY_TREE;
     final AtomicBoolean hasUnknownPartitions = new AtomicBoolean(false);
 
     String catName = normalizeIdentifier(tableName.getCat());
@@ -1669,45 +1642,56 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     MTable mTable = ensureGetMTable(tableName);
     List<FieldSchema> partitionKeys = convertToFieldSchemas(mTable.getPartitionKeys());
     boolean isAcidTable = TxnUtils.isAcidTable(mTable.getParameters());
+
+    final PartitionExprRequestPolicy.PreparedFilter preparedFilter = args.getPreparedFilter();
+    // Decide pushdown before GetHelper. A string filter that neither engine can compile throws
+    // the client-eval error here. Thrown from getSqlResult, GetHelper would treat it as a
+    // recoverable direct-SQL failure and fall through to JDO instead of telling the client to prune.
+    CompiledPartitionFilter compiledFilter = compilePartitionFilter(convertToTable(mTable), preparedFilter, args);
     result.addAll(new GetListHelper<TableName, Partition>(this, tableName) {
       @Override
+      protected boolean canUseDirectSql() {
+        // Legacy alone is not a reason to enter direct SQL. The prune fallback used to live here,
+        // and for a string filter it asks the client to prune — an error GetHelper would swallow.
+        return preparedFilter.isEmptyOrLegacy() || compiledFilter.sqlPushDown;
+      }
+
+      @Override
       protected List<Partition> getSqlResult() throws MetaException {
-        // If we have some sort of expression tree, try SQL filter pushdown.
-        if (exprTree != null) {
-          MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
-          if (getDirectSql().generateSqlFilterForPushdown(catName, dbName, tblName, partitionKeys,
-              exprTree, args.getDefaultPartName(), filter)) {
-            String catalogName = (catName != null) ? catName : getDefaultCatalog(conf);
-            return getDirectSql().getPartitionsViaSqlFilter(catalogName, dbName, tblName, filter,
-                isAcidTable, args);
-          }
+        if (compiledFilter.sqlPushDown) {
+          return getDirectSql().getPartitionsViaSqlFilter(catName, dbName, tblName,
+              compiledFilter.sql, isAcidTable, args);
         }
-        // We couldn't do SQL filter pushdown. Get names via normal means.
-        List<String> partNames = new LinkedList<>();
-        hasUnknownPartitions.set(getPartitionNamesPrunedByExprNoTxn(
-            catName, dbName, tblName, partitionKeys, expr, args.getDefaultPartName(),
-            (short) args.getMax(), partNames));
-        GetPartitionsArgs newArgs = new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build();
-        return getDirectSql().getPartitionsViaPartNames(catName, dbName, tblName, newArgs);
+        return partitionsByPrunedNames(true);
+      }
+
+      @Override
+      protected boolean canUseJdoQuery() {
+        // A string filter that JDO cannot compile has no JDO fallback, so a direct-SQL failure
+        // propagates. A legacy filter that did not parse is pruned on this path.
+        return preparedFilter.isEmptyOrLegacy() || compiledFilter.jdoPushDown;
       }
 
       @Override
       protected List<Partition> getJdoResult() throws MetaException, NoSuchObjectException {
-        // If we have some sort of expression tree, try JDOQL filter pushdown.
-        List<Partition> result = null;
-        if (exprTree != null) {
-          result = getPartitionsViaOrmFilter(catName, dbName, tblName, exprTree,
-              false, partitionKeys, isAcidTable, args);
+        if (compiledFilter.jdoPushDown) {
+          return getPartitionsViaOrmFilter(catName, dbName, tblName, compiledFilter.jdo, isAcidTable, args);
         }
-        if (result == null) {
-          // We couldn't do JDOQL filter pushdown. Get names via normal means.
-          List<String> partNames = new ArrayList<>();
-          hasUnknownPartitions.set(getPartitionNamesPrunedByExprNoTxn(
-              catName, dbName, tblName, partitionKeys, expr, args.getDefaultPartName(), (short) args.getMax(), partNames));
-          GetPartitionsArgs newArgs = new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build();
-          result = getPartitionsViaOrmFilter(catName, dbName, tblName, isAcidTable, newArgs);
+        if (preparedFilter.kind() == PartitionExprRequestPolicy.ExprKind.STRING) {
+          throw PartitionExprRequestPolicy.clientEvalRequired(PartitionExprRequestPolicy.PUSH_DOWN_FAILED_DETAIL);
         }
-        return result;
+        return partitionsByPrunedNames(false);
+      }
+
+      private List<Partition> partitionsByPrunedNames(boolean directSql) throws MetaException {
+        List<String> partNames = new ArrayList<>();
+        hasUnknownPartitions.set(getPartitionNamesPrunedByExprNoTxn(
+            catName, dbName, tblName, partitionKeys, args, partNames));
+        GetPartitionsArgs newArgs = new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build();
+        if (directSql) {
+          return getDirectSql().getPartitionsViaPartNames(catName, dbName, tblName, newArgs);
+        }
+        return getPartitionsViaOrmFilter(catName, dbName, tblName, isAcidTable, newArgs);
       }
     }.run(false));
     return hasUnknownPartitions.get();
@@ -1716,23 +1700,24 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   /**
    * Gets partition names from the table via ORM (JDOQL) filter pushdown.
    * @param tblName The table.
-   * @param tree The expression tree from which JDOQL filter will be made.
-   * @param isValidatedFilter Whether the filter was pre-validated for JDOQL pushdown by a client
    *   (old hive client or non-hive one); if it was and we fail to create a filter, we will throw.
    * @param args additional arguments for getting partitions
    * @return Resulting partitions. Can be null if isValidatedFilter is false, and
    *         there was error deriving the JDO filter.
    */
-  private List<Partition> getPartitionsViaOrmFilter(String catName, String dbName, String tblName, ExpressionTree tree,
-      boolean isValidatedFilter, List<FieldSchema> partitionKeys, boolean isAcidTable,
+  private List<Partition> getPartitionsViaOrmFilter(String catName, String dbName, String tblName,
+      JdoFilterForPushDown jdoFilterForPushDown, boolean isAcidTable,
       GetPartitionsArgs args) throws MetaException {
-    Map<String, Object> params = new HashMap<>();
-    String jdoFilter =
-        makeQueryFilterString(catName, dbName, tblName, tree, params, isValidatedFilter, partitionKeys);
-    if (jdoFilter == null) {
-      assert !isValidatedFilter;
-      return null;
+    Map<String, Object> params = jdoFilterForPushDown.getParams();
+    String exprFilter = jdoFilterForPushDown.getFilter();
+    String jdoFilter = "table.tableName == t1 && table.database.name == t2 && table.database.catalogName == t3";
+    if (exprFilter != null && !exprFilter.isEmpty()) {
+      jdoFilter = jdoFilter + " && " + exprFilter;
     }
+    params.put("t1", tblName);
+    params.put("t2", dbName);
+    params.put("t3", catName);
+    LOG.debug("jdoFilter = {}", jdoFilter);
     Query query = pm.newQuery(MPartition.class, jdoFilter);
     if (args.getMax() >= 0) {
       // User specified a row limit, set it on the Query
@@ -1791,19 +1776,22 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
    * @param catName
    * @param dbName
    * @param tblName
-   * @param expr Expression.
-   * @param defaultPartName Default partition name from job config, if any.
-   * @param maxParts Maximum number of partition names to return.
    * @param result The resulting names.
    * @return Whether the result contains any unknown partitions.
    */
   private boolean getPartitionNamesPrunedByExprNoTxn(String catName, String dbName, String tblName,
-      List<FieldSchema> partColumns, byte[] expr,
-      String defaultPartName, short maxParts, List<String> result) throws MetaException {
+      List<FieldSchema> partColumns, GetPartitionsArgs args, List<String> result) throws MetaException {
+    if (args.getPreparedFilter().isEmpty()) {
+      int max = args.getMax();
+      if (max != 0) {
+        short queryMax = max > 0 && max <= Short.MAX_VALUE ? (short) max : (short) -1;
+        result.addAll(getPartitionNamesNoTxn(catName, dbName, tblName, queryMax));
+        trimToMax(result, max);
+      }
+      return false;
+    }
     result.addAll(getPartitionNamesNoTxn(catName, dbName, tblName, (short) -1));
-    return prunePartitionNamesByExpr(catName, dbName, tblName, result,
-        new GetPartitionsArgs.GetPartitionsArgsBuilder()
-            .expr(expr).defaultPartName(defaultPartName).max(maxParts).build());
+    return prunePartitionNamesByExpr(catName, dbName, tblName, result, args);
   }
 
   private List<String> getPartitionNamesNoTxn(String catName, String dbName, String tableName, short max) {
@@ -2045,29 +2033,28 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     String tblName = normalizeIdentifier(tableName.getTable());
 
     MTable mTable = ensureGetMTable(tableName);
-    List<FieldSchema> partitionKeys = convertToFieldSchemas(mTable.getPartitionKeys());
     boolean isAcidTable = TxnUtils.isAcidTable(mTable.getParameters());
-    String filter = args.getFilter();
-    final ExpressionTree tree = (filter != null && !filter.isEmpty())
-        ? PartFilterExprUtil.parseFilterTree(filter) : ExpressionTree.EMPTY_TREE;
+    CompiledPartitionFilter compiled = compilePartitionFilter(convertToTable(mTable),
+        fromFilterString(args.getFilter()), args);
     return new GetListHelper<TableName, Partition>(this, tableName) {
-      private final MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
-
       @Override
-      protected boolean canUseDirectSql() throws MetaException {
-        return getDirectSql().generateSqlFilterForPushdown(catName, dbName, tblName, partitionKeys,
-            tree, null, filter);
+      protected boolean canUseDirectSql() {
+        return compiled.prepared.isEmpty() || compiled.sqlPushDown;
       }
 
       @Override
       protected List<Partition> getSqlResult() throws MetaException {
-        return getDirectSql().getPartitionsViaSqlFilter(catName, dbName, tblName, filter, isAcidTable, args);
+        return getDirectSql().getPartitionsViaSqlFilter(catName, dbName, tblName, compiled.sql, isAcidTable, args);
+      }
+
+      @Override
+      protected boolean canUseJdoQuery() {
+        return compiled.prepared.isEmpty() || compiled.jdoPushDown;
       }
 
       @Override
       protected List<Partition> getJdoResult() throws MetaException, NoSuchObjectException {
-        return getPartitionsViaOrmFilter(catName, dbName, tblName, tree, true,
-            partitionKeys, isAcidTable, args);
+        return getPartitionsViaOrmFilter(catName, dbName, tblName, compiled.jdo, isAcidTable, args);
       }
     }.run(false);
   }
@@ -2105,44 +2092,39 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     // anonymous class below requires final String objects
     final String includeParamKeyPattern = inputIncludePattern;
     final String excludeParamKeyPattern = inputExcludePattern;
+    final boolean filterByExpr = filterSpec.isSetFilterMode()
+        && filterSpec.getFilterMode().equals(PartitionFilterMode.BY_EXPR);
+    if (filterByExpr && (filterSpec.getFilters() == null || filterSpec.getFilters().isEmpty())) {
+      throw new MetaException("Invalid filter expressions in the filter spec");
+    }
+    final CompiledPartitionFilter compiled = filterByExpr
+        ? compilePartitionFilter(table, fromFilterString(andFilterExpressions(filterSpec.getFilters())),
+            new GetPartitionsArgs.GetPartitionsArgsBuilder().build())
+        : null;
 
     return new GetListHelper<TableName, Partition>(this, tableName, fieldList) {
-      private final MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
-      private ExpressionTree tree;
-
       @Override
-      protected boolean canUseDirectSql() throws MetaException {
-        if (filterSpec.isSetFilterMode() && filterSpec.getFilterMode().equals(PartitionFilterMode.BY_EXPR)) {
-          // if the filter mode is BY_EXPR initialize the filter and generate the expression tree
-          // if there are more than one filter string we AND them together
-          initExpressionTree();
-          return getDirectSql().generateSqlFilterForPushdown(table.getCatName(), table.getDbName(),
-              table.getTableName(), table.getPartitionKeys(), tree, null, filter);
+      protected boolean canUseDirectSql() {
+        if (filterByExpr) {
+          return compiled.prepared.isEmpty() || compiled.sqlPushDown;
         }
         // BY_VALUES and BY_NAMES are always supported
         return true;
       }
 
-      private void initExpressionTree() throws MetaException {
-        StringBuilder filterBuilder = new StringBuilder();
-        int len = filterSpec.getFilters().size();
-        List<String> filters = filterSpec.getFilters();
-        for (int i = 0; i < len; i++) {
-          filterBuilder.append('(');
-          filterBuilder.append(filters.get(i));
-          filterBuilder.append(')');
-          if (i + 1 < len) {
-            filterBuilder.append(" AND ");
-          }
+      @Override
+      protected boolean canUseJdoQuery() {
+        if (filterByExpr) {
+          return compiled.prepared.isEmpty() || compiled.jdoPushDown;
         }
-        String filterStr = filterBuilder.toString();
-        tree = PartFilterExprUtil.parseFilterTree(filterStr);
+        return true;
       }
 
       @Override
       protected List<Partition> getSqlResult() throws MetaException {
+        SqlFilterForPushDown sqlFilter = filterByExpr ? compiled.sql : new SqlFilterForPushDown(tableName);
         return getDirectSql().getPartitionsUsingProjectionAndFilterSpec(getTable(), getPartitionFields(),
-                includeParamKeyPattern, excludeParamKeyPattern, filterSpec, filter);
+                includeParamKeyPattern, excludeParamKeyPattern, filterSpec, sqlFilter);
       }
 
       @Override
@@ -2157,16 +2139,15 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
           // generate the JDO filter string
           switch(filterSpec.getFilterMode()) {
           case BY_EXPR:
-            if (tree == null) {
-              // tree could be null when directSQL is disabled
-              initExpressionTree();
+            params.putAll(compiled.jdo.getParams());
+            String exprFilter = compiled.jdo.getFilter();
+            jdoFilter = "table.tableName == t1 && table.database.name == t2 && table.database.catalogName == t3";
+            if (exprFilter != null && !exprFilter.isEmpty()) {
+              jdoFilter = jdoFilter + " && " + exprFilter;
             }
-            jdoFilter =
-                makeQueryFilterString(table.getCatName(), table.getDbName(), table, tree, params,
-                    true);
-            if (jdoFilter == null) {
-              throw new MetaException("Could not generate JDO filter from given expression");
-            }
+            params.put("t1", table.getTableName());
+            params.put("t2", table.getDbName());
+            params.put("t3", table.getCatName());
             break;
           case BY_NAMES:
             jdoFilter = getJDOFilterStrForPartitionNames(table.getCatName(), table.getDbName(),
@@ -2375,50 +2356,53 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   @Override
   public int getNumPartitionsByFilter(TableName tableName, String filter)
       throws MetaException, NoSuchObjectException {
-    final ExpressionTree exprTree = org.apache.commons.lang3.StringUtils.isNotEmpty(filter)
-        ? PartFilterExprUtil.parseFilterTree(filter) : ExpressionTree.EMPTY_TREE;
-
     String catName = normalizeIdentifier(tableName.getCat());
     String dbName = normalizeIdentifier(tableName.getDb());
     String tblName = normalizeIdentifier(tableName.getTable());
     MTable mTable = ensureGetMTable(tableName);
-    List<FieldSchema> partitionKeys = convertToFieldSchemas(mTable.getPartitionKeys());
+    CompiledPartitionFilter compiled = compilePartitionFilter(convertToTable(mTable),
+        fromFilterString(filter),
+        new GetPartitionsArgs.GetPartitionsArgsBuilder().build());
 
     return new GetHelper<TableName, Integer>(this, tableName) {
-      private final MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
-
       @Override
       protected String describeResult() {
         return "Partition count";
       }
 
       @Override
-      protected boolean canUseDirectSql() throws MetaException {
-        return getDirectSql().generateSqlFilterForPushdown(catName, dbName, tblName, partitionKeys,
-            exprTree, null, filter);
+      protected boolean canUseDirectSql() {
+        return compiled.prepared.isEmpty() || compiled.sqlPushDown;
       }
 
       @Override
       protected Integer getSqlResult() throws MetaException {
-        return getDirectSql().getNumPartitionsViaSqlFilter(filter);
+        return getDirectSql().getNumPartitionsViaSqlFilter(compiled.sql);
       }
+
+      @Override
+      protected boolean canUseJdoQuery() {
+        return compiled.prepared.isEmpty() || compiled.jdoPushDown;
+      }
+
       @Override
       protected Integer getJdoResult() throws MetaException, NoSuchObjectException {
-        return getNumPartitionsViaOrmFilter(catName ,dbName, tblName, exprTree, true, partitionKeys);
+        return getNumPartitionsViaOrmFilter(catName, dbName, tblName, compiled.jdo);
       }
     }.run(false);
   }
 
-  private Integer getNumPartitionsViaOrmFilter(String catName, String dbName, String tblName, ExpressionTree tree,
-      boolean isValidatedFilter, List<FieldSchema> partitionKeys)
-      throws MetaException {
-    Map<String, Object> params = new HashMap<>();
-    String jdoFilter = makeQueryFilterString(catName, dbName, tblName, tree,
-        params, isValidatedFilter, partitionKeys);
-    if (jdoFilter == null) {
-      assert !isValidatedFilter;
-      return null;
+  private Integer getNumPartitionsViaOrmFilter(String catName, String dbName, String tblName,
+      JdoFilterForPushDown jdoFilterForPushDown) throws MetaException {
+    Map<String, Object> params = jdoFilterForPushDown.getParams();
+    String exprFilter = jdoFilterForPushDown.getFilter();
+    String jdoFilter = "table.tableName == t1 && table.database.name == t2 && table.database.catalogName == t3";
+    if (exprFilter != null && !exprFilter.isEmpty()) {
+      jdoFilter = jdoFilter + " && " + exprFilter;
     }
+    params.put("t1", tblName);
+    params.put("t2", dbName);
+    params.put("t3", catName);
 
     Query query = pm.newQuery(
         "select count(partitionName) from org.apache.hadoop.hive.metastore.model.MPartition");
@@ -2739,7 +2723,28 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       Map<String, Object> params) throws MetaException {
     ExpressionTree tree = (filter != null && !filter.isEmpty())
         ? PartFilterExprUtil.parseFilterTree(filter) : ExpressionTree.EMPTY_TREE;
-    return makeQueryFilterString(catName, dbName, convertToTable(mtable), tree, params, true);
+    assert tree != null;
+    ExpressionTree.FilterBuilder queryBuilder = new ExpressionTree.FilterBuilder(true);
+    if (mtable != null) {
+      queryBuilder.append("table.tableName == t1 && table.database.name == t2 && table.database.catalogName == t3");
+      params.put("t1", mtable.getTableName());
+      params.put("t2", mtable.getDatabase().getName());
+      params.put("t3", mtable.getDatabase().getCatalogName());
+    } else {
+      queryBuilder.append("database.name == dbName && database.catalogName == catName");
+      params.put("dbName", dbName);
+      params.put("catName", catName);
+    }
+
+    tree.accept(new ExpressionTree.JDOFilterGenerator(conf,
+        mtable != null ? convertToFieldSchemas(mtable.getPartitionKeys()) : null, queryBuilder, params));
+    if (queryBuilder.hasError()) {
+      LOG.debug("JDO filter pushdown cannot be used: {}", queryBuilder.getErrorMessage());
+      return null;
+    }
+    String jdoFilter = queryBuilder.getFilter();
+    LOG.debug("jdoFilter = {}", jdoFilter);
+    return jdoFilter;
   }
 
   @Override

@@ -52,6 +52,7 @@ import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.events.DropPartitionEvent;
 import org.apache.hadoop.hive.metastore.events.PreDropPartitionEvent;
+import org.apache.hadoop.hive.metastore.events.PreReadTableEvent;
 import org.apache.hadoop.hive.metastore.messaging.EventMessage;
 import org.apache.hadoop.hive.metastore.txn.TxnUtils;
 import org.apache.hadoop.hive.metastore.utils.FileUtils;
@@ -166,12 +167,26 @@ public class DropPartitionsHandler
     RequestPartsSpec spec = request.getParts();
     if (spec.isSetExprs()) {
       // Dropping by expressions.
+      // The drop is authorized per partition, after the expressions are evaluated. An expression that may be
+      // deserialized needs the table to be readable first, as get_partitions_by_expr does.
+      if (spec.getExprs().stream().anyMatch(e -> !(e.isSetExprIsUtf8() && e.isExprIsUtf8()))) {
+        ((HMSHandler) handler).firePreEvent(new PreReadTableEvent(table, handler));
+      }
+      PartitionExprRequestPolicy.ExprKind kind = PartitionExprRequestPolicy.ExprKind.NO_FILTER;
       parts = new ArrayList<>(spec.getExprs().size());
       for (DropPartitionsExpr expr : spec.getExprs()) {
+        GetPartitionsArgs args = new GetPartitionsArgs.GetPartitionsArgsBuilder()
+            .exprIsUtf8(expr.isSetExprIsUtf8() ? expr.isExprIsUtf8() : null)
+            .expr(expr.getExpr())
+            .skipColumnSchemaForPartition(request.isSkipColumnSchemaForPartition())
+            .build();
+        PartitionExprRequestPolicy.PreparedFilter preparedFilter =
+            PartitionExprRequestPolicy.prepareFilter(handler.getConf(), args, "drop_partitions_req", tableName);
+        kind = preparedFilter.kind();
         List<Partition> result = new ArrayList<>();
         boolean hasUnknown = ms.getPartitionsByExpr(catName, dbName, tblName, result,
-            new GetPartitionsArgs.GetPartitionsArgsBuilder()
-                .expr(expr.getExpr()).skipColumnSchemaForPartition(request.isSkipColumnSchemaForPartition())
+            new GetPartitionsArgs.GetPartitionsArgsBuilder(args)
+                .preparedFilter(preparedFilter)
                 .build());
         if (hasUnknown) {
           // Expr is built by DDLSA, it should only contain part cols and simple ops
@@ -180,7 +195,7 @@ public class DropPartitionsHandler
         // this is to prevent dropping archived partition which is archived in a
         // different level the drop command specified.
         if (!ignoreProtection && expr.isSetPartArchiveLevel()) {
-          for (Partition part : parts) {
+          for (Partition part : result) {
             if (MetaStoreUtils.isArchived(part)
                 && MetaStoreUtils.getArchivingLevel(part) < expr.getPartArchiveLevel()) {
               throw new MetaException("Cannot drop a subset of partitions "
@@ -197,6 +212,7 @@ public class DropPartitionsHandler
         }
         parts.addAll(result);
       }
+      PartitionExprRequestPolicy.succeeded(kind);
     } else if (spec.isSetNames()) {
       List<String> partNames = spec.getNames();
       parts = ms.getPartitionsByNames(catName, dbName, tblName,

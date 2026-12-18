@@ -91,6 +91,7 @@ import org.apache.hadoop.hive.metastore.api.MetastoreException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.Order;
 import org.apache.hadoop.hive.metastore.api.Partition;
+import org.apache.hadoop.hive.metastore.api.PartitionsByExprRequest;
 import org.apache.hadoop.hive.metastore.api.PartitionListComposingSpec;
 import org.apache.hadoop.hive.metastore.api.PartitionSpec;
 import org.apache.hadoop.hive.metastore.api.PartitionSpecWithSharedSD;
@@ -1524,8 +1525,13 @@ public class MetaStoreServerUtils {
                                                  String defaultPartName, List<Partition> results)
       throws MetastoreException {
     try {
-      msc.listPartitionsByExpr(table.getCatName(), table.getDbName(), table.getTableName(), filterExp,
-          defaultPartName, (short) -1, results);
+      PartitionsByExprRequest req =
+          new PartitionsByExprRequest(table.getDbName(), table.getTableName(), ByteBuffer.wrap(filterExp));
+      req.setCatName(table.getCatName());
+      if (defaultPartName != null) {
+        req.setDefaultPartitionName(defaultPartName);
+      }
+      msc.listPartitionsByExpr(req, results);
     } catch (Exception e) {
       throw new MetastoreException(e);
     }

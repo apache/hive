@@ -19,60 +19,66 @@
 
 package org.apache.hadoop.hive.metastore;
 
+import java.nio.charset.StandardCharsets;
+
+import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf.ConfVars;
+import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
+import org.apache.hadoop.hive.metastore.parser.ExpressionTree;
 import org.apache.hadoop.hive.metastore.parser.PartFilterParser;
 import org.apache.hadoop.hive.metastore.utils.JavaUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.apache.hadoop.conf.Configuration;
-import org.apache.hadoop.hive.metastore.api.MetaException;
-import org.apache.hadoop.hive.metastore.parser.ExpressionTree;
+
+import static org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy.clientEvalRequired;
 
 /**
- * Utility functions for working with partition filter expressions
+ * Utility functions for working with partition filter expressions.
+ *
+ * <p>Classification, admission, and client-eval errors live in {@link PartitionExprRequestPolicy}. This class
+ * prepares filters for store pushdown and chooses the {@link PartitionExpressionProxy} implementation.
  */
 public class PartFilterExprUtil {
   private static final Logger LOG = LoggerFactory.getLogger(PartFilterExprUtil.class.getName());
 
+  /** Re-exported for clients (for example HS2) that match on the Metastore client-eval error prefix. */
+  public static final String CLIENT_EVAL_PREFIX = PartitionExprRequestPolicy.CLIENT_EVAL_PREFIX;
 
+  /**
+   * Makes the expression tree out of the expression of a legacy client.
+   */
   public static ExpressionTree makeExpressionTree(PartitionExpressionProxy expressionProxy,
       byte[] expr, String defaultPartitionName, Configuration conf) throws MetaException {
-    // We will try pushdown first, so make the filter. This will also validate the expression,
-    // if serialization fails we will throw incompatible metastore error to the client.
-    String filter = null;
+    String filter;
     try {
       filter = expressionProxy.convertExprToFilter(expr, defaultPartitionName,
           conf.getBoolean(MetastoreConf.ConfVars.DECODE_FILTER_EXPRESSION_TO_STRING.getVarname(), false));
     } catch (MetaException ex) {
-      // TODO MS-SPLIT - for now we have construct this by reflection because IMetaStoreClient
-      // can't be
-      // moved until after HiveMetaStore is moved, which can't be moved until this is moved.
-      Class<? extends MetaException> exClass = JavaUtils.getClass(
-          "org.apache.hadoop.hive.metastore.IMetaStoreClient$IncompatibleMetastoreException",
-          MetaException.class);
-      throw JavaUtils.newInstance(exClass, new Class<?>[]{String.class}, new Object[]{ex.getMessage()});
+      throw clientEvalRequired(ex.getMessage());
     }
 
-    // Make a tree out of the filter.
-    // TODO: this is all pretty ugly. The only reason we need all these transformations
-    //       is to maintain support for simple filters for HCat users that query metastore.
-    //       If forcing everyone to use thick client is out of the question, maybe we could
-    //       parse the filter into standard hive expressions and not all this separate tree
-    //       Filter.g stuff. That way this method and ...ByFilter would just be merged.
-    return PartFilterExprUtil.makeExpressionTree(filter);
+    return makeExpressionTree(filter);
   }
-
 
   /**
    * Creates the proxy used to evaluate expressions. This is here to prevent circular
    * dependency - ql -&gt; metastore client &lt;-&gt; metastore server -&gt; ql. If server and
    * client are split, this can be removed.
-   * @param conf Configuration.
-   * @return The partition expression proxy.
    */
   public static PartitionExpressionProxy createExpressionProxy(Configuration conf) {
-    String className = MetastoreConf.getVar(conf, ConfVars.EXPRESSION_PROXY_CLASS);
+    return createProxy(MetastoreConf.getVar(conf, ConfVars.EXPRESSION_PROXY_CLASS));
+  }
+
+  private static final String LEGACY_EXPRESSION_PROXY_CLASS =
+      "org.apache.hadoop.hive.ql.optimizer.ppr.PartitionExpressionForMetastore";
+
+  public static PartitionExpressionProxy createLegacyExpressionProxy() {
+    return createProxy(LEGACY_EXPRESSION_PROXY_CLASS);
+  }
+
+  private static PartitionExpressionProxy createProxy(String className) {
     try {
       @SuppressWarnings("unchecked")
       Class<? extends PartitionExpressionProxy> clazz =
@@ -81,11 +87,6 @@ public class PartFilterExprUtil {
           clazz, new Class<?>[0], new Object[0]);
     } catch (MetaException e) {
       if (e.getMessage().matches(".* class not found")) {
-        // TODO MS-SPLIT For now if we cannot load the default PartitionExpressionForMetastore
-        // class (since it's from ql) load the DefaultPartitionExpressionProxy, which just throws
-        // UnsupportedOperationExceptions.  This allows existing Hive instances to work but also
-        // allows us to instantiate the metastore stand alone for testing.  Not sure if this is
-        // the best long term solution.
         return new DefaultPartitionExpressionProxy();
       }
       LOG.error("Error loading PartitionExpressionProxy", e);
@@ -93,13 +94,7 @@ public class PartFilterExprUtil {
     }
   }
 
-  /**
-   * Makes expression tree out of expr.
-   * @param filter Filter.
-   * @return Expression tree. Null if there was an error.
-   */
   private static ExpressionTree makeExpressionTree(String filter) throws MetaException {
-    // TODO: ExprNodeDesc is an expression tree, we could just use that and be rid of Filter.g.
     if (filter == null || filter.isEmpty()) {
       return ExpressionTree.EMPTY_TREE;
     }
@@ -109,12 +104,16 @@ public class PartFilterExprUtil {
       tree = parseFilterTree(filter);
     } catch (MetaException ex) {
       LOG.info("Unable to make the expression tree from expression string ["
-          + filter + "]" + ex.getMessage()); // Don't log the stack, this is normal.
+          + filter + "]" + ex.getMessage());
     }
     return tree;
   }
 
   public static ExpressionTree parseFilterTree(String filter) throws MetaException {
     return PartFilterParser.parseFilter(filter);
+  }
+
+  public static String decodeFilter(byte[] expr) {
+    return new String(expr, StandardCharsets.UTF_8);
   }
 }

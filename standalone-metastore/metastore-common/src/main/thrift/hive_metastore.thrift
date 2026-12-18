@@ -881,7 +881,10 @@ struct PartitionsByExprRequest {
   9: optional i64 id=-1, // table id
   10: optional bool skipColumnSchemaForPartition,
   11: optional string includeParamKeyPattern,
-  12: optional string excludeParamKeyPattern
+  12: optional string excludeParamKeyPattern,
+  // true: expr holds a UTF-8 partition filter string (never deserialized as a Java/Kryo object graph).
+  // unset: legacy client, expr holds a serialized ExprNodeDesc; false: explicit serialized expression.
+  13: optional bool exprIsUtf8
 }
 
 struct TableStatsResult {
@@ -943,6 +946,8 @@ struct DropPartitionsResult {
 struct DropPartitionsExpr {
   1: required binary expr;
   2: optional i32 partArchiveLevel;
+  // see PartitionsByExprRequest.exprIsUtf8
+  3: optional bool exprIsUtf8;
 }
 
 union RequestPartsSpec {

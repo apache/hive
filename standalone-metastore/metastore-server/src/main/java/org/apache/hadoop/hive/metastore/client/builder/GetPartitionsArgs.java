@@ -26,10 +26,13 @@ import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsPsWithAuthRequest;
 import org.apache.hadoop.hive.metastore.api.PartitionsByExprRequest;
 import org.apache.hadoop.hive.metastore.api.PartitionsRequest;
+import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 
 public class GetPartitionsArgs {
   private String filter;
+  private Boolean exprIsUtf8;
   private byte[] expr;
+  private PartitionExprRequestPolicy.PreparedFilter preparedFilter;
   private String defaultPartName;
   private int max;
   private List<String> partNames;
@@ -50,6 +53,14 @@ public class GetPartitionsArgs {
 
   public byte[] getExpr() {
     return expr;
+  }
+
+  public PartitionExprRequestPolicy.PreparedFilter getPreparedFilter() {
+    boolean isEmptyExpr = expr == null || expr.length == 0 || (expr.length == 1 && expr[0] == -1);
+    if (!isEmptyExpr && preparedFilter == null) {
+      throw new IllegalArgumentException("Null PreparedFilter in GetPartitionsArgs");
+    }
+    return preparedFilter == null ? PartitionExprRequestPolicy.PreparedFilter.none() : preparedFilter;
   }
 
   public String getDefaultPartName() {
@@ -88,9 +99,15 @@ public class GetPartitionsArgs {
     return skipColumnSchemaForPartition;
   }
 
+  public Boolean exprIsUtf8() {
+    return exprIsUtf8;
+  }
+
   public static class GetPartitionsArgsBuilder {
     private String filter;
     private byte[] expr;
+    private Boolean exprIsUtf8;
+    private PartitionExprRequestPolicy.PreparedFilter preparedFilter;
     private String defaultPartName;
     private int max = -1;
     private List<String> partNames;
@@ -108,6 +125,8 @@ public class GetPartitionsArgs {
     public GetPartitionsArgsBuilder(GetPartitionsArgs args) {
       this.filter = args.filter;
       this.expr = args.expr;
+      this.exprIsUtf8 = args.exprIsUtf8;
+      this.preparedFilter = args.preparedFilter;
       this.defaultPartName = args.defaultPartName;
       this.max = args.max;
       this.partNames = args.partNames;
@@ -124,8 +143,18 @@ public class GetPartitionsArgs {
       return this;
     }
 
+    public GetPartitionsArgsBuilder exprIsUtf8(Boolean exprIsUtf8) {
+      this.exprIsUtf8 = exprIsUtf8;
+      return this;
+    }
+
     public GetPartitionsArgsBuilder expr(byte[] expr) {
       this.expr = expr;
+      return this;
+    }
+
+    public GetPartitionsArgsBuilder preparedFilter(PartitionExprRequestPolicy.PreparedFilter preparedFilter) {
+      this.preparedFilter = preparedFilter;
       return this;
     }
 
@@ -177,7 +206,9 @@ public class GetPartitionsArgs {
     public GetPartitionsArgs build() {
       GetPartitionsArgs additionalArgs = new GetPartitionsArgs();
       additionalArgs.filter = filter;
+      additionalArgs.exprIsUtf8 = exprIsUtf8;
       additionalArgs.expr = expr;
+      additionalArgs.preparedFilter = preparedFilter;
       additionalArgs.defaultPartName = defaultPartName;
       additionalArgs.max = max;
       additionalArgs.partNames = partNames;
@@ -216,9 +247,13 @@ public class GetPartitionsArgs {
         .includeParamKeyPattern(req.getIncludeParamKeyPattern()).build();
   }
 
+  /** Thrift fields only;
+   * caller must set {@link #preparedFilter} after {@link PartitionExprRequestPolicy#prepareFilter}. */
   public static GetPartitionsArgs from(PartitionsByExprRequest req) {
     return new GetPartitionsArgsBuilder()
-        .expr(req.getExpr()).defaultPartName(req.getDefaultPartitionName()).max(req.getMaxParts())
+        .expr(req.getExpr())
+        .exprIsUtf8(req.isSetExprIsUtf8() ? req.isExprIsUtf8() : null)
+        .defaultPartName(req.getDefaultPartitionName()).max(req.getMaxParts())
         .skipColumnSchemaForPartition(req.isSkipColumnSchemaForPartition())
         .excludeParamKeyPattern(req.getExcludeParamKeyPattern())
         .includeParamKeyPattern(req.getIncludeParamKeyPattern()).build();
