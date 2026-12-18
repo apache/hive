@@ -239,6 +239,19 @@ public class TestHiveSchemaUtil {
   }
 
   @Test
+  public void testGeometryTypeProjjsonCrsNotSupported() {
+    Schema icebergSchema = new Schema(optional(1, "geom", Types.GeometryType.of("projjson:crs_prop")));
+    assertThatThrownBy(() -> HiveSchemaUtil.convert(icebergSchema))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Unsupported CRS: 'projjson:crs_prop'");
+
+    List<FieldSchema> hiveSchema = ImmutableList.of(new FieldSchema("geom", "geometry('PROJJSON:crs_prop')", null));
+    assertThatThrownBy(() -> HiveSchemaUtil.convert(hiveSchema))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Unsupported CRS: 'PROJJSON:crs_prop'");
+  }
+
+  @Test
   public void testGeometryTypeDefaultValueNotSupported() {
     assertThat(HiveSchemaUtil.getDefaultValue(null, Types.GeometryType.crs84())).isNull();
     assertThat(HiveSchemaUtil.getDefaultValue("NULL", Types.GeometryType.crs84())).isNull();

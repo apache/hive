@@ -1,0 +1,1 @@
+FAILED: SemanticException Bad params for type geometry: Unsupported CRS: 'projjson:crs_prop'. A projjson: CRS refers to a PROJJSON definition in a table property, which is not supported
