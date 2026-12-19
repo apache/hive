@@ -575,6 +575,10 @@ public final class HiveUtils {
             .orElseGet(() -> getDefaultCatalog(conf));
   }
 
+  /**
+   * Returns whether the given catalog is the configured default catalog used for client routing.
+   * This is not necessarily the built-in {@link org.apache.hadoop.hive.metastore.Warehouse#DEFAULT_CATALOG_NAME}.
+   */
   public static boolean isDefaultCatalog(String catName, Configuration conf) {
     return catName == null || catName.isEmpty() || getDefaultCatalog(conf).equals(catName);
   }

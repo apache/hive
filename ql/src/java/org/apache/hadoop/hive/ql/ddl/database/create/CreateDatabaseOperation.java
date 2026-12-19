@@ -60,7 +60,8 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
           database.setManagedLocationUri(desc.getManagedLocationUri());
         }
         makeLocationQualified(database);
-        if (database.getLocationUri().equalsIgnoreCase(database.getManagedLocationUri())) {
+        if (database.isSetLocationUri() && database.isSetManagedLocationUri() &&
+            database.getLocationUri().equalsIgnoreCase(database.getManagedLocationUri())) {
           throw new HiveException("Managed and external locations for database cannot be the same");
         }
       } else if (desc.getDatabaseType() == DatabaseType.REMOTE) {
@@ -86,26 +87,36 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
   private void makeLocationQualified(Database database) throws HiveException {
     String catalogName = database.getCatalogName().toLowerCase();
     String dbName = database.getName().toLowerCase();
-    boolean isDefaultCatalog = HiveUtils.isDefaultCatalog(catalogName, context.getConf());
+    boolean isHiveCatalog = Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(catalogName);
 
     String catalogLocation = null;
-    if (!isDefaultCatalog) {
-      Catalog catalog = context.getDb().getCatalog(catalogName);
-      if (catalog == null) {
-        throw new HiveException(ErrorMsg.CATALOG_NOT_EXISTS, catalogName);
-      }
-      catalogLocation = catalog.getLocationUri();
-      if (StringUtils.isEmpty(catalogLocation)) {
-        throw new HiveException("Catalog " + catalogName + " does not have a location");
+    boolean catalogLocationUnavailable = false;
+    if (!isHiveCatalog) {
+      try {
+        Catalog catalog = context.getDb().getCatalog(catalogName);
+        if (catalog == null) {
+          throw new HiveException(ErrorMsg.CATALOG_NOT_EXISTS, catalogName);
+        }
+        catalogLocation = catalog.getLocationUri();
+        if (StringUtils.isEmpty(catalogLocation)) {
+          throw new HiveException("Catalog " + catalogName + " does not have a location");
+        }
+      } catch (HiveException e) {
+        if (!isUnsupportedCatalogLookup(e)) {
+          throw e;
+        }
+        // Catalog clients such as HiveRESTCatalogClient do not expose catalog metadata.
+        // Leave the default location unspecified so the remote catalog can assign it.
+        catalogLocationUnavailable = true;
       }
     }
 
     // -------- External location --------
     if (database.isSetLocationUri()) {
       database.setLocationUri(Utilities.getQualifiedPath(context.getConf(), new Path(database.getLocationUri())));
-    } else {
-      String rootDir = getExternalRootDir(catalogLocation, isDefaultCatalog);
-      Path path = buildDbPath(rootDir, dbName, isDefaultCatalog);
+    } else if (isHiveCatalog || !catalogLocationUnavailable) {
+      String rootDir = getExternalRootDir(catalogLocation, isHiveCatalog);
+      Path path = buildDbPath(rootDir, dbName, isHiveCatalog);
       database.setLocationUri(Utilities.getQualifiedPath(context.getConf(), path));
     }
 
@@ -113,12 +124,12 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
     if (database.isSetManagedLocationUri()) {
       database.setManagedLocationUri(Utilities.getQualifiedPath(context.getConf(),
           new Path(database.getManagedLocationUri())));
-    } else {
-      String rootDir = isDefaultCatalog
+    } else if (isHiveCatalog || !catalogLocationUnavailable) {
+      String rootDir = isHiveCatalog
               ? MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE)
               : catalogLocation;
 
-      Path path = buildDbPath(rootDir, dbName, isDefaultCatalog);
+      Path path = buildDbPath(rootDir, dbName, isHiveCatalog);
       String qualifiedPath = Utilities.getQualifiedPath(context.getConf(), path);
       if (!qualifiedPath.equals(database.getLocationUri())) {
         database.setManagedLocationUri(qualifiedPath);
@@ -126,15 +137,24 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
     }
   }
 
-  private Path buildDbPath(String rootDir, String dbName, boolean isDefaultCatalog) {
-    if (!isDefaultCatalog && Warehouse.DEFAULT_DATABASE_NAME.equalsIgnoreCase(dbName)) {
+  private static boolean isUnsupportedCatalogLookup(Throwable throwable) {
+    for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
+      if (cause instanceof UnsupportedOperationException) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private Path buildDbPath(String rootDir, String dbName, boolean isHiveCatalog) {
+    if (!isHiveCatalog && Warehouse.DEFAULT_DATABASE_NAME.equalsIgnoreCase(dbName)) {
       return new Path(rootDir);
     }
     return new Path(rootDir, dbName + DATABASE_PATH_SUFFIX);
   }
 
-  private String getExternalRootDir(String catalogLocation, boolean isDefaultCatalog) {
-    if (!isDefaultCatalog) {
+  private String getExternalRootDir(String catalogLocation, boolean isHiveCatalog) {
+    if (!isHiveCatalog) {
       return catalogLocation;
     }
 
