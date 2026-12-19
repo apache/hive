@@ -47,6 +47,7 @@ import org.junit.experimental.categories.Category;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -162,6 +163,110 @@ public class TestHMSColumnDescriptorReuse {
     objectStore.addPartition(newPart(tbl2, "England"));
 
     assertEquals(2, countColumnDescriptors());
+  }
+
+  @Test
+  public void testAlterPartitionsToDifferentSchemasViaDirectSql() throws Exception {
+    checkAlterPartitionsToDifferentSchemas(true);
+  }
+
+  @Test
+  public void testAlterPartitionsToDifferentSchemasViaJdo() throws Exception {
+    checkAlterPartitionsToDifferentSchemas(false);
+  }
+
+  /**
+   * Two partitions share one CD, and a single alterPartitions call gives each of them a different
+   * new schema. Each partition must end up with the columns it was given.
+   */
+  private void checkAlterPartitionsToDifferentSchemas(boolean tryDirectSql) throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.TRY_DIRECT_SQL, tryDirectSql);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl = newTable(Arrays.asList(id, fname), Collections.singletonList(country));
+    objectStore.createTable(tbl);
+    objectStore.addPartition(newPart(tbl, "US"));
+    objectStore.addPartition(newPart(tbl, "Greece"));
+    assertEquals(1, countColumnDescriptors());
+
+    Table withLname = newTable(Arrays.asList(id, fname,
+        new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "")), Collections.singletonList(country));
+    Table withAddress = newTable(Arrays.asList(id, fname,
+        new FieldSchema("address", ColumnType.STRING_TYPE_NAME, "")), Collections.singletonList(country));
+    alterPartitionsInOneCall(newPart(withLname, "US"), newPart(withAddress, "Greece"));
+
+    assertEquals(withLname.getSd().getCols(), getPartitionColumns("US"));
+    assertEquals(withAddress.getSd().getCols(), getPartitionColumns("Greece"));
+  }
+
+  @Test
+  public void testAlterPartitionsOneChangedOneUnchangedViaDirectSql() throws Exception {
+    checkAlterPartitionsOneChangedOneUnchanged(true);
+  }
+
+  @Test
+  public void testAlterPartitionsOneChangedOneUnchangedViaJdo() throws Exception {
+    checkAlterPartitionsOneChangedOneUnchanged(false);
+  }
+
+  /**
+   * Four partitions share one CD; one alterPartitions call changes the schema of one of them and
+   * passes the others with their current columns (e.g. only their parameters change). The
+   * unchanged partitions must keep their columns, whatever order the SDs are processed in.
+   */
+  private void checkAlterPartitionsOneChangedOneUnchanged(boolean tryDirectSql) throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.TRY_DIRECT_SQL, tryDirectSql);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl = newTable(Arrays.asList(id, fname), Collections.singletonList(country));
+    objectStore.createTable(tbl);
+    List<String> values = Arrays.asList("US", "Greece", "Italy", "Germany");
+    for (String value : values) {
+      objectStore.addPartition(newPart(tbl, value));
+    }
+    assertEquals(1, countColumnDescriptors());
+
+    Table withLname = newTable(Arrays.asList(id, fname,
+        new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "")), Collections.singletonList(country));
+    alterPartitionsInOneCall(newPart(tbl, "US"), newPart(withLname, "Greece"), newPart(tbl, "Italy"),
+        newPart(tbl, "Germany"));
+
+    for (String value : values) {
+      List<FieldSchema> expected = "Greece".equals(value) ? withLname.getSd().getCols() : tbl.getSd().getCols();
+      assertEquals("columns of partition " + value, expected, getPartitionColumns(value));
+    }
+  }
+
+  private void alterPartitionsInOneCall(Partition... parts) throws Exception {
+    List<List<String>> partVals = new ArrayList<>();
+    for (Partition part : parts) {
+      partVals.add(part.getValues());
+    }
+    Deadline.registerIfNot(30 * 1000);
+    Deadline.startTimer("alterPartitionsInOneCall");
+    try {
+      objectStore.alterPartitions(DEFAULT_CATALOG_NAME, "default", "person", partVals, Arrays.asList(parts),
+          -1, null);
+    } finally {
+      Deadline.stopTimer();
+    }
+  }
+
+  private List<FieldSchema> getPartitionColumns(String value) throws Exception {
+    GetPartitionsByNamesRequest request = new GetPartitionsByNamesRequest("default", "person");
+    request.setNames(Collections.singletonList("country=" + value));
+    Deadline.registerIfNot(30 * 1000);
+    Deadline.startTimer("getPartitionColumns");
+    try {
+      List<Partition> partitions = objectStore.getPartitionsByNames("hive", "default", "person",
+          GetPartitionsArgs.from(request));
+      assertEquals(1, partitions.size());
+      return partitions.get(0).getSd().getCols();
+    } finally {
+      Deadline.stopTimer();
+    }
   }
 
   @Test
