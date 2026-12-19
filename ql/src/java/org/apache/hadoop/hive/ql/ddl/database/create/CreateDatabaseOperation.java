@@ -75,10 +75,6 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
       } else { // should never be here
         throw new HiveException("Unsupported database type " + database.getType() + " for " + database.getName());
       }
-      String defaultCatalog = MetastoreConf.get(context.getConf(), MetastoreConf.ConfVars.CATALOG_DEFAULT.getVarname());
-      if (!StringUtils.isEmpty(defaultCatalog) && !defaultCatalog.equals(Warehouse.DEFAULT_CATALOG_NAME)) {
-        database.setCatalogName(defaultCatalog);
-      }
       context.getDb().createDatabase(database, desc.getIfNotExists());
     } catch (AlreadyExistsException ex) {
       //it would be better if AlreadyExistsException had an errorCode field....
