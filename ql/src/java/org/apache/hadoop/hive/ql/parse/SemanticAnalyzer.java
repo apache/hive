@@ -305,9 +305,7 @@ import org.apache.hadoop.hive.serde2.objectinspector.primitive.AbstractPrimitive
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.JavaConstantStringObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorFactory;
 import org.apache.hadoop.hive.serde2.thrift.ThriftJDBCBinarySerDe;
-import org.apache.hadoop.hive.serde2.typeinfo.ListTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
-import org.apache.hadoop.hive.serde2.typeinfo.StructTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
@@ -5034,19 +5032,14 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
         pos++;
       }
     }
-    Operator output = generateSelectOperator(dest, selExprList, qb, input, exprList, out_rwsch, colList, selectStar, posn);
+    Operator output = generateSelectOperator(input, out_rwsch, colList,
+        selectStar && exprList.getChildCount() == posn + 1);
     if (isInTransform) {
       output = genScriptPlan(trfm, qb, output);
     }
 
     if (isUDTF) {
       output = genUDTFPlan(genericUDTF, udtfTableAlias, udtfColAliases, qb, output, outerLV);
-
-      if(!HiveConf.getBoolVar(conf, HiveConf.ConfVars.HIVE_CBO_ENABLED)
-              && qb.getParseInfo().getDestSchemaForClause(dest) != null) {
-        List<ExprNodeDesc> expColList = explodeColListForUDTF(colList);
-        output = generateSelectOperator(dest, selExprList, qb, output, exprList, opParseCtx.get(output).getRowResolver(), expColList, selectStar, posn);
-      }
     }
 
     LOG.debug("Created Select Plan row schema: {}", out_rwsch);
@@ -5058,25 +5051,14 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
    * This method processes the SELECT clause of the query, creating the necessary
    * operator to handle the selection of columns or expressions.
    *
-   * @param dest The destination clause identifier.
-   * @param selExprList The ASTNode representing the SELECT expression list.
-   * @param qb The query block containing metadata and context for the query.
    * @param input The input operator to which the Select operator will be connected.
-   * @param exprList The ASTNode representing the list of expressions in the SELECT clause.
-   * @param out_rwsch The RowResolver for the output schema of the Select operator.
+   * @param outputRR The RowResolver for the output schema of the Select operator.
    * @param colList The list of column expressions to be included in the Select operator.
-   * @param selectStar A boolean indicating whether the SELECT clause includes a wildcard (*).
-   * @param posn The position of the current expression in the SELECT clause.
+   * @param selectStar Whether the projection is a lone wildcard (*) of the SELECT clause.
    * @return The generated Select operator.
-   * @throws SemanticException If there is an error during the generation of the operator.
    */
-  private Operator<?> generateSelectOperator(String dest, ASTNode selExprList, QB qb, Operator<?> input,
-                                             ASTNode exprList, RowResolver out_rwsch, List<ExprNodeDesc> colList,
-                                          boolean selectStar, int posn) throws SemanticException {
-    selectStar = selectStar && exprList.getChildCount() == posn + 1;
-
-    out_rwsch = handleInsertStatementSpec(colList, dest, out_rwsch, qb, selExprList);
-
+  private Operator<?> generateSelectOperator(Operator<?> input, RowResolver outputRR, List<ExprNodeDesc> colList,
+                                             boolean selectStar) {
     List<String> columnNames = new ArrayList<>();
     Map<String, ExprNodeDesc> colExprMap = new HashMap<>();
     for (int i = 0; i < colList.size(); i++) {
@@ -5087,7 +5069,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
 
     Operator output = putOpInsertMap(OperatorFactory.getAndMakeChild(
             new SelectDesc(colList, columnNames, selectStar), new RowSchema(
-                    out_rwsch.getColumnInfos()), input), out_rwsch);
+                    outputRR.getColumnInfos()), input), outputRR);
 
     output.setColumnExprMap(colExprMap);
 
@@ -5151,35 +5133,6 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
   }
 
   /**
-   * Explodes a list of columns represented by a complex datatype for a User-Defined Table Function (UDTF).
-   * This method takes a list of column descriptors and explodes it into individual
-   * columns based on the structure of the list's element type.
-   *
-   * @param colList A list of column descriptors representing multiple columns
-   *                with a list type like array<struct<col1:string,col2:int>>
-   * @return A list of exploded column descriptors, where each column corresponds
-   *         to a field in the struct type of the list's element.
-   */
-  List<ExprNodeDesc> explodeColListForUDTF(List<ExprNodeDesc> colList) {
-    List<ExprNodeDesc> expColList = new ArrayList<>();
-
-    ListTypeInfo typeInfo = (ListTypeInfo) colList.get(0).getTypeInfo();
-    StructTypeInfo elementTypeInfo = (StructTypeInfo) typeInfo.getListElementTypeInfo();
-
-    List<String> fieldNames = elementTypeInfo.getAllStructFieldNames();
-    List<TypeInfo> typeInfos = elementTypeInfo.getAllStructFieldTypeInfos();
-
-    for (int i = 0; i < fieldNames.size(); i++) {
-      ExprNodeColumnDesc colDesc = new ExprNodeColumnDesc();
-      colDesc.setColumn(fieldNames.get(i));
-      colDesc.setTypeInfo(typeInfos.get(i));
-      expColList.add(colDesc);
-    }
-
-    return expColList;
-  }
-
-  /**
    * This modifies the Select projections when the Select is part of an insert statement and
    * the insert statement specifies a column list for the target table, e.g.
    * create table source (a int, b int);
@@ -5205,11 +5158,6 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
       return outputRR;
     }
     if(targetTableSchema.size() != col_list.size() && !RowLineageUtils.isRowLineageInsert(conf)) {
-      if(!HiveConf.getBoolVar(conf, HiveConf.ConfVars.HIVE_CBO_ENABLED)
-              && col_list.get(0).getTypeInfo() instanceof ListTypeInfo
-              && targetTableSchema.size() == explodeColListForUDTF(col_list).size()){
-        return outputRR;
-      }
       Table target = qb.getMetaData().getDestTableForAlias(dest);
       Partition partition = target == null ? qb.getMetaData().getDestPartitionForAlias(dest) : null;
       throw new SemanticException(generateErrorMessage(selExprList,
@@ -5266,6 +5214,32 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
     col_list.clear();
     col_list.addAll(newColList);
     return newOutputRR;
+  }
+
+  /**
+   * Applies the column list of an INSERT to the finished query block, after any ORDER BY, SORT BY, DISTRIBUTE BY,
+   * CLUSTER BY and LIMIT, so that those clauses see the select list as written. The added projection maps the
+   * output columns to the target table by position, in table order, and fills in the columns the list omits.
+   * Returns the input when the INSERT has no column list.
+   */
+  Operator<?> genInsertColumnListPlan(String dest, QB qb, Operator<?> input) throws SemanticException {
+    if (qb.getParseInfo().getDestSchemaForClause(dest) == null) {
+      return input;
+    }
+    List<ExprNodeDesc> colList = new ArrayList<>();
+    // Columns are mapped to the target by position. They are registered under their internal names because the
+    // select list may repeat a name (select x, y as x).
+    RowResolver queryRR = new RowResolver();
+    int pos = 0;
+    for (ColumnInfo column : opParseCtx.get(input).getRowResolver().getColumnInfos()) {
+      colList.add(new ExprNodeColumnDesc(column));
+      ColumnInfo outputColumn = new ColumnInfo(column);
+      outputColumn.setInternalName(getColumnInternalName(pos++));
+      queryRR.put(null, outputColumn.getInternalName(), outputColumn);
+    }
+    RowResolver outputRR =
+        handleInsertStatementSpec(colList, dest, queryRR, qb, qb.getParseInfo().getSelForClause(dest));
+    return generateSelectOperator(input, outputRR, colList, false);
   }
 
   String recommendName(ExprNodeDesc exp, String colAlias) {
@@ -11777,6 +11751,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
         qb.getParseInfo().setOuterQueryLimit(limit);
       }
       if (!HiveOperation.CREATEVIEW.equals(queryState.getHiveOperation())) {
+        curr = genInsertColumnListPlan(dest, qb, curr);
         curr = genFileSinkPlan(dest, qb, curr);
       }
     }

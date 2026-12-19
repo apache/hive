@@ -1,0 +1,663 @@
+PREHOOK: query: create table iwsc_src (a int, b string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsc_src
+POSTHOOK: query: create table iwsc_src (a int, b string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsc_src
+PREHOOK: query: insert into iwsc_src values (1, 'one'), (2, 'two'), (3, 'three')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@iwsc_src
+POSTHOOK: query: insert into iwsc_src values (1, 'one'), (2, 'two'), (3, 'three')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@iwsc_src
+POSTHOOK: Lineage: iwsc_src.a SCRIPT []
+POSTHOOK: Lineage: iwsc_src.b SCRIPT []
+PREHOOK: query: create table iwsc_t (s string, n int, extra string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: create table iwsc_t (s string, n int, extra string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select a, b from iwsc_src cluster by a
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select a, b from iwsc_src cluster by a
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	NULL
+two	2	NULL
+three	3	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select a, b from iwsc_src order by b desc limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select a, b from iwsc_src order by b desc limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+two	2	NULL
+three	3	NULL
+PREHOOK: query: create table iwsc_t2 (n int, s string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsc_t2
+POSTHOOK: query: create table iwsc_t2 (n int, s string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsc_t2
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: from iwsc_src
+insert into iwsc_t (n, s) select a, b sort by a
+insert into iwsc_t2 (s) select b distribute by b sort by b
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+PREHOOK: Output: default@iwsc_t2
+POSTHOOK: query: from iwsc_src
+insert into iwsc_t (n, s) select a, b sort by a
+insert into iwsc_t2 (s) select b distribute by b sort by b
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Output: default@iwsc_t2
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+POSTHOOK: Lineage: iwsc_t2.n SIMPLE []
+POSTHOOK: Lineage: iwsc_t2.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	NULL
+two	2	NULL
+three	3	NULL
+PREHOOK: query: select n, s from iwsc_t2 order by s
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t2
+#### A masked pattern was here ####
+POSTHOOK: query: select n, s from iwsc_t2 order by s
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t2
+#### A masked pattern was here ####
+NULL	one
+NULL	three
+NULL	two
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select inline(array(struct(a, b))) as (x, y) from iwsc_src order by x
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select inline(array(struct(a, b))) as (x, y) from iwsc_src order by x
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SCRIPT [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), (iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SCRIPT [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), (iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	NULL
+two	2	NULL
+three	3	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (extra, n) select t.c, a from iwsc_src lateral view explode(array(b)) t as c order by a
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (extra, n) select t.c, a from iwsc_src lateral view explode(array(b)) t as c order by a
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SCRIPT [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE []
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+NULL	1	one
+NULL	2	two
+NULL	3	three
+PREHOOK: query: create table iwsc_dup (a int, b string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsc_dup
+POSTHOOK: query: create table iwsc_dup (a int, b string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsc_dup
+PREHOOK: query: insert into iwsc_dup values (1, 'one'), (1, 'one'), (2, 'two')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@iwsc_dup
+POSTHOOK: query: insert into iwsc_dup values (1, 'one'), (1, 'one'), (2, 'two')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@iwsc_dup
+POSTHOOK: Lineage: iwsc_dup.a SCRIPT []
+POSTHOOK: Lineage: iwsc_dup.b SCRIPT []
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select distinct * from iwsc_dup order by a
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_dup
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select distinct * from iwsc_dup order by a
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_dup
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_dup)iwsc_dup.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_dup)iwsc_dup.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	NULL
+two	2	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n) select a from iwsc_src order by b limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n) select a from iwsc_src order by b limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE []
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+NULL	1	NULL
+NULL	3	NULL
+PREHOOK: query: create table iwsc_num (a int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsc_num
+POSTHOOK: query: create table iwsc_num (a int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsc_num
+PREHOOK: query: insert into iwsc_num values (9), (10), (100)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@iwsc_num
+POSTHOOK: query: insert into iwsc_num values (9), (10), (100)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@iwsc_num
+POSTHOOK: Lineage: iwsc_num.a SCRIPT []
+PREHOOK: query: create table iwsc_str (s string, n int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsc_str
+POSTHOOK: query: create table iwsc_str (s string, n int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsc_str
+PREHOOK: query: insert into iwsc_str (s) select a from iwsc_num order by a limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_num
+PREHOOK: Output: default@iwsc_str
+POSTHOOK: query: insert into iwsc_str (s) select a from iwsc_num order by a limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_num
+POSTHOOK: Output: default@iwsc_str
+POSTHOOK: Lineage: iwsc_str.n SIMPLE []
+POSTHOOK: Lineage: iwsc_str.s EXPRESSION [(iwsc_num)iwsc_num.FieldSchema(name:a, type:int, comment:null), ]
+PREHOOK: query: select s, n from iwsc_str order by s
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_str
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n from iwsc_str order by s
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_str
+#### A masked pattern was here ####
+10	NULL
+9	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select count(*), b from iwsc_src group by b having count(*) > 0 order by b limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select count(*), b from iwsc_src group by b having count(*) > 0 order by b limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n EXPRESSION [(iwsc_src)iwsc_src.null, ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by s
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by s
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	NULL
+three	1	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (extra, n) select b, row_number() over (order by a desc) as rn from iwsc_src order by rn limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (extra, n) select b, row_number() over (order by a desc) as rn from iwsc_src order by rn limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.n EXPRESSION [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE []
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+NULL	1	three
+NULL	2	two
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select a, b from iwsc_src union all select a + 10, b from iwsc_src order by a desc limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select a, b from iwsc_src union all select a + 10, b from iwsc_src order by a desc limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n EXPRESSION [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s EXPRESSION [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+two	12	NULL
+three	13	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: with c as (select a, b from iwsc_src) insert into iwsc_t (n, s) select a, b from c order by a desc limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: with c as (select a, b from iwsc_src) insert into iwsc_t (n, s) select a, b from c order by a desc limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+two	2	NULL
+three	3	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select a, b from iwsc_src order by a limit 1, 1
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select a, b from iwsc_src order by a limit 1, 1
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+two	2	NULL
+PREHOOK: query: create table iwsc_dflt (s string, n int, extra string default 'dflt')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsc_dflt
+POSTHOOK: query: create table iwsc_dflt (s string, n int, extra string default 'dflt')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsc_dflt
+PREHOOK: query: insert into iwsc_dflt (n, s) select a, b from iwsc_src order by a limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_dflt
+POSTHOOK: query: insert into iwsc_dflt (n, s) select a, b from iwsc_src order by a limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_dflt
+POSTHOOK: Lineage: iwsc_dflt.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_dflt.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_dflt.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_dflt order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_dflt
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_dflt order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_dflt
+#### A masked pattern was here ####
+one	1	dflt
+two	2	dflt
+PREHOOK: query: create table iwsc_part (s string, n int) partitioned by (p1 string, p2 string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsc_part
+POSTHOOK: query: create table iwsc_part (s string, n int) partitioned by (p1 string, p2 string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsc_part
+PREHOOK: query: insert into iwsc_part partition (p1='x', p2) (n, p2, s) select a, b, b from iwsc_src order by a limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_part@p1=x
+POSTHOOK: query: insert into iwsc_part partition (p1='x', p2) (n, p2, s) select a, b, b from iwsc_src order by a limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_part@p1=x/p2=one
+POSTHOOK: Output: default@iwsc_part@p1=x/p2=two
+POSTHOOK: Lineage: iwsc_part PARTITION(p1=x,p2=one).n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_part PARTITION(p1=x,p2=one).s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+POSTHOOK: Lineage: iwsc_part PARTITION(p1=x,p2=two).n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_part PARTITION(p1=x,p2=two).s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, p1, p2 from iwsc_part order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_part
+PREHOOK: Input: default@iwsc_part@p1=x/p2=one
+PREHOOK: Input: default@iwsc_part@p1=x/p2=two
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, p1, p2 from iwsc_part order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_part
+POSTHOOK: Input: default@iwsc_part@p1=x/p2=one
+POSTHOOK: Input: default@iwsc_part@p1=x/p2=two
+#### A masked pattern was here ####
+one	1	x	one
+two	2	x	two
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select * from iwsc_src order by a limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select * from iwsc_src order by a limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	NULL
+two	2	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select t.* from iwsc_src t sort by b
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select t.* from iwsc_src t sort by b
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)t.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)t.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	NULL
+two	2	NULL
+three	3	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s, extra) select l.*, r.b from iwsc_src l join iwsc_src r on l.a = r.a order by l.a limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s, extra) select l.*, r.b from iwsc_src l join iwsc_src r on l.a = r.a order by l.a limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE [(iwsc_src)r.FieldSchema(name:b, type:string, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)l.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)l.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	one
+two	2	two
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s) select * from iwsc_src order by a limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s) select * from iwsc_src order by a limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE []
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)iwsc_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	NULL
+two	2	NULL
+PREHOOK: query: truncate table iwsc_t
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: truncate table iwsc_t
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_t
+PREHOOK: query: insert into iwsc_t (n, s, extra) select l.*, r.b from iwsc_src l join iwsc_src r on l.a = r.a order by l.a limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_src
+PREHOOK: Output: default@iwsc_t
+POSTHOOK: query: insert into iwsc_t (n, s, extra) select l.*, r.b from iwsc_src l join iwsc_src r on l.a = r.a order by l.a limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_src
+POSTHOOK: Output: default@iwsc_t
+POSTHOOK: Lineage: iwsc_t.extra SIMPLE [(iwsc_src)r.FieldSchema(name:b, type:string, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.n SIMPLE [(iwsc_src)l.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsc_t.s SIMPLE [(iwsc_src)l.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwsc_t order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwsc_t order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_t
+#### A masked pattern was here ####
+one	1	one
+two	2	two
+PREHOOK: query: truncate table iwsc_str
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsc_str
+POSTHOOK: query: truncate table iwsc_str
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsc_str
+PREHOOK: query: insert into iwsc_str (s) select a from iwsc_num order by a limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_num
+PREHOOK: Output: default@iwsc_str
+POSTHOOK: query: insert into iwsc_str (s) select a from iwsc_num order by a limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_num
+POSTHOOK: Output: default@iwsc_str
+POSTHOOK: Lineage: iwsc_str.n SIMPLE []
+POSTHOOK: Lineage: iwsc_str.s EXPRESSION [(iwsc_num)iwsc_num.FieldSchema(name:a, type:int, comment:null), ]
+PREHOOK: query: select s, n from iwsc_str order by s
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsc_str
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n from iwsc_str order by s
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsc_str
+#### A masked pattern was here ####
+10	NULL
+9	NULL

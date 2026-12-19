@@ -25,7 +25,9 @@ POSTHOOK: query: INSERT INTO TABLE students(name, age, gpa) VALUES('s2', 2, 2.34
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@students
-POSTHOOK: Lineage: students.name EXPRESSION []
+POSTHOOK: Lineage: students.age SCRIPT []
+POSTHOOK: Lineage: students.gpa SCRIPT []
+POSTHOOK: Lineage: students.name SCRIPT []
 PREHOOK: query: SELECT * FROM students
 PREHOOK: type: QUERY
 PREHOOK: Input: default@students
@@ -63,6 +65,9 @@ POSTHOOK: query: INSERT INTO people PARTITION (country="Denmark") (id, name, age
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@people@country=Denmark
+POSTHOOK: Lineage: people PARTITION(country=Denmark).age SCRIPT []
+POSTHOOK: Lineage: people PARTITION(country=Denmark).id SCRIPT []
+POSTHOOK: Lineage: people PARTITION(country=Denmark).name SCRIPT []
 PREHOOK: query: INSERT INTO people PARTITION (country) VALUES (3, "cde", 45, "Egypt")
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
@@ -84,6 +89,9 @@ POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@people
 POSTHOOK: Output: default@people@country=Finland
+POSTHOOK: Lineage: people PARTITION(country=Finland).age SCRIPT []
+POSTHOOK: Lineage: people PARTITION(country=Finland).id SCRIPT []
+POSTHOOK: Lineage: people PARTITION(country=Finland).name SCRIPT []
 PREHOOK: query: INSERT INTO people VALUES (5, "efg", 67, "Ghana")
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
@@ -105,6 +113,9 @@ POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@people
 POSTHOOK: Output: default@people@country=Hungary
+POSTHOOK: Lineage: people PARTITION(country=Hungary).age SCRIPT []
+POSTHOOK: Lineage: people PARTITION(country=Hungary).id SCRIPT []
+POSTHOOK: Lineage: people PARTITION(country=Hungary).name SCRIPT []
 PREHOOK: query: SELECT * FROM people
 PREHOOK: type: QUERY
 PREHOOK: Input: default@people
