@@ -22,26 +22,19 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 
-
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.ContentSummary;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.conf.HiveConf;
-import org.apache.hadoop.hive.ql.Context;
+import org.apache.hadoop.hive.conf.HiveConfForTest;
 import org.apache.hadoop.hive.ql.Driver;
-import org.apache.hadoop.hive.ql.QueryPlan;
 import org.apache.hadoop.hive.ql.exec.Utilities;
-import org.apache.hadoop.hive.ql.exec.mr.MapRedTask;
-import org.apache.hadoop.hive.ql.plan.MapredWork;
+import org.apache.hadoop.hive.ql.exec.tez.HiveInputCounters;
+import org.apache.hadoop.hive.ql.exec.tez.TezTask;
+import org.apache.hadoop.hive.ql.plan.MapWork;
 import org.apache.hadoop.hive.ql.plan.PartitionDesc;
-import org.apache.hadoop.hive.ql.plan.TableDesc;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
@@ -50,12 +43,15 @@ import org.apache.hadoop.mapred.InputSplit;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.RecordReader;
 import org.apache.hadoop.mapred.Reporter;
-import org.apache.hadoop.util.ReflectionUtils;
+import org.apache.tez.mapreduce.grouper.TezSplitGrouper;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
-import org.junit.Before;
-import org.junit.After;
-import org.junit.Test;
 
 /**
  * Unittest for SymlinkTextInputFormat.
@@ -64,7 +60,6 @@ public class TestSymlinkTextInputFormat {
   private static final Logger log =
       LoggerFactory.getLogger(TestSymlinkTextInputFormat.class);
 
-  private Configuration conf;
   private JobConf job;
   private FileSystem fileSystem;
   private Path testDir;
@@ -76,18 +71,8 @@ public class TestSymlinkTextInputFormat {
 
   @Before
   public void setUp() throws IOException {
-    conf = new Configuration();
-    job = new JobConf(conf);
-
-    TableDesc tblDesc = Utilities.defaultTd;
-    PartitionDesc partDesc = new PartitionDesc(tblDesc, null);
-    LinkedHashMap<Path, PartitionDesc> pt = new LinkedHashMap<>();
-    pt.put(new Path("/tmp/testfolder"), partDesc);
-    MapredWork mrwork = new MapredWork();
-    mrwork.getMapWork().setPathToPartitionInfo(pt);
-    Utilities.setMapRedWork(job, mrwork,new Path("/tmp/" + System.getProperty("user.name"), "hive"));
-
-    fileSystem = FileSystem.getLocal(conf);
+    job = new JobConf();
+    fileSystem = FileSystem.getLocal(job);
     testDir = new Path(System.getProperty("test.tmp.dir", System.getProperty(
         "user.dir", new File(".").getAbsolutePath()))
         + "/TestSymlinkTextInputFormat");
@@ -97,102 +82,68 @@ public class TestSymlinkTextInputFormat {
     dataDir1 = new Path(testDir, "datadir1");
     dataDir2 = new Path(testDir, "datadir2");
     symlinkDir = new Path(testDir, "symlinkdir");
+
+    MapWork mapWork = new MapWork();
+    mapWork.addPathToPartitionInfo(testDir, new PartitionDesc(Utilities.defaultTd, null));
+    Utilities.cacheMapWork(job, mapWork, testDir);
   }
 
   @After
   public void tearDown() throws IOException {
+    Utilities.clearWorkMapForConf(job);
     fileSystem.delete(testDir, true);
   }
 
   /**
-   * Test combine symlink text input file. Two input dir, and each contains one
-   * file, and then create one symlink file containing these 2 files. Normally
-   * without combine, it will return at least 2 splits
+   * Tez should group both files referenced by a single symlink into one split.
    */
   @Test
   public void testCombine() throws Exception {
-    JobConf newJob = new JobConf(job);
+    Path file1 = new Path(dataDir1, "combinefile1_1");
+    Path file2 = new Path(dataDir2, "combinefile2_1");
+    writeTextFile(file1, "1\n2\n");
+    writeTextFile(file2, "3\n4\n");
+    Path symlink = new Path(symlinkDir, "symlink_file");
+    writeSymlinkFile(symlink, file1, file2);
 
-    Path dir1_file1 = new Path(dataDir1, "combinefile1_1");
-    writeTextFile(dir1_file1,
-                  "dir1_file1_line1\n" +
-                  "dir1_file1_line2\n");
-
-    Path dir2_file1 = new Path(dataDir2, "combinefile2_1");
-    writeTextFile(dir2_file1,
-                  "dir2_file1_line1\n" +
-                  "dir2_file1_line2\n");
-
-    // A symlink file, contains first file from first dir and second file from
-    // second dir.
-    writeSymlinkFile(
-        new Path(symlinkDir, "symlink_file"),
-        new Path(dataDir1, "combinefile1_1"),
-        new Path(dataDir2, "combinefile2_1"));
-
-
-    HiveConf hiveConf = new HiveConf(TestSymlinkTextInputFormat.class);
-    // TODO: HIVE-28032: TestSymlinkTextInputFormat.testCombine to run on Tez
-    hiveConf.setVar(HiveConf.ConfVars.HIVE_EXECUTION_ENGINE, "mr");
-    hiveConf
-    .setVar(HiveConf.ConfVars.HIVE_AUTHORIZATION_MANAGER,
+    HiveConf hiveConf = new HiveConfForTest(getClass());
+    hiveConf.setVar(HiveConf.ConfVars.HIVE_FETCH_TASK_CONVERSION, "none");
+    hiveConf.setVar(HiveConf.ConfVars.HIVE_AUTHORIZATION_MANAGER,
         "org.apache.hadoop.hive.ql.security.authorization.plugin.sqlstd.SQLStdHiveAuthorizerFactory");
-    HiveConf.setBoolVar(hiveConf, HiveConf.ConfVars.HIVE_REWORK_MAPREDWORK, true);
-    HiveConf.setBoolVar(hiveConf, HiveConf.ConfVars.HIVE_SUPPORT_CONCURRENCY, false);
-    Driver drv = new Driver(hiveConf);
+    hiveConf.setBoolVar(HiveConf.ConfVars.HIVE_SUPPORT_CONCURRENCY, false);
+    // Symlink splits report zero length. Allow both to fit even with Hive's worst-case size estimate.
+    hiveConf.setLong(TezSplitGrouper.TEZ_GROUPING_SPLIT_MAX_SIZE, Long.MAX_VALUE);
+
     String tblName = "text_symlink_text";
+    SessionState session = SessionState.start(hiveConf);
+    try (Driver drv = new Driver(hiveConf)) {
+      drv.run("create table " + tblName + " (key int) stored as " +
+          "inputformat 'org.apache.hadoop.hive.ql.io.SymlinkTextInputFormat' " +
+          "outputformat 'org.apache.hadoop.hive.ql.io.IgnoreKeyTextOutputFormat'");
+      try {
+        drv.run("load data local inpath '" + symlink + "' into table " + tblName);
+        drv.compileAndRespond("select key*2 from " + tblName);
+        TezTask task = (TezTask) drv.getPlan().getRootTasks().getFirst();
+        drv.run();
 
-    String createSymlinkTableCmd = "create table " + tblName + " (key int) stored as " +
-      " inputformat 'org.apache.hadoop.hive.ql.io.SymlinkTextInputFormat' " +
-      " outputformat 'org.apache.hadoop.hive.ql.io.IgnoreKeyTextOutputFormat'";
+        assertEquals(2, getInputCounter(task, HiveInputCounters.RAW_INPUT_SPLITS));
+        assertEquals(1, getInputCounter(task, HiveInputCounters.GROUPED_INPUT_SPLITS));
 
-    SessionState.start(hiveConf);
-
-    boolean tblCreated = false;
-    try {
-      int ecode = 0;
-      drv.run(createSymlinkTableCmd);
-
-      tblCreated = true;
-      String loadFileCommand = "LOAD DATA LOCAL INPATH '" +
-        new Path(symlinkDir, "symlink_file").toString() + "' INTO TABLE " + tblName;
-
-      drv.run(loadFileCommand);
-
-      String cmd = "select key*2 from " + tblName;
-      ecode = drv.compile(cmd, true);
-      if (ecode != 0) {
-        throw new Exception("Select compile: " + cmd
-            + " failed with exit code= " + ecode);
+        List<String> results = new ArrayList<>();
+        drv.getResults(results);
+        assertEquals(List.of("2", "4", "6", "8"), results.stream().sorted().toList());
+      } finally {
+        drv.run("drop table " + tblName);
       }
-
-      //create scratch dir
-      Context ctx = new Context(newJob);
-      Path emptyScratchDir = ctx.getMRTmpPath();
-      FileSystem fileSys = emptyScratchDir.getFileSystem(newJob);
-      fileSys.mkdirs(emptyScratchDir);
-
-      QueryPlan plan = drv.getPlan();
-      MapRedTask selectTask = (MapRedTask)plan.getRootTasks().get(0);
-
-      List<Path> inputPaths = Utilities.getInputPaths(newJob, selectTask.getWork().getMapWork(), emptyScratchDir, ctx, false);
-      Utilities.setInputPaths(newJob, inputPaths);
-
-      Utilities.setMapRedWork(newJob, selectTask.getWork(), ctx.getMRTmpPath());
-
-      CombineHiveInputFormat combineInputFormat = ReflectionUtils.newInstance(
-          CombineHiveInputFormat.class, newJob);
-
-      InputSplit[] retSplits = combineInputFormat.getSplits(newJob, 1);
-      assertEquals(1, retSplits.length);
-    } catch (Exception e) {
-      e.printStackTrace();
-      fail("Caught exception " + e);
     } finally {
-      if (tblCreated) {
-        drv.run("drop table text_symlink_text");
-      }
+      session.close();
     }
+  }
+
+  private static long getInputCounter(TezTask task, HiveInputCounters counter) {
+    String vertex = task.getMapWork().iterator().next().getName();
+    String counterName = Utilities.getVertexCounterName(counter.name(), vertex);
+    return task.getRuntimeContext().getCounter(HiveInputCounters.class.getName(), counterName);
   }
 
   /**
