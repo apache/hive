@@ -21,12 +21,18 @@ package org.apache.iceberg.rest;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.iceberg.BaseTable;
+import org.apache.iceberg.CatalogProperties;
 import org.apache.iceberg.DataFile;
 import org.apache.iceberg.DataFiles;
 import org.apache.iceberg.FileFormat;
@@ -39,12 +45,22 @@ import org.apache.iceberg.Transaction;
 import org.apache.iceberg.catalog.Catalog;
 import org.apache.iceberg.catalog.CatalogTests;
 import org.apache.iceberg.catalog.Namespace;
+import org.apache.iceberg.catalog.SessionCatalog;
 import org.apache.iceberg.catalog.TableCommit;
 import org.apache.iceberg.catalog.TableIdentifier;
+import org.apache.iceberg.exceptions.BadRequestException;
 import org.apache.iceberg.exceptions.ForbiddenException;
 import org.apache.iceberg.exceptions.NoSuchTableException;
 import org.apache.iceberg.hadoop.HadoopFileIO;
+import org.apache.iceberg.rest.HTTPHeaders.HTTPHeader;
+import org.apache.iceberg.rest.HTTPRequest.HTTPMethod;
+import org.apache.iceberg.rest.auth.AuthSession;
 import org.apache.iceberg.rest.extension.MockHiveAuthorizer;
+import org.apache.iceberg.rest.responses.ErrorResponse;
+import org.apache.iceberg.rest.responses.LoadTableResponse;
+import org.apache.iceberg.types.Types.IntegerType;
+import org.apache.iceberg.types.Types.NestedField;
+import org.apache.iceberg.types.Types.StringType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -344,5 +360,246 @@ abstract class BaseRESTCatalogTests extends CatalogTests<RESTCatalog> {
     Assertions.assertThrows(NoSuchTableException.class, () -> catalog.loadTable(tableIdentifier));
     Assertions.assertTrue(Files.exists(victimFile), "purge must not delete files outside the table location");
     Assertions.assertFalse(Files.exists(ownedFile), "purge must delete files nested inside the table location");
+  }
+
+  // Caches ETag for 304 hits through Jetty and invalidates it after a schema commit.
+  @Test
+  void testLoadTableCachesETagAndInvalidatesOnCommit() throws Exception {
+    TableIdentifier ident = TableIdentifier.of("default", "freshness_test");
+    List<TableLoadTrace> traces = new ArrayList<>();
+    try (RESTCatalog tracedCatalog = openTracedCatalog(Map.of(), traces)) {
+      Table created = tracedCatalog.createTable(ident, SINGLE_INT_COLUMN_SCHEMA);
+      Assertions.assertNotNull(created);
+      Assertions.assertTrue(tracedCatalog.tableExists(ident));
+
+      // First load populates tableCache with the ETag from 200 OK
+      Table firstLoad = tracedCatalog.loadTable(ident);
+      Assertions.assertEquals(1, traces.size());
+      TableLoadTrace firstCall = traces.getFirst();
+      Assertions.assertNull(firstCall.ifNoneMatch());
+      Assertions.assertNotNull(firstCall.responseETag());
+      Assertions.assertFalse(firstCall.notModified());
+
+      // Second load sends If-None-Match and receives 304 Not Modified
+      Table secondLoad = tracedCatalog.loadTable(ident);
+      Assertions.assertEquals(2, traces.size());
+      TableLoadTrace secondCall = traces.get(1);
+      Assertions.assertEquals(firstCall.responseETag(), secondCall.ifNoneMatch());
+      Assertions.assertEquals(firstCall.responseETag(), secondCall.responseETag());
+      Assertions.assertTrue(secondCall.notModified());
+      Assertions.assertEquals(1, secondLoad.schema().columns().size());
+
+      // Update table schema to trigger a new metadata commit and invalidate the ETag
+      firstLoad.updateSchema().addColumn("name", StringType.get()).commit();
+
+      // Load after commit receives 200 OK with the updated schema and a new ETag
+      Table refreshed = tracedCatalog.loadTable(ident);
+      Assertions.assertEquals(3, traces.size());
+      TableLoadTrace postCommitCall = traces.get(2);
+      Assertions.assertFalse(postCommitCall.notModified());
+      Assertions.assertNotNull(postCommitCall.responseETag());
+      Assertions.assertNotEquals(firstCall.responseETag(), postCommitCall.responseETag());
+      Assertions.assertEquals(2, refreshed.schema().columns().size());
+      Assertions.assertNotNull(refreshed.schema().findField("name"));
+
+      // Subsequent load sends the updated ETag and receives 304 Not Modified
+      Table cachedAgain = tracedCatalog.loadTable(ident);
+      Assertions.assertEquals(4, traces.size());
+      TableLoadTrace finalCall = traces.get(3);
+      Assertions.assertEquals(postCommitCall.responseETag(), finalCall.ifNoneMatch());
+      Assertions.assertEquals(postCommitCall.responseETag(), finalCall.responseETag());
+      Assertions.assertTrue(finalCall.notModified());
+      Assertions.assertEquals(2, cachedAgain.schema().columns().size());
+    }
+  }
+
+  // Gives snapshot-loading-mode=refs its own ETag and verifies repeat loads return 304.
+  @Test
+  void testLoadTableSnapshotModeRefsUsesDistinctETag() throws Exception {
+    TableIdentifier ident = TableIdentifier.of("default", "freshness_refs_test");
+    catalog.createTable(ident, SINGLE_INT_COLUMN_SCHEMA);
+
+    List<TableLoadTrace> allTraces = new ArrayList<>();
+    try (RESTCatalog allCatalog = openTracedCatalog(Map.of(), allTraces)) {
+      allCatalog.loadTable(ident);
+    }
+
+    List<TableLoadTrace> refsTraces = new ArrayList<>();
+    Map<String, String> refsProps =
+        Map.of(
+            RESTCatalogProperties.SNAPSHOT_LOADING_MODE,
+            RESTCatalogProperties.SnapshotMode.REFS.name());
+    try (RESTCatalog refsCatalog = openTracedCatalog(refsProps, refsTraces)) {
+      refsCatalog.loadTable(ident);
+      refsCatalog.loadTable(ident);
+    }
+
+    Assertions.assertEquals(1, allTraces.size());
+    Assertions.assertEquals(2, refsTraces.size());
+    Assertions.assertNotNull(allTraces.getFirst().responseETag());
+    Assertions.assertNotNull(refsTraces.get(0).responseETag());
+    Assertions.assertNotEquals(allTraces.getFirst().responseETag(), refsTraces.get(0).responseETag());
+    Assertions.assertEquals(refsTraces.get(0).responseETag(), refsTraces.get(1).responseETag());
+    Assertions.assertTrue(refsTraces.get(1).notModified());
+  }
+
+  // Returns 400 when If-None-Match is * on an existing table, and 404 once dropped.
+  @Test
+  void testWildcardIfNoneMatchReturns400WhenExistsAnd404WhenMissing() throws IOException {
+    TableIdentifier ident = TableIdentifier.of("default", "freshness_wildcard_test");
+    catalog.createTable(ident, SINGLE_INT_COLUMN_SCHEMA);
+
+    try (RESTCatalog wildcardClient =
+        initCatalog("hms-rest", Map.of("header." + TableETags.IF_NONE_MATCH, "*"))) {
+      Assertions.assertThrows(BadRequestException.class, () -> wildcardClient.loadTable(ident));
+      catalog.dropTable(ident);
+      // Missing table must still yield 404 rather than 400 when If-None-Match is '*'
+      Assertions.assertThrows(NoSuchTableException.class, () -> wildcardClient.loadTable(ident));
+    }
+  }
+
+  // Rejects unauthorized users with 403 before evaluating matching ETags or wildcard *.
+  @Test
+  void testLoadTableAuthorizesBeforeETagCheck() throws Exception {
+    Optional<Map<String, String>> deniedConfig = getPermissionTestClientConfiguration();
+    if (deniedConfig.isEmpty()) {
+      return;
+    }
+
+    Namespace db = Namespace.of("etag_permission_test_db");
+    TableIdentifier table = TableIdentifier.of(db, "test_table");
+    try {
+      catalog.createNamespace(db);
+      catalog.createTable(table, SINGLE_INT_COLUMN_SCHEMA);
+      List<TableLoadTrace> traces = new ArrayList<>();
+      try (RESTCatalog authorizedClient = openTracedCatalog(Map.of(), traces)) {
+        authorizedClient.loadTable(table);
+      }
+      Assertions.assertEquals(1, traces.size());
+      String currentETag = traces.getFirst().responseETag();
+      Assertions.assertNotNull(currentETag);
+
+      for (String ifNoneMatch : List.of(currentETag, "*")) {
+        Map<String, String> deniedProps = new HashMap<>(deniedConfig.get());
+        deniedProps.put("header." + TableETags.IF_NONE_MATCH, ifNoneMatch);
+        try (RESTCatalog deniedClient = RCKUtils.initCatalogClient(deniedProps)) {
+          Assertions.assertThrows(ForbiddenException.class, () -> deniedClient.loadTable(table));
+        }
+      }
+    } finally {
+      if (catalog.tableExists(table)) {
+        catalog.dropTable(table);
+      }
+      if (catalog.namespaceExists(db)) {
+        catalog.dropNamespace(db);
+      }
+    }
+  }
+
+  private static final Schema SINGLE_INT_COLUMN_SCHEMA =
+      new Schema(NestedField.required(1, "id", IntegerType.get()));
+
+  // Captures sent If-None-Match, returned ETag, and whether the server replied 304 Not Modified.
+  private record TableLoadTrace(String ifNoneMatch, String responseETag, boolean notModified) {}
+
+  // Opens an isolated RESTCatalog wrapping HTTPClient with TracingHTTPClient to log load calls.
+  private RESTCatalog openTracedCatalog(
+      Map<String, String> additionalProperties, List<TableLoadTrace> traces) throws Exception {
+    Map<String, String> props = new HashMap<>(getDefaultClientConfiguration());
+    props.putAll(additionalProperties);
+    RESTCatalog tracedCatalog =
+        new RESTCatalog(
+            SessionCatalog.SessionContext.createEmpty(),
+            cfg ->
+                new TracingHTTPClient(
+                    HTTPClient.builder(cfg)
+                        .uri(cfg.get(CatalogProperties.URI))
+                        .withHeaders(RESTUtil.configHeaders(cfg))
+                        .build(),
+                    traces));
+    tracedCatalog.initialize("hms-rest", props);
+    return tracedCatalog;
+  }
+
+  // RESTCatalog.loadTable hides HTTP headers and 304 status codes, so this wraps HTTPClient to
+  // record each load's wire If-None-Match header, response ETag, and 304 status for assertions.
+  private static final class TracingHTTPClient extends BaseHTTPClient {
+    private final HTTPClient delegate;
+    private final List<TableLoadTrace> traces;
+
+    private TracingHTTPClient(HTTPClient delegate, List<TableLoadTrace> traces) {
+      this.delegate = delegate;
+      this.traces = traces;
+    }
+
+    @Override
+    public RESTClient withAuthSession(AuthSession session) {
+      return new TracingHTTPClient(delegate.withAuthSession(session), traces);
+    }
+
+    @Override
+    protected HTTPRequest buildRequest(
+        HTTPMethod method,
+        String path,
+        Map<String, String> queryParams,
+        Map<String, String> headers,
+        Object body) {
+      return delegate.buildRequest(method, path, queryParams, headers, body);
+    }
+
+    @Override
+    protected <T extends RESTResponse> T execute(
+        HTTPRequest req,
+        Class<T> responseType,
+        Consumer<ErrorResponse> errorHandler,
+        Consumer<Map<String, String>> responseHeaders) {
+      return traceTableLoad(
+          req,
+          responseType,
+          responseHeaders,
+          c -> delegate.execute(req, responseType, errorHandler, c));
+    }
+
+    @Override
+    protected <T extends RESTResponse> T execute(
+        HTTPRequest req,
+        Class<T> responseType,
+        Consumer<ErrorResponse> errorHandler,
+        Consumer<Map<String, String>> responseHeaders,
+        ParserContext parserContext) {
+      return traceTableLoad(
+          req,
+          responseType,
+          responseHeaders,
+          c -> delegate.execute(req, responseType, errorHandler, c, parserContext));
+    }
+
+    private <T extends RESTResponse> T traceTableLoad(
+        HTTPRequest req,
+        Class<T> responseType,
+        Consumer<Map<String, String>> responseHeaders,
+        Function<Consumer<Map<String, String>>, T> call) {
+      if (req.method() != HTTPMethod.GET || responseType != LoadTableResponse.class) {
+        return call.apply(responseHeaders);
+      }
+      Map<String, String> captured = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+      T result =
+          call.apply(
+              headers -> {
+                captured.putAll(headers);
+                if (responseHeaders != null) {
+                  responseHeaders.accept(headers);
+                }
+              });
+      String ifNoneMatch =
+          req.headers().firstEntry(TableETags.IF_NONE_MATCH).map(HTTPHeader::value).orElse(null);
+      traces.add(new TableLoadTrace(ifNoneMatch, captured.get(TableETags.ETAG), result == null));
+      return result;
+    }
+
+    @Override
+    public void close() throws IOException {
+      delegate.close();
+    }
   }
 }
