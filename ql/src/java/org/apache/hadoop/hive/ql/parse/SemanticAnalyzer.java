@@ -378,6 +378,13 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
   private final Map<GroupByOperator, Set<String>> groupOpToInputTables;
   protected Map<String, PrunedPartitionList> prunedPartitions;
   protected List<FieldSchema> resultSchema;
+
+  // HIVE-30341: duplicate column names exposed by the FROM subquery of a multi-insert,
+  // keyed by that subquery's QB id. CBO optimizes that subquery in isolation, so the HIVE-29580
+  // marker is never set on it; CalcitePlanner records the duplicates here and
+  // rewriteRRForSubQ marks the surviving column so a by-name reference in an insert
+  // clause is rejected while positional/unreferenced use stays tolerated.
+  protected Map<String, Set<String>> ambiguousMultiInsertSubqueryColumns;
   protected List<FieldSchema> originalResultSchema;
   protected CreateMaterializedViewDesc createVwDesc;
   private MaterializedViewUpdateDesc materializedViewUpdateDesc;
@@ -528,6 +535,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
       //ReadEntity created under these conditions should be all relevant to the syntax tree even the ones without parents
       //set mergeIsDirect to true here.
       mergeIsDirect = true;
+      ambiguousMultiInsertSubqueryColumns = null;
     } else {
       mergeIsDirect = false;
     }
@@ -12587,7 +12595,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
     }
 
     if (qb.getAlias() != null) {
-      rewriteRRForSubQ(qb.getAlias(), bodyOpInfo, skipAmbiguityCheck);
+      rewriteRRForSubQ(qb.getAlias(), qb.getId(), bodyOpInfo, skipAmbiguityCheck);
     }
 
     setQB(qb);
@@ -12595,17 +12603,26 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
   }
 
   // change curr ops row resolver's tab aliases to subq alias
-  private void rewriteRRForSubQ(String alias, Operator operator, boolean skipAmbiguityCheck)
+  private void rewriteRRForSubQ(String alias, String qbId, Operator operator, boolean skipAmbiguityCheck)
       throws SemanticException {
     RowResolver rr = opParseCtx.get(operator).getRowResolver();
     RowResolver newRR = new RowResolver();
     for (ColumnInfo colInfo : rr.getColumnInfos()) {
       String name = colInfo.getInternalName();
       String[] tmp = rr.reverseLookup(name);
-      if ("".equals(tmp[0]) || tmp[1] == null) {
+      boolean renamedToInternalName = "".equals(tmp[0]) || tmp[1] == null;
+      if (renamedToInternalName) {
         // ast expression is not a valid column name for table
         tmp[1] = colInfo.getInternalName();
-      } else if (newRR.get(alias, tmp[1]) != null) {
+      } else if (ambiguousMultiInsertSubqueryColumns != null) {
+        Set<String> ambiguous = ambiguousMultiInsertSubqueryColumns.get(qbId);
+        if (ambiguous != null && ambiguous.contains(tmp[1].toLowerCase())) {
+          colInfo.setAmbiguousName(true);
+          colInfo.setAlias(tmp[1]);
+          colInfo.setTabAlias(alias);
+        }
+      }
+      if (!renamedToInternalName && newRR.get(alias, tmp[1]) != null) {
         // enforce uniqueness of column names
         if (!skipAmbiguityCheck) {
           throw new SemanticException(ErrorMsg.AMBIGUOUS_COLUMN.getMsg(tmp[1] + " in " + alias));
