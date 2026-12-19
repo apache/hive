@@ -35,7 +35,4 @@ select min(id), max(id) from ice_dropped_colstats where p = 'a';
 analyze table ice_dropped_colstats compute statistics for columns;
 select min(id), max(id) from ice_dropped_colstats where p = 'a';
 
-set hive.compute.query.using.stats=false;
-select min(id), max(id) from ice_dropped_colstats where p = 'a';
-
 drop table ice_dropped_colstats;

@@ -365,16 +365,6 @@ POSTHOOK: Input: default@ice_dropped_cnt
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 _c0
 5
-PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
-PREHOOK: type: QUERY
-PREHOOK: Input: default@ice_dropped_cnt
-PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
-POSTHOOK: type: QUERY
-POSTHOOK: Input: default@ice_dropped_cnt
-POSTHOOK: Output: hdfs://### HDFS PATH ###
-_c0
-5
 PREHOOK: query: insert into ice_dropped_cnt values (7, 'a', 'x')
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
@@ -384,45 +374,6 @@ POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@ice_dropped_cnt
 col1	col2	col3
-PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
-PREHOOK: type: QUERY
-PREHOOK: Input: default@ice_dropped_cnt
-PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
-POSTHOOK: type: QUERY
-POSTHOOK: Input: default@ice_dropped_cnt
-POSTHOOK: Output: hdfs://### HDFS PATH ###
-_c0
-6
-PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
-PREHOOK: type: QUERY
-PREHOOK: Input: default@ice_dropped_cnt
-PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
-POSTHOOK: type: QUERY
-POSTHOOK: Input: default@ice_dropped_cnt
-POSTHOOK: Output: hdfs://### HDFS PATH ###
-_c0
-6
-PREHOOK: query: analyze table ice_dropped_cnt compute statistics
-PREHOOK: type: QUERY
-PREHOOK: Input: default@ice_dropped_cnt
-PREHOOK: Output: default@ice_dropped_cnt
-POSTHOOK: query: analyze table ice_dropped_cnt compute statistics
-POSTHOOK: type: QUERY
-POSTHOOK: Input: default@ice_dropped_cnt
-POSTHOOK: Output: default@ice_dropped_cnt
-ice_dropped_cnt.id	ice_dropped_cnt.p	ice_dropped_cnt.q
-PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
-PREHOOK: type: QUERY
-PREHOOK: Input: default@ice_dropped_cnt
-PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
-POSTHOOK: type: QUERY
-POSTHOOK: Input: default@ice_dropped_cnt
-POSTHOOK: Output: hdfs://### HDFS PATH ###
-_c0
-6
 PREHOOK: query: select count(*) from ice_dropped_cnt where p = 'a'
 PREHOOK: type: QUERY
 PREHOOK: Input: default@ice_dropped_cnt

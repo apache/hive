@@ -513,11 +513,11 @@ public class IcebergTableUtil {
     return droppedSourceFields(spec).findAny().isPresent();
   }
 
-  /** The path segments {@link #toPartitionName} renders for a field of the table's specs whose source was dropped. */
-  public static Set<String> droppedSourceSegments(Table table) {
+  /** The names of the fields of the table's specs whose source column was dropped. */
+  public static Set<String> droppedSourceFieldNames(Table table) {
     return table.specs().values().stream()
         .flatMap(IcebergTableUtil::droppedSourceFields)
-        .map(field -> field.name() + "=" + ConfVars.DEFAULT_PARTITION_NAME.defaultStrVal)
+        .map(PartitionField::name)
         .collect(Collectors.toSet());
   }
 
@@ -928,7 +928,7 @@ public class IcebergTableUtil {
   }
 
   /** Returns the ids of the partition specs that still hold live files on any branch of the table. */
-  public static Set<Integer> liveSpecIds(Table table) {
+  static Set<Integer> liveSpecIds(Table table) {
     return table.refs().values().stream()
         .filter(SnapshotRef::isBranch)
         .flatMap(ref -> table.snapshot(ref.snapshotId()).allManifests(table.io()).stream())
@@ -1001,7 +1001,7 @@ public class IcebergTableUtil {
    * The values a partition name encodes. The name is one this table rendered, so it always parses,
    * which Warehouse.makeSpecFromName(String) does not get to assume.
    */
-  static Map<String, String> specFromName(String partName) {
+  public static Map<String, String> specFromName(String partName) {
     Map<String, String> partSpecMap = Maps.newLinkedHashMap();
     Warehouse.makeSpecFromName(partSpecMap, new Path(partName), null);
     return partSpecMap;

@@ -67,14 +67,12 @@ public final class IcebergPartitionStatsReader {
         .map(PartitionSpec::specId)
         .collect(Collectors.toSet());
 
-    try (CloseableIterable<PartitionStatistics> records =
-        table.newPartitionStatisticsScan().useSnapshot(snapshot.snapshotId()).scan()) {
+    try (CloseableIterable<PartitionStatistics> records = CloseableIterable.filter(
+        table.newPartitionStatisticsScan().useSnapshot(snapshot.snapshotId()).scan(),
+        // such a spec names all its partitions alike, so its entries would overwrite each other and undercount
+        stats -> !droppedSourceSpecs.contains(stats.specId()))) {
       LOG.info("Using partition stats from: {}", statsFile.path());
       for (PartitionStatistics partitionStats : records) {
-        // such a spec names all its partitions alike, so its entries would overwrite each other and undercount
-        if (droppedSourceSpecs.contains(partitionStats.specId())) {
-          continue;
-        }
         PartitionSpec spec = table.specs().get(partitionStats.specId());
         PartitionData data = IcebergTableUtil.toPartitionData(partitionStats.partition(), partitionType,
             spec.partitionType());

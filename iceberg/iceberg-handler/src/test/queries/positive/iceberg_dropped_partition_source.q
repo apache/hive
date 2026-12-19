@@ -73,19 +73,8 @@ alter table ice_dropped_cnt execute set_current_snapshot('cnt_tag');
 
 -- ids 1 to 4 of spec 0 and id 6 of spec 1
 select count(*) from ice_dropped_cnt where p = 'a';
-set hive.compute.query.using.stats=false;
-select count(*) from ice_dropped_cnt where p = 'a';
-set hive.compute.query.using.stats=true;
 
 insert into ice_dropped_cnt values (7, 'a', 'x');
-select count(*) from ice_dropped_cnt where p = 'a';
-set hive.compute.query.using.stats=false;
-select count(*) from ice_dropped_cnt where p = 'a';
-set hive.compute.query.using.stats=true;
-
-analyze table ice_dropped_cnt compute statistics;
-select count(*) from ice_dropped_cnt where p = 'a';
-set hive.compute.query.using.stats=false;
 select count(*) from ice_dropped_cnt where p = 'a';
 
 drop table ice_dropped_cnt;

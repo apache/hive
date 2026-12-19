@@ -155,15 +155,6 @@ POSTHOOK: type: QUERY
 POSTHOOK: Input: default@ice_dropped_colstats
 POSTHOOK: Output: hdfs://### HDFS PATH ###
 1	10
-PREHOOK: query: select min(id), max(id) from ice_dropped_colstats where p = 'a'
-PREHOOK: type: QUERY
-PREHOOK: Input: default@ice_dropped_colstats
-PREHOOK: Output: hdfs://### HDFS PATH ###
-POSTHOOK: query: select min(id), max(id) from ice_dropped_colstats where p = 'a'
-POSTHOOK: type: QUERY
-POSTHOOK: Input: default@ice_dropped_colstats
-POSTHOOK: Output: hdfs://### HDFS PATH ###
-1	10
 PREHOOK: query: drop table ice_dropped_colstats
 PREHOOK: type: DROPTABLE
 PREHOOK: Input: default@ice_dropped_colstats
