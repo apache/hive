@@ -29,6 +29,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
+import org.apache.hadoop.fs.statistics.IOStatisticsContext;
 import org.apache.hadoop.hive.llap.LlapThreadLocalStatistics;
 import org.apache.hadoop.hive.llap.LlapUtil;
 import org.apache.hadoop.hive.llap.io.encoded.TezCounterSource;
@@ -50,6 +51,7 @@ public class StatsRecordingThreadPool extends ThreadPoolExecutor {
   // uncaught exception handler that will be set for all threads before execution
   private Thread.UncaughtExceptionHandler uncaughtExceptionHandler;
   private final ThreadMXBean mxBean;
+  private final boolean collectIOStatistics;
 
   public StatsRecordingThreadPool(final int corePoolSize, final int maximumPoolSize,
       final long keepAliveTime,
@@ -64,14 +66,28 @@ public class StatsRecordingThreadPool extends ThreadPoolExecutor {
       final TimeUnit unit,
       final BlockingQueue<Runnable> workQueue,
       final ThreadFactory threadFactory, Thread.UncaughtExceptionHandler handler) {
+    this(corePoolSize, maximumPoolSize, keepAliveTime, unit, workQueue, threadFactory, handler, false);
+  }
+
+  /**
+   * @param collectIOStatistics whether to add the thread level IOStatistics of the executed callables to their
+   *                            counters, see {@link LlapThreadLocalStatistics}
+   */
+  public StatsRecordingThreadPool(final int corePoolSize, final int maximumPoolSize,
+      final long keepAliveTime,
+      final TimeUnit unit,
+      final BlockingQueue<Runnable> workQueue,
+      final ThreadFactory threadFactory, Thread.UncaughtExceptionHandler handler,
+      final boolean collectIOStatistics) {
     super(corePoolSize, maximumPoolSize, keepAliveTime, unit, workQueue, threadFactory);
     this.uncaughtExceptionHandler = handler;
     this.mxBean = LlapUtil.initThreadMxBean();
+    this.collectIOStatistics = collectIOStatistics;
   }
 
   @Override
   protected <T> RunnableFuture<T> newTaskFor(final Callable<T> callable) {
-    return new FutureTask(new WrappedCallable(callable, uncaughtExceptionHandler, mxBean));
+    return new FutureTask(new WrappedCallable(callable, uncaughtExceptionHandler, mxBean, collectIOStatistics));
   }
 
   public void setUncaughtExceptionHandler(Thread.UncaughtExceptionHandler handler) {
@@ -88,12 +104,15 @@ public class StatsRecordingThreadPool extends ThreadPoolExecutor {
     private Callable<V> actualCallable;
     private Thread.UncaughtExceptionHandler uncaughtExceptionHandler;
     private ThreadMXBean mxBean;
+    private final boolean collectIOStatistics;
 
     WrappedCallable(final Callable<V> callable,
-        final Thread.UncaughtExceptionHandler uncaughtExceptionHandler, ThreadMXBean mxBean) {
+        final Thread.UncaughtExceptionHandler uncaughtExceptionHandler, ThreadMXBean mxBean,
+        boolean collectIOStatistics) {
       this.actualCallable = callable;
       this.uncaughtExceptionHandler = uncaughtExceptionHandler;
       this.mxBean = mxBean;
+      this.collectIOStatistics = collectIOStatistics;
     }
 
     @Override
@@ -106,12 +125,13 @@ public class StatsRecordingThreadPool extends ThreadPoolExecutor {
       }
 
       // clone thread local file system statistics
-      LlapThreadLocalStatistics statsBefore = new LlapThreadLocalStatistics(mxBean);
+      IOStatisticsContext ioStatisticsContext = LlapThreadLocalStatistics.getIOStatisticsContext(collectIOStatistics);
+      LlapThreadLocalStatistics statsBefore = new LlapThreadLocalStatistics(mxBean, ioStatisticsContext);
       setupMDCFromNDC(actualCallable);
       try {
         return actualCallable.call();
       } finally {
-        updateCounters(statsBefore, actualCallable);
+        updateCounters(statsBefore, ioStatisticsContext, actualCallable);
         MDC.clear();
       }
     }
@@ -151,13 +171,13 @@ public class StatsRecordingThreadPool extends ThreadPoolExecutor {
     }
 
     private void updateCounters(final LlapThreadLocalStatistics statsBefore,
-        final Callable<V> actualCallable) {
+        final IOStatisticsContext ioStatisticsContext, final Callable<V> actualCallable) {
       Thread thread = Thread.currentThread();
       final TezCounters tezCounters = getTezCounters(actualCallable);
 
       if (tezCounters != null) {
         if (statsBefore != null) {
-          LlapThreadLocalStatistics currentStats = new LlapThreadLocalStatistics(mxBean);
+          LlapThreadLocalStatistics currentStats = new LlapThreadLocalStatistics(mxBean, ioStatisticsContext);
           currentStats.subtract(statsBefore).fill(tezCounters);
 
           if (LOG.isDebugEnabled()) {
