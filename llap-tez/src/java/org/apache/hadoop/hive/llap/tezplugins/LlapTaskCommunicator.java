@@ -58,6 +58,7 @@ import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.QueryComp
 import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.QueryIdentifierProto;
 import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.RegisterDagRequestProto;
 import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.RegisterDagResponseProto;
+import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.SignableVertexSpec;
 import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.SourceStateUpdatedRequestProto;
 import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.SourceStateUpdatedResponseProto;
 import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.SubmitWorkRequestProto;
@@ -143,6 +144,8 @@ public class LlapTaskCommunicator extends TezTaskCommunicatorImpl {
 
   private volatile QueryIdentifierProto currentQueryIdentifierProto;
   private volatile String currentHiveQueryId;
+  // the current query sends a map fragment's input configuration once (HiveConf LLAP_TASK_COMMUNICATOR_SHARE_INPUT_CONF)
+  private volatile boolean shareInputConf;
 
   public LlapTaskCommunicator(
       TaskCommunicatorContext taskCommunicatorContext) {
@@ -872,6 +875,9 @@ public class LlapTaskCommunicator extends TezTaskCommunicatorImpl {
 
     currentQueryIdentifierProto = constructQueryIdentifierProto(newDagId);
     currentHiveQueryId = hiveQueryId;
+    DagInfo dagInfo = getContext().getCurrentDagInfo();
+    shareInputConf = dagInfo instanceof DAG &&
+        HiveConf.getBoolVar(((DAG) dagInfo).getConf(), ConfVars.LLAP_TASK_COMMUNICATOR_SHARE_INPUT_CONF);
     sourceStateTracker.resetState(currentQueryIdentifierProto);
     nodesForQuery.clear();
     LOG.info("CurrentDagId set to: " + newDagId + ", name=" +
@@ -914,8 +920,12 @@ public class LlapTaskCommunicator extends TezTaskCommunicatorImpl {
 
     builder.setCredentialsBinary(
         getCredentials(getContext().getCurrentDagInfo().getCredentials()));
-    builder.setWorkSpec(VertexOrBinary.newBuilder().setVertex(Converters.constructSignableVertexSpec(
-        taskSpec, currentQueryIdentifierProto, getTokenIdentifier(), user, hiveQueryId)).build());
+    SignableVertexSpec.Builder vertex = Converters.constructSignableVertexSpec(
+        taskSpec, currentQueryIdentifierProto, getTokenIdentifier(), user, hiveQueryId);
+    if (shareInputConf) {
+      Converters.shareProcessorConf(vertex);
+    }
+    builder.setWorkSpec(VertexOrBinary.newBuilder().setVertex(vertex).build());
     // Don't call builder.setWorkSpecSignature() - Tez doesn't sign fragments
     builder.setFragmentRuntimeInfo(fragmentRuntimeInfo);
     builder.setIsGuaranteed(ContainerFactory.isContainerInitializedAsGuaranteed(containerId));

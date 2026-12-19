@@ -5398,6 +5398,10 @@ public class HiveConf extends Configuration {
     LLAP_TASK_COMMUNICATOR_LISTENER_THREAD_COUNT(
         "hive.llap.task.communicator.listener.thread-count", 30,
         "The number of task communicator listener threads."),
+    LLAP_TASK_COMMUNICATOR_SHARE_INPUT_CONF("hive.llap.task.communicator.share.input.conf", false,
+        "Whether the Tez AM sends a map fragment's input configuration only once: the MR input of a map vertex\n" +
+        "carries the same configuration as its processor, and the daemon restores it from there. Read per query;\n" +
+        "every LLAP daemon must run a version that restores it."),
     LLAP_MAX_CONCURRENT_REQUESTS_PER_NODE("hive.llap.max.concurrent.requests.per.daemon", 12,
         "Maximum number of concurrent requests to one daemon from Tez AM"),
     LLAP_TASK_COMMUNICATOR_CONNECTION_SLEEP_BETWEEN_RETRIES_MS(
