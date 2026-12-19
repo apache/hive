@@ -18,6 +18,8 @@
 
 package org.apache.hadoop.hive.metastore;
 
+import java.util.Locale;
+
 import com.google.common.base.Strings;
 
 public class CatalogUtil {
@@ -36,7 +38,7 @@ public class CatalogUtil {
      */
     public static boolean isValidCatalogType(String type) {
         try {
-            CatalogType.valueOf(type.toUpperCase().trim());
+            CatalogType.valueOf(type.toUpperCase(Locale.ROOT).trim());
             return true;
         } catch (IllegalArgumentException e) {
             return false;
@@ -57,7 +59,7 @@ public class CatalogUtil {
         if (!isValidCatalogType(type)) {
             throw new IllegalArgumentException("Invalid catalog type: " + type);
         }
-        return type.trim().toLowerCase();
+        return type.trim().toLowerCase(Locale.ROOT);
     }
 }
 
