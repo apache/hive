@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -58,6 +59,7 @@ import org.apache.hadoop.hive.metastore.api.StringColumnStatsData;
 import org.apache.hadoop.hive.metastore.api.Timestamp;
 import org.apache.hadoop.hive.metastore.api.TimestampColumnStatsData;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
+import org.apache.hadoop.hive.ql.exec.UDFArgumentException;
 import org.apache.hadoop.hive.ql.metadata.Hive;
 import org.apache.hadoop.hive.ql.metadata.Partition;
 import org.apache.hadoop.hive.ql.metadata.Table;
@@ -70,7 +72,10 @@ import org.apache.hadoop.hive.ql.plan.ExprNodeConstantDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
 import org.apache.hadoop.hive.ql.plan.Statistics;
+import org.apache.hadoop.hive.ql.udf.generic.GenericUDFCoalesce;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFConcatWS;
+import org.apache.hadoop.hive.ql.udf.generic.GenericUDFIf;
+import org.apache.hadoop.hive.ql.udf.generic.GenericUDFWhen;
 import org.apache.hadoop.hive.serde.serdeConstants;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.junit.jupiter.api.Test;
@@ -365,6 +370,23 @@ class TestStatsUtils {
     assertEquals(expected, StatsUtils.maxOrUnknown(a, b));
   }
 
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("sumOrUnknownCases")
+  void testSumPropagatingUnknown(String name, long a, long b, long expected) {
+    assertEquals(expected, StatsUtils.sumOrUnknown(a, b));
+  }
+
+  private static Stream<Arguments> sumOrUnknownCases() {
+    return Stream.of(
+        Arguments.of("bothKnownAddUp",      3L,  7L, 10L),
+        Arguments.of("firstUnknown",       -1L,  7L, -1L),
+        Arguments.of("secondUnknown",       7L, -1L, -1L),
+        Arguments.of("bothUnknown",        -1L, -1L, -1L),
+        Arguments.of("verifiedZeroIsKnown", 0L,  0L,  0L),
+        Arguments.of("overflowSaturates",  Long.MAX_VALUE, 1L, Long.MAX_VALUE)
+    );
+  }
+
   private static Stream<Arguments> maxOrUnknownCases() {
     return Stream.of(
         Arguments.of("bothKnownPicksMax",   3L,  7L,  7L),
@@ -430,6 +452,68 @@ class TestStatsUtils {
         Arguments.of("unknownInput",       1000L, -1L,  100L, -1L),
         Arguments.of("emptyInputStaysZero", 0L,    0L,   0L,   0L)
     );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("conditionalExpressionNdvCases")
+  void testGetColStatisticsFromExpressionConditionalNdv(String scenarioName, long numRows, long ndvA,
+      ExprNodeDesc expr, long expectedNdv) {
+    Statistics stats = new Statistics(numRows, numRows * 8, 0, 0);
+    stats.setColumnStats(Arrays.asList(createColStats("p", 2, 0), createColStats("q", 2, 0),
+        createColStats("a", ndvA, 0), createColStats("b", 200, 0)));
+
+    ColStatistics cs = StatsUtils.getColStatisticsFromExpression(new HiveConf(), stats, expr);
+
+    assertEquals(expectedNdv, cs.getCountDistint());
+  }
+
+  // HIVE-29368: the NDV of CASE, IF and COALESCE is the sum of the NDVs of their possible results,
+  // capped at the row count
+  private static Stream<Arguments> conditionalExpressionNdvCases() throws UDFArgumentException {
+    return Stream.of(
+        Arguments.of("caseConstants", 1000L, 100L,
+            caseWhen(constant("A"), constant("B"), constant("C")), 3L),
+        Arguments.of("caseNullAddsNothing", 1000L, 100L,
+            caseWhen(new ExprNodeConstantDesc(TypeInfoFactory.stringTypeInfo, null), constant("A"), constant("B")),
+            2L),
+        Arguments.of("caseColumnsAndConstant", 1000L, 100L,
+            caseWhen(column("a"), column("b"), constant("A")), 301L),
+        Arguments.of("caseCappedAtNumRows", 250L, 100L,
+            caseWhen(column("a"), column("b"), constant("A")), 250L),
+        // no rows, no values: as for functions without an estimator
+        Arguments.of("caseNoRows", 0L, 100L,
+            caseWhen(column("a"), column("b"), constant("A")), 0L),
+        Arguments.of("caseUnknownBranch", 1000L, -1L,
+            caseWhen(column("a"), column("b"), constant("A")), -1L),
+        Arguments.of("ifConstants", 1000L, 100L,
+            ExprNodeGenericFuncDesc.newInstance(new GenericUDFIf(), "if",
+                Arrays.asList(new ExprNodeColumnDesc(TypeInfoFactory.booleanTypeInfo, "p", "t", false),
+                    constant("A"), constant("B"))), 2L),
+        Arguments.of("coalesceColumns", 1000L, 100L, coalesce(column("a"), column("b")), 300L)
+    );
+  }
+
+  /** CASE WHEN p THEN r1 WHEN q THEN r2 [WHEN p THEN r3] ELSE rn END: the conditions alternate p and q. */
+  private static ExprNodeDesc caseWhen(ExprNodeDesc... results) throws UDFArgumentException {
+    List<ExprNodeDesc> args = new ArrayList<>();
+    for (int i = 0; i < results.length - 1; i++) {
+      args.add(new ExprNodeColumnDesc(TypeInfoFactory.booleanTypeInfo, i % 2 == 0 ? "p" : "q", "t", false));
+      args.add(results[i]);
+    }
+    args.add(results[results.length - 1]);
+    return ExprNodeGenericFuncDesc.newInstance(new GenericUDFWhen(), "when", args);
+  }
+
+  private static ExprNodeDesc coalesce(ExprNodeDesc... args) throws UDFArgumentException {
+    return ExprNodeGenericFuncDesc.newInstance(new GenericUDFCoalesce(), "coalesce", Arrays.asList(args));
+  }
+
+  private static ExprNodeDesc column(String name) {
+    return new ExprNodeColumnDesc(TypeInfoFactory.stringTypeInfo, name, "t", false);
+  }
+
+  private static ExprNodeDesc constant(String value) {
+    return new ExprNodeConstantDesc(value);
   }
 
   @ParameterizedTest(name = "{0}")

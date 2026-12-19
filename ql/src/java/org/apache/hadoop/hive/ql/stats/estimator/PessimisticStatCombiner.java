@@ -26,6 +26,10 @@ import org.apache.hadoop.hive.ql.stats.StatsUtils;
 
 /**
  * Combines {@link ColStatistics} objects to provide the most pessimistic estimate.
+ * <p>
+ * The inputs are the possible results of one expression, such as the branches of a CASE, so the NDV of the
+ * expression is at most the sum of their NDVs. {@link StatsUtils#getColStatisticsFromExpression} caps it at
+ * the row count.
  */
 public class PessimisticStatCombiner {
 
@@ -43,7 +47,7 @@ public class PessimisticStatCombiner {
     if (stat.getAvgColLen() > result.getAvgColLen()) {
       result.setAvgColLen(stat.getAvgColLen());
     }
-    result.setCountDistint(StatsUtils.maxOrUnknown(result.getCountDistint(), stat.getCountDistint()));
+    result.setCountDistint(StatsUtils.sumOrUnknown(result.getCountDistint(), stat.getCountDistint()));
     result.setNumNulls(StatsUtils.maxOrUnknown(result.getNumNulls(), stat.getNumNulls()));
     result.setNumTrues(StatsUtils.maxOrUnknown(result.getNumTrues(), stat.getNumTrues()));
     result.setNumFalses(StatsUtils.maxOrUnknown(result.getNumFalses(), stat.getNumFalses()));
