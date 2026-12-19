@@ -5802,6 +5802,12 @@ public class HiveConf extends Configuration {
             "(1) If hive.blobstore.use.blobstore.as.scratchdir is false, force the last Hive job to write to the blobstore.\n" +
             "This is a performance optimization that forces the final FileSinkOperator to write to the blobstore.\n" +
             "See HIVE-15121 for details."),
+    HIVE_BLOBSTORE_MANIFEST_LENGTHS_ENABLED("hive.blobstore.manifest.lengths.enabled", true,
+            "Record each file's length in the manifest (_blob_manifest_file) that a CTAS on a blob store writes\n" +
+            "for its output files, and let the merge planning use those lengths instead of one getFileStatus\n" +
+            "call per file. When false the manifest is written in the legacy path-only format and merge planning\n" +
+            "and split generation stat/list the files as before. Only affects blob store (hive.blobstore.supported.schemes)\n" +
+            "writes; HDFS is unaffected either way."),
 
     HIVE_USE_SCRATCHDIR_FOR_STAGING("hive.use.scratchdir.for.staging", false,
         "Use ${hive.exec.scratchdir} for query results instead of ${hive.exec.stagingdir}.\n" +

@@ -20,9 +20,7 @@
 package org.apache.hadoop.hive.ql.exec;
 
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.io.IOUtils;
 import org.apache.hadoop.conf.Configuration;
-import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.LocatedFileStatus;
@@ -85,7 +83,6 @@ import org.slf4j.LoggerFactory;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.Serializable;
-import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -95,6 +92,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.apache.hadoop.hive.ql.exec.Utilities.BLOB_MANIFEST_FILE;
 
@@ -116,16 +114,13 @@ public class MoveTask extends Task<MoveWork> implements Serializable {
     if (work.isCTAS() && BlobStorageUtils.isBlobStorageFileSystem(conf, fs)) {
       if (fs.exists(new Path(sourcePath, BLOB_MANIFEST_FILE))) {
         LOG.debug("Attempting to copy using the paths available in {}", new Path(sourcePath, BLOB_MANIFEST_FILE));
-        ArrayList<String> filesKept;
-        try (FSDataInputStream inStream = fs.open(new Path(sourcePath, BLOB_MANIFEST_FILE))) {
-          String paths = IOUtils.toString(inStream, Charset.defaultCharset());
-          filesKept = new ArrayList(Arrays.asList(paths.split(System.lineSeparator())));
-        }
-        // Remove the first entry from the list, it is the source path.
-        Path srcPath = new Path(filesKept.remove(0));
+        // The manifest's first entry is the source path; the rest are the files to move (with lengths, unused here).
+        Utilities.BlobManifest manifest = Utilities.readBlobManifest(fs, sourcePath);
+        Path srcPath = manifest.getSourcePath();
+        Set<String> filesKept = manifest.getPaths().stream().map(Path::toString).collect(Collectors.toSet());
         LOG.info("Copying files {} from {} to {}", filesKept, srcPath, targetPath);
         // Do the move using the filesKept now directly to the target dir.
-        Utilities.moveSpecifiedFilesInParallel(conf, fs, srcPath, targetPath, new HashSet<>(filesKept));
+        Utilities.moveSpecifiedFilesInParallel(conf, fs, srcPath, targetPath, filesKept);
         return true;
       }
       // Fallback case, in any case the _blob_files_kept isn't created, we can do the normal logic. The file won't
