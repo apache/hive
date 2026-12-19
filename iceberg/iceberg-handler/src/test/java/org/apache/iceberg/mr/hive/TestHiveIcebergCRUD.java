@@ -36,10 +36,8 @@ import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.iceberg.data.FileHelpers;
 import org.apache.iceberg.data.GenericRecord;
-import org.apache.iceberg.data.IcebergGenerics;
 import org.apache.iceberg.data.Record;
 import org.apache.iceberg.deletes.PositionDelete;
-import org.apache.iceberg.io.CloseableIterable;
 import org.apache.iceberg.io.DeleteSchemaUtil;
 import org.apache.iceberg.io.OutputFile;
 import org.apache.iceberg.mr.InputFormatConfig;
@@ -768,38 +766,31 @@ public class TestHiveIcebergCRUD extends HiveIcebergStorageHandlerWithEngineBase
   }
 
   @Test
-  public void testDeleteFromFilesOfSpecWithDroppedSource() throws IOException {
+  public void testDeleteFromFilesOfSpecWithDroppedSource() {
     Assume.assumeTrue(formatVersion >= 2 && testTableType == TestTableType.HIVE_CATALOG);
-    // Iceberg partition statistics fail once a partition source is dropped
-    shell.setHiveSessionValue("hive.iceberg.stats.source", "metastore");
     shell.executeStatement(String.format("CREATE EXTERNAL TABLE dropped (id int, name string, region string) " +
         "PARTITIONED BY SPEC (region) STORED BY ICEBERG STORED AS %s TBLPROPERTIES ('format-version'='%d')",
         fileFormat, formatVersion));
     shell.executeStatement("INSERT INTO dropped VALUES (1, 'a', 'eu'), (2, 'b', 'us'), (3, 'c', 'eu'), (4, 'd', 'us')");
     shell.executeStatement("ALTER TABLE dropped SET PARTITION SPEC (bucket(2, id))");
     shell.executeStatement("INSERT INTO dropped VALUES (5, 'e', 'eu'), (6, 'f', 'us')");
+    // the drop is refused while the files of spec 0 are live: tag them, truncate, drop, bring the files back
+    shell.executeStatement("ALTER TABLE dropped CREATE TAG both_specs");
+    shell.executeStatement("TRUNCATE TABLE dropped");
     shell.executeStatement("ALTER TABLE dropped DROP COLUMN region");
+    shell.executeStatement("ALTER TABLE dropped EXECUTE SET_CURRENT_SNAPSHOT('both_specs')");
 
     // deleting from files of the old spec fails before writing; deleting from files of the new spec works
     IllegalArgumentException failure = Assert.assertThrows(IllegalArgumentException.class,
         () -> shell.executeStatement("DELETE FROM dropped WHERE id IN (1, 5)"));
     Assert.assertTrue(failure.getMessage(), failure.getMessage().contains(
         "Cannot delete from the data files of partition spec 0: the source column of a partition field was dropped"));
+    String query = "SELECT id, name FROM dropped ORDER BY id";
     Assert.assertEquals(List.of("1:a", "2:b", "3:c", "4:d", "5:e", "6:f"),
-        rows(testTables.loadTable(TableIdentifier.of("default", "dropped"))));
+        shell.executeStatement(query).stream().map(row -> row[0] + ":" + row[1]).toList());
     shell.executeStatement("DELETE FROM dropped WHERE id IN (5, 6)");
     Assert.assertEquals(List.of("1:a", "2:b", "3:c", "4:d"),
-        rows(testTables.loadTable(TableIdentifier.of("default", "dropped"))));
-  }
-
-  // reads with Iceberg: Hive cannot plan a query once a partition source is dropped
-  private static List<String> rows(Table table) throws IOException {
-    try (CloseableIterable<Record> records = IcebergGenerics.read(table).build()) {
-      return StreamSupport.stream(records.spliterator(), false)
-          .map(row -> row.getField("id") + ":" + row.getField("name"))
-          .sorted()
-          .toList();
-    }
+        shell.executeStatement(query).stream().map(row -> row[0] + ":" + row[1]).toList());
   }
 
   @Test

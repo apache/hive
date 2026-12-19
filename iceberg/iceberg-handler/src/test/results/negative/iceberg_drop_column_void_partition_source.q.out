@@ -1,0 +1,28 @@
+PREHOOK: query: create external table ice_drop_void_src (id int, region string, p string)
+  partitioned by spec (region)
+  stored by iceberg
+  tblproperties ('format-version'='1')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_drop_void_src
+POSTHOOK: query: create external table ice_drop_void_src (id int, region string, p string)
+  partitioned by spec (region)
+  stored by iceberg
+  tblproperties ('format-version'='1')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_drop_void_src
+PREHOOK: query: alter table ice_drop_void_src set partition spec (p)
+PREHOOK: type: ALTERTABLE_SETPARTSPEC
+PREHOOK: Input: default@ice_drop_void_src
+POSTHOOK: query: alter table ice_drop_void_src set partition spec (p)
+POSTHOOK: type: ALTERTABLE_SETPARTSPEC
+POSTHOOK: Input: default@ice_drop_void_src
+POSTHOOK: Output: default@ice_drop_void_src
+PREHOOK: query: alter table ice_drop_void_src drop column region
+PREHOOK: type: ALTERTABLE_DROPCOL
+PREHOOK: Input: default@ice_drop_void_src
+PREHOOK: Output: default@ice_drop_void_src
+FAILED: Execution Error, return code 40013 from org.apache.hadoop.hive.ql.ddl.DDLTask. Unable to alter table. java.lang.IllegalArgumentException: Cannot drop column 'region': the current partition spec still holds a void field on it, which a format version 1 table keeps for a removed partition field
+#### A masked pattern was here ####
+
