@@ -50,7 +50,11 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
   public int execute() throws HiveException {
     Database database = new Database(desc.getName(), desc.getComment(), desc.getLocationUri(),
         desc.getDatabaseProperties());
-    database.setCatalogName(desc.getCatalogName());
+    String catalogName = desc.getCatalogName();
+    if (StringUtils.isEmpty(catalogName)) {
+      catalogName = HiveUtils.getCurrentCatalogOrDefault(context.getConf());
+    }
+    database.setCatalogName(catalogName);
     database.setOwnerName(SessionState.getUserFromAuthenticator());
     database.setOwnerType(PrincipalType.USER);
     database.setType(desc.getDatabaseType());
