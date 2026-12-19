@@ -1990,9 +1990,7 @@ POSTHOOK: Input: default@view_n123456789
         "colStats": [
           {
             "name": "emp_id",
-            "ndv": 0,
-            "minValue": 9223372036854775807,
-            "maxValue": -9223372036854775808
+            "ndv": 0
           },
           {
             "name": "emp_name",
