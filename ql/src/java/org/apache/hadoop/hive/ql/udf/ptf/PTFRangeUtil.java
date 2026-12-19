@@ -28,6 +28,15 @@ import org.apache.hadoop.hive.ql.plan.ptf.WindowFrameDef;
 
 public class PTFRangeUtil {
 
+  /**
+   * Same peers as ObjectInspectorUtils.compare and the sort order:
+   * -0.0 == 0.0 and NaN == NaN. doubleToLongBits canonicalizes every NaN,
+   * so NaN keys are one contiguous run.
+   */
+  public static boolean isPeer(double d1, double d2) {
+    return d1 == d2 || (Double.isNaN(d1) && Double.isNaN(d2));
+  }
+
   public static Range getRange(WindowFrameDef winFrame, int currRow, PTFPartition p,
       boolean nullsLast) throws HiveException {
     BoundaryDef startB = winFrame.getStart();
