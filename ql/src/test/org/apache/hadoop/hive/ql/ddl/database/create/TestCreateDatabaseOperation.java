@@ -82,6 +82,24 @@ class TestCreateDatabaseOperation {
   }
 
   @Test
+  void testMissingCatalogUsesConfiguredDefaultCatalog() throws Exception {
+    HiveConf conf = newConf("other");
+    DDLOperationContext context = mock(DDLOperationContext.class);
+    Hive mockDb = mock(Hive.class);
+    when(context.getConf()).thenReturn(conf);
+    when(context.getDb()).thenReturn(mockDb);
+    when(mockDb.getCatalog("other")).thenReturn(new Catalog("other", "/tmp/catalog-root"));
+
+    CreateDatabaseDesc desc = new CreateDatabaseDesc(
+        null, "testdb", null, null, null, false, Collections.emptyMap());
+    Database database = runOperation(context, mockDb, desc);
+
+    assertEquals("other", database.getCatalogName());
+    assertEquals(Utilities.getQualifiedPath(conf, new Path("/tmp/catalog-root/testdb.db")),
+        database.getLocationUri());
+  }
+
+  @Test
   void testCatalogClientWithoutCatalogMetadataLeavesLocationUnset() throws Exception {
     HiveConf conf = newConf("ice01");
     DDLOperationContext context = mock(DDLOperationContext.class);
