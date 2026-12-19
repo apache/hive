@@ -379,6 +379,10 @@ public class HMSHandler extends PrivilegeHandler {
     }
 
     String[] parsedDbName = parseDbName(dbName, conf);
+    // Listeners and notification events expect the catalog name to be set.
+    if (!newDB.isSetCatalogName()) {
+      newDB.setCatalogName(parsedDbName[CAT_NAME]);
+    }
 
     // We can replicate into an empty database, in which case newDB will have indication that
     // it's target of replication but not oldDB. But replication flow will never alter a

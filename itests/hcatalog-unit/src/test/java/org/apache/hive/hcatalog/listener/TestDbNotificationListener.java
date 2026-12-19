@@ -420,6 +420,31 @@ public class TestDbNotificationListener
   }
 
   @Test
+  public void alterDatabaseWithoutCatalogName() throws Exception {
+    String dbName = "alterdbnocatalog";
+    String dbLocationUri = testTempDir;
+    String dbDescription = "no description";
+    msClient.createDatabase(new Database(dbName, dbDescription, dbLocationUri, emptyParameters));
+    Database dbBefore = msClient.getDatabase(dbName);
+    // Some clients build a new Database object without the catalog name.
+    Database dbAfter = new Database(dbName, "test database", dbBefore.getLocationUri(),
+        dbBefore.getParameters());
+    dbAfter.setOwnerName(dbBefore.getOwnerName());
+    assertFalse(dbAfter.isSetCatalogName());
+    msClient.alterDatabase(dbName, dbAfter);
+
+    // Read notification from metastore
+    NotificationEventResponse rsp = msClient.getNextNotification(firstEventId, 0, null);
+    assertEquals(2, rsp.getEventsSize());
+    NotificationEvent event = rsp.getEvents().get(1);
+    assertEquals(EventType.ALTER_DATABASE.toString(), event.getEventType());
+
+    // The catalog name is filled in the database object of the message
+    AlterDatabaseMessage alterDatabaseMessage = md.getAlterDatabaseMessage(event.getMessage());
+    assertEquals(dbBefore.getCatalogName(), alterDatabaseMessage.getDbObjAfter().getCatalogName());
+  }
+
+  @Test
   public void dropDatabase() throws Exception {
     String dbName = "dropdb";
     String dbName2 = "dropdb2";
