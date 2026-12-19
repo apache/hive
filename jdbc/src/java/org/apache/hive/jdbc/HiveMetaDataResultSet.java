@@ -23,6 +23,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 public abstract class HiveMetaDataResultSet<M> extends HiveBaseResultSet {
 
@@ -53,7 +54,7 @@ public abstract class HiveMetaDataResultSet<M> extends HiveBaseResultSet {
   private List<String> normalizeColumnNames(final List<String> columnNames) {
     List<String> result = new ArrayList<String>(columnNames.size());
     for (String colName : columnNames) {
-      result.add(colName.toLowerCase());
+      result.add(colName.toLowerCase(Locale.ROOT));
     }
     return result;
   }
