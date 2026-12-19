@@ -50,10 +50,12 @@ import org.apache.hadoop.mapred.JobConf;
 import org.apache.iceberg.Schema;
 import org.apache.iceberg.Snapshot;
 import org.apache.iceberg.SnapshotSummary;
+import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.hadoop.HadoopTables;
 import org.apache.iceberg.hive.IcebergCatalogProperties;
 import org.apache.iceberg.mr.Catalogs;
 import org.apache.iceberg.mr.InputFormatConfig;
+import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.types.Types;
 import org.junit.Before;
@@ -362,5 +364,32 @@ public class TestHiveIcebergStorageHandler {
 
   private static ExprNodeConstantDesc constant(Object value) {
     return new ExprNodeConstantDesc(value);
+  }
+
+  @Test
+  public void testRewrittenDeleteSizeOfTheScannedRows() {
+    // 100 position deletes over 1,000 live rows: the scan of all of them rewrites 100 positions of 0.55 B
+    Map<String, String> summary = ImmutableMap.of(
+        SnapshotSummary.TOTAL_RECORDS_PROP, "1100", SnapshotSummary.TOTAL_POS_DELETES_PROP, "100");
+    assertThat(HiveIcebergStorageHandler.scannedDeleteSize(summary, 1000), is(55L));
+    assertThat(HiveIcebergStorageHandler.scannedDeleteSize(summary, 500), is(27L));
+  }
+
+  @Test
+  public void testRewrittenDeleteSizeWithoutCounts() {
+    assertThat(HiveIcebergStorageHandler.scannedDeleteSize(null, 1000), is(0L));
+    assertThat(HiveIcebergStorageHandler.scannedDeleteSize(
+        ImmutableMap.of(SnapshotSummary.TOTAL_RECORDS_PROP, "1100"), 1000), is(0L));
+    // every record deleted: no live rows to scale by
+    assertThat(HiveIcebergStorageHandler.scannedDeleteSize(ImmutableMap.of(
+        SnapshotSummary.TOTAL_RECORDS_PROP, "100", SnapshotSummary.TOTAL_POS_DELETES_PROP, "100"), 1000), is(0L));
+  }
+
+  @Test
+  public void testRewrittenDeleteSizeOfAV2Table() {
+    org.apache.hadoop.hive.ql.metadata.Table hmsTable = Mockito.mock(org.apache.hadoop.hive.ql.metadata.Table.class);
+    when(hmsTable.getParameters()).thenReturn(ImmutableMap.of(TableProperties.FORMAT_VERSION, "2"));
+    // position delete writers of a V2 table do not rewrite the existing deletes
+    assertThat(new HiveIcebergStorageHandler().rewrittenDeleteSize(hmsTable, 1000), is(0L));
   }
 }
