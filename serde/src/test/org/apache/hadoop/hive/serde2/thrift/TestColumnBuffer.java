@@ -64,6 +64,7 @@ public class TestColumnBuffer {
             {Type.DOUBLE_TYPE},
             {Type.FLOAT_TYPE},
             {Type.BINARY_TYPE},
+            {Type.GEOMETRY_TYPE},
             {Type.STRING_TYPE}
         }
     );
@@ -92,6 +93,7 @@ public class TestColumnBuffer {
         vars = new double[NUM_VARS];
         break;
       case BINARY_TYPE:
+      case GEOMETRY_TYPE:
         vars = Arrays.asList(new ByteBuffer[NUM_VARS]);
         break;
       case STRING_TYPE:
@@ -161,6 +163,7 @@ public class TestColumnBuffer {
         testFloatAndDoubleValues();
         break;
       case BINARY_TYPE:
+      case GEOMETRY_TYPE:
         testBinaryValues();
         break;
       case STRING_TYPE:
@@ -262,10 +265,10 @@ public class TestColumnBuffer {
 
 
   private void testBinaryValues() {
-    ColumnBuffer binaryColumn = new ColumnBuffer(Type.BINARY_TYPE);
-    binaryColumn.addValue(Type.BINARY_TYPE, new byte[]{-1, 0, 3, 4});
+    ColumnBuffer binaryColumn = new ColumnBuffer(type);
+    binaryColumn.addValue(type, new byte[]{-1, 0, 3, 4});
 
-    assertEquals(Type.BINARY_TYPE, binaryColumn.getType());
+    assertEquals(type, binaryColumn.getType());
     assertEquals(1, binaryColumn.size());
     assertArrayEquals(new byte[]{-1, 0, 3, 4}, (byte[]) binaryColumn.get(0));
   }

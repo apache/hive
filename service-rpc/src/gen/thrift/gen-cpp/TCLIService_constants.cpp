@@ -72,6 +72,8 @@ TCLIServiceConstants::TCLIServiceConstants() {
 
   SCALE = "scale";
 
+  CRS = "crs";
+
 }
 
 }}}}} // namespace
