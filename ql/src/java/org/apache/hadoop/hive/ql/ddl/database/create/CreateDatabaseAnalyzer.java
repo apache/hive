@@ -20,7 +20,6 @@
 package org.apache.hadoop.hive.ql.ddl.database.create;
 
 import java.util.Map;
-import java.util.Optional;
 
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.hadoop.hive.metastore.api.DataConnector;
@@ -54,9 +53,10 @@ public class CreateDatabaseAnalyzer extends BaseSemanticAnalyzer {
   @Override
   public void analyzeInternal(ASTNode root) throws SemanticException {
     Pair<String, String> catDbNamePair = DDLUtils.getCatDbNamePair((ASTNode) root.getChild(0));
-    String catalogName = Optional.ofNullable(catDbNamePair.getLeft())
-            .orElse(HiveUtils.getCurrentCatalogOrDefault(conf));
-    if (getCatalog(catalogName, false) == null) {
+    String catalogName = catDbNamePair.getLeft();
+    if (catalogName == null) {
+      catalogName = HiveUtils.getCurrentCatalogOrDefault(conf);
+    } else if (getCatalog(catalogName, false) == null) {
       throw new SemanticException(ErrorMsg.CATALOG_NOT_EXISTS, catalogName);
     }
 
