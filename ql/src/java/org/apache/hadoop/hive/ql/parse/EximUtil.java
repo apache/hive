@@ -42,7 +42,6 @@ import org.apache.hadoop.hive.ql.hooks.ReadEntity;
 import org.apache.hadoop.hive.ql.hooks.WriteEntity;
 import org.apache.hadoop.hive.ql.metadata.Hive;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
-import org.apache.hadoop.hive.ql.metadata.HiveUtils;
 import org.apache.hadoop.hive.ql.metadata.Partition;
 import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.parse.repl.DumpType;
@@ -394,12 +393,12 @@ public class EximUtil {
     try {
       String catName = database.getCatalogName();
       String dbName = database.getName().toLowerCase();
-      boolean isDefaultCatalog = HiveUtils.isDefaultCatalog(catName, conf);
+      boolean isHiveCatalog = catName == null || Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(catName);
 
       Path dbDerivedLoc;
       Path dbDerivedManagedLoc;
-      if (isDefaultCatalog) {
-        // External and managed roots for the default catalog continue to use the configured warehouse paths.
+      if (isHiveCatalog) {
+        // External and managed roots for the built-in Hive catalog continue to use the configured warehouse paths.
         String whLocation = MetastoreConf.getVar(conf, MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL,
                 MetastoreConf.getVar(conf, MetastoreConf.ConfVars.WAREHOUSE));
         dbDerivedLoc = new Path(whLocation, dbName + DATABASE_PATH_SUFFIX);
