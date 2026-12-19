@@ -1,0 +1,334 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+package org.apache.hadoop.hive.ql.io.parquet.vector;
+
+import org.apache.parquet.column.values.bitpacking.BytePacker;
+import org.apache.parquet.column.values.bitpacking.Packer;
+import org.apache.parquet.io.ParquetDecodingException;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Arrays;
+
+/**
+ * Decoder of Parquet's RLE / bit-packed hybrid encoding, used here for definition levels and dictionary ids. It reads
+ * the page buffer by absolute index from {@code position()} to {@code limit()}, and keeps its run state between calls,
+ * so a page can be drained in batch slices of any size.
+ *
+ * <h2>Format</h2>
+ *
+ * <p>The stream is a sequence of runs. Each starts with an unsigned varint header whose lowest bit says what follows:
+ *
+ * <pre>{@code
+ *   header = (count << 1) | 0    RLE run:        one value of ceil(bitWidth / 8) bytes, little-endian,
+ *                                                 repeated count times
+ *   header = (groups << 1) | 1   bit-packed run: groups x 8 values, each group exactly bitWidth bytes
+ * }</pre>
+ *
+ * <p>Within a bit-packed group, value {@code k} is bits {@code [k * bitWidth, (k + 1) * bitWidth)}, counting from the
+ * least significant bit of the group's first byte. With a bit width of 3, eight values fill three bytes:
+ *
+ * <pre>{@code
+ *   bit       7  6  5  4  3  2  1  0       7  6  5  4  3  2  1  0       7  6  5  4  3  2  1  0
+ *   byte 0   v2 v2 v1 v1 v1 v0 v0 v0  byte 1 v5 v4 v4 v4 v3 v3 v3 v2  byte 2 v7 v7 v7 v6 v6 v6 v5 v5
+ * }</pre>
+ *
+ * <p>A level stream is the whole buffer: a v1 page's levels after their 4-byte length, or a v2 page's level buffer. A
+ * dictionary id stream starts with one byte giving the bit width; an all-NULL page may have no bytes at all.
+ *
+ * <h2>Run state between calls</h2>
+ *
+ * <p>{@code runLeft} counts the values left in the current run, so the next call continues the run instead of
+ * reading a header. A bit-packed run can only be unpacked a group of 8 at a time, so a call that ends inside a group
+ * unpacks the whole group into {@code group[]} and leaves the rest for the next call, counted by {@code groupLeft}:
+ *
+ * <pre>{@code
+ *   bit-packed run:   [ group 0 ][ group 1 ][ group 2 ][ group 3 ] ...
+ *   call 1, n = 21:   |  16 values: whole groups  |5 |              whole = 21 & ~7 = 16, then group 2 into group[]
+ *   call 2, n = ...:                                 |3 | ...        group[5..8) first (groupLeft = 3), then the stream
+ * }</pre>
+ *
+ * <h2>Unpacking bit-packed groups</h2>
+ *
+ * <p>Whole groups unpack with one little-endian 8-byte load per value, shifted by the value's bit offset within its
+ * first byte (at most 7) and masked; a value of up to 32 bits plus that offset fits in the 64 loaded bits. The last
+ * value of {@code g} groups starts at byte {@code g * bitWidth - 1} at the latest, so its load stays inside the stream
+ * while {@code g * bitWidth + Long.BYTES <= limit - pos}, which bounds the groups unpacked this way. The groups past
+ * that bound use parquet's byte-wise {@code BytePacker}. A writer may truncate the last group of a page; its missing
+ * bytes decode as zeros. A bit width of 0, as for a dictionary of one entry, takes no bytes and decodes as zeros.
+ *
+ * <p>Definition levels of bit width 1, the levels of every optional top-level column, take a faster path in
+ * {@code readNulls}: an RLE run is one fill of the NULL flags, and each byte of a bit-packed run is 8 NULL flags at
+ * once, its NULL count being {@code 8 - bitCount(byte)}.
+ */
+final class VectorizedRleValuesReader {
+
+  private final int[] group = new int[8];
+  private int bitWidth;
+  private int rleValueBytes;
+  private BytePacker packer;
+  private byte[] paddedGroup;
+
+  private ByteBuffer buf;
+  private int pos;
+  private int limit;
+  private boolean bitPacked;
+  private int runLeft;
+  private int rleValue;
+  private int groupLeft;
+
+  VectorizedRleValuesReader(int bitWidth) {
+    setBitWidth(bitWidth);
+  }
+
+  private void setBitWidth(int bitWidth) {
+    this.bitWidth = bitWidth;
+    this.rleValueBytes = (bitWidth + 7) / 8;
+    this.packer = Packer.LITTLE_ENDIAN.newBytePacker(bitWidth);
+    this.paddedGroup = new byte[bitWidth];
+  }
+
+  /** A level stream: the whole buffer. */
+  void initFromPage(ByteBuffer page) {
+    reset(page, page.position(), page.limit());
+  }
+
+  /** A dictionary id stream, whose first byte is the bit width; an all-NULL page may carry no byte at all. */
+  void initDictionaryIds(ByteBuffer page) {
+    int start = page.position();
+    int width = page.hasRemaining() ? page.get(start) & 0xFF : 0;
+    if (width != bitWidth) {
+      setBitWidth(width);
+    }
+    reset(page, Math.min(start + 1, page.limit()), page.limit());
+  }
+
+  private void reset(ByteBuffer page, int start, int end) {
+    buf = page.order() == ByteOrder.LITTLE_ENDIAN ? page : page.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+    pos = start;
+    limit = end;
+    runLeft = 0;
+    groupLeft = 0;
+  }
+
+  /**
+   * Decode the next {@code n} definition levels into {@code isNull[offset ..)}, a level below {@code maxLevel} being
+   * NULL, and into {@code levels[offset ..)} unless it is null; returns how many are NULL.
+   */
+  int readDefinitionLevels(int n, int maxLevel, boolean[] isNull, int[] levels, int offset) {
+    int end = offset + n;
+    if (bitWidth == 1) {
+      int nulls = readNulls(isNull, offset, n);
+      for (int i = offset; levels != null && i < end; i++) {
+        levels[i] = isNull[i] ? 0 : 1;
+      }
+      return nulls;
+    }
+    // A column with more than one level is a struct field, which always keeps its levels.
+    readIntegers(n, levels, offset);
+    int nulls = 0;
+    for (int i = offset; i < end; i++) {
+      boolean nullValue = levels[i] < maxLevel;
+      isNull[i] = nullValue;
+      nulls += nullValue ? 1 : 0;
+    }
+    return nulls;
+  }
+
+  /**
+   * Decode the next {@code n} values into {@code out[offset .. offset + n)}. Each step takes one source: the rest of
+   * the buffered group, an RLE run, or the whole groups of a bit-packed run; {@link #refill} first starts the next run
+   * or buffers a group the slice ends inside.
+   */
+  void readIntegers(int n, int[] out, int offset) {
+    int end = offset + n;
+    while (offset < end) {
+      int left = end - offset;
+      if (groupLeft == 0) {
+        refill(left);
+      }
+      int k;
+      if (groupLeft > 0) {
+        k = Math.min(left, groupLeft);
+        System.arraycopy(group, 8 - groupLeft, out, offset, k);
+        groupLeft -= k;
+      } else if (!bitPacked) {
+        k = Math.min(left, runLeft);
+        Arrays.fill(out, offset, offset + k, rleValue);
+        runLeft -= k;
+      } else {
+        k = unpackGroups(out, offset, Math.min(left, runLeft) >>> 3);
+      }
+      offset += k;
+    }
+  }
+
+  /**
+   * With no buffered values: read the next run header if the run is used up, then buffer the next group of a
+   * bit-packed run when the slice ends inside it.
+   */
+  private void refill(int left) {
+    if (runLeft == 0) {
+      readRunHeader();
+    }
+    if (bitPacked && left < 8 && runLeft > 0) {
+      bufferGroup();
+    }
+  }
+
+  /**
+   * Decode the next {@code n} values of a bit width 1 stream as NULL flags, value 0 being NULL, into
+   * {@code isNull[offset .. offset + n)}; returns how many are NULL. A bit-packed group is one byte.
+   */
+  private int readNulls(boolean[] isNull, int offset, int n) {
+    int end = offset + n;
+    int nulls = 0;
+    while (offset < end) {
+      int left = end - offset;
+      if (groupLeft == 0) {
+        refill(left);
+      }
+      int k;
+      if (groupLeft > 0) {
+        k = Math.min(left, groupLeft);
+        for (int i = 8 - groupLeft, j = offset; j < offset + k; i++, j++) {
+          boolean nullValue = group[i] == 0;
+          isNull[j] = nullValue;
+          nulls += nullValue ? 1 : 0;
+        }
+        groupLeft -= k;
+      } else if (!bitPacked) {
+        k = Math.min(left, runLeft);
+        boolean nullRun = rleValue == 0;
+        Arrays.fill(isNull, offset, offset + k, nullRun);
+        nulls += nullRun ? k : 0;
+        runLeft -= k;
+      } else {
+        // A run cut short by the end of the stream decodes its missing bytes as zeros, as parquet-mr's decoder does.
+        int bytes = Math.clamp(limit - pos, 0, Math.min(left, runLeft) >>> 3);
+        for (int j = offset, stop = pos + bytes; pos < stop; pos++) {
+          int b = buf.get(pos);
+          for (int bit = 0; bit < 8; bit++, j++) {
+            isNull[j] = (b & (1 << bit)) == 0;
+          }
+          nulls += 8 - Integer.bitCount(b & 0xFF);
+        }
+        k = bytes * 8;
+        runLeft -= k;
+        if (k == 0 && runLeft > 0) {
+          // A truncated last group goes through the group buffer.
+          bufferGroup();
+        }
+      }
+      offset += k;
+    }
+    return nulls;
+  }
+
+  /** Unpack {@code groups} whole groups of the bit-packed run into {@code out[offset ..)}; returns the value count. */
+  private int unpackGroups(int[] out, int offset, int groups) {
+    // Groups whose 8-byte loads stay inside the stream unpack a word per value; the rest byte-wise.
+    int wordGroups = bitWidth == 0 ? 0 : Math.clamp((limit - pos - Long.BYTES) / bitWidth, 0, groups);
+    unpackWords(out, offset, wordGroups);
+    for (int g = wordGroups; g < groups; g++) {
+      unpack(out, offset + g * 8);
+    }
+    runLeft -= groups * 8;
+    return groups * 8;
+  }
+
+  /** Unpack the next group of the bit-packed run into {@code group}, for a slice that ends inside it. */
+  private void bufferGroup() {
+    unpack(group, 0);
+    runLeft -= 8;
+    groupLeft = 8;
+  }
+
+  private void readRunHeader() {
+    int header = readUnsignedVarInt();
+    bitPacked = (header & 1) == 1;
+    if (bitPacked) {
+      int groups = header >>> 1;
+      if (groups > Integer.MAX_VALUE >>> 3) {
+        throw runTooLong(groups);
+      }
+      runLeft = groups * 8;
+    } else {
+      runLeft = header >>> 1;
+      rleValue = 0;
+      for (int i = 0; i < rleValueBytes; i++) {
+        rleValue |= (buf.get(pos++) & 0xFF) << (8 * i);
+      }
+    }
+  }
+
+  /** An unsigned LEB128 int, which takes at most 5 bytes; most run headers take one. */
+  private int readUnsignedVarInt() {
+    byte b = buf.get(pos++);
+    return b >= 0 ? b : readMultiByteVarInt(b & 0x7F);
+  }
+
+  /** The rest of a header longer than one byte, whose low 7 bits are {@code value}; kept out of the common path. */
+  private int readMultiByteVarInt(int value) {
+    for (int shift = 7; shift <= 28; shift += 7) {
+      int b = buf.get(pos++);
+      value |= (b & 0x7F) << shift;
+      if ((b & 0x80) == 0) {
+        return value;
+      }
+    }
+    throw new ParquetDecodingException("run header longer than 5 bytes");
+  }
+
+  /** Built out of line, so the header check stays small. */
+  private static ParquetDecodingException runTooLong(int groups) {
+    return new ParquetDecodingException("bit-packed run of " + groups + " groups is too long");
+  }
+
+  /** Unpack {@code groups} groups with one little-endian 8-byte load per value; see the class Javadoc for the bound. */
+  private void unpackWords(int[] out, int offset, int groups) {
+    long mask = (1L << bitWidth) - 1;
+    int n = groups * 8;
+    for (int i = 0, bit = 0; i < n; i++, bit += bitWidth) {
+      out[offset + i] = (int) ((buf.getLong(pos + (bit >>> 3)) >>> (bit & 7)) & mask);
+    }
+    pos += groups * bitWidth;
+  }
+
+  /**
+   * The writer may truncate the last bit-packed group of a page; the missing bytes decode as zeros.
+   */
+  private void unpack(int[] out, int offset) {
+    if (bitWidth == 0) {
+      // A zero-width group packs into no bytes; the unpacker leaves the output untouched.
+      Arrays.fill(out, offset, offset + 8, 0);
+      return;
+    }
+    if (pos + bitWidth <= limit) {
+      packer.unpack8Values(buf, pos, out, offset);
+    } else {
+      Arrays.fill(paddedGroup, (byte) 0);
+      for (int i = 0; pos + i < limit; i++) {
+        paddedGroup[i] = buf.get(pos + i);
+      }
+      packer.unpack8Values(paddedGroup, 0, out, offset);
+    }
+    pos += bitWidth;
+  }
+}

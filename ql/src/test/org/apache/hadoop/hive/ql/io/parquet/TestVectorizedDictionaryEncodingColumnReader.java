@@ -19,6 +19,8 @@
 
 package org.apache.hadoop.hive.ql.io.parquet;
 
+import org.apache.parquet.column.ParquetProperties.WriterVersion;
+
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -32,11 +34,14 @@ public class TestVectorizedDictionaryEncodingColumnReader extends VectorizedColu
   public static void setup() throws IOException {
     removeFile();
     writeData(initWriterFromFile(), isDictionaryEncoding);
+    writeFlatFile(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    writeFlatFile(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
   }
 
   @AfterClass
   public static void cleanup() throws IOException {
     removeFile();
+    deleteFlatFiles(isDictionaryEncoding);
   }
 
   @Test
@@ -90,6 +95,88 @@ public class TestVectorizedDictionaryEncodingColumnReader extends VectorizedColu
   @Test
   public void structReadSomeNull() throws Exception {
     structReadSomeNull(isDictionaryEncoding);
+  }
+
+  @Test
+  public void testFlatColumnsPageV1() throws Exception {
+    assertFlatColumnsRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+  }
+
+  @Test
+  public void testFlatColumnsPageV2() throws Exception {
+    assertFlatColumnsRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+  }
+
+  @Test
+  public void testFlatDecimalPrecisionNarrowing() throws Exception {
+    assertFlatDecimalNarrowingRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertFlatDecimalNarrowingRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+  }
+
+  @Test
+  public void testDateRead() throws Exception {
+    assertFlatDateRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertFlatDateRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+  }
+
+  @Test
+  public void testStringAndBinaryRead() throws Exception {
+    assertFlatStringRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertFlatStringRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+  }
+
+  @Test
+  public void testFlatBooleanRead() throws Exception {
+    assertFlatBooleanRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertFlatBooleanRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+  }
+
+  @Test
+  public void testEmptyBatch() throws Exception {
+    assertEmptyBatchRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertEmptyBatchRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+  }
+
+  @Test
+  public void testRangeNulls() throws Exception {
+    assertRangeNullsRead(isDictionaryEncoding);
+  }
+
+  @Test
+  public void testInt96WriterZone() throws Exception {
+    assertInt96WriterZoneRead(isDictionaryEncoding);
+  }
+
+  @Test
+  public void testTimestampConversions() throws Exception {
+    assertTimestampConversionsRead(WriterVersion.PARQUET_1_0, isDictionaryEncoding);
+    assertTimestampConversionsRead(WriterVersion.PARQUET_2_0, isDictionaryEncoding);
+  }
+
+  @Test
+  public void testRejectedTimestamp() throws Exception {
+    assertRejectedTimestampRead(isDictionaryEncoding);
+  }
+
+  @Test
+  public void testStructFieldNotRepeating() throws Exception {
+    assertStructFieldNotRepeating(isDictionaryEncoding);
+  }
+
+  @Test
+  public void testDictionaryRepeatingAcrossPages() throws Exception {
+    assertDictionaryRepeatingAcrossPages();
+  }
+
+  @Test
+  public void testDictionaryFallbackToPlain() throws Exception {
+    assertDictionaryFallbackToPlainRead(WriterVersion.PARQUET_1_0);
+    assertDictionaryFallbackToPlainRead(WriterVersion.PARQUET_2_0);
+  }
+
+  @Test
+  public void testStructFieldNullsAtEveryLevel() throws Exception {
+    assertStructFieldNullsAtEveryLevel(isDictionaryEncoding);
   }
 
   @Test
