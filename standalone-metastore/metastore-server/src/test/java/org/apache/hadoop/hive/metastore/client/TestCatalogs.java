@@ -18,6 +18,7 @@
  */
 package org.apache.hadoop.hive.metastore.client;
 
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.MetaStoreTestUtils;
 import org.apache.hadoop.hive.metastore.Warehouse;
@@ -47,8 +48,10 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 import static org.apache.hadoop.hive.metastore.Warehouse.DEFAULT_DATABASE_NAME;
 
@@ -270,6 +273,28 @@ public class TestCatalogs extends MetaStoreClientTest {
         .build();
 
     client.alterCatalog(catName, cat);
+  }
+
+  @Test
+  public void createCatalogAcceptsImmutableParameters() throws TException {
+    String catName = "immutable_type_params";
+    Catalog cat = new CatalogBuilder()
+        .setName(catName)
+        .setLocation(MetaStoreTestUtils.getTestWarehouseDir(catName))
+        .build();
+    cat.setParameters(Map.of(CatalogUtil.TYPE, "HIVE"));
+    client.createCatalog(cat);
+    Assert.assertEquals("hive", client.getCatalog(catName).getParameters().get(CatalogUtil.TYPE));
+
+    String emptyCatName = "empty_immutable_params";
+    Catalog emptyCat = new CatalogBuilder()
+        .setName(emptyCatName)
+        .setLocation(MetaStoreTestUtils.getTestWarehouseDir(emptyCatName))
+        .build();
+    emptyCat.setParameters(Collections.emptyMap());
+    client.createCatalog(emptyCat);
+    Assert.assertEquals(CatalogUtil.normalizeCatalogType(null),
+        client.getCatalog(emptyCatName).getParameters().get(CatalogUtil.TYPE));
   }
 
   @Test(expected = InvalidOperationException.class)

@@ -543,10 +543,7 @@ public class ObjectStore implements RawStore, Configurable {
    */
   private void ensureCatalogType(Catalog cat) throws MetaException {
     Map<String, String> parameters = cat.getParameters();
-    if (parameters == null) {
-      parameters = new HashMap<>();
-      cat.setParameters(parameters);
-    }
+    parameters = parameters == null ? new HashMap<>() : new HashMap<>(parameters);
 
     String catalogType = parameters.get(CatalogUtil.TYPE);
     try {
@@ -554,6 +551,7 @@ public class ObjectStore implements RawStore, Configurable {
     } catch (IllegalArgumentException e) {
       throw new MetaException("Invalid catalog type: " + catalogType);
     }
+    cat.setParameters(parameters);
   }
 
   @Override
