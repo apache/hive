@@ -96,10 +96,18 @@ public class TestPartitionManagement {
       List<String> catalogs = client.getCatalogs();
       for (String catName : catalogs) {
         if (!catName.equalsIgnoreCase(DEFAULT_CATALOG_NAME)) {
-          // First drop any databases in catalog
+          // First drop any databases in catalog. The default database owns the catalog root,
+          // so drop it last.
           List<String> databases = client.getAllDatabases(catName);
           for (String db : databases) {
-            client.dropDatabase(catName, db, true, false, true);
+            if (!DEFAULT_DATABASE_NAME.equalsIgnoreCase(db)) {
+              client.dropDatabase(catName, db, true, false, true);
+            }
+          }
+          for (String db : databases) {
+            if (DEFAULT_DATABASE_NAME.equalsIgnoreCase(db)) {
+              client.dropDatabase(catName, db, true, false, true);
+            }
           }
           client.dropCatalog(catName);
         } else {
