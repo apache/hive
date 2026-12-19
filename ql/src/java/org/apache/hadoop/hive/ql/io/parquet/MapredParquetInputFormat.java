@@ -19,11 +19,27 @@
 package org.apache.hadoop.hive.ql.io.parquet;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+import com.google.common.base.Stopwatch;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.LocatedFileStatus;
+import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.fs.PathFilter;
+import org.apache.hadoop.fs.RemoteIterator;
+import org.apache.hadoop.hive.common.FileUtils;
 import org.apache.hadoop.hive.common.io.DataCache;
 import org.apache.hadoop.hive.common.io.FileMetadataCache;
 import org.apache.hadoop.hive.conf.HiveConf;
@@ -39,11 +55,13 @@ import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.mapred.FileInputFormat;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.RecordReader;
+import org.apache.hadoop.mapreduce.security.TokenCache;
+import org.apache.hadoop.util.functional.FutureIO;
 import org.apache.parquet.hadoop.ParquetInputFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static org.apache.hadoop.mapreduce.lib.input.FileInputFormat.LIST_STATUS_NUM_THREADS;
+import static org.apache.hadoop.mapreduce.lib.input.FileInputFormat.shrinkStatus;
 
 
 /**
@@ -68,16 +86,92 @@ public class MapredParquetInputFormat extends FileInputFormat<NullWritable, Arra
   }
 
   /**
-   * Parallelize split-generation file listing by sizing Hadoop's {@code LocatedFileStatusFetcher}
-   * from {@code hive.compute.splits.num.threads}. We set it on the job conf here because that
-   * property's cluster default does not reach the conf split generation uses; a value of 1 stays
-   * serial.
+   * Lists the input paths as {@link FileInputFormat} does, on {@code hive.compute.splits.num.threads} threads, without
+   * its glob: on an object store the glob of a partition directory costs a HEAD and a LIST before the directory's own
+   * LIST. The glob is FileInputFormat's contract, as its input paths may be patterns, not a Hadoop defect to wait out:
+   * Hive's input paths are literal directories, since partition names escape the glob characters. The subdirectories
+   * of a walked input path are listed on the pool too, as their parent's listing returns them.
    */
   @Override
   protected FileStatus[] listStatus(JobConf job) throws IOException {
-    job.setInt(LIST_STATUS_NUM_THREADS,
-        HiveConf.getIntVar(job, HiveConf.ConfVars.HIVE_COMPUTE_SPLITS_NUM_THREADS));
-    return super.listStatus(job);
+    Path[] dirs = getInputPaths(job);
+    if (dirs.length == 0) {
+      throw new IOException("No input paths specified in job");
+    }
+    TokenCache.obtainTokensForNamenodes(job.getCredentials(), dirs, job);
+    boolean recursive = job.getBoolean(INPUT_DIR_RECURSIVE, false);
+    PathFilter jobFilter = getInputPathFilter(job);
+    PathFilter filter = path -> FileUtils.HIDDEN_FILES_PATH_FILTER.accept(path)
+        && (jobFilter == null || jobFilter.accept(path));
+
+    Stopwatch stopwatch = Stopwatch.createStarted();
+    int numThreads = HiveConf.getIntVar(job, HiveConf.ConfVars.HIVE_COMPUTE_SPLITS_NUM_THREADS);
+    // named after the caller, as the Tez AM initializes the vertices' inputs at once
+    ThreadPoolExecutor pool = new ThreadPoolExecutor(numThreads, numThreads, 0L, TimeUnit.MILLISECONDS,
+        new LinkedBlockingQueue<>(), new ThreadFactoryBuilder().setDaemon(true)
+            .setNameFormat(Thread.currentThread().getName().replace("%", "%%") + " Parquet-ListStatus-%d").build());
+    try {
+      CompletionService<List<FileStatus>> listings = new ExecutorCompletionService<>(pool);
+      for (Path dir : dirs) {
+        listings.submit(() -> listInputPath(job, dir, filter, false));
+      }
+      List<FileStatus> result = new ArrayList<>();
+      int pending = dirs.length;
+      while (pending > 0) {
+        for (FileStatus status : listings.take().get()) {
+          if (recursive && status.isDirectory()) {
+            listings.submit(() -> listInputPath(job, status.getPath(), filter, true));
+            pending++;
+          } else {
+            result.add(status);
+          }
+        }
+        pending--;
+      }
+      LOG.info("Listed {} input files under {} input paths on {} threads in {} ms", result.size(), dirs.length,
+          pool.getLargestPoolSize(), stopwatch.elapsed(TimeUnit.MILLISECONDS));
+      return result.toArray(new FileStatus[0]);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new InterruptedIOException("Interrupted while listing the input paths");
+    } catch (ExecutionException e) {
+      throw FutureIO.unwrapInnerException(e);
+    } finally {
+      // Drops the listings still queued after a failure and waits for the running ones to stop.
+      pool.shutdownNow();
+      pool.close();
+    }
+  }
+
+  /**
+   * Lists an input path, or a subdirectory of a walked one: its files and subdirectories. An input path is listed one
+   * level deep, so a hidden directory in it, such as the staging directory of a running or failed insert, is skipped
+   * whole. On S3A a subdirectory is listed flat: one paged LIST of all the files under it whatever its depth. Elsewhere
+   * listFiles also walks into the directories the filter rejects, so the caller walks the subdirectories listed here.
+   */
+  private static List<FileStatus> listInputPath(JobConf job, Path dir, PathFilter filter, boolean subdirectory)
+      throws IOException {
+    FileSystem fs = dir.getFileSystem(job);
+    int depth = fs.makeQualified(dir).depth();
+    RemoteIterator<LocatedFileStatus> statuses =
+        subdirectory && FileUtils.isS3a(fs) ? fs.listFiles(dir, true) : fs.listLocatedStatus(dir);
+    List<FileStatus> result = new ArrayList<>();
+    while (statuses.hasNext()) {
+      LocatedFileStatus status = statuses.next();
+      if (accepts(filter, status.getPath(), depth)) {
+        result.add(shrinkStatus(status));
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Whether the filter accepts the path and each directory between it and the listed directory at the given depth, as
+   * FileInputFormat's walk skips the directories the filter rejects. A path directly in the listed directory is the
+   * only one checked, so a listing one level deep checks each entry once.
+   */
+  private static boolean accepts(PathFilter filter, Path path, int listedDepth) {
+    return filter.accept(path) && (path.depth() <= listedDepth + 1 || accepts(filter, path.getParent(), listedDepth));
   }
 
   @SuppressWarnings({ "unchecked", "rawtypes" })
