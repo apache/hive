@@ -282,7 +282,7 @@ class TestStatsUtils {
     );
   }
 
-  private ColStatistics createColStats(String name, long ndv, long numNulls) {
+  private static ColStatistics createColStats(String name, long ndv, long numNulls) {
     ColStatistics cs = new ColStatistics(name, "string");
     cs.setCountDistint(ndv);
     cs.setNumNulls(numNulls);
@@ -506,34 +506,31 @@ class TestStatsUtils {
   private static Stream<Arguments> computeNDVGroupingColumnsCases() {
     return Stream.of(
         Arguments.of("allKnownReturnsProduct",
-            Arrays.asList(makeColStat("c1", 10), makeColStat("c2", 20)),
+            Arrays.asList(createColStats("c1", 10, 0), createColStats("c2", 20, 0)),
             Statistics.State.COMPLETE, false, 200L),
         Arguments.of("unknownColumnReturnsMinusOne",
-            Arrays.asList(makeColStat("c1", 10), makeColStat("c2", -1)),
+            Arrays.asList(createColStats("c1", 10, 0), createColStats("c2", -1, 0)),
+            Statistics.State.COMPLETE, false, -1L),
+        // HIVE-29556: the +1 for the NULL group must not turn an unknown NDV into a known one
+        Arguments.of("unknownColumnWithNullsReturnsMinusOne",
+            Arrays.asList(createColStats("c1", -1, 5)),
             Statistics.State.COMPLETE, false, -1L),
         Arguments.of("emptyColumnsReturnsOne",
             Collections.<ColStatistics>emptyList(),
             Statistics.State.COMPLETE, false, 1L),
         Arguments.of("nullColStatWithCompleteParentSkipped",
-            Arrays.asList(null, makeColStat("c2", 10)),
+            Arrays.asList(null, createColStats("c2", 10, 0)),
             Statistics.State.COMPLETE, false, 10L),
         Arguments.of("nullColStatWithPartialParentReturnsMinusOne",
             Arrays.asList((ColStatistics) null),
             Statistics.State.PARTIAL, false, -1L),
         Arguments.of("expDecayWithKnownInputs",
-            Arrays.asList(makeColStat("c1", 100), makeColStat("c2", 25)),
+            Arrays.asList(createColStats("c1", 100, 0), createColStats("c2", 25, 0)),
             Statistics.State.COMPLETE, true, 500L),
         Arguments.of("expDecayWithUnknownPropagates",
-            Arrays.asList(makeColStat("c1", 100), makeColStat("c2", -1)),
+            Arrays.asList(createColStats("c1", 100, 0), createColStats("c2", -1, 0)),
             Statistics.State.COMPLETE, true, -1L)
     );
-  }
-
-  private static ColStatistics makeColStat(String name, long ndv) {
-    ColStatistics cs = new ColStatistics(name, "string");
-    cs.setCountDistint(ndv);
-    cs.setNumNulls(0);
-    return cs;
   }
 
   @ParameterizedTest(name = "{0}")
