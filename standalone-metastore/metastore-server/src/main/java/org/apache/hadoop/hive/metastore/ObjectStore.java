@@ -523,6 +523,9 @@ public class ObjectStore implements RawStore, Configurable {
   @Override
   public void createCatalog(Catalog cat) throws MetaException {
     LOG.debug("Creating catalog {}", cat);
+
+    ensureCatalogType(cat);
+
     boolean committed = false;
     MCatalog mCat = catToMCat(cat);
     try {
@@ -534,6 +537,39 @@ public class ObjectStore implements RawStore, Configurable {
     }
   }
 
+  /**
+   * Ensure catalog has a valid type, default to hive if not specified.
+   * Also normalizes the type to lowercase (e.g., "HIVE" -> "hive").
+   */
+  private void ensureCatalogType(Catalog cat) throws MetaException {
+    Map<String, String> parameters = cat.getParameters();
+    parameters = parameters == null ? new HashMap<>() : new HashMap<>(parameters);
+    parameters.put(CatalogUtil.TYPE, normalizeCatalogType(parameters.get(CatalogUtil.TYPE)));
+    cat.setParameters(parameters);
+  }
+
+  private static String normalizeCatalogType(String catalogType) throws MetaException {
+    try {
+      return CatalogUtil.normalizeCatalogType(catalogType);
+    } catch (IllegalArgumentException e) {
+      throw new MetaException("Invalid catalog type: " + catalogType);
+    }
+  }
+
+  private static Map<String, String> getAlteredCatalogParameters(Catalog cat, MCatalog mCat)
+      throws MetaException {
+    Map<String, String> parameters =
+        cat.getParameters() == null ? new HashMap<>() : new HashMap<>(cat.getParameters());
+    if (!parameters.containsKey(CatalogUtil.TYPE) && mCat.getParameters() != null) {
+      String existingType = mCat.getParameters().get(CatalogUtil.TYPE);
+      if (existingType != null) {
+        parameters.put(CatalogUtil.TYPE, existingType);
+      }
+    }
+    parameters.put(CatalogUtil.TYPE, normalizeCatalogType(parameters.get(CatalogUtil.TYPE)));
+    return parameters;
+  }
+
   @Override
   public void alterCatalog(String catName, Catalog cat)
       throws MetaException, InvalidOperationException {
@@ -543,13 +579,22 @@ public class ObjectStore implements RawStore, Configurable {
     boolean committed = false;
     try {
       MCatalog mCat = getMCatalog(catName);
-      if (org.apache.commons.lang3.StringUtils.isNotBlank(cat.getLocationUri())) {
-        mCat.setLocationUri(cat.getLocationUri());
+      String newLocation = cat.getLocationUri();
+      if (StringUtils.isNotBlank(newLocation) && !newLocation.equals(mCat.getLocationUri())) {
+        boolean isLegacyDefaultCatalogLocation =
+            Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(mCat.getName())
+                && "TBD".equals(mCat.getLocationUri());
+        if (!isLegacyDefaultCatalogLocation) {
+          throw new InvalidOperationException("Location of catalog " + catName + " can't be changed.");
+        }
+        mCat.setLocationUri(newLocation);
       }
-      if (org.apache.commons.lang3.StringUtils.isNotBlank(cat.getDescription())) {
+      if (StringUtils.isNotBlank(cat.getDescription())) {
         mCat.setDescription(cat.getDescription());
       }
-      mCat.setParameters(cat.getParameters());
+      Map<String, String> parameters = getAlteredCatalogParameters(cat, mCat);
+      mCat.setParameters(parameters);
+      cat.setParameters(parameters);
       openTransaction();
       pm.makePersistent(mCat);
       committed = commitTransaction();

@@ -103,14 +103,6 @@ PREHOOK: query: SHOW CATALOGS LIKE 'test__'
 PREHOOK: type: SHOWCATALOGS
 POSTHOOK: query: SHOW CATALOGS LIKE 'test__'
 POSTHOOK: type: SHOWCATALOGS
-#### A masked pattern was here ####
-PREHOOK: type: ALTERCATALOG_LOCATION
-PREHOOK: Output: catalog:test_cat
-PREHOOK: Output: hdfs://### HDFS PATH ###
-#### A masked pattern was here ####
-POSTHOOK: type: ALTERCATALOG_LOCATION
-POSTHOOK: Output: catalog:test_cat
-POSTHOOK: Output: hdfs://### HDFS PATH ###
 PREHOOK: query: DESC CATALOG EXTENDED test_cat
 PREHOOK: type: DESCCATALOG
 PREHOOK: Input: catalog:test_cat

@@ -22,7 +22,7 @@ DROP CATALOG test_cat;
 SHOW CATALOGS;
 
 -- CREATE INE doesn't exist
-CREATE CATALOG IF NOT EXISTS test_cat LOCATION 'hdfs:///tmp/test_cat' COMMENT 'Hive test catalog' PROPERTIES('key1'='value1');;
+CREATE CATALOG IF NOT EXISTS test_cat LOCATION 'hdfs:///tmp/test_cat' COMMENT 'Hive test catalog' PROPERTIES('type'='hive');
 SHOW CATALOGS;
 
 -- DROP IE exists
@@ -33,7 +33,7 @@ SHOW CATALOGS;
 DROP CATALOG IF EXISTS test_cat;
 
 -- SHOW
-CREATE CATALOG test_cat LOCATION 'hdfs:///tmp/test_cat' COMMENT 'Hive test catalog';
+CREATE CATALOG test_cat LOCATION 'hdfs:///tmp/test_cat' COMMENT 'Hive test catalog' PROPERTIES('type'='hive');
 SHOW CATALOGS;
 
 -- SHOW pattern
@@ -45,8 +45,6 @@ SHOW CATALOGS LIKE 'test_';
 -- SHOW pattern
 SHOW CATALOGS LIKE 'test__';
 
--- ALTER LOCATION
-ALTER CATALOG test_cat SET LOCATION 'hdfs:///tmp/test_cat_new';
 DESC CATALOG EXTENDED test_cat;
 
 -- ALTER PROPERTIES.

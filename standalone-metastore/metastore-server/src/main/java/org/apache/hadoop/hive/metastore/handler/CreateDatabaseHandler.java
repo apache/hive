@@ -226,13 +226,16 @@ public class CreateDatabaseHandler
 
     String passedInURI = db.getLocationUri();
     String passedInManagedURI = db.getManagedLocationUri();
-    Path defaultDbExtPath = wh.getDefaultDatabasePath(db.getName(), true);
-    Path defaultDbMgdPath = wh.getDefaultDatabasePath(db.getName(), false);
+    Path defaultDbExtPath = wh.getDefaultDatabasePath(cat, db, true);
+    Path defaultDbMgdPath = wh.getDefaultDatabasePath(cat, db, false);
     Path dbExtPath = (passedInURI != null) ?
         wh.getDnsPath(new Path(passedInURI)) : wh.determineDatabasePath(cat, db);
     Path dbMgdPath = (passedInManagedURI != null) ? wh.getDnsPath(new Path(passedInManagedURI)) : null;
 
-    skipAuthorization = ((passedInURI == null && passedInManagedURI == null) ||
+    // Storage-based authorization is not catalog-aware yet. For non-Hive catalogs, retain the
+    // resolved URI so authorization checks the catalog location rather than Hive's warehouse root.
+    boolean isHiveCatalog = Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(catalogName);
+    skipAuthorization = isHiveCatalog && ((passedInURI == null && passedInManagedURI == null) ||
         (defaultDbExtPath.equals(dbExtPath) &&
             (dbMgdPath == null || defaultDbMgdPath.equals(dbMgdPath))));
 

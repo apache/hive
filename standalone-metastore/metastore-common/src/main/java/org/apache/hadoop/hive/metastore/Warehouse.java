@@ -192,19 +192,19 @@ public class Warehouse {
    */
   public Path determineDatabasePath(Catalog cat, Database db) throws MetaException {
     if (db.getType() == DatabaseType.REMOTE) {
-      return getDefaultDatabasePath(db.getName(), true);
+      return getDefaultDatabasePath(cat, db, true);
     }
     if (db.isSetLocationUri()) {
       return getDnsPath(new Path(db.getLocationUri()));
     }
-    if (cat == null || cat.getName().equalsIgnoreCase(DEFAULT_CATALOG_NAME)) {
+    if (isDefaultCatalog(cat == null ? null : cat.getName())) {
       if (db.getName().equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {
         return getWhRootExternal();
       } else {
         return new Path(getWhRootExternal(), dbDirFromDbName(db));
       }
     } else {
-      return new Path(getDnsPath(new Path(cat.getLocationUri())), dbDirFromDbName(db));
+      return getDefaultDatabasePath(cat, db, false);
     }
   }
 
@@ -242,7 +242,8 @@ public class Warehouse {
    */
   public Path getDatabaseExternalPath(Database db) throws MetaException {
       Path dbPath = new Path(db.getLocationUri());
-      if (FileUtils.isSubdirectory(getWhRoot().toString(), dbPath.toString() + Path.SEPARATOR)) {
+      if (isDefaultCatalog(db.getCatalogName()) &&
+          FileUtils.isSubdirectory(getWhRoot().toString(), dbPath.toString() + Path.SEPARATOR)) {
         // db metadata incorrect, find new location based on external warehouse root
         dbPath = getDefaultExternalDatabasePath(db.getName());
       }
@@ -299,8 +300,30 @@ public class Warehouse {
     }
   }
 
+  /**
+   * Get the default database path for the given catalog. Non-default catalogs use the
+   * catalog's own location as their warehouse root.
+   */
+  public Path getDefaultDatabasePath(Catalog cat, Database db, boolean inExternalWH) throws MetaException {
+    if (cat == null || isDefaultCatalog(cat.getName())) {
+      return getDefaultDatabasePath(db.getName(), inExternalWH);
+    }
+    if (StringUtils.isBlank(cat.getLocationUri())) {
+      throw new MetaException("Catalog " + cat.getName() + " does not have a location");
+    }
+    Path whRoot = getDnsPath(new Path(cat.getLocationUri()));
+    if (db.getName().equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {
+      return whRoot;
+    }
+    return new Path(whRoot, db.getName().toLowerCase() + DATABASE_WAREHOUSE_SUFFIX);
+  }
+
   private boolean hasExternalWarehouseRoot() {
     return !StringUtils.isBlank(whRootExternalString);
+  }
+
+  private static boolean isDefaultCatalog(String catalogName) {
+    return catalogName == null || catalogName.equalsIgnoreCase(DEFAULT_CATALOG_NAME);
   }
 
   /**
@@ -320,8 +343,9 @@ public class Warehouse {
     Path dbPath = null;
     if (isExternal) {
       dbPath = new Path(db.getLocationUri());
-      if (FileUtils.isSubdirectory(getWhRoot().toString(), dbPath.toString()) ||
-          getWhRoot().equals(dbPath)) {
+      if (isDefaultCatalog(db.getCatalogName()) &&
+          (FileUtils.isSubdirectory(getWhRoot().toString(), dbPath.toString()) ||
+           getWhRoot().equals(dbPath))) {
         // db metadata incorrect, find new location based on external warehouse root
         dbPath = getDefaultExternalDatabasePath(db.getName());
       }

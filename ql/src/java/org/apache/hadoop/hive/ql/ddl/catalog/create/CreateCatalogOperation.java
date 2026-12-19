@@ -38,7 +38,8 @@ public class CreateCatalogOperation extends DDLOperation<CreateCatalogDesc> {
 
   @Override
   public int execute() throws Exception {
-    Catalog catalog = new Catalog(desc.getName(), desc.getLocationUri());
+    String locationUri = desc.getLocationUri();
+    Catalog catalog = new Catalog(desc.getName(), locationUri);
     catalog.setDescription(desc.getComment());
     Optional.ofNullable(desc.getCatlogProperties())
             .ifPresent(catalog::setParameters);
