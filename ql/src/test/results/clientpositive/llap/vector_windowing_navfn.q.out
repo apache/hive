@@ -808,7 +808,7 @@ STAGE PLANS:
                               window frame: ROWS PRECEDING(MAX)~FOLLOWING(MAX)
                               isPivotResult: true
                   PTF Vectorization:
-                      allEvaluatorsAreStreaming: false
+                      allEvaluatorsAreStreaming: true
                       className: VectorPTFOperator
                       evaluatorClasses: [VectorPTFEvaluatorLag]
                       functionInputExpressions: [col 2:decimal(4,2)]
@@ -820,7 +820,7 @@ STAGE PLANS:
                       outputColumns: [3, 0, 1, 2]
                       outputTypes: [decimal(4,2), int, string, decimal(4,2)]
                       partitionExpressions: [col 0:int]
-                      streamingColumns: []
+                      streamingColumns: [3]
                   Statistics: Num rows: 1 Data size: 300 Basic stats: COMPLETE Column stats: NONE
                   Limit
                     Number of rows: 100
