@@ -2128,6 +2128,19 @@ public class HiveConf extends Configuration {
         "map-reduce job to merge the output files into bigger files. This is only done for map-only jobs \n" +
         "if hive.merge.mapfiles is true, and for map-reduce jobs if hive.merge.mapredfiles is true."),
     HIVE_MERGE_RCFILE_BLOCK_LEVEL("hive.merge.rcfile.block.level", true, ""),
+    HIVE_MERGE_ORC_BLOBSTORE_WHOLEFILE_READ_ENABLED("hive.merge.orcfile.blobstore.wholefile.read.enabled", true,
+        "When the stripe-level ORC merge reads an input file that lives on a blob store\n" +
+        "(hive.blobstore.supported.schemes) and is at most hive.merge.orcfile.blobstore.wholefile.read.max.size,\n" +
+        "read the whole file with a single ranged GET using the length known from the split, build the ORC tail\n" +
+        "from that buffer and append the stripes from memory. This replaces the default sequence of three HEAD\n" +
+        "and two GET requests per file (open, getFileStatus, tail read, reopen, stripe read), which on an object\n" +
+        "store is one HTTP round trip each. Set to false to restore the default sequence. HDFS is unaffected."),
+    HIVE_MERGE_ORC_BLOBSTORE_WHOLEFILE_READ_MAX_SIZE("hive.merge.orcfile.blobstore.wholefile.read.max.size", "16Mb",
+        new SizeValidator(),
+        "Largest input file the stripe-level ORC merge reads with a single GET on a blob store (see\n" +
+        "hive.merge.orcfile.blobstore.wholefile.read.enabled). Bounds the per-file buffer held by the merge task.\n" +
+        "Larger files are read the default way. The default matches hive.merge.smallfiles.avgsize, below which\n" +
+        "the merge is triggered, so every file that reaches the merge qualifies; raise both together if needed."),
     HIVE_MERGE_ORC_FILE_STRIPE_LEVEL("hive.merge.orcfile.stripe.level", true,
         "When hive.merge.mapfiles, hive.merge.mapredfiles or hive.merge.tezfiles is enabled\n" +
         "while writing a table with ORC file format, enabling this config will do stripe-level\n" +
