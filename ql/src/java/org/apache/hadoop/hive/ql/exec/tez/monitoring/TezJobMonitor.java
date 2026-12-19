@@ -68,6 +68,7 @@ import org.apache.tez.util.StopWatch;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 
 /**
@@ -545,7 +546,8 @@ public class TezJobMonitor {
     return desiredCounter.startsWith("DAG_");
   }
 
-  private void printSummary(boolean success, Map<String, Progress> progressMap) {
+  @VisibleForTesting
+  void printSummary(boolean success, Map<String, Progress> progressMap) {
     if (isProfilingEnabled() && success && progressMap != null) {
       if (shouldCollectSummaryString){
         console.startSummary();
@@ -556,16 +558,17 @@ public class TezJobMonitor {
       console.printInfo("");
 
       new QueryExecutionBreakdownSummary(perfLogger).print(console);
-      new DAGSummary(progressMap, hiveConf, dagClient, dag, perfLogger).print(console);
+      DagSummaryCounters summaryCounters = DagSummaryCounters.fetch(dagClient, dag, progressMap);
+      new DAGSummary(progressMap, hiveConf, dag, perfLogger, summaryCounters).print(console);
 
       //llap IO summary
       if (HiveConf.getBoolVar(hiveConf, HiveConf.ConfVars.LLAP_IO_ENABLED, false)) {
-        new LLAPioSummary(progressMap, dagClient).print(console);
+        new LLAPioSummary(progressMap, summaryCounters).print(console);
       }
-      new FSCountersSummary(progressMap, dagClient).print(console);
+      new FSCountersSummary(progressMap, summaryCounters).print(console);
       String wmQueue = HiveConf.getVar(hiveConf, ConfVars.HIVE_SERVER2_TEZ_INTERACTIVE_QUEUE);
       if (wmQueue != null && !wmQueue.isEmpty()) {
-        new LlapWmSummary(progressMap, dagClient).print(console);
+        new LlapWmSummary(progressMap, summaryCounters).print(console);
       }
 
       console.printInfo("");

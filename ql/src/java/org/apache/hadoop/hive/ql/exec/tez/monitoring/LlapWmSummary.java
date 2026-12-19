@@ -21,14 +21,12 @@ package org.apache.hadoop.hive.ql.exec.tez.monitoring;
 import org.apache.hadoop.hive.llap.counters.LlapWmCounters;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.tez.common.counters.TezCounters;
-import org.apache.tez.dag.api.TezException;
-import org.apache.tez.dag.api.client.DAGClient;
 import org.apache.tez.dag.api.client.Progress;
-import org.apache.tez.dag.api.client.StatusGetOpts;
 
-import java.io.IOException;
 import java.text.DecimalFormat;
-import java.util.*;
+import java.util.Map;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 import static org.apache.hadoop.hive.ql.exec.tez.monitoring.Constants.SEPARATOR;
 import static org.apache.hadoop.hive.ql.exec.tez.monitoring.TezJobMonitor.getCounterValueByGroupName;
@@ -45,12 +43,12 @@ public class LlapWmSummary implements PrintSummary {
 
   private final DecimalFormat secondsFormatter = new DecimalFormat("#0.00");
   private Map<String, Progress> progressMap;
-  private DAGClient dagClient;
+  private final DagSummaryCounters summaryCounters;
   private boolean first = false;
 
-  LlapWmSummary(Map<String, Progress> progressMap, DAGClient dagClient) {
+  LlapWmSummary(Map<String, Progress> progressMap, DagSummaryCounters summaryCounters) {
     this.progressMap = progressMap;
-    this.dagClient = dagClient;
+    this.summaryCounters = summaryCounters;
   }
 
   @Override
@@ -59,10 +57,9 @@ public class LlapWmSummary implements PrintSummary {
     console.printInfo(LLAP_SUMMARY_TITLE);
 
     SortedSet<String> keys = new TreeSet<>(progressMap.keySet());
-    Set<StatusGetOpts> statusOptions = Collections.singleton(StatusGetOpts.GET_COUNTERS);
     String counterGroup = LlapWmCounters.class.getName();
     for (String vertexName : keys) {
-      TezCounters vertexCounters = vertexCounter(statusOptions, vertexName);
+      TezCounters vertexCounters = summaryCounters.vertexCounters(vertexName);
       if (vertexCounters != null) {
         if (!first) {
           console.printInfo(SEPARATOR);
@@ -94,15 +91,6 @@ public class LlapWmSummary implements PrintSummary {
         secondsFormatter.format(sr / 1000_000_000.0) + "s",
         secondsFormatter.format(gq / 1000_000_000.0) + "s",
         secondsFormatter.format(gr / 1000_000_000.0) + "s");
-  }
-
-  private TezCounters vertexCounter(Set<StatusGetOpts> statusOptions, String vertexName) {
-    try {
-      return dagClient.getVertexStatus(vertexName, statusOptions).getVertexCounters();
-    } catch (IOException | TezException e) {
-      // best attempt, shouldn't really kill DAG for this
-    }
-    return null;
   }
 
 }
