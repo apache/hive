@@ -2153,6 +2153,14 @@ public class HiveConf extends Configuration {
         "How many snapshots a read of per partition column statistics walks back through to tell\n" +
         "which partitions the writes since have changed. Each one costs reading the manifests it\n" +
         "wrote, so a file further back than this cannot be judged and is not served."),
+    HIVE_ICEBERG_STATS_CACHE_ENABLED("hive.iceberg.stats.cache.enabled", false,
+        "Whether the column statistics read from the Puffin files of Iceberg tables are kept across queries.\n" +
+        "A statistics file is never rewritten, so a kept entry is never stale; which file a query reads, and\n" +
+        "which partitions are still up to date, is decided per query as without the cache. Off with\n" +
+        "hive.server2.enable.doAs."),
+    HIVE_ICEBERG_STATS_CACHE_MAX_SIZE("hive.iceberg.stats.cache.max.size", "256Mb", new SizeValidator(),
+        "About the bytes the Iceberg column statistics cache of the process may hold. Read once, when the\n" +
+        "cache is first used."),
     HIVE_ICEBERG_EXPIRE_SNAPSHOT_NUMTHREADS("hive.iceberg.expire.snapshot.numthreads", 4,
         "The number of threads to be used for deleting files during expire snapshot. If set to 0 or below it uses the" +
             " default DirectExecutorService"),
@@ -5783,6 +5791,27 @@ public class HiveConf extends Configuration {
         "Comma-separated list of class names extending EventConsumer," +
          "to handle the NotificationEvents retrieved by the notification event poll."),
 
+    HIVE_METADATA_CACHE_NONTRANSACTIONAL_ENABLED("hive.metadata.cache.nontransactional.enabled", false,
+        """
+        Whether queries may compile with the metadata (tables, partitions, statistics, constraints) of \
+        non-transactional tables cached across queries, and with the Table objects of all tables. The cache \
+        follows the metastore notification events, so HiveServer2 has to poll them: \
+        hive.notification.event.consumers lists \
+        org.apache.hadoop.hive.ql.metadata.events.MetadataCacheEventConsumer, and the metastore has the \
+        DbNotificationListener. Before compiling, the events are applied up to the latest one in the metastore \
+        (one more metastore call); the query compiles without the cache if that does not finish within a few \
+        seconds. The cache stays off if the metadata the metastore returns may depend on the user: \
+        hive.metastore.filter.hook is set to a filter other than the default one or the \
+        AuthorizationMetaStoreFilterHook, or hive.server2.enable.doAs is on and the metastore HiveServer2 \
+        connects to at startup filters its results (metastore.server.filter.enabled) or has \
+        metastore.pre.event.listeners."""),
+
+    HIVE_METADATA_CACHE_NONTRANSACTIONAL_MAX_STALENESS("hive.metadata.cache.nontransactional.max.staleness", "5min",
+        new TimeValidator(TimeUnit.SECONDS),
+        "How long the metadata of a table is cached by notification events before a query loads it again from the " +
+        "metastore. It bounds how late a change the metastore records no event for is seen. A nonpositive value " +
+        "means no limit. A HiveServer2 setting, read at startup."),
+
     HIVE_DESCRIBE_PARTITIONED_TABLE_IGNORE_STATS("hive.describe.partitionedtable.ignore.stats", false,
         "Disable partitioned table stats collection for 'DESCRIBE FORMATTED' or 'DESCRIBE EXTENDED' commands."),
 
@@ -6849,6 +6878,7 @@ public class HiveConf extends Configuration {
     "hive\\.merge\\..*",
     "hive\\.optimize\\..*",
     "hive\\.materializedview\\..*",
+    "hive\\.metadata\\.cache\\.nontransactional\\.enabled",
     "hive\\.orc\\..*",
     "hive\\.outerjoin\\..*",
     "hive\\.parquet\\..*",
