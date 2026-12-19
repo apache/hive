@@ -201,6 +201,12 @@ public class DropDatabaseHandler
 
     this.rs = handler.getMS();
     db = rs.getDatabase(catalogName, name);
+    if (request.isDeleteData() && Warehouse.DEFAULT_DATABASE_NAME.equalsIgnoreCase(name)
+        && hasSiblingDatabases(rs, catalogName)) {
+      throw new InvalidOperationException("Cannot drop default database " + name
+          + " with data deletion in catalog " + catalogName + " while other databases exist. "
+          + "Drop the other databases first.");
+    }
     if (!MetastoreConf.getBoolVar(handler.getConf(), HIVE_IN_TEST) && ReplChangeManager.isSourceOfReplication(db)) {
       throw new InvalidOperationException("can not drop a database which is a source of replication");
     }
@@ -254,6 +260,15 @@ public class DropDatabaseHandler
       }
     }
     result.setFunctionCmPaths(funcNeedCmPaths);
+  }
+
+  private boolean hasSiblingDatabases(RawStore rs, String catalogName) throws MetaException {
+    for (String dbName : defaultEmptyList(rs.getAllDatabases(catalogName))) {
+      if (!Warehouse.DEFAULT_DATABASE_NAME.equalsIgnoreCase(dbName)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private void validateCascadeDrop(List<String> tableNames) throws InvalidOperationException {

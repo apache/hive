@@ -80,10 +80,18 @@ public class TestCatalogs extends MetaStoreClientTest {
     List<String> catalogs = client.getCatalogs();
     for (String catName : catalogs) {
       if (!catName.equalsIgnoreCase(Warehouse.DEFAULT_CATALOG_NAME)) {
-        // First drop any databases in catalog
+        // First drop any databases in catalog. The default database owns the catalog root,
+        // so drop it last.
         List<String> databases = client.getAllDatabases(catName);
         for (String db : databases) {
-          client.dropDatabase(catName, db, true, false, true);
+          if (!DEFAULT_DATABASE_NAME.equalsIgnoreCase(db)) {
+            client.dropDatabase(catName, db, true, false, true);
+          }
+        }
+        for (String db : databases) {
+          if (DEFAULT_DATABASE_NAME.equalsIgnoreCase(db)) {
+            client.dropDatabase(catName, db, true, false, true);
+          }
         }
         client.dropCatalog(catName);
       } else {
@@ -330,6 +338,28 @@ public class TestCatalogs extends MetaStoreClientTest {
     parameters.put(CatalogUtil.TYPE, "bogus");
     altered.setParameters(parameters);
     client.alterCatalog(catName, altered);
+  }
+
+  @Test
+  public void dropDefaultDatabaseWithSiblingsRejected() throws TException {
+    String catName = "drop_default_with_siblings";
+    String location = MetaStoreTestUtils.getTestWarehouseDir(catName);
+    new CatalogBuilder()
+        .setName(catName)
+        .setLocation(location)
+        .create(client);
+    new DatabaseBuilder()
+        .setName("sibling")
+        .setCatalogName(catName)
+        .create(client, metaStore.getConf());
+
+    try {
+      client.dropDatabase(catName, DEFAULT_DATABASE_NAME, true, false, true);
+      Assert.fail("Expected dropping the default database with siblings to fail");
+    } catch (InvalidOperationException e) {
+      Assert.assertTrue(client.getAllDatabases(catName).contains("sibling"));
+      Assert.assertTrue(new File(location).exists());
+    }
   }
 
   @Test(expected = InvalidOperationException.class)

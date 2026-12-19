@@ -50,6 +50,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import static org.apache.hadoop.hive.metastore.Warehouse.DEFAULT_CATALOG_NAME;
+import static org.apache.hadoop.hive.metastore.Warehouse.DEFAULT_DATABASE_NAME;
 
 public class MetaStoreTestUtils {
   private static Map<Integer, Thread> map = new HashMap<>();
@@ -381,8 +382,16 @@ public class MetaStoreTestUtils {
   public static void dropCatalogCascade(IMetaStoreClient client, String catName) throws TException {
     if (catName != null && !catName.equals(DEFAULT_CATALOG_NAME)) {
       List<String> databases = client.getAllDatabases(catName);
+      // Drop the default database last because it owns the catalog root directory.
       for (String db : databases) {
-        client.dropDatabase(catName, db, true, false, true);
+        if (!DEFAULT_DATABASE_NAME.equalsIgnoreCase(db)) {
+          client.dropDatabase(catName, db, true, false, true);
+        }
+      }
+      for (String db : databases) {
+        if (DEFAULT_DATABASE_NAME.equalsIgnoreCase(db)) {
+          client.dropDatabase(catName, db, true, false, true);
+        }
       }
       client.dropCatalog(catName);
     }
