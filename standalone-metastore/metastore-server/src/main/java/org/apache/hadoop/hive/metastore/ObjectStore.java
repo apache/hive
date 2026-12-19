@@ -544,14 +544,30 @@ public class ObjectStore implements RawStore, Configurable {
   private void ensureCatalogType(Catalog cat) throws MetaException {
     Map<String, String> parameters = cat.getParameters();
     parameters = parameters == null ? new HashMap<>() : new HashMap<>(parameters);
+    parameters.put(CatalogUtil.TYPE, normalizeCatalogType(parameters.get(CatalogUtil.TYPE)));
+    cat.setParameters(parameters);
+  }
 
-    String catalogType = parameters.get(CatalogUtil.TYPE);
+  private static String normalizeCatalogType(String catalogType) throws MetaException {
     try {
-      parameters.put(CatalogUtil.TYPE, CatalogUtil.normalizeCatalogType(catalogType));
+      return CatalogUtil.normalizeCatalogType(catalogType);
     } catch (IllegalArgumentException e) {
       throw new MetaException("Invalid catalog type: " + catalogType);
     }
-    cat.setParameters(parameters);
+  }
+
+  private static Map<String, String> getAlteredCatalogParameters(Catalog cat, MCatalog mCat)
+      throws MetaException {
+    Map<String, String> parameters =
+        cat.getParameters() == null ? new HashMap<>() : new HashMap<>(cat.getParameters());
+    if (!parameters.containsKey(CatalogUtil.TYPE) && mCat.getParameters() != null) {
+      String existingType = mCat.getParameters().get(CatalogUtil.TYPE);
+      if (existingType != null) {
+        parameters.put(CatalogUtil.TYPE, existingType);
+      }
+    }
+    parameters.put(CatalogUtil.TYPE, normalizeCatalogType(parameters.get(CatalogUtil.TYPE)));
+    return parameters;
   }
 
   @Override
@@ -576,7 +592,9 @@ public class ObjectStore implements RawStore, Configurable {
       if (StringUtils.isNotBlank(cat.getDescription())) {
         mCat.setDescription(cat.getDescription());
       }
-      mCat.setParameters(cat.getParameters());
+      Map<String, String> parameters = getAlteredCatalogParameters(cat, mCat);
+      mCat.setParameters(parameters);
+      cat.setParameters(parameters);
       openTransaction();
       pm.makePersistent(mCat);
       committed = commitTransaction();

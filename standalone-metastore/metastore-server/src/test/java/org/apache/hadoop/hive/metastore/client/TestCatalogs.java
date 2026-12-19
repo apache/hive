@@ -50,6 +50,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -295,6 +296,40 @@ public class TestCatalogs extends MetaStoreClientTest {
     client.createCatalog(emptyCat);
     Assert.assertEquals(CatalogUtil.normalizeCatalogType(null),
         client.getCatalog(emptyCatName).getParameters().get(CatalogUtil.TYPE));
+  }
+
+  @Test
+  public void alterCatalogPreservesTypeWhenOmitted() throws TException {
+    String catName = "preserve_catalog_type";
+    Catalog cat = new CatalogBuilder()
+        .setName(catName)
+        .setLocation(MetaStoreTestUtils.getTestWarehouseDir(catName))
+        .build();
+    cat.setParameters(Map.of(CatalogUtil.TYPE, "ICEBERG"));
+    client.createCatalog(cat);
+
+    Catalog altered = new Catalog(catName, cat.getLocationUri());
+    altered.setDescription("updated description");
+    client.alterCatalog(catName, altered);
+
+    Catalog fetched = client.getCatalog(catName);
+    Assert.assertEquals("updated description", fetched.getDescription());
+    Assert.assertEquals("iceberg", fetched.getParameters().get(CatalogUtil.TYPE));
+  }
+
+  @Test(expected = MetaException.class)
+  public void alterCatalogRejectsInvalidType() throws TException {
+    String catName = "invalid_catalog_type";
+    new CatalogBuilder()
+        .setName(catName)
+        .setLocation(MetaStoreTestUtils.getTestWarehouseDir(catName))
+        .create(client);
+
+    Catalog altered = client.getCatalog(catName);
+    Map<String, String> parameters = new HashMap<>(altered.getParameters());
+    parameters.put(CatalogUtil.TYPE, "bogus");
+    altered.setParameters(parameters);
+    client.alterCatalog(catName, altered);
   }
 
   @Test(expected = InvalidOperationException.class)
