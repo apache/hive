@@ -153,15 +153,16 @@ public class GenericUDFIcebergZorder extends GenericUDF {
 
       case TIMESTAMP:
         Object tsValue = oi.getPrimitiveJavaObject(value);
-        long tsInMicros;
+        Instant timestampInstant;
         if (tsValue instanceof org.apache.hadoop.hive.common.type.Timestamp ts) {
-          tsInMicros = ts.toEpochMicro();
+          // Use Iceberg's DateTimeUtil via Instant for consistent pre-1970 microsecond rounding.
+          timestampInstant = Instant.ofEpochSecond(ts.toEpochSecond(), ts.getNanos());
         } else if (tsValue instanceof java.sql.Timestamp ts) {
-          Instant instant = ts.toInstant();
-          tsInMicros = DateTimeUtil.microsFromInstant(instant);
+          timestampInstant = ts.toInstant();
         } else {
           throw new HiveException("Unsupported TIMESTAMP backing type: " + tsValue.getClass());
         }
+        long tsInMicros = DateTimeUtil.microsFromInstant(timestampInstant);
         return ZOrderByteUtils.longToOrderedBytes(tsInMicros, reUseBuffer[position]).array();
 
       case CHAR:
