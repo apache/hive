@@ -21,7 +21,12 @@ PREHOOK: query: INSERT INTO zorder_test VALUES
   (TIMESTAMP '2023-10-01 12:30:45.123111', 200, 'payload_B'),
   (TIMESTAMP '2023-10-01 12:30:45.123555', 300, 'payload_C'),
   (TIMESTAMP '2023-10-01 12:30:45.123000', 400, 'payload_D'),
-  (TIMESTAMP '2023-10-01 12:30:45.123999', 50,  'payload_E')
+  (TIMESTAMP '2023-10-01 12:30:45.123999', 50, 'payload_E'),
+  (TIMESTAMP '0000-01-01 00:00:00.000000', 1, 'payload_F'),
+  (TIMESTAMP '1969-12-31 23:59:59.999998999', 1, 'payload_G'),
+  (TIMESTAMP '1969-12-31 23:59:59.999999000', 0, 'payload_H'),
+  (TIMESTAMP '1970-01-01 00:00:00.000000', 1, 'payload_I'),
+  (TIMESTAMP '9999-12-31 23:59:59.999999', 1, 'payload_J')
 PREHOOK: type: QUERY
 PREHOOK: Input: _dummy_database@_dummy_table
 PREHOOK: Output: default@zorder_test
@@ -30,7 +35,12 @@ POSTHOOK: query: INSERT INTO zorder_test VALUES
   (TIMESTAMP '2023-10-01 12:30:45.123111', 200, 'payload_B'),
   (TIMESTAMP '2023-10-01 12:30:45.123555', 300, 'payload_C'),
   (TIMESTAMP '2023-10-01 12:30:45.123000', 400, 'payload_D'),
-  (TIMESTAMP '2023-10-01 12:30:45.123999', 50,  'payload_E')
+  (TIMESTAMP '2023-10-01 12:30:45.123999', 50, 'payload_E'),
+  (TIMESTAMP '0000-01-01 00:00:00.000000', 1, 'payload_F'),
+  (TIMESTAMP '1969-12-31 23:59:59.999998999', 1, 'payload_G'),
+  (TIMESTAMP '1969-12-31 23:59:59.999999000', 0, 'payload_H'),
+  (TIMESTAMP '1970-01-01 00:00:00.000000', 1, 'payload_I'),
+  (TIMESTAMP '9999-12-31 23:59:59.999999', 1, 'payload_J')
 POSTHOOK: type: QUERY
 POSTHOOK: Input: _dummy_database@_dummy_table
 POSTHOOK: Output: default@zorder_test
@@ -42,11 +52,16 @@ POSTHOOK: query: SELECT * FROM zorder_test
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@zorder_test
 #### A masked pattern was here ####
+0001-01-01 00:00:00	1	payload_F
+1969-12-31 23:59:59.999999	1	payload_G
+1969-12-31 23:59:59.999999	0	payload_H
+1970-01-01 00:00:00	1	payload_I
 2023-10-01 12:30:45.123	400	payload_D
 2023-10-01 12:30:45.123111	200	payload_B
 2023-10-01 12:30:45.123555	300	payload_C
 2023-10-01 12:30:45.123999	50	payload_E
 2023-10-01 12:30:45.123999	100	payload_A
+9999-12-31 23:59:59.999999	1	payload_J
 PREHOOK: query: DROP TABLE zorder_test
 PREHOOK: type: DROPTABLE
 PREHOOK: Input: default@zorder_test
