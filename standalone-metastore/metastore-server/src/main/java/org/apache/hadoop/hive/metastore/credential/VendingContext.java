@@ -26,6 +26,10 @@ import java.util.Objects;
 
 /**
  * Caller information available to a credential-vending provider.
+ *
+ * <p>Adding a component to a public record changes the signature of its canonical constructor.
+ * This class uses a private constructor and a {@link Builder} so that optional fields can be added
+ * without breaking source or binary compatibility for existing callers.
  */
 @InterfaceStability.Unstable
 public final class VendingContext {
