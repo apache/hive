@@ -47,14 +47,14 @@ import java.util.Map;
 import java.util.Set;
 
 @Category(MetastoreUnitTest.class)
-public class TestIcebergVendedCredentialProvider {
+class TestIcebergVendedCredentialProvider {
   private static final String CATALOG = "catalog";
   private static final String DATABASE = "database";
   private static final String TABLE = "tbl";
   private static final TableIdentifier TABLE_IDENTIFIER = TableIdentifier.of(DATABASE, TABLE);
 
   @Test
-  public void testVend() {
+  void testVend() {
     var authorizer = Mockito.mock(IcebergAuthorizer.class);
     var operations = EnumSet.of(StorageOperation.LIST, StorageOperation.READ);
     var schema = new Schema(
@@ -97,7 +97,7 @@ public class TestIcebergVendedCredentialProvider {
   }
 
   @Test
-  public void testVendWithoutPrivileges() {
+  void testVendWithoutPrivileges() {
     var authorizer = Mockito.mock(IcebergAuthorizer.class);
     var schema = new Schema(Types.NestedField.required(1, "id", Types.LongType.get()));
     var caller = UserGroupInformation.createRemoteUser("denied");

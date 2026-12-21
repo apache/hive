@@ -83,8 +83,9 @@ public class TestS3VendedCredentialProvider {
         new Path("s3a://bucket-b/warehouse/table"),
         EnumSet.of(StorageOperation.READ));
     Assert.assertFalse(provider.supports(unmatched));
+    var context = contextFor("test-user");
     var requests = Collections.singletonList(unmatched);
-    Assert.assertThrows(IllegalArgumentException.class, () -> provider.vend(contextFor("test-user"), requests));
+    Assert.assertThrows(IllegalArgumentException.class, () -> provider.vend(context, requests));
   }
 
   @Test
@@ -104,8 +105,9 @@ public class TestS3VendedCredentialProvider {
         new Path("s3a://bucket-b/warehouse/table"),
         EnumSet.of(StorageOperation.READ));
     Assert.assertFalse(provider.supports(unmatched));
+    var context = contextFor("test-user");
     var requests = Collections.singletonList(unmatched);
-    Assert.assertThrows(IllegalArgumentException.class, () -> provider.vend(contextFor("test-user"), requests));
+    Assert.assertThrows(IllegalArgumentException.class, () -> provider.vend(context, requests));
   }
 
   @Test
