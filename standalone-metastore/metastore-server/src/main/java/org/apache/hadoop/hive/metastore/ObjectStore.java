@@ -538,14 +538,25 @@ public class ObjectStore implements RawStore, Configurable {
   }
 
   /**
-   * Ensure catalog has a valid type, default to hive if not specified.
-   * Also normalizes the type to lowercase (e.g., "HIVE" -> "hive").
+   * Validate and normalize the catalog type, defaulting to native if not specified. Native
+   * catalogs require a location and non-native catalogs must not specify one. CTLGS.LOCATION_URI
+   * is NOT NULL, so a blank location for non-native catalogs is stored as an empty string.
    */
   private void ensureCatalogType(Catalog cat) throws MetaException {
     Map<String, String> parameters = cat.getParameters();
     parameters = parameters == null ? new HashMap<>() : new HashMap<>(parameters);
-    parameters.put(CatalogUtil.TYPE, normalizeCatalogType(parameters.get(CatalogUtil.TYPE)));
+    String normalizedType = normalizeCatalogType(parameters.get(CatalogUtil.TYPE));
+    parameters.put(CatalogUtil.TYPE, normalizedType);
     cat.setParameters(parameters);
+
+    try {
+      CatalogUtil.validateCatalogLocation(normalizedType, cat.getLocationUri());
+    } catch (IllegalArgumentException e) {
+      throw new MetaException(e.getMessage());
+    }
+    if (!CatalogUtil.isNativeCatalogType(normalizedType)) {
+      cat.setLocationUri("");
+    }
   }
 
   private static String normalizeCatalogType(String catalogType) throws MetaException {
@@ -557,16 +568,29 @@ public class ObjectStore implements RawStore, Configurable {
   }
 
   private static Map<String, String> getAlteredCatalogParameters(Catalog cat, MCatalog mCat)
-      throws MetaException {
+      throws MetaException, InvalidOperationException {
     Map<String, String> parameters =
         cat.getParameters() == null ? new HashMap<>() : new HashMap<>(cat.getParameters());
-    if (!parameters.containsKey(CatalogUtil.TYPE) && mCat.getParameters() != null) {
-      String existingType = mCat.getParameters().get(CatalogUtil.TYPE);
-      if (existingType != null) {
-        parameters.put(CatalogUtil.TYPE, existingType);
-      }
+    String existingType = mCat.getParameters() == null
+        ? null : mCat.getParameters().get(CatalogUtil.TYPE);
+    String normalizedExistingType = normalizeCatalogType(existingType);
+    if (!parameters.containsKey(CatalogUtil.TYPE)) {
+      parameters.put(CatalogUtil.TYPE, normalizedExistingType);
+      return parameters;
     }
-    parameters.put(CatalogUtil.TYPE, normalizeCatalogType(parameters.get(CatalogUtil.TYPE)));
+
+    String rawNewType = parameters.get(CatalogUtil.TYPE);
+    String normalizedNewType;
+    try {
+      normalizedNewType = CatalogUtil.normalizeCatalogType(rawNewType);
+    } catch (IllegalArgumentException e) {
+      throw new InvalidOperationException(
+          "Invalid catalog type for catalog " + mCat.getName() + ": " + rawNewType);
+    }
+    if (!normalizedExistingType.equals(normalizedNewType)) {
+      throw new InvalidOperationException("Type of catalog " + mCat.getName() + " can't be changed.");
+    }
+    parameters.put(CatalogUtil.TYPE, normalizedExistingType);
     return parameters;
   }
 
@@ -579,7 +603,14 @@ public class ObjectStore implements RawStore, Configurable {
     boolean committed = false;
     try {
       MCatalog mCat = getMCatalog(catName);
+      Map<String, String> parameters = getAlteredCatalogParameters(cat, mCat);
       String newLocation = cat.getLocationUri();
+      CatalogUtil.CatalogType catalogType = CatalogUtil.getCatalogType(parameters.get(CatalogUtil.TYPE));
+      if (catalogType != CatalogUtil.CatalogType.NATIVE && StringUtils.isNotBlank(newLocation)) {
+        throw new InvalidOperationException(
+            "A " + catalogType.getValue() + " catalog does not support a location");
+      }
+      boolean updateLocation = false;
       if (StringUtils.isNotBlank(newLocation) && !newLocation.equals(mCat.getLocationUri())) {
         boolean isLegacyDefaultCatalogLocation =
             Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(mCat.getName())
@@ -587,12 +618,20 @@ public class ObjectStore implements RawStore, Configurable {
         if (!isLegacyDefaultCatalogLocation) {
           throw new InvalidOperationException("Location of catalog " + catName + " can't be changed.");
         }
+        updateLocation = true;
+      }
+      String effectiveLocation = updateLocation ? newLocation : mCat.getLocationUri();
+      try {
+        CatalogUtil.validateCatalogLocation(parameters.get(CatalogUtil.TYPE), effectiveLocation);
+      } catch (IllegalArgumentException e) {
+        throw new InvalidOperationException(e.getMessage());
+      }
+      if (updateLocation) {
         mCat.setLocationUri(newLocation);
       }
       if (StringUtils.isNotBlank(cat.getDescription())) {
         mCat.setDescription(cat.getDescription());
       }
-      Map<String, String> parameters = getAlteredCatalogParameters(cat, mCat);
       mCat.setParameters(parameters);
       cat.setParameters(parameters);
       openTransaction();

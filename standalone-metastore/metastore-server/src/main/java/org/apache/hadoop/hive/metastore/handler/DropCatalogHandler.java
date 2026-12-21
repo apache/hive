@@ -23,7 +23,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.HMSHandler;
 import org.apache.hadoop.hive.metastore.IHMSHandler;
 import org.apache.hadoop.hive.metastore.MetaStoreListenerNotifier;
@@ -110,10 +112,11 @@ public class DropCatalogHandler
       }
       success = true;
     } finally {
-      if (success && cat != null) {
-        handler.getWh().deleteDir(handler.getWh().getDnsPath(new Path(cat.getLocationUri())), false, false);
-      } else {
+      if (!success) {
         ms.rollbackTransaction();
+      } else if (cat != null && CatalogUtil.isNativeCatalog(cat) &&
+          StringUtils.isNotBlank(cat.getLocationUri())) {
+        handler.getWh().deleteDir(handler.getWh().getDnsPath(new Path(cat.getLocationUri())), false, false);
       }
     }
     return new DropCatalogResult(success, transactionalListenerResponses);

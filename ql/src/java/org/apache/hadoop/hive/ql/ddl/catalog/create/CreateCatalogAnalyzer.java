@@ -19,13 +19,13 @@
 
 package org.apache.hadoop.hive.ql.ddl.catalog.create;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.ddl.DDLSemanticAnalyzerFactory;
 import org.apache.hadoop.hive.ql.ddl.DDLWork;
 import org.apache.hadoop.hive.ql.exec.TaskFactory;
+import org.apache.hadoop.hive.ql.hooks.ReadEntity;
 import org.apache.hadoop.hive.ql.hooks.WriteEntity;
 import org.apache.hadoop.hive.ql.parse.ASTNode;
 import org.apache.hadoop.hive.ql.parse.BaseSemanticAnalyzer;
@@ -49,6 +49,7 @@ public class CreateCatalogAnalyzer extends BaseSemanticAnalyzer {
     String catalogName = unescapeIdentifier(root.getChild(0).getText());
 
     String locationUrl = null;
+    boolean locationSpecified = false;
     boolean ifNotExists = false;
     String comment = null;
     Map<String, String> props = new HashMap<>();
@@ -58,7 +59,7 @@ public class CreateCatalogAnalyzer extends BaseSemanticAnalyzer {
       switch (childNode.getToken().getType()) {
         case HiveParser.TOK_CATALOGLOCATION:
           locationUrl = unescapeSQLString(childNode.getChild(0).getText());
-          outputs.add(toWriteEntity(locationUrl));
+          locationSpecified = true;
           break;
         case HiveParser.TOK_IFNOTEXISTS:
           ifNotExists = true;
@@ -74,12 +75,30 @@ public class CreateCatalogAnalyzer extends BaseSemanticAnalyzer {
       }
     }
 
-    if (StringUtils.isBlank(locationUrl)) {
-      throw new SemanticException("You must specify a location for the catalog");
+    // IF NOT EXISTS makes an existing catalog a no-op, so do not validate the definition.
+    if (ifNotExists) {
+      Catalog existingCatalog = getCatalog(catalogName, false);
+      if (existingCatalog != null) {
+        inputs.add(new ReadEntity(existingCatalog));
+        return;
+      }
     }
 
-    // Set default type to hive if not specified
-    checkCatalogType(props);
+    String catalogType = normalizeCatalogType(props);
+    if (CatalogUtil.isNativeCatalogType(catalogType)) {
+      try {
+        CatalogUtil.validateCatalogLocation(catalogType, locationUrl);
+      } catch (IllegalArgumentException e) {
+        throw new SemanticException(e.getMessage());
+      }
+      outputs.add(toWriteEntity(locationUrl));
+    } else {
+      if (locationSpecified) {
+        throw new SemanticException("A " + catalogType + " catalog does not support a location");
+      }
+      // The metastore schema requires a non-null location. Empty means the catalog has no location.
+      locationUrl = "";
+    }
 
     CreateCatalogDesc desc = new CreateCatalogDesc(catalogName, comment, locationUrl, ifNotExists, props);
     Catalog catalog = new Catalog(catalogName, locationUrl);
@@ -88,11 +107,12 @@ public class CreateCatalogAnalyzer extends BaseSemanticAnalyzer {
     outputs.add(new WriteEntity(catalog, WriteEntity.WriteType.DDL_NO_LOCK));
   }
 
-  private static void checkCatalogType(Map<String, String> props) throws SemanticException {
+  private static String normalizeCatalogType(Map<String, String> props) throws SemanticException {
     String catalogType = props.get(CatalogUtil.TYPE);
-    // Normalize and validate catalog type (fail fast on invalid input)
     try {
-      props.put(CatalogUtil.TYPE, CatalogUtil.normalizeCatalogType(catalogType));
+      String normalizedType = CatalogUtil.normalizeCatalogType(catalogType);
+      props.put(CatalogUtil.TYPE, normalizedType);
+      return normalizedType;
     } catch (IllegalArgumentException e) {
       throw new SemanticException(String.format("type '%s' is not valid", catalogType));
     }

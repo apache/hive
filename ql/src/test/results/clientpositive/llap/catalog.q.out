@@ -20,12 +20,16 @@ POSTHOOK: Input: catalog:test_cat
 test_cat	Hive test catalog	hdfs://### HDFS PATH ###
 #### A masked pattern was here ####
 PREHOOK: type: CREATECATALOG
-PREHOOK: Output: catalog:test_cat
-PREHOOK: Output: hdfs://### HDFS PATH ###
+PREHOOK: Input: catalog:test_cat
 #### A masked pattern was here ####
 POSTHOOK: type: CREATECATALOG
-POSTHOOK: Output: catalog:test_cat
-POSTHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: Input: catalog:test_cat
+#### A masked pattern was here ####
+PREHOOK: type: CREATECATALOG
+PREHOOK: Input: catalog:test_cat
+#### A masked pattern was here ####
+POSTHOOK: type: CREATECATALOG
+POSTHOOK: Input: catalog:test_cat
 PREHOOK: query: SHOW CATALOGS
 PREHOOK: type: SHOWCATALOGS
 POSTHOOK: query: SHOW CATALOGS
@@ -76,6 +80,48 @@ PREHOOK: query: DROP CATALOG IF EXISTS test_cat
 PREHOOK: type: DROPCATALOG
 POSTHOOK: query: DROP CATALOG IF EXISTS test_cat
 POSTHOOK: type: DROPCATALOG
+PREHOOK: query: CREATE CATALOG hive_cat PROPERTIES('type'='hive')
+PREHOOK: type: CREATECATALOG
+PREHOOK: Output: catalog:hive_cat
+POSTHOOK: query: CREATE CATALOG hive_cat PROPERTIES('type'='hive')
+POSTHOOK: type: CREATECATALOG
+POSTHOOK: Output: catalog:hive_cat
+PREHOOK: query: CREATE CATALOG jdbc_cat PROPERTIES('type'='jdbc')
+PREHOOK: type: CREATECATALOG
+PREHOOK: Output: catalog:jdbc_cat
+POSTHOOK: query: CREATE CATALOG jdbc_cat PROPERTIES('type'='jdbc')
+POSTHOOK: type: CREATECATALOG
+POSTHOOK: Output: catalog:jdbc_cat
+PREHOOK: query: SHOW CATALOGS
+PREHOOK: type: SHOWCATALOGS
+POSTHOOK: query: SHOW CATALOGS
+POSTHOOK: type: SHOWCATALOGS
+hive
+hive_cat
+jdbc_cat
+PREHOOK: query: DESC CATALOG EXTENDED hive_cat
+PREHOOK: type: DESCCATALOG
+PREHOOK: Input: catalog:hive_cat
+POSTHOOK: query: DESC CATALOG EXTENDED hive_cat
+POSTHOOK: type: DESCCATALOG
+POSTHOOK: Input: catalog:hive_cat
+hive_cat			hive	#Masked#
+PREHOOK: query: DROP CATALOG hive_cat
+PREHOOK: type: DROPCATALOG
+PREHOOK: Input: catalog:hive_cat
+PREHOOK: Output: catalog:hive_cat
+POSTHOOK: query: DROP CATALOG hive_cat
+POSTHOOK: type: DROPCATALOG
+POSTHOOK: Input: catalog:hive_cat
+POSTHOOK: Output: catalog:hive_cat
+PREHOOK: query: DROP CATALOG jdbc_cat
+PREHOOK: type: DROPCATALOG
+PREHOOK: Input: catalog:jdbc_cat
+PREHOOK: Output: catalog:jdbc_cat
+POSTHOOK: query: DROP CATALOG jdbc_cat
+POSTHOOK: type: DROPCATALOG
+POSTHOOK: Input: catalog:jdbc_cat
+POSTHOOK: Output: catalog:jdbc_cat
 #### A masked pattern was here ####
 PREHOOK: type: CREATECATALOG
 PREHOOK: Output: catalog:test_cat
@@ -109,7 +155,7 @@ PREHOOK: Input: catalog:test_cat
 POSTHOOK: query: DESC CATALOG EXTENDED test_cat
 POSTHOOK: type: DESCCATALOG
 POSTHOOK: Input: catalog:test_cat
-test_cat	Hive test catalog	hdfs://### HDFS PATH ###	#Masked#
+test_cat	Hive test catalog	hdfs://### HDFS PATH ###	native	#Masked#
 PREHOOK: query: ALTER CATALOG test_cat SET PROPERTIES ('key2'='value2')
 PREHOOK: type: ALTERCATALOG_PROPERTIES
 PREHOOK: Output: catalog:test_cat

@@ -28,6 +28,7 @@ import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.PathFilter;
 import org.apache.hadoop.hive.common.repl.ReplConst;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.Database;
@@ -407,8 +408,21 @@ public class EximUtil {
         dbDerivedManagedLoc = new Path(whManagedLocation, dbName + DATABASE_PATH_SUFFIX);
       } else {
         Catalog catalog = Hive.get((HiveConf) conf).getCatalog(catName);
-        if (catalog == null || StringUtils.isBlank(catalog.getLocationUri())) {
-          throw new SemanticException("Catalog " + catName + " does not exist or does not have a location");
+        if (catalog == null) {
+          throw new SemanticException("Catalog " + catName + " does not exist");
+        }
+        CatalogUtil.CatalogType catalogType;
+        try {
+          catalogType = CatalogUtil.getCatalogType(catalog);
+        } catch (IllegalArgumentException e) {
+          throw new SemanticException("Invalid type for catalog " + catName + ": " + e.getMessage());
+        }
+        if (catalogType != CatalogUtil.CatalogType.NATIVE) {
+          throw new SemanticException("Catalog " + catName + " has type " + catalogType.getValue()
+              + " and does not have a local database location");
+        }
+        if (StringUtils.isBlank(catalog.getLocationUri())) {
+          throw new SemanticException("Native catalog " + catName + " does not have a location");
         }
         Path catalogLocation = new Path(catalog.getLocationUri());
         dbDerivedLoc = Warehouse.DEFAULT_DATABASE_NAME.equalsIgnoreCase(dbName)

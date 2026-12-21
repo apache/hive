@@ -19,6 +19,8 @@ package org.apache.hadoop.hive.ql.ddl.database.create;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -29,6 +31,7 @@ import java.util.Collections;
 
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
@@ -61,6 +64,14 @@ class TestCreateDatabaseOperation {
     ArgumentCaptor<Database> captor = ArgumentCaptor.forClass(Database.class);
     verify(mockDb).createDatabase(captor.capture(), eq(false));
     return captor.getValue();
+  }
+
+  private static HiveException runOperationExpectingFailure(DDLOperationContext context, CreateDatabaseDesc desc) {
+    try (MockedStatic<SessionState> sessionState = mockStatic(SessionState.class)) {
+      sessionState.when(SessionState::get).thenReturn(null);
+      sessionState.when(SessionState::getUserFromAuthenticator).thenReturn("test_user");
+      return assertThrows(HiveException.class, () -> new CreateDatabaseOperation(context, desc).execute());
+    }
   }
 
   @Test
@@ -134,5 +145,22 @@ class TestCreateDatabaseOperation {
     assertEquals("ice01", database.getCatalogName());
     assertFalse(database.isSetLocationUri());
     assertFalse(database.isSetManagedLocationUri());
+  }
+
+  @Test
+  void testNonNativeCatalogRejectsLocalDatabase() throws Exception {
+    HiveConf conf = newConf("external_hive");
+    DDLOperationContext context = mock(DDLOperationContext.class);
+    Hive mockDb = mock(Hive.class);
+    when(context.getConf()).thenReturn(conf);
+    when(context.getDb()).thenReturn(mockDb);
+    Catalog catalog = new Catalog("external_hive", "");
+    catalog.setParameters(Collections.singletonMap(CatalogUtil.TYPE, "hive"));
+    when(mockDb.getCatalog("external_hive")).thenReturn(catalog);
+
+    CreateDatabaseDesc desc = new CreateDatabaseDesc(
+        "external_hive", "testdb", null, null, null, false, Collections.emptyMap());
+    HiveException e = runOperationExpectingFailure(context, desc);
+    assertTrue(e.getMessage().contains("does not support local database locations"));
   }
 }

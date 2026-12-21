@@ -20,6 +20,7 @@
 package org.apache.hadoop.hive.ql.ddl.database.create;
 
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.AlreadyExistsException;
 import org.apache.hadoop.hive.metastore.api.Catalog;
@@ -97,9 +98,19 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
         if (catalog == null) {
           throw new HiveException(ErrorMsg.CATALOG_NOT_EXISTS, catalogName);
         }
+        CatalogUtil.CatalogType catalogType;
+        try {
+          catalogType = CatalogUtil.getCatalogType(catalog);
+        } catch (IllegalArgumentException e) {
+          throw new HiveException("Invalid type for catalog " + catalogName, e);
+        }
+        if (catalogType != CatalogUtil.CatalogType.NATIVE) {
+          throw new HiveException("Catalog " + catalogName + " has type " + catalogType.getValue()
+              + " and does not support local database locations");
+        }
         catalogLocation = catalog.getLocationUri();
-        if (StringUtils.isEmpty(catalogLocation)) {
-          throw new HiveException("Catalog " + catalogName + " does not have a location");
+        if (StringUtils.isEmpty(catalogLocation) || catalogLocation.trim().isEmpty()) {
+          throw new HiveException("Native catalog " + catalogName + " does not have a location");
         }
       } catch (HiveException e) {
         if (!isUnsupportedCatalogLookup(e)) {
