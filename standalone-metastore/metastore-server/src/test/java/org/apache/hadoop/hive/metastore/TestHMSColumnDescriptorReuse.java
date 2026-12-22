@@ -28,7 +28,11 @@ import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
 import org.apache.hadoop.hive.metastore.api.InvalidObjectException;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.api.NotNullConstraintsRequest;
 import org.apache.hadoop.hive.metastore.api.Partition;
+import org.apache.hadoop.hive.metastore.api.PrimaryKeysRequest;
+import org.apache.hadoop.hive.metastore.api.SQLNotNullConstraint;
+import org.apache.hadoop.hive.metastore.api.SQLPrimaryKey;
 import org.apache.hadoop.hive.metastore.api.SerDeInfo;
 import org.apache.hadoop.hive.metastore.api.StorageDescriptor;
 import org.apache.hadoop.hive.metastore.api.Table;
@@ -391,6 +395,140 @@ public class TestHMSColumnDescriptorReuse {
     // Without reusing the table's CD this was 3: the table's, plus one new CD per batch of 2.
     assertEquals(1, countColumnDescriptors());
     assertAllPartitionsUseTableColumnDescriptor(4);
+  }
+
+  @Test
+  public void testAlterPartitionsKeepsTableConstraintsViaDirectSql() throws Exception {
+    checkAlterPartitionKeepsTableConstraints(true, false, false);
+  }
+
+  @Test
+  public void testAlterPartitionsKeepsTableConstraintsViaJdo() throws Exception {
+    checkAlterPartitionKeepsTableConstraints(false, false, false);
+  }
+
+  @Test
+  public void testAlterPartitionKeepsTableConstraints() throws Exception {
+    checkAlterPartitionKeepsTableConstraints(true, false, true);
+  }
+
+  @Test
+  public void testAlterPartitionsAfterCascadeKeepsTableConstraints() throws Exception {
+    checkAlterPartitionKeepsTableConstraints(true, true, false);
+  }
+
+  /**
+   * Partitions on the table's CD, as when they are added with its columns or after a CASCADE: one of
+   * them gets columns of its own and is then dropped. The table's constraints must stay on the
+   * table's CD, not follow the partition to its new CD and be lost with it.
+   */
+  private void checkAlterPartitionKeepsTableConstraints(boolean tryDirectSql, boolean cascade,
+      boolean singleAlter) throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.TRY_DIRECT_SQL, tryDirectSql);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema lname = new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl = newTable(Arrays.asList(id, fname), Collections.singletonList(country));
+    objectStore.createTable(tbl);
+    addTableConstraints();
+    objectStore.addPartition(newPart(tbl, "US"));
+    objectStore.addPartition(newPart(tbl, "Greece"));
+    if (cascade) {
+      tbl = newTable(Arrays.asList(id, fname, lname), Collections.singletonList(country));
+      objectStore.alterTable(DEFAULT_CATALOG_NAME, "default", "person", tbl, null);
+      alterPartitions(tbl, "US", "Greece");
+      assertAllPartitionsUseTableColumnDescriptor(2);
+    }
+    assertConstraintsOnTableColumnDescriptor();
+
+    // Partition-level schema change that keeps id and fname, which the constraints are on.
+    FieldSchema address = new FieldSchema("address", ColumnType.STRING_TYPE_NAME, "");
+    List<FieldSchema> partCols = new ArrayList<>(tbl.getSd().getCols());
+    partCols.add(address);
+    Table partSchema = newTable(partCols, Collections.singletonList(country));
+    if (singleAlter) {
+      objectStore.alterPartition(DEFAULT_CATALOG_NAME, "default", "person", Collections.singletonList("US"),
+          newPart(partSchema, "US"), null);
+    } else {
+      alterPartitions(partSchema, "US");
+    }
+    assertPartitionColumns(partCols, "US");
+    assertConstraintsOnTableColumnDescriptor();
+
+    Deadline.registerIfNot(30 * 1000);
+    Deadline.startTimer("dropPartition");
+    try {
+      objectStore.dropPartition(DEFAULT_CATALOG_NAME, "default", "person", "country=US");
+    } finally {
+      Deadline.stopTimer();
+    }
+    assertConstraintsOnTableColumnDescriptor();
+    assertTableConstraintColumns();
+  }
+
+  @Test
+  public void testAlterTableMovesConstraintsToNewColumnDescriptor() throws Exception {
+    MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
+    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl1 = newTable(Arrays.asList(id, fname), Collections.singletonList(country));
+    objectStore.createTable(tbl1);
+    addTableConstraints();
+    objectStore.addPartition(newPart(tbl1, "US"));
+
+    // ALTER TABLE ... ADD COLUMNS without CASCADE: the table moves to a new CD, and its constraints
+    // with it, at the columns' indexes in the new CD.
+    FieldSchema lname = new FieldSchema("lname", ColumnType.STRING_TYPE_NAME, "");
+    Table tbl2 = newTable(Arrays.asList(lname, id, fname), Collections.singletonList(country));
+    objectStore.alterTable(DEFAULT_CATALOG_NAME, "default", "person", tbl2, null);
+
+    assertEquals(2, countColumnDescriptors());
+    assertConstraintsOnTableColumnDescriptor();
+    assertTableConstraintColumns();
+  }
+
+  /** A primary key on id and a NOT NULL constraint on fname for the person table. */
+  private void addTableConstraints() throws Exception {
+    SQLPrimaryKey pk = new SQLPrimaryKey("default", "person", "id", 1, "person_pk", false, false, false);
+    pk.setCatName(DEFAULT_CATALOG_NAME);
+    objectStore.addPrimaryKeys(new ArrayList<>(Collections.singletonList(pk)));
+    SQLNotNullConstraint nn = new SQLNotNullConstraint(DEFAULT_CATALOG_NAME, "default", "person", "fname",
+        "person_nn", false, false, false);
+    objectStore.addNotNullConstraints(new ArrayList<>(Collections.singletonList(nn)));
+  }
+
+  private void assertTableConstraintColumns() throws Exception {
+    PrimaryKeysRequest pkRequest = new PrimaryKeysRequest("default", "person");
+    pkRequest.setCatName(DEFAULT_CATALOG_NAME);
+    List<String> pkCols = new ArrayList<>();
+    objectStore.getPrimaryKeys(pkRequest).forEach(pk -> pkCols.add(pk.getColumn_name()));
+    assertEquals(Collections.singletonList("id"), pkCols);
+
+    List<String> nnCols = new ArrayList<>();
+    objectStore.getNotNullConstraints(new NotNullConstraintsRequest(DEFAULT_CATALOG_NAME, "default", "person"))
+        .forEach(nn -> nnCols.add(nn.getColumn_name()));
+    assertEquals(Collections.singletonList("fname"), nnCols);
+  }
+
+  /** Both constraints of the person table refer to the table's CD. */
+  private void assertConstraintsOnTableColumnDescriptor() throws Exception {
+    try (Connection c = TestTxnDbUtil.getConnection(conf);
+        PreparedStatement ps = c.prepareStatement(
+            "SELECT k.\"CONSTRAINT_NAME\", k.\"PARENT_CD_ID\", s.\"CD_ID\" FROM \"KEY_CONSTRAINTS\" k "
+                + "JOIN \"TBLS\" t ON k.\"PARENT_TBL_ID\" = t.\"TBL_ID\" "
+                + "JOIN \"SDS\" s ON t.\"SD_ID\" = s.\"SD_ID\" "
+                + "WHERE t.\"TBL_NAME\" = 'person'");
+        ResultSet rs = ps.executeQuery()) {
+      int constraints = 0;
+      while (rs.next()) {
+        constraints++;
+        assertEquals(rs.getString(1) + " should be on the table's CD", rs.getLong(3), rs.getLong(2));
+      }
+      assertEquals(2, constraints);
+    }
   }
 
   private void alterPartitions(Table tbl, String... values) throws Exception {
