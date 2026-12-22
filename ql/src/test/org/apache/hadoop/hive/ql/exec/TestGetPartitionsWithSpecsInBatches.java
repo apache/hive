@@ -23,8 +23,10 @@ import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConfForTest;
 import org.apache.hadoop.hive.metastore.HiveMetaStoreClient;
 import org.apache.hadoop.hive.metastore.api.*;
+import org.apache.hadoop.hive.metastore.client.builder.GetPartitionProjectionsSpecBuilder;
 import org.apache.hadoop.hive.ql.metadata.Hive;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
+import org.apache.hadoop.hive.ql.metadata.Partition;
 import org.apache.hadoop.hive.ql.metadata.PartitionIterable;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.junit.*;
@@ -32,6 +34,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.stubbing.Answer;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -234,6 +237,70 @@ public class TestGetPartitionsWithSpecsInBatches {
     } catch (MetastoreException e) {
       Assert.assertTrue(e.getMessage().contains("Invalid batch size for partition iterable." +
           " Please use a batch size greater than 0"));
+    }
+  }
+
+  /** Checks batched PartitionIterable fetches parameters/values without StorageDescriptor. */
+  @Test
+  public void testProjectedParamsAndValues() throws Exception {
+    assertProjectedPartitionIteration(Arrays.asList("parameters", "values"), true);
+  }
+
+  /** Checks batched PartitionIterable fetches only values without parameters or SD. */
+  @Test
+  public void testProjectedValuesOnly() throws Exception {
+    assertProjectedPartitionIteration(List.of("values"), false);
+  }
+
+  private void assertProjectedPartitionIteration(
+      List<String> requestedFields, boolean expectParameters) throws Exception {
+    HiveMetaStoreClient spyMSC = spy(msc);
+    hive.setMSC(spyMSC);
+
+    List<GetPartitionsResponse> capturedResponses = new ArrayList<>();
+    doAnswer((Answer<GetPartitionsResponse>) invocation -> {
+      GetPartitionsResponse response = (GetPartitionsResponse) invocation.callRealMethod();
+      capturedResponses.add(response);
+      return response;
+    }).when(spyMSC).getPartitionsWithSpecs(any(GetPartitionsRequest.class));
+
+    GetProjectionsSpec projectionsSpec = new GetPartitionProjectionsSpecBuilder()
+        .addProjectFieldList(requestedFields).build();
+    GetPartitionsRequest request = new GetPartitionsRequest(dbName, tableName, projectionsSpec, null);
+    request.setCatName(catName);
+
+    PartitionIterable partitions = new PartitionIterable(hive, request, 10);
+    int count = 0;
+    for (Partition partition : partitions) {
+      Assert.assertNotNull(partition.getValues());
+      if (expectParameters) {
+        Assert.assertNotNull(partition.getParameters());
+      } else {
+        Assert.assertNull(partition.getParameters());
+      }
+      count++;
+    }
+
+    Assert.assertEquals(NUM_PARTITIONS, count);
+    ArgumentCaptor<GetPartitionsRequest> req = ArgumentCaptor.forClass(GetPartitionsRequest.class);
+    verify(spyMSC, times(3)).getPartitionsWithSpecs(req.capture());
+    List<String> expectedFieldList =
+        new ArrayList<>(Arrays.asList("catName", "dbName", "tableName"));
+    expectedFieldList.addAll(requestedFields);
+    Assert.assertEquals(expectedFieldList, req.getValue().getProjectionSpec().getFieldList());
+
+    Assert.assertEquals(3, capturedResponses.size());
+    for (GetPartitionsResponse response : capturedResponses) {
+      PartitionSpec spec = response.getPartitionSpec().getFirst();
+      Assert.assertNotNull(spec.getSharedSDPartitionSpec());
+      StorageDescriptor sharedSd = spec.getSharedSDPartitionSpec().getSd();
+      Assert.assertFalse(sharedSd.isSetInputFormat());
+      Assert.assertFalse(sharedSd.isSetOutputFormat());
+      Assert.assertFalse(sharedSd.isSetSerdeInfo());
+      Assert.assertFalse(sharedSd.isSetCols());
+      for (PartitionWithoutSD part : spec.getSharedSDPartitionSpec().getPartitions()) {
+        Assert.assertEquals(expectParameters, part.isSetParameters());
+      }
     }
   }
 }

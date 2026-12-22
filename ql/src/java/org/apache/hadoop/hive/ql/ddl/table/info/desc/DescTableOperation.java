@@ -22,6 +22,7 @@ package org.apache.hadoop.hive.ql.ddl.table.info.desc;
 import java.io.DataOutputStream;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -38,7 +39,10 @@ import org.apache.hadoop.hive.metastore.api.AggrStats;
 import org.apache.hadoop.hive.metastore.api.ColumnStatisticsData;
 import org.apache.hadoop.hive.metastore.api.ColumnStatisticsObj;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
+import org.apache.hadoop.hive.metastore.api.GetPartitionsRequest;
+import org.apache.hadoop.hive.metastore.api.GetProjectionsSpec;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.client.builder.GetPartitionProjectionsSpecBuilder;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.ql.ddl.DDLOperationContext;
 import org.apache.hadoop.hive.ql.ddl.ShowUtils;
@@ -159,9 +163,10 @@ public class DescTableOperation extends DDLOperation<DescTableDesc> {
               .count();
           
         } else {
-          PartitionIterable partitions = new PartitionIterable(context.getDb(), table, null,
-              MetastoreConf.getIntVar(context.getConf(), MetastoreConf.ConfVars.BATCH_RETRIEVE_MAX));
-        
+          // Only need the partition parameters (stats) and values here, no point in fetching whole
+          // Partition object with SD, columns and SerDe info.
+          PartitionIterable partitions = getProjectedPartitions(table, "parameters", "values");
+
           for (Partition p : partitions) {
             Map<String, String> partitionProps = p.getParameters();
             Boolean state = StatsSetupConst.areBasicStatsUptoDate(partitionProps);
@@ -269,8 +274,8 @@ public class DescTableOperation extends DDLOperation<DescTableDesc> {
   private void addStatsForPartitionKeyColumn(Table table, List<ColumnStatisticsObj> colStats,
       List<String> colNames, Map<String, String> tableProps, FieldSchema partCol)
       throws HiveException, MetaException {
-    PartitionIterable parts = new PartitionIterable(context.getDb(), table, null,
-        MetastoreConf.getIntVar(context.getConf(), MetastoreConf.ConfVars.BATCH_RETRIEVE_MAX));
+    // Only partition values are needed for partitions column stats
+    PartitionIterable parts = getProjectedPartitions(table, "values");
     ColumnInfo ci = new ColumnInfo(partCol.getName(),
         TypeInfoUtils.getTypeInfoFromTypeString(partCol.getType()), null, false);
     ColStatistics cs = StatsUtils.getColStatsForPartCol(ci, parts, context.getConf());
@@ -279,6 +284,21 @@ public class DescTableOperation extends DDLOperation<DescTableDesc> {
     ColumnStatisticsObj cso = new ColumnStatisticsObj(partCol.getName(), partCol.getType(), data);
     colStats.add(cso);
     StatsSetupConst.setColumnStatsState(tableProps, colNames);
+  }
+
+  /**
+   * Returns a PartitionIterable over all partitions, fetches specific Partitions struct
+   * (hive_metastore.thrift e.g "values", "parameters") instead of full Partition object
+   */
+  private PartitionIterable getProjectedPartitions(Table table, String... fields)
+      throws HiveException {
+    GetProjectionsSpec projectionsSpec =
+        new GetPartitionProjectionsSpecBuilder().addProjectFieldList(Arrays.asList(fields)).build();
+    GetPartitionsRequest request =
+        new GetPartitionsRequest(table.getDbName(), table.getTableName(), projectionsSpec, null);
+    request.setCatName(table.getCatName());
+    return new PartitionIterable(context.getDb(), request, table,
+        MetastoreConf.getIntVar(context.getConf(), MetastoreConf.ConfVars.BATCH_RETRIEVE_MAX));
   }
 
   private void addStatsForRegularColumn(Table table, List<ColumnStatisticsObj> colStats,
