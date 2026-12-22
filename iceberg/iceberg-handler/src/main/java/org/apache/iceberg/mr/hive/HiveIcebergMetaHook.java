@@ -413,7 +413,7 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
       handleChangeColumn(hmsTable);
     } else {
       setWriteModeDefaults(icebergTable, hmsTable.getParameters(), context);
-      assertNotCrossTableMetadataLocationChange(hmsTable.getParameters(), context);
+      assertNotCrossTableMetadataLocationChange(hmsTable, context);
     }
 
   }
@@ -421,9 +421,11 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
   /**
    * Perform a check on the current iceberg table whether a metadata change can be performed. A table is eligible if
    * the current metadata uuid and the new metadata uuid matches.
-   * @param tblParams hms table properties, must be non-null
+   * @param hmsTable hms table, its properties must be non-null
    */
-  private void assertNotCrossTableMetadataLocationChange(Map<String, String> tblParams, EnvironmentContext context) {
+  private void assertNotCrossTableMetadataLocationChange(org.apache.hadoop.hive.metastore.api.Table hmsTable,
+      EnvironmentContext context) throws TException {
+    Map<String, String> tblParams = hmsTable.getParameters();
     if (tblParams.containsKey(BaseMetastoreTableOperations.METADATA_LOCATION_PROP)) {
       Preconditions.checkArgument(icebergTable != null,
           "Cannot perform table migration to Iceberg and setting the snapshot location in one step. " +
@@ -442,14 +444,16 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
           !context.getProperties().containsKey(MANUAL_ICEBERG_METADATA_LOCATION_CHANGE)) {
         // If we got here then this is an alter table operation where the table to be changed had an Iceberg commit
         // meanwhile. The base metadata locations differ, while we know that this wasn't an intentional, manual
-        // metadata_location set by a user. To protect the interim commit we need to refresh the metadata file location.
-        tblParams.put(BaseMetastoreTableOperations.METADATA_LOCATION_PROP, currentMetadata.metadataFileLocation());
+        // metadata_location set by a user. To protect the interim commit we need to refresh the metadata file location
+        // together with its metadata hash, otherwise an encrypted table is left with the hash of the stale file.
+        refreshMetadataLocation(hmsTable, context);
         LOG.warn("Detected an alter table operation attempting to do alterations on an Iceberg table with a stale " +
             "metadata_location. Considered base metadata_location: {}, Actual metadata_location: {}. Will override " +
             "this request with the refreshed metadata_location in order to preserve the concurrent commit.",
-            newMetadataLocation, currentMetadata.metadataFileLocation());
+            newMetadataLocation, tblParams.get(BaseMetastoreTableOperations.METADATA_LOCATION_PROP));
+      } else {
+        setExpectedMetadataLocation(currentMetadata.metadataFileLocation(), context);
       }
-      setExpectedMetadataLocation(currentMetadata.metadataFileLocation(), context);
     }
   }
 

@@ -36,13 +36,32 @@ import org.apache.iceberg.mr.hive.HiveIcebergStorageHandler;
 
 public class HiveIcebergStorageHandlerStub extends HiveIcebergStorageHandler {
 
+  private static final AtomicReference<Callable<?>> PRE_ALTER_TABLE_PRE_ACTION = new AtomicReference<>();
   private static final AtomicReference<Callable<?>> PRE_ALTER_TABLE_POST_ACTION = new AtomicReference<>();
+
+  /**
+   * Runs the action once, in the next alter_table call, after the caller read the table and before the meta hook.
+   */
+  public static void setPreAlterTablePreAction(Callable<?> action) {
+    PRE_ALTER_TABLE_PRE_ACTION.set(action);
+  }
 
   /**
    * Runs the action once, in the next alter_table call, between the meta hook and the HMS call.
    */
   public static void setPreAlterTablePostAction(Callable<?> action) {
     PRE_ALTER_TABLE_POST_ACTION.set(action);
+  }
+
+  private static void runOnce(AtomicReference<Callable<?>> actionRef) {
+    Callable<?> action = actionRef.getAndSet(null);
+    if (action != null) {
+      try {
+        action.call();
+      } catch (Exception e) {
+        throw new RuntimeException(e);
+      }
+    }
   }
 
   @Override
@@ -55,15 +74,9 @@ public class HiveIcebergStorageHandlerStub extends HiveIcebergStorageHandler {
 
       @Override
       public void preAlterTable(Table hmsTable, EnvironmentContext context) throws MetaException {
+        runOnce(PRE_ALTER_TABLE_PRE_ACTION);
         super.preAlterTable(hmsTable, context);
-        Callable<?> action = PRE_ALTER_TABLE_POST_ACTION.getAndSet(null);
-        if (action != null) {
-          try {
-            action.call();
-          } catch (Exception e) {
-            throw new RuntimeException(e);
-          }
-        }
+        runOnce(PRE_ALTER_TABLE_POST_ACTION);
       }
     };
   }
