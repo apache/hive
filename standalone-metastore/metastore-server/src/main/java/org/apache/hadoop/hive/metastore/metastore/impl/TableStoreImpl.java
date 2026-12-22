@@ -1418,7 +1418,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       @Override
       protected List<String> getSqlResult() throws MetaException {
         return getDirectSql().getPartitionNamesViaSql(compiled.sql, partitionKeys,
-            getDefaultPartitionName(args.getDefaultPartName()), null, args.getMax());
+            args.getDefaultPartName(conf), null, args.getMax());
       }
 
       @Override
@@ -1524,17 +1524,6 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   }
 
   /**
-   * Gets the default partition name.
-   * @param inputDefaultPartName Incoming default partition name.
-   * @return Valid default partition name
-   */
-  private String getDefaultPartitionName(String inputDefaultPartName) {
-    return (((inputDefaultPartName == null) || (inputDefaultPartName.isEmpty()))
-        ? MetastoreConf.getVar(conf, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME)
-        : inputDefaultPartName);
-  }
-
-  /**
    * Gets the table object for a given table, throws if anything goes wrong.
    * @param tableName Table name.
    * @return Table object.
@@ -1556,7 +1545,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   @Override
   public List<String> listPartitionNames(TableName tableName, GetPartitionsArgs args, String order)
       throws MetaException, NoSuchObjectException {
-    final String defaultPartitionName = getDefaultPartitionName(args.getDefaultPartName());
+    final String defaultPartitionName = args.getDefaultPartName(conf);
     final int maxParts = args.getMax();
     final PartitionExprRequestPolicy.PreparedFilter preparedFilter = args.getPreparedFilter();
     String catName = normalizeIdentifier(tableName.getCat());
@@ -1626,7 +1615,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     boolean hasUnknownPartitions = args.getPreparedFilter().expressionProxy().filterPartitionsByExpr(
         partitionKeys,
         args.getExpr(),
-        getDefaultPartitionName(args.getDefaultPartName()),
+        args.getDefaultPartName(conf),
         result);
     trimToMax(result, args.getMax());
     return hasUnknownPartitions;

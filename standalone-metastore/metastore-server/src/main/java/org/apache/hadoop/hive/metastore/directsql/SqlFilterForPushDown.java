@@ -70,17 +70,15 @@ public class SqlFilterForPushDown implements FilterForPushDown<List<Object>> {
     this.filter = filter;
   }
 
-  public static SqlFilterForPushDown eval(Table table,
+  public static SqlFilterForPushDown evalSqlFilter(Table table,
       PartitionExprRequestPolicy.PreparedFilter preparedFilter,
-      String defaultPartName, Configuration configuration) {
+      String defaultPartName) {
     TableName tableName = new TableName(table.getCatName(), table.getDbName(), table.getTableName());
-    String defaultPartitionName = StringUtils.isEmpty(defaultPartName) ?
-        MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME) : defaultPartName;
     try {
       // Leave null join slots in place. getPartitionNamesViaSql addresses them by column index.
       // Use the same schema as the direct-SQL query these joins are spliced into.
       return PartitionFilterGenerator.generateSqlFilter(tableName, table.getPartitionKeys(),
-          preparedFilter.tree(), defaultPartitionName, MetaStoreDirectSql.mappedSchema());
+          preparedFilter.tree(), defaultPartName, MetaStoreDirectSql.mappedSchema());
     } catch (MetaException e) {
       SqlFilterForPushDown failed = new SqlFilterForPushDown(tableName);
       failed.error = e.getMessage();

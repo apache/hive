@@ -37,9 +37,7 @@ import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf.ConfVars;
-import org.apache.hadoop.hive.metastore.directsql.SqlFilterForPushDown;
 import org.apache.hadoop.hive.metastore.metastore.FilterForPushDown;
-import org.apache.hadoop.hive.metastore.metastore.JdoFilterForPushDown;
 import org.apache.hadoop.hive.metastore.metrics.Metrics;
 import org.apache.hadoop.hive.metastore.metrics.MetricsConstants;
 import org.apache.hadoop.hive.metastore.parser.ExpressionTree;
@@ -52,7 +50,9 @@ import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.createLegacyEx
 import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.decodeFilter;
 import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.makeExpressionTree;
 import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.parseFilterTree;
+import static org.apache.hadoop.hive.metastore.directsql.SqlFilterForPushDown.evalSqlFilter;
 import static org.apache.hadoop.hive.metastore.handler.BaseHandler.logAuditEvent;
+import static org.apache.hadoop.hive.metastore.metastore.JdoFilterForPushDown.evalJdoFilter;
 
 /**
  * Decides what happens to a request that prunes partitions by an expression, before anything of the
@@ -143,10 +143,10 @@ public final class PartitionExprRequestPolicy {
         boolean allowSql, boolean allowJdo) throws MetaException {
       List<FilterForPushDown> filters = new ArrayList<>();
       if (allowSql) {
-        filters.add(SqlFilterForPushDown.eval(table, this, args.getDefaultPartName(), configuration));
+        filters.add(evalSqlFilter(table, this, args.getDefaultPartName(configuration)));
       }
       if (allowJdo) {
-        filters.add(JdoFilterForPushDown.eval(table, this, configuration));
+        filters.add(evalJdoFilter(table, this, configuration));
       }
       if (filters.isEmpty()) {
         throw new MetaException("Neither direct sql nor jdo is allowed");
@@ -156,7 +156,7 @@ public final class PartitionExprRequestPolicy {
         return filters;
       }
       if (kind() == ExprKind.STRING) {
-        // The client of an expression request can list the names and prune them.
+        // The client should list the names and prune them.
         throw clientEvalRequired(PUSH_DOWN_FAILED_DETAIL);
       }
       if (kind() == ExprKind.FILTER) {
@@ -194,9 +194,7 @@ public final class PartitionExprRequestPolicy {
       return PreparedFilter.none();
     }
     
-    String defaultPartName = StringUtils.isEmpty(args.getDefaultPartName()) ?
-        MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME) : args.getDefaultPartName();
-
+    String defaultPartName = args.getDefaultPartName(configuration);
     inc(MetricsConstants.EXPR_REQ_TOTAL_COUNT);
     // exprIsUtf8 is set by current clients.
     if (Boolean.TRUE.equals(args.exprIsUtf8())) {

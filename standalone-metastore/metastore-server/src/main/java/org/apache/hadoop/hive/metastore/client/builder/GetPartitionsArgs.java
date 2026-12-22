@@ -20,12 +20,14 @@ package org.apache.hadoop.hive.metastore.client.builder;
 
 import java.util.List;
 
+import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.metastore.api.GetPartitionRequest;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsByFilterRequest;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsPsWithAuthRequest;
 import org.apache.hadoop.hive.metastore.api.PartitionsByExprRequest;
 import org.apache.hadoop.hive.metastore.api.PartitionsRequest;
+import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 
 public class GetPartitionsArgs {
@@ -60,10 +62,6 @@ public class GetPartitionsArgs {
       throw new IllegalArgumentException("Null PreparedFilter in GetPartitionsArgs");
     }
     return preparedFilter == null ? PartitionExprRequestPolicy.PreparedFilter.none() : preparedFilter;
-  }
-
-  public String getDefaultPartName() {
-    return defaultPartName;
   }
 
   public int getMax() {
@@ -272,5 +270,14 @@ public class GetPartitionsArgs {
 
   public static GetPartitionsArgs getAllPartitions() {
     return new GetPartitionsArgsBuilder().max(-1).build();
+  }
+
+  /**
+   * Gets the default partition name
+   */
+  public String getDefaultPartName(Configuration configuration) {
+    return (((defaultPartName == null) || (defaultPartName.isEmpty()))
+        ? MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME)
+        : defaultPartName);
   }
 }

@@ -42,7 +42,7 @@ public class JdoFilterForPushDown implements FilterForPushDown<Map<String, Objec
     this.tableName = tableName;
   }
 
-  public static JdoFilterForPushDown eval(Table table,
+  public static JdoFilterForPushDown evalJdoFilter(Table table,
       PartitionExprRequestPolicy.PreparedFilter preparedFilter,
       Configuration configuration) {
     TableName tableName = new TableName(table.getCatName(), table.getDbName(), table.getTableName());
