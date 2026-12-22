@@ -1028,6 +1028,8 @@ class DirectSqlUpdatePart extends DirectSqlBase {
     Map<Long, List<FieldSchema>> newCdIdToCols = new HashMap<>();
     Map<Long, Long> oldCdIdToNewCdId = new HashMap<>();
     Map<Long, Long> sdIdToNewCdId = new HashMap<>();
+    // oldCdId -> [(oldIdx, newIdx)], used to update KEY_CONSTRAINTS
+    Map<Long, List<Pair<Integer, Integer>>> oldCdIdToColIdxPairs = new HashMap<>();
     // CD_ID -> columns of every CD a partition is moved to in this call, new or the table's.
     Map<Long, List<FieldSchema>> assignedCdIdToCols = new HashMap<>();
     // The table's columns are loaded only for partitions that may move to the table's CD, so alters
@@ -1053,13 +1055,18 @@ class DirectSqlUpdatePart extends DirectSqlBase {
         }
         assignedCdIdToCols.put(newCdId, newCols);
         sdIdToNewCdId.put(sdId, newCdId);
-        oldCdIdToNewCdId.putIfAbsent(cdId, newCdId);
+        // Constraints are defined on the table and refer to the table's CD: a partition leaving the
+        // table's CD leaves them there. Constraints on another CD can only have been moved there by
+        // older versions; they still follow the first CD a partition moves to from it, as before.
+        if (oldCdIdToNewCdId.putIfAbsent(cdId, newCdId) == null && cdId != tableCdId) {
+          putColumnIndexPairs(oldCdIdToColIdxPairs, cdId, oldCols, newCols);
+        }
       }
     }
 
     insertCDInBatch(newCdIds, newCdIdToCols);
-    // KEY_CONSTRAINTS are not updated: constraints are defined on the table and refer to the
-    // table's CD, so moving a partition to another CD must leave them where they are.
+    updateKeyConstraintsInBatch(oldCdIdToNewCdId, oldCdIdToColIdxPairs);
+
     return sdIdToNewCdId;
   }
 
@@ -1127,6 +1134,24 @@ class DirectSqlUpdatePart extends DirectSqlBase {
     return orderedCols;
   }
 
+  /**
+   * Records, for the old CD, the (old index, new index) of every old column that is also among the
+   * new columns. Nothing is recorded if no old column is kept.
+   */
+  private static void putColumnIndexPairs(Map<Long, List<Pair<Integer, Integer>>> oldCdIdToColIdxPairs,
+      Long oldCdId, List<FieldSchema> oldCols, List<FieldSchema> newCols) {
+    List<Pair<Integer, Integer>> idxPairs = new ArrayList<>();
+    for (int i = 0; i < oldCols.size(); i++) {
+      int newIdx = newCols.indexOf(oldCols.get(i));
+      if (newIdx != -1) {
+        idxPairs.add(Pair.of(i, newIdx));
+      }
+    }
+    if (!idxPairs.isEmpty()) {
+      oldCdIdToColIdxPairs.put(oldCdId, idxPairs);
+    }
+  }
+
   private void insertCDInBatch(List<Long> ids, Map<Long, List<FieldSchema>> idToCols)
       throws MetaException {
     String insertCds = TxnUtils.createInsertPreparedStmt("\"CDS\"", Arrays.asList("\"CD_ID\""));
@@ -1168,6 +1193,42 @@ class DirectSqlUpdatePart extends DirectSqlBase {
             return null;
           }
     }), insertColumns);
+  }
+
+  private void updateKeyConstraintsInBatch(Map<Long, Long> oldCdIdToNewCdId,
+                                           Map<Long, List<Pair<Integer, Integer>>> oldCdIdToColIdxPairs) throws MetaException {
+    List<Long> oldCdIds = new ArrayList<>(oldCdIdToNewCdId.keySet());
+    String tableName = "\"KEY_CONSTRAINTS\"";
+    List<String> parentColumns = Arrays.asList("\"PARENT_CD_ID\"", "\"PARENT_INTEGER_IDX\"");
+    List<String> childColumns = Arrays.asList("\"CHILD_CD_ID\"", "\"CHILD_INTEGER_IDX\"");
+
+    String updateParent = TxnUtils.createUpdatePreparedStmt(tableName, parentColumns, parentColumns);
+    String updateChild = TxnUtils.createUpdatePreparedStmt(tableName, childColumns, childColumns);
+    for (String updateStmt : new String[]{updateParent, updateChild}) {
+      int maxRows = dbType.getMaxRows(maxBatchSize, 4);
+      updateWithStatement(statement -> Batchable.runBatched(maxRows, oldCdIds,
+          new Batchable<Long, Void>() {
+            @Override
+            public List<Void> run(List<Long> input) throws SQLException {
+              for (Long oldId : input) {
+                // Followed the jdo implement to update only mapping columns for KEY_CONSTRAINTS.
+                if (!oldCdIdToColIdxPairs.containsKey(oldId)) {
+                  continue;
+                }
+                Long newId = oldCdIdToNewCdId.get(oldId);
+                for (Pair<Integer, Integer> idx : oldCdIdToColIdxPairs.get(oldId)) {
+                  statement.setLong(1, newId);
+                  statement.setInt(2, idx.getRight());
+                  statement.setLong(3, oldId);
+                  statement.setInt(4, idx.getLeft());
+                  statement.addBatch();
+                }
+              }
+              statement.executeBatch();
+              return null;
+            }
+      }), updateStmt);
+    }
   }
 
   private void deleteCDInBatch(List<Long> cdIds) throws MetaException {

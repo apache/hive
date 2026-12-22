@@ -1035,8 +1035,8 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   }
 
   /**
-   * Copies newSd into oldSd. moveConstraints is true only for a table's SD: constraints are defined
-   * on the table and refer to its CD, so when a partition moves to another CD they stay where they are.
+   * Copies newSd into oldSd. If oldSd moves to another CD and moveConstraints is set, the constraints
+   * on its old CD move to the new one; it is not set for a partition leaving the table's CD.
    */
   private void copyMSD(MStorageDescriptor newSd, MStorageDescriptor oldSd, boolean moveConstraints) {
     oldSd.setLocation(newSd.getLocation());
@@ -1912,7 +1912,11 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     }
     oldp.setParameters(newPart.getParameters());
     if (!TableType.VIRTUAL_VIEW.name().equals(oldp.getTable().getTableType())) {
-      copyMSD(newp.getSd(), oldp.getSd(), false);
+      // A partition leaving the table's CD leaves the table's constraints there. Constraints on
+      // another CD can only have been moved there by older versions, and still follow the partition.
+      boolean onTableCd = oldCD != null && table.getSd() != null && table.getSd().getCD() != null
+          && oldCD.getId() == table.getSd().getCD().getId();
+      copyMSD(newp.getSd(), oldp.getSd(), !onTableCd);
     }
     if (newp.getCreateTime() != oldp.getCreateTime()) {
       oldp.setCreateTime(newp.getCreateTime());
