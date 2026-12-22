@@ -996,14 +996,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     // Create mapping from old col indexes to new col indexes
     Map<Integer, Integer> mapping = new HashMap<>();
     for (int i = 0; i < oldCols.size(); i++) {
-      FieldSchema oldCol = oldCols.get(i);
-      //TODO: replace for loop with list.indexOf()
-      for (int j = 0; j < newCols.size(); j++) {
-        FieldSchema newCol = newCols.get(j);
-        if (oldCol.equals(newCol)) {
-          mapping.put(i, j);
-          break;
-        }
+      int j = newCols.indexOf(oldCols.get(i));
+      if (j >= 0) {
+        mapping.put(i, j);
       }
     }
     // If we find it, we will change the reference for the CD.
