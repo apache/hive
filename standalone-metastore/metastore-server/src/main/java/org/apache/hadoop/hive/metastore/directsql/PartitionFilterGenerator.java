@@ -88,7 +88,7 @@ public class PartitionFilterGenerator extends ExpressionTree.TreeVisitor {
    * @param partitionKeys partition keys
    * @return the string representation of the expression tree
    */
-  static SqlFilterForPushDown generateSqlFilter(TableName tableName,
+  public static SqlFilterForPushDown generateSqlFilter(TableName tableName,
       List<FieldSchema> partitionKeys, ExpressionTree tree,String defaultPartName,
       String schema) throws MetaException {
     SqlFilterForPushDown sqlFilterForPushDown = new SqlFilterForPushDown(tableName);

@@ -1393,6 +1393,13 @@ public class MetaStoreDirectSql {
     }
   }
 
+  private static String trimCommaList(StringBuilder sb) {
+    if (sb.length() > 0) {
+      sb.setLength(sb.length() - 1);
+    }
+    return sb.toString();
+  }
+
   public List<HiveObjectPrivilege> getTableAllColumnGrants(String catName, String dbName,
                                                            String tableName, String authorizer) throws MetaException {
     // These constants should match the SELECT clause of the query.
