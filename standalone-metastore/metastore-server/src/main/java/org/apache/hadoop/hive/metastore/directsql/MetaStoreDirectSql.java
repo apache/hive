@@ -61,6 +61,7 @@ import javax.jdo.Query;
 import javax.jdo.Transaction;
 import javax.jdo.datastore.JDOConnection;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import org.apache.commons.lang3.StringUtils;
@@ -1023,6 +1024,21 @@ public class MetaStoreDirectSql {
       this.tableName = table.getTableName();
       this.compactJoins = compactJoins;
     }
+
+    @VisibleForTesting
+    public String getFilter() {
+      return filter;
+    }
+
+    @VisibleForTesting
+    public List<Object> getParams() {
+      return Collections.unmodifiableList(params);
+    }
+
+    @VisibleForTesting
+    public List<String> getJoins() {
+      return Collections.unmodifiableList(joins);
+    }
   }
 
   public boolean generateSqlFilterForPushdown(String catName, String dbName, String tableName,
@@ -1700,8 +1716,12 @@ public class MetaStoreDirectSql {
 
         if (dbHasJoinCastBug) {
           // This is a workaround for DERBY-6358 and Oracle bug; it is pretty horrible.
+          // The join predicates are repeated as well, since the cast may be evaluated on a partially
+          // joined row (e.g. TBLS matching this table, but PARTITIONS belonging to another table).
           tableValue += (" and " + TBLS + ".\"TBL_NAME\" = ? and " + DBS + ".\"NAME\" = ? and "
               + DBS + ".\"CTLG_NAME\" = ? and "
+              + PARTITIONS + ".\"TBL_ID\" = " + TBLS + ".\"TBL_ID\" and "
+              + TBLS + ".\"DB_ID\" = " + DBS + ".\"DB_ID\" and "
               + "\"FILTER" + partColIndex + "\".\"PART_ID\" = " + PARTITIONS + ".\"PART_ID\" and "
                 + "\"FILTER" + partColIndex + "\".\"INTEGER_IDX\" = " + partColIndex);
           params.add(tableName.toLowerCase());
