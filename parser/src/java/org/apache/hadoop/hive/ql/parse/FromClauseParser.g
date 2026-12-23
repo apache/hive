@@ -243,13 +243,18 @@ tableName
 @init { gParent.pushMsg("table name", state); }
 @after { gParent.popMsg(state); }
     :
-    db=identifier DOT tab=identifier (DOT meta=identifier)?
-    {tables.add(new ImmutablePair<>($db.text, $tab.text));}
-    -> ^(TOK_TABNAME $db $tab $meta?)
+    (identifier DOT identifier DOT identifier DOT identifier) =>
+      cat=identifier DOT db=identifier DOT tab=identifier DOT meta=identifier
+      {tables.add(new ImmutablePair<>($db.text, $tab.text));}
+      -> ^(TOK_TABNAME $cat $db $tab $meta)
     |
-    tab=identifier
-    {tables.add(new ImmutablePair<>(null, $tab.text));}
-    -> ^(TOK_TABNAME $tab)
+      db=identifier DOT tab=identifier (DOT meta=identifier)?
+      {tables.add(new ImmutablePair<>($db.text, $tab.text));}
+      -> ^(TOK_TABNAME $db $tab $meta?)
+    |
+      tab=identifier
+      {tables.add(new ImmutablePair<>(null, $tab.text));}
+      -> ^(TOK_TABNAME $tab)
     ;
 
 viewName

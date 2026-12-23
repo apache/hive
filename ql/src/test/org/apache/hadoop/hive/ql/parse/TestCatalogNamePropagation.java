@@ -165,6 +165,48 @@ public class TestCatalogNamePropagation {
   }
 
   @Test
+  public void testThreePartIcebergMetadataTableIsNotTreatedAsCatalog() throws Exception {
+    ASTNode tableNameNode = findFirst(parse("DESC default.ice_ts_4.FILES"), HiveParser.TOK_TABNAME);
+    TableName tableName = BaseSemanticAnalyzer.getQualifiedTableName(tableNameNode);
+    assertNull(tableName.getCat());
+    assertEquals("default", tableName.getDb());
+    assertEquals("ice_ts_4", tableName.getTable());
+    assertEquals("FILES", tableName.getTableMetaRef());
+
+    TableName parsed = HiveTableName.withNoDefault("default.ice_ts_4.SNAPSHOTS");
+    assertNull(parsed.getCat());
+    assertEquals("default", parsed.getDb());
+    assertEquals("ice_ts_4", parsed.getTable());
+    assertEquals("SNAPSHOTS", parsed.getTableMetaRef());
+  }
+
+  @Test
+  public void testFourPartCatalogMetadataTable() throws Exception {
+    ASTNode tableNameNode = findFirst(parse(
+        "DESC mysql_cat.testdb.example_table.FILES"), HiveParser.TOK_TABNAME);
+    TableName tableName = BaseSemanticAnalyzer.getQualifiedTableName(tableNameNode);
+    assertEquals("mysql_cat", tableName.getCat());
+    assertEquals("testdb", tableName.getDb());
+    assertEquals("example_table", tableName.getTable());
+    assertEquals("FILES", tableName.getTableMetaRef());
+
+    TableName parsed = HiveTableName.withNoDefault("mysql_cat.testdb.example_table.branch_x");
+    assertEquals("mysql_cat", parsed.getCat());
+    assertEquals("testdb", parsed.getDb());
+    assertEquals("example_table", parsed.getTable());
+    assertEquals("branch_x", parsed.getTableMetaRef());
+  }
+
+  @Test
+  public void testUnqualifiedTableNameKeepsMetadataTableAlias() throws Exception {
+    ASTNode threePart = findFirst(parse("DESC default.ice_ts_4.FILES"), HiveParser.TOK_TABNAME);
+    assertEquals("ice_ts_4.FILES", BaseSemanticAnalyzer.getUnescapedUnqualifiedTableName(threePart));
+
+    ASTNode fourPart = findFirst(parse("DESC hive.default.ice_ts_4.FILES"), HiveParser.TOK_TABNAME);
+    assertEquals("ice_ts_4.FILES", BaseSemanticAnalyzer.getUnescapedUnqualifiedTableName(fourPart));
+  }
+
+  @Test
   public void testFullTableNameForRewrittenSQLKeepsExplicitCatalog() throws Exception {
     ExposedAnalyzer analyzer = new ExposedAnalyzer(queryState);
     assertEquals("`mysql_cat`.`testdb`.`example_table`",
@@ -173,6 +215,12 @@ public class TestCatalogNamePropagation {
         analyzer.exposedFullTableNameForSQL(parse("DESC testdb.example_table")));
     assertEquals("`testdb`.`example_table`.`branch_x`",
         analyzer.exposedFullTableNameForSQL(parse("DESC testdb.example_table.branch_x")));
+    assertEquals("`default`.`ice_ts_4`.`FILES`",
+        analyzer.exposedFullTableNameForSQL(parse("DESC default.ice_ts_4.FILES")));
+    assertEquals("`mysql_cat`.`testdb`.`example_table`.`FILES`",
+        analyzer.exposedFullTableNameForSQL(parse("DESC mysql_cat.testdb.example_table.FILES")));
+    assertEquals("`mysql_cat`.`testdb`.`example_table`.`branch_x`",
+        analyzer.exposedFullTableNameForSQL(parse("DESC mysql_cat.testdb.example_table.branch_x")));
   }
 
   @Test

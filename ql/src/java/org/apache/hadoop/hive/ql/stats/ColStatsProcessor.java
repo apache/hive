@@ -319,7 +319,7 @@ public class ColStatsProcessor implements IStatsProcessor {
       StatsSetupConst.removeColumnStatsState(tbl.getParameters(), colNames);
     }
     try {
-      db.alterTable(tbl.getFullyQualifiedName(), tbl, environmentContext, false);
+      db.alterTable(tbl, false, environmentContext, false);
     } catch (HiveException e) {
       // the statement's data is committed already: a failed alter costs the statistics state flag, not the statement
       if (isStatsReliable) {

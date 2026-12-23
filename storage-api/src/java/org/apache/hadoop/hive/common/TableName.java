@@ -19,12 +19,14 @@
 package org.apache.hadoop.hive.common;
 
 import java.io.Serializable;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * A container for a fully qualified table name, i.e. catalogname.databasename.tablename.  Also
- * includes utilities for string parsing.
+ * A container for a fully qualified table name, i.e.
+ * [catalogname.]databasename.tablename[.metaref]. Also includes utilities for string parsing.
  */
 public class TableName implements Serializable {
 
@@ -32,8 +34,20 @@ public class TableName implements Serializable {
 
   /** Exception message thrown. */
   private static final String ILL_ARG_EXCEPTION_MSG =
-      "Table name must be either <tablename>, <dbname>.<tablename> " + "or <catname>.<dbname>.<tablename>";
+      "Table name must be either <tablename>, <dbname>.<tablename>, "
+          + "<catname>.<dbname>.<tablename>, <dbname>.<tablename>.<metaref>, "
+          + "or <catname>.<dbname>.<tablename>.<metaref>";
   public static final Pattern SNAPSHOT_REF = Pattern.compile("(?:branch_|tag_)(.*)");
+
+  /**
+   * Names of Iceberg metadata tables. They are valid table metadata references when they appear
+   * as the third or fourth component of a table name. Keep these values lowercase so matching is
+   * case-insensitive and locale-independent.
+   */
+  private static final Set<String> METADATA_TABLE_REFS = Set.of(
+      "entries", "files", "data_files", "delete_files", "history", "metadata_log_entries",
+      "snapshots", "refs", "manifests", "partitions", "all_data_files", "all_delete_files",
+      "all_files", "all_manifests", "all_entries", "position_deletes");
 
   /** Names of the related DB objects. */
   private final String cat;
@@ -69,7 +83,25 @@ public class TableName implements Serializable {
   }
 
   /**
-   * Build a TableName from a string of the form [[catalog.]database.]table.
+   * Return whether the given name is a table metadata reference, such as an Iceberg branch, tag,
+   * or metadata table. A three-part name ending with such a reference is interpreted as
+   * {@code db.table.metaRef} in the default catalog rather than as {@code catalog.db.table}.
+   * @param ref candidate table metadata reference
+   * @return true if the name is a supported metadata reference
+   */
+  public static boolean isTableMetaRef(String ref) {
+    return ref != null
+        && (SNAPSHOT_REF.matcher(ref).matches()
+            || METADATA_TABLE_REFS.contains(ref.toLowerCase(Locale.ROOT)));
+  }
+
+  /**
+   * Build a TableName from one to four dot-separated components:
+   * {@code table}, {@code db.table}, {@code catalog.db.table},
+   * {@code db.table.metaRef}, or {@code catalog.db.table.metaRef}.
+   * A three-part name whose last component is a table metadata reference is interpreted as
+   * {@code db.table.metaRef}; other three-part names are interpreted as
+   * {@code catalog.db.table}.
    * @param name name in string form, not null
    * @param defaultCatalog default catalog to use if catalog is not in the name.  If you do not
    *                       know it you can get it from SessionState.getCurrentCatalog() if you
@@ -81,7 +113,7 @@ public class TableName implements Serializable {
    *                        use Warehouse.DEFAULT_DATABASE_NAME.
    * @param tableMetaRef When querying Iceberg meta ref, e.g. metadata table or branch, set this parameter.
    * @return TableName
-   * @throws IllegalArgumentException if a non-null name is given
+   * @throws IllegalArgumentException if the name is invalid
    */
   public static TableName fromString(final String name, final String defaultCatalog, final String defaultDatabase, String tableMetaRef)
       throws IllegalArgumentException {
@@ -93,15 +125,16 @@ public class TableName implements Serializable {
       if (names.length == 2) {
         return new TableName(defaultCatalog, names[0], names[1], null);
       } else if (names.length == 3) {
-        if (SNAPSHOT_REF.matcher(names[2]).matches()) {
+        if (isTableMetaRef(names[2])) {
           return new TableName(defaultCatalog, names[0], names[1], names[2]);
         } else {
           return new TableName(names[0], names[1], names[2], null);
         }
+      } else if (names.length == 4) {
+        return new TableName(names[0], names[1], names[2], names[3]);
       } else {
         throw new IllegalArgumentException(ILL_ARG_EXCEPTION_MSG);
       }
-
     } else {
       return new TableName(defaultCatalog, defaultDatabase, name, tableMetaRef);
     }

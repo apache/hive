@@ -148,6 +148,26 @@ public class TestCachedClientPool {
   }
 
   @Test
+  public void testHiveCatalogBindingFromProperties() {
+    HiveConf conf = new HiveConf(HIVE_METASTORE_EXTENSION.hiveConf(), getClass());
+    conf.set(HiveCatalog.HIVE_CONF_CATALOG, "hive");
+    Map<String, String> properties =
+        ImmutableMap.of(
+            HiveCatalog.HIVE_CONF_CATALOG,
+            "local_hive_cat",
+            CatalogProperties.CLIENT_POOL_CACHE_EVICTION_INTERVAL_MS,
+            String.valueOf(EVICTION_INTERVAL));
+
+    CachedClientPool pool = new CachedClientPool(conf, properties);
+    try {
+      assertThat(pool.clientPool().hiveConf().get(HiveCatalog.HIVE_CONF_CATALOG)).isEqualTo("local_hive_cat");
+      assertThat(conf.get(HiveCatalog.HIVE_CONF_CATALOG)).isEqualTo("hive");
+    } finally {
+      pool.clientPool().close();
+    }
+  }
+
+  @Test
   public void testHmsCatalog() {
     Map<String, String> properties =
         ImmutableMap.of(

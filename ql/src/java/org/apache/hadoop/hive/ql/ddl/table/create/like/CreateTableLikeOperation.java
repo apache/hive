@@ -169,7 +169,8 @@ public class CreateTableLikeOperation extends DDLOperation<CreateTableLikeDesc> 
     if (name == null) {
       return null;
     }
-    if (name.split("\\.").length == 3) {
+    int partCount = name.split("\\.").length;
+    if (partCount == 3 || partCount == 4) {
       return HiveTableName.withNoDefault(name);
     }
     String[] names = Utilities.getDbTableName(name);

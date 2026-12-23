@@ -82,14 +82,13 @@ public class ASTBuilder {
       return cte(hiveTable.getTableName(), hts.getTableAlias());
     }
     ASTBuilder tableNameBuilder = ASTBuilder.construct(HiveParser.TOK_TABNAME, "TOK_TABNAME");
-    // A three-part name cannot represent catalog, database, table and a metadata reference at the
-    // same time. For ordinary tables, keep a non-session catalog in the rewritten AST; otherwise
-    // re-analysis after CBO would resolve the same db.table name in the session catalog.
+    // Keep a non-session catalog in the rewritten AST so re-analysis after CBO does not resolve
+    // the same name in the session catalog. With a metadata reference this produces a four-part
+    // catalog.database.table.metaRef name.
     String catalogName = hiveTable.getCatName();
     SessionState sessionState = SessionState.get();
     String currentCatalog = sessionState == null ? null : sessionState.getCurrentCatalog();
-    boolean hasMetaRef = hiveTable.getMetaTable() != null || hiveTable.getSnapshotRef() != null;
-    if (catalogName != null && !hasMetaRef
+    if (catalogName != null
         && (currentCatalog == null || !catalogName.equalsIgnoreCase(currentCatalog))) {
       tableNameBuilder.add(HiveParser.Identifier, catalogName);
     }

@@ -5076,26 +5076,28 @@ public class CalcitePlanner extends SemanticAnalyzer {
 
   @Override
   protected Table getTableObjectByName(String tabName, boolean throwException) throws HiveException {
-    String[] names = Utilities.getDbTableName(tabName);
-    String tableName = names[1];
-    String dbName = names[0];
+    String[] nameParts = tabName.split("\\.");
+    String tableName;
+    String dbName;
     String tableMetaRef = null;
     String catalogName = null;
-    if (names.length == 3) {
-      // A three-part name is catalog.database.table, unless the last part is a metadata
-      // reference such as an Iceberg branch.
+    if (nameParts.length >= 3) {
+      // Three-part names are db.table.metaRef for metadata references and catalog.db.table
+      // otherwise. Four-part names are always catalog.db.table.metaRef.
       TableName parsed;
       try {
         parsed = HiveTableName.withNoDefault(tabName);
       } catch (SemanticException e) {
         throw new HiveException(e);
       }
+      catalogName = parsed.getCat();
+      dbName = parsed.getDb();
+      tableName = parsed.getTable();
       tableMetaRef = parsed.getTableMetaRef();
-      if (tableMetaRef == null) {
-        catalogName = parsed.getCat();
-        dbName = parsed.getDb();
-        tableName = parsed.getTable();
-      }
+    } else {
+      String[] names = Utilities.getDbTableName(tabName);
+      dbName = names[0];
+      tableName = names[1];
     }
     // The cache key must carry the catalog: the same database and table name can exist in more
     // than one catalog, and an explicitly named catalog must not reuse the entry of the current one.

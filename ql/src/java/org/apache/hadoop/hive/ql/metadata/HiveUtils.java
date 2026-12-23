@@ -566,6 +566,9 @@ public final class HiveUtils {
     if (refParts.length == 3 && SNAPSHOT_REF.matcher(refParts[2]).matches()) {
       return (refParts[0] + "." + refParts[1]).toLowerCase() + "." + refParts[2];
     }
+    if (refParts.length == 4 && SNAPSHOT_REF.matcher(refParts[3]).matches()) {
+      return (refParts[0] + "." + refParts[1] + "." + refParts[2]).toLowerCase() + "." + refParts[3];
+    }
     return refName.toLowerCase();
   }
 

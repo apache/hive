@@ -1217,6 +1217,12 @@ public class Hive implements AutoCloseable {
                               EnvironmentContext environmentContext, boolean transactional)
       throws InvalidOperationException, HiveException {
     String[] names = Utilities.getDbTableName(tblName);
+    alterPartitions(null, names[0], names[1], newParts, environmentContext, transactional);
+  }
+
+  public void alterPartitions(String catName, String dbName, String tblName, List<Partition> newParts,
+                              EnvironmentContext environmentContext, boolean transactional)
+      throws InvalidOperationException, HiveException {
     List<org.apache.hadoop.hive.metastore.api.Partition> newTParts =
       new ArrayList<org.apache.hadoop.hive.metastore.api.Partition>();
     try {
@@ -1236,9 +1242,14 @@ public class Hive implements AutoCloseable {
         }
         newTParts.add(tmpPart.getTPartition());
       }
-      getMSC().alter_partitions(names[0], names[1], newTParts, environmentContext,
-          tableSnapshot != null ? tableSnapshot.getValidWriteIdList() : null,
-          tableSnapshot != null ? tableSnapshot.getWriteId() : -1);
+      String validWriteIdList = tableSnapshot != null ? tableSnapshot.getValidWriteIdList() : null;
+      long writeId = tableSnapshot != null ? tableSnapshot.getWriteId() : -1;
+      if (catName == null) {
+        getMSC().alter_partitions(dbName, tblName, newTParts, environmentContext, validWriteIdList, writeId);
+      } else {
+        getMSC().alter_partitions(catName, dbName, tblName, newTParts, environmentContext,
+            validWriteIdList, writeId);
+      }
     } catch (MetaException e) {
       throw new HiveException("Unable to alter partition. " + e.getMessage(), e);
     } catch (TException e) {
@@ -1644,8 +1655,9 @@ public class Hive implements AutoCloseable {
    */
   public Table getTable(final String tableName, boolean throwException) throws HiveException {
     String[] nameParts = tableName.split("\\.");
-    if (nameParts.length == 3) {
-      // The first part is a catalog unless the last part is a metadata reference such as a branch.
+    if (nameParts.length == 3 || nameParts.length == 4) {
+      // Three-part names are db.table.metaRef for metadata references and catalog.db.table
+      // otherwise. Four-part names are always catalog.db.table.metaRef.
       TableName name = HiveTableName.withNoDefault(tableName);
       return getTable(name.getCat(), name.getDb(), name.getTable(), name.getTableMetaRef(), throwException);
     } else {
@@ -1667,8 +1679,11 @@ public class Hive implements AutoCloseable {
    *              if there's an internal error or if the table doesn't exist
    */
   public Table getTable(final String dbName, final String tableName) throws HiveException {
-     // TODO: catalog... etc everywhere
     if (tableName.contains(".")) {
+      int partCount = tableName.split("\\.").length;
+      if (partCount == 3 || partCount == 4) {
+        return this.getTable(tableName, true);
+      }
       String[] names = Utilities.getDbTableName(tableName);
       return this.getTable(names[0], names[1], null, true);
     } else {

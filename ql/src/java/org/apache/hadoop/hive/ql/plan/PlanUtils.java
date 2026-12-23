@@ -43,13 +43,16 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.JavaUtils;
 import org.apache.hadoop.hive.common.StatsSetupConst;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.conf.Constants;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConf.ConfVars;
 import org.apache.hadoop.hive.llap.LlapOutputFormat;
+import org.apache.hadoop.hive.metastore.HiveMetaHook;
 import org.apache.hadoop.hive.metastore.HiveMetaStoreUtils;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
+import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.ql.ddl.DDLDescWithTableProperties;
 import org.apache.hadoop.hive.ql.ddl.table.create.CreateTableDesc;
@@ -353,6 +356,14 @@ public final class PlanUtils {
     if (crtTblDesc.getDbTableName() != null && crtTblDesc.getDatabaseName() != null) {
       properties.setProperty(
           hive_metastoreConstants.META_TABLE_NAME, crtTblDesc.getDbTableName());
+    }
+    TableName tableName = crtTblDesc.getFullTableName();
+    if (tableName != null) {
+      ret.setCatalogName(tableName.getCat());
+      if (tableName.getCat() != null && !tableName.getCat().isEmpty()
+          && HiveMetaHook.HIVE_ICEBERG_STORAGE_HANDLER.equalsIgnoreCase(crtTblDesc.getStorageHandler())) {
+        properties.setProperty(MetastoreConf.ConfVars.CATALOG_DEFAULT.getVarname(), tableName.getCat());
+      }
     }
     return ret;
   }
@@ -1144,7 +1155,8 @@ public final class PlanUtils {
   }
 
   private static final Set<String> FILTER_OUT_FROM_EXPLAIN =
-          Sets.union(ImmutableSet.of(TABLE_IS_CTAS), Constants.JDBC_CONNECTION_CREDENTIALS);
+          Sets.union(ImmutableSet.of(TABLE_IS_CTAS, MetastoreConf.ConfVars.CATALOG_DEFAULT.getVarname()),
+              Constants.JDBC_CONNECTION_CREDENTIALS);
 
   /**
    * Get a Map of table or partition properties to be used in explain extended output.

@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import org.apache.hadoop.conf.Configuration;
+import org.apache.iceberg.CatalogProperties;
 import org.apache.iceberg.CatalogUtil;
 import org.apache.iceberg.PartitionSpec;
 import org.apache.iceberg.PartitionSpecParser;
@@ -35,6 +36,7 @@ import org.apache.iceberg.catalog.Catalog;
 import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.iceberg.hadoop.HadoopTables;
 import org.apache.iceberg.hive.HMSTablePropertyHelper;
+import org.apache.iceberg.hive.HiveCatalog;
 import org.apache.iceberg.hive.IcebergCatalogProperties;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableSet;
@@ -86,7 +88,7 @@ public final class Catalogs {
    */
   public static Table loadTable(Configuration conf) {
     return loadTable(conf, conf.get(InputFormatConfig.TABLE_IDENTIFIER), conf.get(InputFormatConfig.TABLE_LOCATION),
-            conf.get(InputFormatConfig.CATALOG_NAME));
+            conf.get(InputFormatConfig.CATALOG_NAME), null);
   }
 
   /**
@@ -102,12 +104,13 @@ public final class Catalogs {
    */
   public static Table loadTable(Configuration conf, Properties props) {
     return loadTable(conf, props.getProperty(NAME), props.getProperty(LOCATION),
-            props.getProperty(InputFormatConfig.CATALOG_NAME));
+            props.getProperty(InputFormatConfig.CATALOG_NAME),
+            props.getProperty(HiveCatalog.HIVE_CONF_CATALOG));
   }
 
   private static Table loadTable(Configuration conf, String tableIdentifier, String tableLocation,
-                                 String catalogName) {
-    Optional<Catalog> catalog = loadCatalog(conf, catalogName);
+                                 String catalogName, String hiveCatalogName) {
+    Optional<Catalog> catalog = loadCatalog(conf, catalogName, hiveCatalogName);
 
     if (catalog.isPresent()) {
       Preconditions.checkArgument(tableIdentifier != null, "Table identifier not set");
@@ -142,9 +145,13 @@ public final class Catalogs {
 
     Map<String, String> map = filterIcebergTableProperties(props);
 
-    Optional<Catalog> catalog = loadCatalog(conf, catalogName);
+    Optional<Catalog> catalog = loadCatalog(conf, catalogName, props.getProperty(HiveCatalog.HIVE_CONF_CATALOG));
     SortOrder sortOrder = HMSTablePropertyHelper.getSortOrder(props, schema);
     if (catalog.isPresent()) {
+      if (catalog.get() instanceof HiveCatalog) {
+        // This is a transient binding for the HiveCatalog client, not an Iceberg table property.
+        map.remove(HiveCatalog.HIVE_CONF_CATALOG);
+      }
       String name = props.getProperty(NAME);
       Preconditions.checkNotNull(name, "Table identifier not set");
       return catalog.get().buildTable(TableIdentifier.parse(name), schema).withPartitionSpec(spec)
@@ -168,7 +175,7 @@ public final class Catalogs {
     String location = props.getProperty(LOCATION);
     String catalogName = props.getProperty(InputFormatConfig.CATALOG_NAME);
 
-    Optional<Catalog> catalog = loadCatalog(conf, catalogName);
+    Optional<Catalog> catalog = loadCatalog(conf, catalogName, props.getProperty(HiveCatalog.HIVE_CONF_CATALOG));
 
     if (catalog.isPresent()) {
       String name = props.getProperty(NAME);
@@ -204,7 +211,7 @@ public final class Catalogs {
     String location = props.getProperty(LOCATION);
     String catalogName = props.getProperty(InputFormatConfig.CATALOG_NAME);
 
-    Optional<Catalog> catalog = loadCatalog(conf, catalogName);
+    Optional<Catalog> catalog = loadCatalog(conf, catalogName, props.getProperty(HiveCatalog.HIVE_CONF_CATALOG));
     if (catalog.isPresent()) {
       String name = props.getProperty(NAME);
       Preconditions.checkNotNull(name, "Table identifier not set");
@@ -218,7 +225,7 @@ public final class Catalogs {
   public static void renameTable(Configuration conf, Properties props, TableIdentifier to) {
     String catalogName = props.getProperty(InputFormatConfig.CATALOG_NAME);
 
-    Optional<Catalog> catalog = loadCatalog(conf, catalogName);
+    Optional<Catalog> catalog = loadCatalog(conf, catalogName, props.getProperty(HiveCatalog.HIVE_CONF_CATALOG));
     if (catalog.isPresent()) {
       String name = props.getProperty(NAME);
       Preconditions.checkNotNull(name, "Table identifier not set");
@@ -229,15 +236,39 @@ public final class Catalogs {
   }
 
   public static Optional<Catalog> loadCatalog(Configuration conf, String catalogName) {
+    return loadCatalog(conf, catalogName, null);
+  }
+
+  /**
+   * Load an Iceberg catalog and, when it is a HiveCatalog, scope its Hive Metastore client to the
+   * given Hive catalog. The binding is supplied by Hive table/job properties and is never persisted
+   * in Iceberg table metadata.
+   */
+  public static Optional<Catalog> loadCatalog(Configuration conf, String catalogName, String hiveCatalogName) {
     String resolvedName = catalogName != null ? catalogName : configuredDefaultCatalogName(conf);
     String catalogType = IcebergCatalogProperties.getCatalogType(conf, resolvedName);
     if (NO_CATALOG_TYPE.equalsIgnoreCase(catalogType)) {
       return Optional.empty();
-    } else {
-      String name = resolvedName == null ? ICEBERG_DEFAULT_CATALOG_NAME : resolvedName;
-      return Optional.of(CatalogUtil.buildIcebergCatalog(name,
-          IcebergCatalogProperties.getCatalogProperties(conf, name), conf));
     }
+
+    String name = resolvedName == null ? ICEBERG_DEFAULT_CATALOG_NAME : resolvedName;
+    Map<String, String> catalogProperties = IcebergCatalogProperties.getCatalogProperties(conf, name);
+    if (hiveCatalogName != null && !hiveCatalogName.isBlank() &&
+        isHiveCatalog(catalogType, catalogProperties)) {
+      catalogProperties.put(HiveCatalog.HIVE_CONF_CATALOG, hiveCatalogName);
+    }
+    return Optional.of(CatalogUtil.buildIcebergCatalog(name, catalogProperties, conf));
+  }
+
+  private static boolean isHiveCatalog(String catalogType, Map<String, String> catalogProperties) {
+    if (catalogProperties.containsKey(CatalogProperties.CATALOG_IMPL)) {
+      return false;
+    }
+    String type = catalogProperties.get(CatalogUtil.ICEBERG_CATALOG_TYPE);
+    if (type == null) {
+      type = catalogType;
+    }
+    return type == null || CatalogUtil.ICEBERG_CATALOG_TYPE_HIVE.equalsIgnoreCase(type);
   }
 
   /**

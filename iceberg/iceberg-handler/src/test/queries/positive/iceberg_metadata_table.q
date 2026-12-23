@@ -19,3 +19,9 @@ CREATE EXTERNAL TABLE ice_part  (`col1` int, `decimalA` decimal(5,2), `decimalC`
 (decimalC) stored by iceberg tblproperties('format-version'='2');
 insert into ice_part values(1, 122.91, 102.21), (1, 12.32, 200.12);
 select last_updated_at from default.ice_part.PARTITIONS;
+
+-- Four-part catalog-qualified metadata table references
+set hive.cbo.enable=false;
+select readable_metrics from hive.default.ice_ts_4.FILES;
+set hive.cbo.enable=true;
+select readable_metrics from hive.default.ice_ts_4.ALL_FILES;

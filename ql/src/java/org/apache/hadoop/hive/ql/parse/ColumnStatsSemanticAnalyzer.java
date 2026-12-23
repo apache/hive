@@ -327,8 +327,7 @@ public class ColumnStatsSemanticAnalyzer extends SemanticAnalyzer {
    */
   static String getRewrittenSourceTableName(Table tbl, HiveConf conf) {
     boolean includeCatalog = tbl.getCatName() != null
-        && !tbl.getCatName().equalsIgnoreCase(HiveUtils.getCurrentCatalogOrDefault(conf))
-        && tbl.getSnapshotRef() == null;
+        && !tbl.getCatName().equalsIgnoreCase(HiveUtils.getCurrentCatalogOrDefault(conf));
     return getFullTableNameForSQL(tbl.getFullTableName(), conf, includeCatalog);
   }
 

@@ -31,6 +31,10 @@ public final class HiveTableName extends TableName {
     super(catName, dbName, tableName);
   }
 
+  public HiveTableName(String catName, String dbName, String tableName, String tableMetaRef) {
+    super(catName, dbName, tableName, tableMetaRef);
+  }
+
   /**
    * Get a {@link TableName} object based on a {@link Table}. This is basically a wrapper of
    * {@link TableName#fromString(String, String, String)} to throw a {@link SemanticException} in case of errors.
