@@ -179,14 +179,12 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
   }
 
   private GetPartitionsByNamesRequest getPartitionsByNamesRequest(TException e) {
-    String message = e.getMessage();
-    int messageStart = message.indexOf(PartFilterExprUtil.PARTITION_NAMES);
-    if (messageStart < 0) {
+    if (!(e instanceof MetaException)) {
       return null;
     }
-    String encodedRequest = message.substring(messageStart + PartFilterExprUtil.PARTITION_NAMES.length());
-    return MetaStoreUtils.decode(GetPartitionsByNamesRequest.class,
-        Base64.getDecoder().decode(encodedRequest.getBytes(StandardCharsets.UTF_8)));
+    MetaException metaException = (MetaException) e;
+    GetPartitionsByNamesRequest request = new GetPartitionsByNamesRequest();
+    return request;
   }
 
   private boolean pruneLocal(GetPartitionsByNamesRequest request,
@@ -266,7 +264,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     getTableRequest.setCatName(tableName.getCat());
     Table table = new Table(delegate.getTable(getTableRequest));
     List<String> allPartNames = getAllPartitionNames(request, table);
-    if (request == null) {
+    if (request == null || !request.isSetNames()) {
       request = new GetPartitionsByNamesRequest(tableName.getDb(), table.getTableName());
       request.setNames(allPartNames);
     }

@@ -18,17 +18,15 @@
  */
 package org.apache.hadoop.hive.metastore;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.List;
 
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.FileMetadataExprType;
-import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
-import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.ql.io.sarg.SearchArgument;
+
+import static org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy.clientEvalRequired;
 
 /**
  * The {@link PartitionExpressionProxy} for partition filters that clients send as plain text (UTF-8), including when
@@ -49,16 +47,8 @@ public class DefaultPartitionExpressionProxy implements PartitionExpressionProxy
   public boolean filterPartitionsByExpr(List<FieldSchema> partColumns, byte[] expr, String defaultPartitionName,
       List<String> partitionNames) throws MetaException {
     // Attaching the partition names together with the MetaException
-    GetPartitionsByNamesRequest request = new GetPartitionsByNamesRequest("dummy", "dummy");
-    request.setNames(partitionNames);
-    byte[] messages = MetaStoreUtils.encode(request);
-    String encodedMessage = null;
-    if (messages != null) {
-      String utf8Msg = new String(messages, StandardCharsets.UTF_8);
-      encodedMessage = Base64.getEncoder().encodeToString(utf8Msg.getBytes(StandardCharsets.UTF_8));
-    }
-    throw PartitionExprRequestPolicy.clientEvalRequired(PartitionExprRequestPolicy.PUSH_DOWN_FAILED_DETAIL
-        + (encodedMessage != null ? (PartFilterExprUtil.PARTITION_NAMES + encodedMessage) : ""));
+    MetaException exception = clientEvalRequired(PartitionExprRequestPolicy.PUSH_DOWN_FAILED_DETAIL);
+    throw exception;
   }
 
   @Override
