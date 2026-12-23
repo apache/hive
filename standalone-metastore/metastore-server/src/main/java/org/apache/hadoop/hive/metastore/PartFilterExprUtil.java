@@ -46,6 +46,8 @@ public class PartFilterExprUtil {
   /** Re-exported for clients (for example HS2) that match on the Metastore client-eval error prefix. */
   public static final String CLIENT_EVAL_PREFIX = PartitionExprRequestPolicy.CLIENT_EVAL_PREFIX;
 
+  public static final String PARTITION_NAMES = ", __PARTITION_NAMES__: ";
+
   /**
    * Makes the expression tree out of the expression of a legacy client.
    */

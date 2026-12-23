@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.ql.metadata;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -87,7 +88,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     PartitionFilterCall call = new PartitionFilterCall(req);
     PartitionsByExprRequest wire = call.getWireRequest();
     return withFallback(() -> delegate.listPartitionsByExpr(wire, result),
-        ime -> pruneLocal(ime, call, result), isUtf8Wire(wire));
+        (partitionByNamesReq, ime) -> pruneLocal(partitionByNamesReq, ime, call, result), isUtf8Wire(wire));
   }
 
   @Override
@@ -95,9 +96,9 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     PartitionFilterCall call = new PartitionFilterCall(req);
     PartitionsByExprRequest wire = call.getWireRequest();
     return withFallback(() -> delegate.listPartitionsSpecByExpr(wire, result),
-        ime -> {
+        (partitionByNamesReq, ime) -> {
           List<Partition> partitions = new ArrayList<>();
-          boolean hasUnknown = pruneLocal(ime, call, partitions);
+          boolean hasUnknown = pruneLocal(partitionByNamesReq, ime, call, partitions);
           addPartitionsAsSpecs(call.getTable(), partitions, result);
           return hasUnknown;
         }, isUtf8Wire(wire));
@@ -107,11 +108,11 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
   public List<String> listPartitionNames(PartitionsByExprRequest req) throws TException {
     PartitionFilterCall call = new PartitionFilterCall(req);
     PartitionsByExprRequest wire = call.getWireRequest();
-    return withFallback(() -> delegate.listPartitionNames(wire), ime -> {
+    return withFallback(() -> delegate.listPartitionNames(wire), (partitionByNamesReq, ime) -> {
       if (ime instanceof NoSuchObjectException) {
         return new ArrayList<>();
       }
-      return pruneNames(ime, call);
+      return pruneNames(partitionByNamesReq, ime, call);
     }, isUtf8Wire(wire));
   }
 
@@ -120,7 +121,8 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
       EnvironmentContext context) throws TException {
     RequestPartsSpec wireSpec = convertDropPartsSpec(partsSpec);
     return withFallback(() -> delegate.dropPartitions(tableName, wireSpec, options, context),
-        ime -> dropByNames(ime, tableName, partsSpec, options, context), hasUtf8Expr(wireSpec));
+        (partitionByNamesReq, ime) -> dropByNames(partitionByNamesReq, ime, tableName, partsSpec, options, context),
+        hasUtf8Expr(wireSpec));
   }
 
   private RequestPartsSpec convertDropPartsSpec(RequestPartsSpec partsSpec) throws TException {
@@ -169,20 +171,33 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
       return call.get();
     } catch (TException e) {
       if (asClientEvalRequired(e, utf8ExprSent)) {
-        return fallback.apply(e);
+        GetPartitionsByNamesRequest request = getPartitionsByNamesRequest(e);
+        return fallback.apply(request, e);
       }
       throw e;
     }
   }
 
-  private boolean pruneLocal(TException incompatibleEx, PartitionFilterCall call,
+  private GetPartitionsByNamesRequest getPartitionsByNamesRequest(TException e) {
+    String message = e.getMessage();
+    int messageStart = message.indexOf(PartFilterExprUtil.PARTITION_NAMES);
+    if (messageStart < 0) {
+      return null;
+    }
+    String encodedRequest = message.substring(messageStart + PartFilterExprUtil.PARTITION_NAMES.length());
+    return MetaStoreUtils.decode(GetPartitionsByNamesRequest.class,
+        Base64.getDecoder().decode(encodedRequest.getBytes(StandardCharsets.UTF_8)));
+  }
+
+  private boolean pruneLocal(GetPartitionsByNamesRequest request,
+      TException incompatibleEx, PartitionFilterCall call,
       List<Partition> apiOut) throws TException {
     Table table = call.getTable();
     LOG.warn(FALL_MSG,
         TableName.getQualified(table.getCatName(), table.getDbName(), table.getTableName()),
         incompatibleEx.getMessage());
     try {
-      return pruneBySequentialScan(table, apiOut, call, hiveConf);
+      return pruneBySequentialScan(request, table, apiOut, call, hiveConf);
     } catch (HiveException e) {
       throw new MetaException(e.getMessage());
     }
@@ -203,14 +218,24 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     result.add(partitionSpec);
   }
 
-  private List<String> pruneNames(TException ime, PartitionFilterCall call)
+  private List<String> getAllPartitionNames(GetPartitionsByNamesRequest request, Table table) throws TException {
+    List<String> names;
+    if (request != null) {
+      names = request.isSetNames() ? new ArrayList<>(request.getNames()) : new ArrayList<>();
+    } else {
+      names = new ArrayList<>(delegate.listPartitionNames(table.getCatName(),
+          table.getDbName(), table.getTableName(), (short) -1));
+    }
+    return names;
+  }
+
+  private List<String> pruneNames(GetPartitionsByNamesRequest request, TException ime, PartitionFilterCall call)
       throws TException {
     Table table = call.getTable();
     LOG.warn(FALL_MSG,
         TableName.getQualified(table.getCatName(), table.getDbName(), table.getTableName()),
         ime.getMessage());
-    List<String> names = new ArrayList<>(delegate.listPartitionNames(table.getCatName(),
-        table.getDbName(), table.getTableName(), (short) -1));
+    List<String> names = getAllPartitionNames(request, table);
     ExprNodeDesc expr = call.getExpr();
     if (expr != null) {
       try {
@@ -233,13 +258,18 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     return names;
   }
 
-  private List<Partition> dropByNames(TException ime, TableName tableName,
+  private List<Partition> dropByNames(GetPartitionsByNamesRequest request, TException ime, TableName tableName,
       RequestPartsSpec partsSpec, PartitionDropOptions options, EnvironmentContext context) throws TException {
     // drop partitions by expr was failed
     LOG.warn(FALL_MSG, tableName, ime.getMessage());
     GetTableRequest getTableRequest = new GetTableRequest(tableName.getDb(), tableName.getTable());
     getTableRequest.setCatName(tableName.getCat());
     Table table = new Table(delegate.getTable(getTableRequest));
+    List<String> allPartNames = getAllPartitionNames(request, table);
+    if (request == null) {
+      request = new GetPartitionsByNamesRequest(tableName.getDb(), table.getTableName());
+      request.setNames(allPartNames);
+    }
     try {
       Set<String> names = new LinkedHashSet<>();
       List<DropPartitionsExpr> dropExprs = partsSpec.getExprs();
@@ -247,7 +277,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         PartitionsByExprRequest req = dropExprToListRequest(tableName, dropExpr);
         PartitionFilterCall call = new PartitionFilterCall(req);
         List<Partition> matched = new ArrayList<>();
-        if (pruneBySequentialScan(table, matched, call, hiveConf)) {
+        if (pruneBySequentialScan(request, table, matched, call, hiveConf)) {
           throw new HiveException("Unexpected unknown partitions to drop");
         }
         if (matched.isEmpty() && !options.ifExists) {
@@ -320,14 +350,10 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     return v1.compareTo(v2);
   }
 
-  private boolean pruneBySequentialScan(Table tab, List<Partition> partitions, PartitionFilterCall call,
+  private boolean pruneBySequentialScan(GetPartitionsByNamesRequest req,
+      Table tab, List<Partition> partitions, PartitionFilterCall call,
       HiveConf hiveConf) throws TException, HiveException {
-    List<String> partNames = new ArrayList<>();
-    List<String> cached = delegate.listPartitionNames(tab.getCatName(), tab.getDbName(), tab.getTableName(),
-        (short) -1);
-    if (cached != null) {
-      partNames.addAll(cached);
-    }
+    List<String> partNames = getAllPartitionNames(req, tab);
 
     ExprNodeDesc prunerExpr = call.getExpr();
     boolean hasUnknown = false;
@@ -412,7 +438,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
 
   @FunctionalInterface
   private interface Fallback<T> {
-    T apply(TException ex) throws TException;
+    T apply(GetPartitionsByNamesRequest request, TException ex) throws TException;
   }
 
   private class PartitionFilterCall {

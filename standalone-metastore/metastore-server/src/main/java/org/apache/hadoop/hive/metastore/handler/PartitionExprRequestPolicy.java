@@ -20,7 +20,6 @@ package org.apache.hadoop.hive.metastore.handler;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
@@ -30,6 +29,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.metastore.DefaultPartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.HMSHandler;
 import org.apache.hadoop.hive.common.TableName;
+import org.apache.hadoop.hive.metastore.MsckPartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.PartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.MetaException;
@@ -69,20 +69,19 @@ import static org.apache.hadoop.hive.metastore.metastore.JdoFilterForPushDown.ev
  * </ul>
  * Requests without a filter are not counted. The payload of a request is never logged.
  */
+@SuppressWarnings("rawtypes")
 public final class PartitionExprRequestPolicy {
   private static final Logger LOG = LoggerFactory.getLogger(PartitionExprRequestPolicy.class);
   private static final long WARN_INTERVAL_MS = TimeUnit.MINUTES.toMillis(10);
   private static final int MAX_TRACKED_CLIENTS = 10_000;
   // legacy client -> the last time that a warning was logged for it
   private static final ConcurrentMap<String, Long> LAST_WARNED = new ConcurrentHashMap<>();
+
   /**
    * Prefix of the message of the error that tells a client that the Metastore did not evaluate the expression and
    * the client has to prune the partitions itself. See {@link #clientEvalRequired(String)}.
    */
   public static final String CLIENT_EVAL_PREFIX = "PARTITION_EXPR_CLIENT_EVAL: ";
-
-  // values of metastore.expression.proxy that were already reported as ignored
-  private static final Set<String> REPORTED_PROXY_VALUES = ConcurrentHashMap.newKeySet();
 
   private PartitionExprRequestPolicy() {
   }
@@ -93,6 +92,12 @@ public final class PartitionExprRequestPolicy {
     NO_FILTER,
     /** The filter is a UTF-8 expression. The client prunes when the Metastore cannot push it down. */
     STRING,
+    /**
+     * Plain text from a client that did not set exprIsUtf8, such as an older HiveServer2 MSCK. The Metastore
+     * pushes it down and, when that fails, prunes the names itself. The client is not asked to evaluate it.
+     * This is for client compatibility only, and might be removed in the future.
+     */
+    TEXT,
     /** A plain-text filter from get_partitions_by_filter. The Metastore must apply it. */
     FILTER,
     /** The filter is a serialized object, sent by a legacy client. */
@@ -121,8 +126,12 @@ public final class PartitionExprRequestPolicy {
       return kind == ExprKind.LEGACY;
     }
 
-    public boolean isEmptyOrLegacy() {
-      return isEmpty() || isLegacy();
+    /**
+     * The Metastore lists names and prunes them if the filter is an
+     * empty request, a serialized legacy expression, or plain text from a client that cannot prune itself(Msck).
+     */
+    public boolean serverPrunesOnMiss() {
+      return isEmpty() || isLegacy() || kind == ExprKind.TEXT;
     }
 
     public static PreparedFilter none() {
@@ -137,7 +146,6 @@ public final class PartitionExprRequestPolicy {
       return new PreparedFilter(ExprKind.FILTER, parseFilterTree(filter), new DefaultPartitionExpressionProxy());
     }
 
-    @SuppressWarnings("rawtypes")
     public List<FilterForPushDown> eval(Table table,
         GetPartitionsArgs args, Configuration configuration,
         boolean allowSql, boolean allowJdo) throws MetaException {
@@ -148,22 +156,14 @@ public final class PartitionExprRequestPolicy {
       if (allowJdo) {
         filters.add(evalJdoFilter(table, this, configuration));
       }
-      if (filters.isEmpty()) {
-        throw new MetaException("Neither direct sql nor jdo is allowed");
-      }
-
       if (filters.stream().anyMatch(FilterForPushDown::canPushDown)) {
         return filters;
-      }
-      if (kind() == ExprKind.STRING) {
-        // The client should list the names and prune them.
-        throw clientEvalRequired(PUSH_DOWN_FAILED_DETAIL);
       }
       if (kind() == ExprKind.FILTER) {
         // A filter-string request has no client prune. Report why the engines rejected it.
         throw new MetaException(pushDownFailure(filters));
       }
-      // legacy
+      // Legacy serialized bytes, and plain text from a client that did not set exprIsUtf8, are pruned here.
       return filters;
     }
 
@@ -199,21 +199,18 @@ public final class PartitionExprRequestPolicy {
     // exprIsUtf8 is set by current clients.
     if (Boolean.TRUE.equals(args.exprIsUtf8())) {
       ExpressionTree expressionTree = tryParseFilter(expr);
-      if (expressionTree != null) {
-        return new PreparedFilter(ExprKind.STRING, expressionTree, new DefaultPartitionExpressionProxy());
-      }
-      // @TODO Attach partition names to the exception so client can prune them directly without an extra ask
-      throw clientEvalRequired("The partition filter cannot be pushed down: " + decodeFilter(expr));
-    }
-
-    // Older HS2 MSCK repair drops partitions with a UTF-8
-    // filter such as (p1='a' AND p2='b') and does not set the field, because it did not exist.
-    // Those bytes are parsed. Anything that is not a valid filter stays a serialized expression.
-    ExpressionTree expressionTree = tryParseFilter(expr);
-    boolean allowed = isLegacyAllowed(configuration);
-    if (expressionTree != null) {
       return new PreparedFilter(ExprKind.STRING, expressionTree, new DefaultPartitionExpressionProxy());
     }
+
+    // Older HS2 MSCK repair drops partitions with a UTF-8 filter such as (year='2024') and does not set
+    // exprIsUtf8, because the field did not exist. The Metastore applies that filter. Asking the client to
+    // prune would fail: that client does not understand PARTITION_EXPR_CLIENT_EVAL, and an integer key compared
+    // with a quoted literal is not pushed down while integral JDO pushdown is off.
+    ExpressionTree expressionTree = tryParseFilter(expr);
+    if (expressionTree != null) {
+      return new PreparedFilter(ExprKind.TEXT, expressionTree, new MsckPartitionExpressionProxy(expressionTree));
+    }
+    boolean allowed = isLegacyAllowed(configuration);
     // Audited before deserializing, so that payloads which fail to deserialize are audited too
     auditLegacyExpr(api, table, allowed);
     if (!allowed) {
@@ -296,12 +293,13 @@ public final class PartitionExprRequestPolicy {
    * @param fromClient whether a client tried to set it with setMetaConf
    */
   public static void warnExpressionProxyIgnored(Configuration conf, String value, boolean fromClient) {
-    if (REPORTED_PROXY_VALUES.add(value + fromClient)) {
-      LOG.warn("{}={}{} is ignored for partition expressions. Plain-text filters are parsed and pushed down, and "
-              + "serialized expressions of legacy clients are only handled when {} is true (currently {}).",
-          ConfVars.EXPRESSION_PROXY_CLASS.getVarname(), value, fromClient ? ", set by a client," : "",
-          ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED.getVarname(),
-          isLegacyAllowed(conf));
+    LOG.warn("{}={}{} is ignored for partition expressions. Plain-text filters are parsed and pushed down, and "
+            + "serialized expressions of legacy clients are only handled when {} is true (currently {}).",
+        ConfVars.EXPRESSION_PROXY_CLASS.getVarname(), value, fromClient ? ", set by a client," : "",
+        ConfVars.PARTITION_FILTER_ALLOW_SERIALIZED.getVarname(),
+        isLegacyAllowed(conf));
+    if (fromClient) {
+
     }
   }
 

@@ -28,9 +28,11 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
+import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.PartitionsByExprRequest;
 import org.apache.hadoop.hive.metastore.api.Table;
+import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.metastore.metastore.FilterForPushDown;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
@@ -97,13 +99,13 @@ public class TestPartitionExprRequestHandling {
     }
   }
 
-  /** MSCK-style callers may send UTF-8 filter bytes without setting exprIsUtf8. */
+  /** Older MSCK sends UTF-8 filter bytes without exprIsUtf8. The Metastore applies them. */
   @Test
-  public void testOldClientPlainTextBytesWithoutExprIsUtf8IsString() throws Exception {
+  public void testOldClientPlainTextBytesWithoutExprIsUtf8StaysOnServer() throws Exception {
     PartitionsByExprRequest req = new PartitionsByExprRequest("db", "t", ByteBuffer.wrap(FILTER));
     Assert.assertFalse(req.isSetExprIsUtf8());
     Boolean exprIsUtf8 = req.isSetExprIsUtf8() ? req.isExprIsUtf8() : null;
-    Assert.assertEquals(ExprKind.STRING, prepare(req.getExpr(), exprIsUtf8).kind());
+    Assert.assertEquals(ExprKind.TEXT, prepare(req.getExpr(), exprIsUtf8).kind());
   }
 
   @Test
@@ -112,8 +114,8 @@ public class TestPartitionExprRequestHandling {
     Assert.assertEquals(ExprKind.NO_FILTER, prepare(new byte[0], true).kind());
     Assert.assertEquals(ExprKind.NO_FILTER, prepare(new byte[] {-1}, null).kind());
     Assert.assertEquals(ExprKind.STRING, prepare(FILTER, true).kind());
-    Assert.assertEquals(ExprKind.STRING, prepare(FILTER, null).kind());
-    Assert.assertEquals(ExprKind.STRING, prepare(FILTER, false).kind());
+    Assert.assertEquals(ExprKind.TEXT, prepare(FILTER, null).kind());
+    Assert.assertEquals(ExprKind.TEXT, prepare(FILTER, false).kind());
     Assert.assertEquals(ExprKind.LEGACY, prepare(conf(true), SERIALIZED, null).kind());
     try {
       prepare(SERIALIZED, null);
@@ -272,6 +274,58 @@ public class TestPartitionExprRequestHandling {
       Assert.assertFalse(e.getMessage(), e.getMessage().startsWith(PartFilterExprUtil.CLIENT_EVAL_PREFIX));
       Assert.assertTrue(e.getMessage(), e.getMessage().contains("is not a partitioning key"));
     }
+  }
+
+  /**
+   * An older client sends {@code (year='2024')} for an integer key. SQL rejects the quoted literal and integral
+   * JDO pushdown is off, but the Metastore must still apply the filter instead of asking the client to prune.
+   */
+  @Test
+  public void testUnmarkedIntegralEqualityStaysOnServer() throws Exception {
+    byte[] filter = "(year = '2024')".getBytes(StandardCharsets.UTF_8);
+    PreparedFilter prepared = prepare(filter, null);
+    Assert.assertEquals(ExprKind.TEXT, prepared.kind());
+    Table intTable = table();
+    intTable.setPartitionKeys(new ArrayList<>(List.of(new FieldSchema("year", "int", null))));
+    List<FilterForPushDown> filters = prepared.eval(intTable, emptyArgs(), configuration, false, true);
+    Assert.assertFalse(FilterForPushDown.getJdoFilter(filters).canPushDown());
+    List<String> names = new ArrayList<>(List.of("year=2023", "year=2024", "year=__HIVE_DEFAULT_PARTITION__"));
+    PartitionNameFilter.retain(intTable.getPartitionKeys(), prepared.tree(), "__HIVE_DEFAULT_PARTITION__", names);
+    Assert.assertEquals(List.of("year=2024"), names);
+  }
+
+  @Test
+  public void testUnmarkedIntegralComparisonPrunesWithoutClientEval() throws Exception {
+    PreparedFilter prepared = prepare("(year > '2020')".getBytes(StandardCharsets.UTF_8), null);
+    Assert.assertEquals(ExprKind.TEXT, prepared.kind());
+    Table intTable = table();
+    intTable.setPartitionKeys(new ArrayList<>(List.of(new FieldSchema("year", "int", null))));
+    prepared.eval(intTable, emptyArgs(), configuration, false, true);
+    List<String> names = new ArrayList<>(List.of("year=2019", "year=2021"));
+    PartitionNameFilter.retain(intTable.getPartitionKeys(), prepared.tree(), "__HIVE_DEFAULT_PARTITION__", names);
+    Assert.assertEquals(List.of("year=2021"), names);
+  }
+
+  @Test
+  public void createThriftPartitionsReqKeepsExplicitParameterPatterns() {
+    Configuration conf = conf(false);
+    MetastoreConf.setVar(conf, MetastoreConf.ConfVars.METASTORE_PARTITIONS_PARAMETERS_EXCLUDE_PATTERN, "is_archived");
+    MetastoreConf.setVar(conf, MetastoreConf.ConfVars.METASTORE_PARTITIONS_PARAMETERS_INCLUDE_PATTERN, "keep%");
+    GetPartitionsByNamesRequest explicit = new GetPartitionsByNamesRequest("db", "t");
+    explicit.setNames(new ArrayList<>());
+    explicit.setExcludeParamKeyPattern("");
+    explicit.setIncludeParamKeyPattern("");
+    GetPartitionsByNamesRequest kept = MetaStoreUtils.createThriftPartitionsReq(
+        GetPartitionsByNamesRequest.class, conf, explicit);
+    Assert.assertEquals("", kept.getExcludeParamKeyPattern());
+    Assert.assertEquals("", kept.getIncludeParamKeyPattern());
+
+    GetPartitionsByNamesRequest plain = new GetPartitionsByNamesRequest("db", "t");
+    plain.setNames(new ArrayList<>());
+    GetPartitionsByNamesRequest filled = MetaStoreUtils.createThriftPartitionsReq(
+        GetPartitionsByNamesRequest.class, conf, plain);
+    Assert.assertEquals("is_archived", filled.getExcludeParamKeyPattern());
+    Assert.assertEquals("keep%", filled.getIncludeParamKeyPattern());
   }
 
   /** An expression request still lets the client prune what the Metastore cannot push down. */

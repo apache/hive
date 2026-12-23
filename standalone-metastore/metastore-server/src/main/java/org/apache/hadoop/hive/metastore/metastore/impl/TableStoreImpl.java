@@ -59,6 +59,7 @@ import org.apache.hadoop.hive.metastore.api.SourceTable;
 import org.apache.hadoop.hive.metastore.api.StorageDescriptor;
 import org.apache.hadoop.hive.metastore.api.TableParamsUpdate;
 import org.apache.hadoop.hive.metastore.PartFilterExprUtil;
+import org.apache.hadoop.hive.metastore.PartitionNameFilter;
 import org.apache.hadoop.hive.metastore.PartitionProjectionEvaluator;
 import org.apache.hadoop.hive.metastore.PersistenceManagerProvider;
 import org.apache.hadoop.hive.metastore.QueryWrapper;
@@ -1558,7 +1559,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     return new GetListHelper<TableName, String>(this, tableName) {
       @Override
       protected boolean canUseDirectSql() {
-        return preparedFilter.isEmptyOrLegacy() || compiledFilter.sqlPushDown;
+        return preparedFilter.serverPrunesOnMiss() || compiledFilter.sqlPushDown;
       }
 
       @Override
@@ -1571,18 +1572,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       }
 
       @Override
-      protected boolean canUseJdoQuery() {
-        return preparedFilter.isEmptyOrLegacy() || compiledFilter.jdoPushDown;
-      }
-
-      @Override
       protected List<String> getJdoResult() throws MetaException, NoSuchObjectException {
         if (compiledFilter.jdoPushDown) {
           return getPartitionNamesViaOrm(catName, dbName, tblName, compiledFilter.jdo, order, maxParts);
-        }
-        if (preparedFilter.kind() == PartitionExprRequestPolicy.ExprKind.STRING) {
-          throw PartitionExprRequestPolicy.clientEvalRequired(
-              PartitionExprRequestPolicy.PUSH_DOWN_FAILED_DETAIL);
         }
         return listNamesThenPrune(true);
       }
@@ -1600,9 +1592,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
           result = getDirectSql().getPartitionNamesViaSql(filter, table.getPartitionKeys(),
               defaultPartitionName, order, max);
         }
-        if (!preparedFilter.isEmpty()) {
-          prunePartitionNamesByExpr(catName, dbName, tblName, result, args);
-        }
+        prunePartitionNamesByExpr(catName, dbName, tblName, result, args);
         return result;
       }
     }.run(true);
@@ -1612,7 +1602,8 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       List<String> result, GetPartitionsArgs args) throws MetaException {
     MTable mTable = getMTable(catName, dbName, tblName);
     List<FieldSchema> partitionKeys = convertToFieldSchemas(mTable.getPartitionKeys());
-    boolean hasUnknownPartitions = args.getPreparedFilter().expressionProxy().filterPartitionsByExpr(
+    PartitionExprRequestPolicy.PreparedFilter prepared = args.getPreparedFilter();
+    boolean hasUnknownPartitions = prepared.expressionProxy().filterPartitionsByExpr(
         partitionKeys,
         args.getExpr(),
         args.getDefaultPartName(conf),
@@ -1638,7 +1629,6 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     String dbName = normalizeIdentifier(tableName.getDb());
     String tblName = normalizeIdentifier(tableName.getTable());
     MTable mTable = ensureGetMTable(tableName);
-    List<FieldSchema> partitionKeys = convertToFieldSchemas(mTable.getPartitionKeys());
     boolean isAcidTable = TxnUtils.isAcidTable(mTable.getParameters());
 
     final PartitionExprRequestPolicy.PreparedFilter preparedFilter = args.getPreparedFilter();
@@ -1651,7 +1641,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       protected boolean canUseDirectSql() {
         // Legacy alone is not a reason to enter direct SQL. The prune fallback used to live here,
         // and for a string filter it asks the client to prune — an error GetHelper would swallow.
-        return preparedFilter.isEmptyOrLegacy() || compiledFilter.sqlPushDown;
+        return preparedFilter.serverPrunesOnMiss() || compiledFilter.sqlPushDown;
       }
 
       @Override
@@ -1664,19 +1654,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       }
 
       @Override
-      protected boolean canUseJdoQuery() {
-        // A string filter that JDO cannot compile has no JDO fallback, so a direct-SQL failure
-        // propagates. A legacy filter that did not parse is pruned on this path.
-        return preparedFilter.isEmptyOrLegacy() || compiledFilter.jdoPushDown;
-      }
-
-      @Override
       protected List<Partition> getJdoResult() throws MetaException, NoSuchObjectException {
         if (compiledFilter.jdoPushDown) {
           return getPartitionsViaOrmFilter(catName, dbName, tblName, compiledFilter.jdo, isAcidTable, args);
-        }
-        if (preparedFilter.kind() == PartitionExprRequestPolicy.ExprKind.STRING) {
-          throw PartitionExprRequestPolicy.clientEvalRequired(PartitionExprRequestPolicy.PUSH_DOWN_FAILED_DETAIL);
         }
         return partitionsByPrunedNames(false);
       }
@@ -1684,7 +1664,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       private List<Partition> partitionsByPrunedNames(boolean directSql) throws MetaException {
         List<String> partNames = new ArrayList<>();
         hasUnknownPartitions.set(getPartitionNamesPrunedByExprNoTxn(
-            catName, dbName, tblName, partitionKeys, args, partNames));
+            catName, dbName, tblName, args, partNames));
         GetPartitionsArgs newArgs = new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build();
         if (directSql) {
           return getDirectSql().getPartitionsViaPartNames(catName, dbName, tblName, newArgs);
@@ -1778,7 +1758,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
    * @return Whether the result contains any unknown partitions.
    */
   private boolean getPartitionNamesPrunedByExprNoTxn(String catName, String dbName, String tblName,
-      List<FieldSchema> partColumns, GetPartitionsArgs args, List<String> result) throws MetaException {
+      GetPartitionsArgs args, List<String> result) throws MetaException {
     if (args.getPreparedFilter().isEmpty()) {
       int max = args.getMax();
       if (max != 0) {
