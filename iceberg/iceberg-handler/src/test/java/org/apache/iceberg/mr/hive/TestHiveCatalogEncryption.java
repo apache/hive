@@ -162,10 +162,10 @@ public class TestHiveCatalogEncryption extends HiveIcebergStorageHandlerWithEngi
     shell.executeStatement(String.format("INSERT INTO %s VALUES (1, 'a')", identifier.name()));
 
     // another writer commits after the ALTER read the table and before the meta hook loads it
-    HiveIcebergStorageHandlerStub.setPreAlterTablePreAction(() -> {
+    HiveIcebergStorageHandlerStub.interceptPreAlterTable((hmsTable, context, preAlterTable) -> {
       Table table = testTables.loadTable(identifier);
       table.newAppend().appendFile(table.newScan().planFiles().iterator().next().file()).commit();
-      return null;
+      preAlterTable.call();
     });
     shell.executeStatement(String.format("ALTER TABLE %s SET TBLPROPERTIES ('custom_prop'='1')", identifier.name()));
 
@@ -185,10 +185,10 @@ public class TestHiveCatalogEncryption extends HiveIcebergStorageHandlerWithEngi
     shell.executeStatement(String.format("INSERT INTO %s VALUES (1, 'a')", identifier.name()));
 
     // another writer commits after the RENAME read the table and before the meta hook loads it
-    HiveIcebergStorageHandlerStub.setPreAlterTablePreAction(() -> {
+    HiveIcebergStorageHandlerStub.interceptPreAlterTable((hmsTable, context, preAlterTable) -> {
       Table table = testTables.loadTable(identifier);
       table.newAppend().appendFile(table.newScan().planFiles().iterator().next().file()).commit();
-      return null;
+      preAlterTable.call();
     });
     shell.executeStatement(String.format("ALTER TABLE %s RENAME TO %s_renamed", identifier.name(),
         identifier.name()));
