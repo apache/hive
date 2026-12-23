@@ -2574,7 +2574,8 @@ struct TableName {
 // Exceptions.
 
 exception MetaException {
-  1: string message
+  1: string message,
+  2: optional list<string> infos;
 }
 
 exception UnknownTableException {
