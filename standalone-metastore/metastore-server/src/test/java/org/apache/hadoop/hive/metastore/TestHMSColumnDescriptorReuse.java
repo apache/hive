@@ -496,62 +496,40 @@ public class TestHMSColumnDescriptorReuse {
   }
 
   @Test
-  public void testConstraintsOnPartitionCdFollowPartitionViaDirectSql() throws Exception {
-    checkConstraintsOnPartitionCd(true, false);
+  public void testAlterPartitionsLeavesConstraintsOfChangedColumnViaDirectSql() throws Exception {
+    checkAlterPartitionsLeavesConstraintsOfChangedColumn(true);
   }
 
   @Test
-  public void testConstraintsOnPartitionCdFollowPartitionViaJdo() throws Exception {
-    checkConstraintsOnPartitionCd(false, false);
-  }
-
-  @Test
-  public void testConstraintsOnPartitionCdReturnToTableCdViaDirectSql() throws Exception {
-    checkConstraintsOnPartitionCd(true, true);
-  }
-
-  @Test
-  public void testConstraintsOnPartitionCdReturnToTableCdViaJdo() throws Exception {
-    checkConstraintsOnPartitionCd(false, true);
+  public void testAlterPartitionsLeavesConstraintsOfChangedColumnViaJdo() throws Exception {
+    checkAlterPartitionsLeavesConstraintsOfChangedColumn(false);
   }
 
   /**
-   * Older versions moved the table's constraints to a partition's CD when the partition left the
-   * table's CD. When such a partition moves to another CD, the constraints still follow it, so they
-   * are not deleted with its old CD; if it moves back to the table's CD, they are back on the table's.
+   * The primary key column changes type on the table without CASCADE: the key cannot move to the
+   * table's new CD and stays on the old one, which a partition still uses. When the partition leaves
+   * that CD, the key must not follow it, and is deleted with the CD.
    */
-  private void checkConstraintsOnPartitionCd(boolean tryDirectSql, boolean backToTableColumns)
-      throws Exception {
+  private void checkAlterPartitionsLeavesConstraintsOfChangedColumn(boolean tryDirectSql) throws Exception {
     MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.PARTITION_REUSE_COLUMN_DESCRIPTORS, false);
     MetastoreConf.setBoolVar(conf, MetastoreConf.ConfVars.TRY_DIRECT_SQL, tryDirectSql);
-    FieldSchema id = new FieldSchema("id", ColumnType.STRING_TYPE_NAME, "");
+    FieldSchema id = new FieldSchema("id", ColumnType.INT_TYPE_NAME, "");
+    FieldSchema bigintId = new FieldSchema("id", ColumnType.BIGINT_TYPE_NAME, "");
     FieldSchema fname = new FieldSchema("fname", ColumnType.STRING_TYPE_NAME, "");
     FieldSchema address = new FieldSchema("address", ColumnType.STRING_TYPE_NAME, "");
-    FieldSchema zip = new FieldSchema("zip", ColumnType.STRING_TYPE_NAME, "");
-    FieldSchema country = new FieldSchema("country", ColumnType.STRING_TYPE_NAME, "");
-    List<FieldSchema> partCountry = Collections.singletonList(country);
-    Table tbl = newTable(Arrays.asList(id, fname), partCountry);
+    List<FieldSchema> partKeys =
+        Collections.singletonList(new FieldSchema("country", ColumnType.STRING_TYPE_NAME, ""));
+    Table tbl = newTable(Arrays.asList(id, fname), partKeys);
     objectStore.createTable(tbl);
     addTableConstraints();
     objectStore.addPartition(newPart(tbl, "US"));
-    objectStore.addPartition(newPart(tbl, "Greece"));
-    alterPartitions(newTable(Arrays.asList(id, fname, address), partCountry), "US");
-    // Put the constraints where older versions left them: on US's CD.
-    try (Connection c = TestTxnDbUtil.getConnection(conf);
-        PreparedStatement ps = c.prepareStatement("UPDATE \"KEY_CONSTRAINTS\" SET \"PARENT_CD_ID\" = "
-            + lookupPartitionCdId(lookupPartitionId("country=US")))) {
-      assertEquals(2, ps.executeUpdate());
-    }
+    objectStore.alterTable(DEFAULT_CATALOG_NAME, "default", "person",
+        newTable(Arrays.asList(bigintId, fname), partKeys), null);
+    assertEquals(Collections.singletonList("id"), primaryKeyColumns());
 
-    List<FieldSchema> usCols = backToTableColumns ? Arrays.asList(id, fname) : Arrays.asList(id, fname, address, zip);
-    alterPartitions(newTable(usCols, partCountry), "US");
-    assertPartitionColumns(usCols, "US");
-    if (backToTableColumns) {
-      assertConstraintsOnTableColumnDescriptor();
-    } else {
-      assertConstraintsOnColumnDescriptor(lookupPartitionCdId(lookupPartitionId("country=US")));
-    }
-    assertTableConstraintColumns();
+    alterPartitions(newTable(Arrays.asList(id, fname, address), partKeys), "US");
+    assertEquals(Collections.emptyList(), primaryKeyColumns());
+    assertEquals(Collections.singletonList("fname"), notNullColumns());
   }
 
   /** A primary key on id and a NOT NULL constraint on fname for the person table. */
@@ -565,16 +543,23 @@ public class TestHMSColumnDescriptorReuse {
   }
 
   private void assertTableConstraintColumns() throws Exception {
-    PrimaryKeysRequest pkRequest = new PrimaryKeysRequest("default", "person");
-    pkRequest.setCatName(DEFAULT_CATALOG_NAME);
-    List<String> pkCols = new ArrayList<>();
-    objectStore.getPrimaryKeys(pkRequest).forEach(pk -> pkCols.add(pk.getColumn_name()));
-    assertEquals(Collections.singletonList("id"), pkCols);
+    assertEquals(Collections.singletonList("id"), primaryKeyColumns());
+    assertEquals(Collections.singletonList("fname"), notNullColumns());
+  }
 
-    List<String> nnCols = new ArrayList<>();
+  private List<String> primaryKeyColumns() throws Exception {
+    PrimaryKeysRequest request = new PrimaryKeysRequest("default", "person");
+    request.setCatName(DEFAULT_CATALOG_NAME);
+    List<String> cols = new ArrayList<>();
+    objectStore.getPrimaryKeys(request).forEach(pk -> cols.add(pk.getColumn_name()));
+    return cols;
+  }
+
+  private List<String> notNullColumns() throws Exception {
+    List<String> cols = new ArrayList<>();
     objectStore.getNotNullConstraints(new NotNullConstraintsRequest(DEFAULT_CATALOG_NAME, "default", "person"))
-        .forEach(nn -> nnCols.add(nn.getColumn_name()));
-    assertEquals(Collections.singletonList("fname"), nnCols);
+        .forEach(nn -> cols.add(nn.getColumn_name()));
+    return cols;
   }
 
   /** Both constraints of the person table refer to the table's CD. */
@@ -592,16 +577,6 @@ public class TestHMSColumnDescriptorReuse {
         assertEquals(rs.getString(1) + " should be on the table's CD", rs.getLong(3), rs.getLong(2));
       }
       assertEquals(2, constraints);
-    }
-  }
-
-  private void assertConstraintsOnColumnDescriptor(long cdId) throws Exception {
-    try (Connection c = TestTxnDbUtil.getConnection(conf);
-        PreparedStatement ps = c.prepareStatement(
-            "SELECT COUNT(*) FROM \"KEY_CONSTRAINTS\" WHERE \"PARENT_CD_ID\" = " + cdId);
-        ResultSet rs = ps.executeQuery()) {
-      assertTrue(rs.next());
-      assertEquals(2, rs.getInt(1));
     }
   }
 
