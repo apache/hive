@@ -18,11 +18,7 @@
  */
 package org.apache.hadoop.hive.metastore.utils;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.IOException;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -46,8 +42,6 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
 
 import static java.util.regex.Pattern.compile;
 
@@ -77,10 +71,6 @@ import org.apache.hadoop.hive.metastore.api.DatabaseType;
 import org.apache.hadoop.hive.metastore.api.WMPoolSchedulingPolicy;
 import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
-import org.apache.thrift.TBase;
-import org.apache.thrift.TException;
-import org.apache.thrift.protocol.TCompactProtocol;
-import org.apache.thrift.transport.TIOStreamTransport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1290,25 +1280,11 @@ public class MetaStoreUtils {
     }
     JavaUtils.setField(req, "setSkipColumnSchemaForPartition", new Class[]{boolean.class},
         MetastoreConf.getBoolVar(conf, MetastoreConf.ConfVars.METASTORE_CLIENT_FIELD_SCHEMA_FOR_PARTITIONS));
-    // A caller that already chose a pattern keeps it. An empty string means "do not filter keys", which the
-    // drop fallback uses so is_archived survives metastore.partitions.parameters.exclude.pattern.
-    setStringFieldUnlessSet(req, "isSetIncludeParamKeyPattern", "setIncludeParamKeyPattern",
+    JavaUtils.setField(req, "setIncludeParamKeyPattern", new Class[]{String.class},
         MetastoreConf.getAsString(conf, MetastoreConf.ConfVars.METASTORE_PARTITIONS_PARAMETERS_INCLUDE_PATTERN));
-    setStringFieldUnlessSet(req, "isSetExcludeParamKeyPattern", "setExcludeParamKeyPattern",
+    JavaUtils.setField(req, "setExcludeParamKeyPattern", new Class[]{String.class},
         MetastoreConf.getAsString(conf, MetastoreConf.ConfVars.METASTORE_PARTITIONS_PARAMETERS_EXCLUDE_PATTERN));
     return req;
-  }
-
-  private static void setStringFieldUnlessSet(Object req, String isSetMethod, String setMethod, String value) {
-    try {
-      Method isSet = req.getClass().getMethod(isSetMethod);
-      if (Boolean.TRUE.equals(isSet.invoke(req))) {
-        return;
-      }
-    } catch (ReflectiveOperationException e) {
-      // The request type has no such field. setField below reports that the same way as before.
-    }
-    JavaUtils.setField(req, setMethod, new Class[]{String.class}, value);
   }
 
   /**
@@ -1336,42 +1312,5 @@ public class MetaStoreUtils {
 
   public static boolean isDatabaseRemote(Database db) {
     return db != null && db.getType() == DatabaseType.REMOTE;
-  }
-
-  public static <T extends TBase> byte[] encode(T thriftPayload) {
-    try {
-      ByteArrayOutputStream raw = new ByteArrayOutputStream();
-      thriftPayload.write(new TCompactProtocol(new TIOStreamTransport(raw)));
-      return gzip(raw.toByteArray());
-    } catch (IOException | TException e) {
-      LOG.warn("Error serializing the table, message: {}, this shouldn't happen", e.getMessage(), e);
-      return null;
-    }
-  }
-
-  public static <T extends TBase> T decode(Class<T> thriftPayload, byte[] compressed) {
-    try {
-      T base = JavaUtils.newInstance(thriftPayload);
-      base.read(new TCompactProtocol(new TIOStreamTransport(new ByteArrayInputStream(gunzip(compressed)))));
-      return base;
-    } catch (Exception e) {
-      return null;
-    }
-  }
-
-  private static byte[] gzip(byte[] input) throws IOException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream(input.length);
-    try (GZIPOutputStream gzip = new GZIPOutputStream(out)) {
-      gzip.write(input);
-    }
-    return out.toByteArray();
-  }
-
-  private static byte[] gunzip(byte[] input) throws IOException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream(input.length * 2);
-    try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(input))) {
-      gzip.transferTo(out);
-    }
-    return out.toByteArray();
   }
 }
