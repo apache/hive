@@ -60,12 +60,13 @@ public class CatalogBuilder {
         throw new MetaException("Invalid catalog type: " + type);
       }
     }
+    String catalogLocation = CatalogUtil.getCatalogType(normalizedType) == CatalogUtil.CatalogType.JDBC
+        ? "" : (location == null ? "" : location);
     try {
-      CatalogUtil.validateCatalogLocation(normalizedType, location);
+      CatalogUtil.validateCatalogLocation(normalizedType, catalogLocation);
     } catch (IllegalArgumentException e) {
       throw new MetaException(e.getMessage());
     }
-    String catalogLocation = CatalogUtil.isNativeCatalogType(normalizedType) ? location : "";
     Catalog catalog = new Catalog(name, catalogLocation);
     if (description != null) catalog.setDescription(description);
     Map<String, String> parameters = new HashMap<>();

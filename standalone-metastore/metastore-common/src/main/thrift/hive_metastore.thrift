@@ -391,9 +391,9 @@ struct GrantRevokeRoleResponse {
 struct Catalog {
   1: string name,                    // Name of the catalog
   2: optional string description,    // description of the catalog
-  3: string locationUri,              // Storage root for native catalogs. When databases are created
-                                      // in a native catalog without a location, they are placed here.
-                                      // Non-native catalogs use an empty string.
+  3: string locationUri,              // Storage root for non-external Hive catalogs. When databases
+                                      // are created in a non-external catalog without a location,
+                                      // they are placed here. External catalogs use an empty string.
   4: optional i32 createTime,          // creation time of catalog in seconds since epoch
   5: optional map<string, string> parameters
 }

@@ -1324,7 +1324,16 @@ public class Table implements Serializable {
 
     if (!isTableConstraintsFetched) {
       try {
-        tableConstraintsInfo = Hive.get().getTableConstraints(this.getDbName(), this.getTableName(), true, true);
+        Hive hive = Hive.get();
+        if (getCatName() != null && hive.isJdbcCatalog(getCatName())) {
+          // JDBC catalogs do not store constraints in the Hive Metastore. Do not fall back to a
+          // Hive table with the same db.table name.
+          tableConstraintsInfo = new TableConstraintsInfo();
+        } else {
+          tableConstraintsInfo = getCatName() == null
+              ? hive.getTableConstraints(this.getDbName(), this.getTableName(), true, true)
+              : hive.getTableConstraints(getCatName(), this.getDbName(), this.getTableName(), true, true);
+        }
         this.isTableConstraintsFetched = true;
       } catch (HiveException e) {
         LOG.warn("Cannot retrieve Table Constraints info for table : " + this.getTableName() + " ignoring exception: " + e);

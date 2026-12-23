@@ -32,6 +32,7 @@ import org.apache.calcite.util.TimestampString;
 import org.apache.hadoop.hive.common.type.HiveIntervalDayTime;
 import org.apache.hadoop.hive.common.type.HiveIntervalYearMonth;
 import org.apache.hadoop.hive.conf.Constants;
+import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.optimizer.calcite.RelOptHiveTable;
 import org.apache.hadoop.hive.ql.optimizer.calcite.reloperators.HiveTableScan;
 import org.apache.hadoop.hive.ql.optimizer.calcite.reloperators.jdbc.HiveJdbcConverter;
@@ -40,6 +41,7 @@ import org.apache.hadoop.hive.ql.parse.BaseSemanticAnalyzer;
 import org.apache.hadoop.hive.ql.parse.HiveParser;
 import org.apache.hadoop.hive.ql.parse.ParseDriver;
 import org.apache.hadoop.hive.ql.parse.SemanticAnalyzer;
+import org.apache.hadoop.hive.ql.session.SessionState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -75,16 +77,28 @@ public class ASTBuilder {
 
     assert hts != null;
     RelOptHiveTable hTbl = (RelOptHiveTable) hts.getTable();
-    if (hTbl.getHiveTableMD().isMaterializedTable()) {
-      return cte(hTbl.getHiveTableMD().getTableName(), hts.getTableAlias());
+    Table hiveTable = hTbl.getHiveTableMD();
+    if (hiveTable.isMaterializedTable()) {
+      return cte(hiveTable.getTableName(), hts.getTableAlias());
     }
-    ASTBuilder tableNameBuilder = ASTBuilder.construct(HiveParser.TOK_TABNAME, "TOK_TABNAME")
-        .add(HiveParser.Identifier, hTbl.getHiveTableMD().getDbName())
-        .add(HiveParser.Identifier, hTbl.getHiveTableMD().getTableName());
-    if (hTbl.getHiveTableMD().getMetaTable() != null) {
-      tableNameBuilder.add(HiveParser.Identifier, hTbl.getHiveTableMD().getMetaTable());
-    } else if (hTbl.getHiveTableMD().getSnapshotRef() != null) {
-      tableNameBuilder.add(HiveParser.Identifier, hTbl.getHiveTableMD().getSnapshotRef());
+    ASTBuilder tableNameBuilder = ASTBuilder.construct(HiveParser.TOK_TABNAME, "TOK_TABNAME");
+    // A three-part name cannot represent catalog, database, table and a metadata reference at the
+    // same time. For ordinary tables, keep a non-session catalog in the rewritten AST; otherwise
+    // re-analysis after CBO would resolve the same db.table name in the session catalog.
+    String catalogName = hiveTable.getCatName();
+    SessionState sessionState = SessionState.get();
+    String currentCatalog = sessionState == null ? null : sessionState.getCurrentCatalog();
+    boolean hasMetaRef = hiveTable.getMetaTable() != null || hiveTable.getSnapshotRef() != null;
+    if (catalogName != null && !hasMetaRef
+        && (currentCatalog == null || !catalogName.equalsIgnoreCase(currentCatalog))) {
+      tableNameBuilder.add(HiveParser.Identifier, catalogName);
+    }
+    tableNameBuilder.add(HiveParser.Identifier, hiveTable.getDbName())
+        .add(HiveParser.Identifier, hiveTable.getTableName());
+    if (hiveTable.getMetaTable() != null) {
+      tableNameBuilder.add(HiveParser.Identifier, hiveTable.getMetaTable());
+    } else if (hiveTable.getSnapshotRef() != null) {
+      tableNameBuilder.add(HiveParser.Identifier, hiveTable.getSnapshotRef());
     }
 
     ASTBuilder b = ASTBuilder.construct(HiveParser.TOK_TABREF, "TOK_TABREF").add(tableNameBuilder);

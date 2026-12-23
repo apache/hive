@@ -65,7 +65,7 @@ import static org.apache.hadoop.hive.common.AcidConstants.SOFT_DELETE_PATH_SUFFI
  * This class represents a warehouse where data of Hive tables is stored
  */
 public class Warehouse {
-  /** Name of the built-in default catalog, whose type is {@link CatalogUtil.CatalogType#NATIVE}. */
+  /** Name of the built-in default catalog, whose type is {@link CatalogUtil.CatalogType#HIVE}. */
   public static final String DEFAULT_CATALOG_NAME = "hive";
   public static final String DEFAULT_CATALOG_COMMENT = "Default catalog, for Hive";
   public static final String DEFAULT_DATABASE_NAME = "default";
@@ -303,8 +303,8 @@ public class Warehouse {
 
   /**
    * Get the default database path for the given catalog. The built-in Hive catalog uses the
-   * configured warehouse roots, while other native catalogs use the catalog's own location as
-   * their warehouse root. External catalog types do not have a local warehouse location.
+   * configured warehouse roots, while other local Hive catalogs use the catalog's own location as
+   * their warehouse root. External catalogs do not have a local warehouse location.
    */
   public Path getDefaultDatabasePath(Catalog cat, Database db, boolean inExternalWH) throws MetaException {
     if (cat == null || isDefaultCatalog(cat.getName())) {
@@ -316,12 +316,9 @@ public class Warehouse {
     } catch (IllegalArgumentException e) {
       throw new MetaException("Catalog " + cat.getName() + " has an invalid type: " + e.getMessage());
     }
-    if (catalogType != CatalogUtil.CatalogType.NATIVE) {
-      throw new MetaException("Catalog " + cat.getName() + " has type " + catalogType.getValue()
-          + " and does not have a native warehouse location");
-    }
-    if (StringUtils.isBlank(cat.getLocationUri())) {
-      throw new MetaException("Native catalog " + cat.getName() + " does not have a location");
+    if (CatalogUtil.isExternalCatalog(catalogType, cat.getLocationUri())) {
+      throw new MetaException("Catalog " + cat.getName() + " is external and does not have a local "
+          + "warehouse location");
     }
     Path whRoot = getDnsPath(new Path(cat.getLocationUri()));
     if (db.getName().equalsIgnoreCase(DEFAULT_DATABASE_NAME)) {

@@ -1129,13 +1129,13 @@ orReplace
 createCatalogStatement
 @init { pushMsg("create catalog statement", state); }
 @after { popMsg(state); }
-    : KW_CREATE KW_CATALOG
+    : KW_CREATE ext=KW_EXTERNAL? KW_CATALOG
         ifNotExists?
         name=identifier
         catLocation?
         catalogComment?
         (KW_PROPERTIES catprops=properties)?
-    -> ^(TOK_CREATECATALOG $name catLocation? ifNotExists? catalogComment? $catprops?)
+    -> ^(TOK_CREATECATALOG $name $ext? catLocation? ifNotExists? catalogComment? $catprops?)
     ;
 
 catLocation

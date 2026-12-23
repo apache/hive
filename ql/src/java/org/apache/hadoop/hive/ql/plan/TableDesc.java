@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.ql.plan;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.StringInternUtils;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
 import org.apache.hadoop.hive.ql.exec.Utilities;
@@ -191,6 +192,16 @@ public class TableDesc implements Serializable, Cloneable {
       return tableName + "." + metaTable;
     }
     return tableName;
+  }
+
+  /**
+   * Parse the table name stored in this descriptor, applying the descriptor's catalog. The
+   * {@code name} property is usually already database-qualified, so the database property is only
+   * a fallback.
+   */
+  public TableName getTableNameObject() {
+    String tableName = getTableName();
+    return tableName == null ? null : TableName.fromString(tableName, getCatalogName(), getDbName());
   }
 
   @Explain(displayName = "name", explainLevels = { Level.USER, Level.DEFAULT, Level.EXTENDED })

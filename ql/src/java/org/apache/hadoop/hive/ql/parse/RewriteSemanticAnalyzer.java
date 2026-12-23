@@ -81,6 +81,9 @@ public abstract class RewriteSemanticAnalyzer<T> extends CalcitePlanner {
   private void analyze(ASTNode tree) throws SemanticException {
     tableName = getTargetTableNode(tree);
     targetTable = getTable(tableName, db, true);
+    // UPDATE/DELETE/MERGE are writes even when the target catalog is named explicitly instead
+    // of being the session's current catalog.
+    checkCatalogWritable(targetTable.getCatName());
     validateTxnManager(targetTable);
     validateTargetTable(targetTable);
     analyze(tree, targetTable, tableName);
@@ -196,7 +199,8 @@ public abstract class RewriteSemanticAnalyzer<T> extends CalcitePlanner {
 
     Table mTable;
     try {
-      mTable = db.getTable(tableName.getDb(), tableName.getTable(), tableName.getTableMetaRef(), throwException);
+      mTable = db.getTable(tableName.getCat(), tableName.getDb(), tableName.getTable(),
+          tableName.getTableMetaRef(), throwException);
     } catch (InvalidTableException e) {
       LOG.error("Failed to find table " + tableName.getNotEmptyDbTable() + " got exception " + e.getMessage());
       throw new SemanticException(ErrorMsg.INVALID_TABLE.getMsg(tableName.getNotEmptyDbTable()), e);

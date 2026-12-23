@@ -41,14 +41,12 @@ public class AlterCatalogSetLocationOperation extends AbstractAlterCatalogOperat
 
   @Override
   protected void doAlteration(Catalog catalog) throws HiveException {
-    CatalogUtil.CatalogType catalogType;
     try {
-      catalogType = CatalogUtil.getCatalogType(catalog);
+      if (CatalogUtil.isExternalCatalog(catalog)) {
+        throw new HiveException("An external catalog does not support a location");
+      }
     } catch (IllegalArgumentException e) {
       throw new HiveException("Invalid type for catalog " + catalog.getName() + ": " + e.getMessage(), e);
-    }
-    if (catalogType != CatalogUtil.CatalogType.NATIVE) {
-      throw new HiveException("A " + catalogType.getValue() + " catalog does not support a location");
     }
 
     try {

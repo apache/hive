@@ -19,8 +19,6 @@
 
 package org.apache.hadoop.hive.ql.parse;
 
-import static org.apache.hadoop.hive.ql.metadata.HiveUtils.unparseIdentifier;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -109,8 +107,10 @@ public class ColumnStatsAutoGatherContext {
    * (2) we can compose the static/dynamic partition using a select operator in replaceSelectOperatorProcess.
    */
   public void insertAnalyzePipeline() throws SemanticException {
-    String analyzeCommand = "analyze table " + unparseIdentifier(tbl.getDbName(), conf)
-        + "." + unparseIdentifier(tbl.getTableName(), conf) + " compute statistics for columns ";
+    // Keep the destination catalog when it differs from the session catalog; otherwise the
+    // generated ANALYZE would resolve a same-named table in the wrong catalog.
+    String analyzeCommand = "analyze table " + ColumnStatsSemanticAnalyzer.getRewrittenSourceTableName(tbl, conf)
+        + " compute statistics for columns ";
     insertAnalyzePipeline(analyzeCommand, false);
   }
 

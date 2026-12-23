@@ -50,6 +50,7 @@ public class CreateCatalogAnalyzer extends BaseSemanticAnalyzer {
 
     String locationUrl = null;
     boolean locationSpecified = false;
+    boolean external = false;
     boolean ifNotExists = false;
     String comment = null;
     Map<String, String> props = new HashMap<>();
@@ -57,6 +58,9 @@ public class CreateCatalogAnalyzer extends BaseSemanticAnalyzer {
     for (int i = 1; i < root.getChildCount(); i++) {
       ASTNode childNode = (ASTNode) root.getChild(i);
       switch (childNode.getToken().getType()) {
+        case HiveParser.KW_EXTERNAL:
+          external = true;
+          break;
         case HiveParser.TOK_CATALOGLOCATION:
           locationUrl = unescapeSQLString(childNode.getChild(0).getText());
           locationSpecified = true;
@@ -85,19 +89,27 @@ public class CreateCatalogAnalyzer extends BaseSemanticAnalyzer {
     }
 
     String catalogType = normalizeCatalogType(props);
-    if (CatalogUtil.isNativeCatalogType(catalogType)) {
-      try {
-        CatalogUtil.validateCatalogLocation(catalogType, locationUrl);
-      } catch (IllegalArgumentException e) {
-        throw new SemanticException(e.getMessage());
-      }
-      outputs.add(toWriteEntity(locationUrl));
-    } else {
-      if (locationSpecified) {
-        throw new SemanticException("A " + catalogType + " catalog does not support a location");
-      }
+    if (external && locationSpecified) {
+      throw new SemanticException("An external catalog does not support a location");
+    }
+    try {
+      CatalogUtil.validateCatalogLocation(catalogType, external, locationUrl);
+    } catch (IllegalArgumentException e) {
+      throw new SemanticException(e.getMessage());
+    }
+
+    if (external) {
       // The metastore schema requires a non-null location. Empty means the catalog has no location.
       locationUrl = "";
+      if (CatalogUtil.getCatalogType(catalogType) == CatalogUtil.CatalogType.JDBC) {
+        try {
+          CatalogUtil.validateJdbcCatalogProperties(props);
+        } catch (IllegalArgumentException e) {
+          throw new SemanticException(e.getMessage());
+        }
+      }
+    } else {
+      outputs.add(toWriteEntity(locationUrl));
     }
 
     CreateCatalogDesc desc = new CreateCatalogDesc(catalogName, comment, locationUrl, ifNotExists, props);

@@ -411,18 +411,16 @@ public class EximUtil {
         if (catalog == null) {
           throw new SemanticException("Catalog " + catName + " does not exist");
         }
-        CatalogUtil.CatalogType catalogType;
         try {
-          catalogType = CatalogUtil.getCatalogType(catalog);
+          if (CatalogUtil.isExternalCatalog(catalog)) {
+            throw new SemanticException("Catalog " + catName
+                + " is external and does not have a local database location");
+          }
         } catch (IllegalArgumentException e) {
           throw new SemanticException("Invalid type for catalog " + catName + ": " + e.getMessage());
         }
-        if (catalogType != CatalogUtil.CatalogType.NATIVE) {
-          throw new SemanticException("Catalog " + catName + " has type " + catalogType.getValue()
-              + " and does not have a local database location");
-        }
         if (StringUtils.isBlank(catalog.getLocationUri())) {
-          throw new SemanticException("Native catalog " + catName + " does not have a location");
+          throw new SemanticException("Catalog " + catName + " does not have a location");
         }
         Path catalogLocation = new Path(catalog.getLocationUri());
         dbDerivedLoc = Warehouse.DEFAULT_DATABASE_NAME.equalsIgnoreCase(dbName)

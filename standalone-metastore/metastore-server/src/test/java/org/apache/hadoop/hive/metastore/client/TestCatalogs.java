@@ -200,7 +200,7 @@ public class TestCatalogs extends MetaStoreClientTest {
   }
 
   @Test
-  public void createNonNativeCatalogWithoutLocation() throws TException {
+  public void createExternalCatalogWithoutLocation() throws TException {
     for (String type : new String[] {"hive", "jdbc"}) {
       String catName = "external_" + type;
       Catalog cat = new CatalogBuilder()
@@ -219,16 +219,16 @@ public class TestCatalogs extends MetaStoreClientTest {
   }
 
   @Test(expected = InvalidObjectException.class)
-  public void createNonNativeCatalogWithLocation() throws TException {
-    String catName = "external_with_location";
+  public void createJdbcCatalogWithLocation() throws TException {
+    String catName = "jdbc_with_location";
     Catalog cat = new Catalog(catName, MetaStoreTestUtils.getTestWarehouseDir(catName));
-    cat.setParameters(Map.of(CatalogUtil.TYPE, "HIVE"));
+    cat.setParameters(Map.of(CatalogUtil.TYPE, "JDBC"));
     client.createCatalog(cat);
   }
 
   @Test(expected = InvalidObjectException.class)
-  public void createDatabaseInNonNativeCatalogRejected() throws TException {
-    String catName = "non_native_db_catalog";
+  public void createDatabaseInExternalCatalogRejected() throws TException {
+    String catName = "external_db_catalog";
     new CatalogBuilder()
         .setName(catName)
         .setType("JDBC")
@@ -254,8 +254,8 @@ public class TestCatalogs extends MetaStoreClientTest {
   }
 
   @Test
-  public void alterNonNativeCatalogLocationRejected() throws TException {
-    String catName = "non_native_location";
+  public void alterExternalCatalogLocationRejected() throws TException {
+    String catName = "external_location";
     new CatalogBuilder()
         .setName(catName)
         .setType("JDBC")
@@ -349,9 +349,9 @@ public class TestCatalogs extends MetaStoreClientTest {
         .setName(catName)
         .setLocation(MetaStoreTestUtils.getTestWarehouseDir(catName))
         .build();
-    cat.setParameters(Map.of(CatalogUtil.TYPE, "NATIVE"));
+    cat.setParameters(Map.of(CatalogUtil.TYPE, "HIVE"));
     client.createCatalog(cat);
-    Assert.assertEquals("native", client.getCatalog(catName).getParameters().get(CatalogUtil.TYPE));
+    Assert.assertEquals("hive", client.getCatalog(catName).getParameters().get(CatalogUtil.TYPE));
 
     String emptyCatName = "empty_immutable_params";
     Catalog emptyCat = new CatalogBuilder()
@@ -362,6 +362,17 @@ public class TestCatalogs extends MetaStoreClientTest {
     client.createCatalog(emptyCat);
     Assert.assertEquals(CatalogUtil.normalizeCatalogType(null),
         client.getCatalog(emptyCatName).getParameters().get(CatalogUtil.TYPE));
+  }
+
+  @Test(expected = InvalidObjectException.class)
+  public void createCatalogRejectsNativeType() throws TException {
+    String catName = "native_type_rejected";
+    Catalog cat = new CatalogBuilder()
+        .setName(catName)
+        .setLocation(MetaStoreTestUtils.getTestWarehouseDir(catName))
+        .build();
+    cat.setParameters(Map.of(CatalogUtil.TYPE, "NATIVE"));
+    client.createCatalog(cat);
   }
 
   @Test
@@ -399,33 +410,33 @@ public class TestCatalogs extends MetaStoreClientTest {
 
   @Test
   public void alterCatalogRejectsTypeChange() throws TException {
-    String nativeCatName = "native_type_immutable";
+    String localCatName = "local_type_immutable";
     new CatalogBuilder()
-        .setName(nativeCatName)
-        .setLocation(MetaStoreTestUtils.getTestWarehouseDir(nativeCatName))
+        .setName(localCatName)
+        .setLocation(MetaStoreTestUtils.getTestWarehouseDir(localCatName))
         .create(client);
-    Catalog alteredNative = client.getCatalog(nativeCatName);
-    Map<String, String> nativeParams = new HashMap<>(alteredNative.getParameters());
-    nativeParams.put(CatalogUtil.TYPE, "jdbc");
-    alteredNative.setParameters(nativeParams);
+    Catalog alteredLocal = client.getCatalog(localCatName);
+    Map<String, String> localParams = new HashMap<>(alteredLocal.getParameters());
+    localParams.put(CatalogUtil.TYPE, "jdbc");
+    alteredLocal.setParameters(localParams);
     Assert.assertThrows(InvalidOperationException.class,
-        () -> client.alterCatalog(nativeCatName, alteredNative));
-    Assert.assertEquals("native",
-        client.getCatalog(nativeCatName).getParameters().get(CatalogUtil.TYPE));
+        () -> client.alterCatalog(localCatName, alteredLocal));
+    Assert.assertEquals("hive",
+        client.getCatalog(localCatName).getParameters().get(CatalogUtil.TYPE));
 
-    String hiveCatName = "hive_type_immutable";
+    String externalCatName = "external_type_immutable";
     new CatalogBuilder()
-        .setName(hiveCatName)
+        .setName(externalCatName)
         .setType("HIVE")
         .create(client);
-    Catalog alteredHive = client.getCatalog(hiveCatName);
-    Map<String, String> hiveParams = new HashMap<>(alteredHive.getParameters());
-    hiveParams.put(CatalogUtil.TYPE, "native");
-    alteredHive.setParameters(hiveParams);
+    Catalog alteredExternal = client.getCatalog(externalCatName);
+    Map<String, String> externalParams = new HashMap<>(alteredExternal.getParameters());
+    externalParams.put(CatalogUtil.TYPE, "jdbc");
+    alteredExternal.setParameters(externalParams);
     Assert.assertThrows(InvalidOperationException.class,
-        () -> client.alterCatalog(hiveCatName, alteredHive));
+        () -> client.alterCatalog(externalCatName, alteredExternal));
     Assert.assertEquals("hive",
-        client.getCatalog(hiveCatName).getParameters().get(CatalogUtil.TYPE));
+        client.getCatalog(externalCatName).getParameters().get(CatalogUtil.TYPE));
   }
 
   @Test

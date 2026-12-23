@@ -28,6 +28,7 @@ import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.common.ValidTxnWriteIdList;
 import org.apache.hadoop.hive.common.ValidWriteIdList;
 import org.apache.hadoop.hive.common.type.SnapshotContext;
+import org.apache.hadoop.hive.conf.Constants;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConf.ConfVars;
 import org.apache.hadoop.hive.metastore.TableType;
@@ -603,17 +604,47 @@ class TextDescTableFormatter extends DescTableFormatter {
     if (partition != null) {
       out.write(("Detailed Partition Information").getBytes(StandardCharsets.UTF_8));
       out.write(Utilities.tabCode);
-      out.write(partition.getTPartition().toString().getBytes(StandardCharsets.UTF_8));
+      out.write(getPartitionDescription(partition).getBytes(StandardCharsets.UTF_8));
       out.write(Utilities.tabCode);
       out.write(Utilities.newLineCode); // comment column is empty
     } else {
       out.write(("Detailed Table Information").getBytes(StandardCharsets.UTF_8));
       out.write(Utilities.tabCode);
-      String tableDesc = HiveStringUtils.escapeJava(table.getTTable().toString());
-      out.write(tableDesc.getBytes(StandardCharsets.UTF_8));
+      out.write(getTableDescription(table).getBytes(StandardCharsets.UTF_8));
       out.write(Utilities.tabCode);
       out.write(Utilities.newLineCode); // comment column is empty
     }
+  }
+
+  /** Return the detailed table description with JDBC credentials withheld. */
+  private static String getTableDescription(Table table) {
+    org.apache.hadoop.hive.metastore.api.Table tTable = table.getTTable();
+    if (hasJdbcCredentials(tTable.getParameters())) {
+      tTable = tTable.deepCopy();
+      tTable.setParameters(MetaDataFormatUtils.withholdJdbcConnectionCredentialValues(tTable.getParameters()));
+    }
+    return HiveStringUtils.escapeJava(tTable.toString());
+  }
+
+  private static String getPartitionDescription(Partition partition) {
+    org.apache.hadoop.hive.metastore.api.Partition tPartition = partition.getTPartition();
+    if (hasJdbcCredentials(tPartition.getParameters())) {
+      tPartition = tPartition.deepCopy();
+      tPartition.setParameters(MetaDataFormatUtils.withholdJdbcConnectionCredentialValues(tPartition.getParameters()));
+    }
+    return tPartition.toString();
+  }
+
+  private static boolean hasJdbcCredentials(Map<String, String> parameters) {
+    if (MapUtils.isEmpty(parameters)) {
+      return false;
+    }
+    for (String credential : Constants.JDBC_CONNECTION_CREDENTIALS) {
+      if (parameters.containsKey(credential)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private void addExtendedConstraintData(DataOutputStream out, Table table)

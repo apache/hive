@@ -30,6 +30,7 @@ import java.util.Map;
 import com.google.common.primitives.Longs;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.StatsSetupConst;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.common.ValidTxnList;
 import org.apache.hadoop.hive.common.type.HiveDecimal;
 import org.apache.hadoop.hive.conf.HiveConf;
@@ -113,8 +114,9 @@ public class DescTableOperation extends DDLOperation<DescTableDesc> {
   }
 
   private Table getTable() throws HiveException {
-    Table table = context.getDb().getTable(desc.getTableName().getDb(), desc.getTableName().getTable(),
-        desc.getTableName().getTableMetaRef(), false, false, false);
+    TableName tableName = desc.getTableName();
+    Table table = context.getDb().getTable(tableName.getCat(), tableName.getDb(), tableName.getTable(),
+        tableName.getTableMetaRef(), false, false, false);
     if (table == null) {
       throw new HiveException(ErrorMsg.INVALID_TABLE, desc.getDbTableName());
     }
@@ -320,10 +322,18 @@ public class DescTableOperation extends DDLOperation<DescTableDesc> {
 
   private void setConstraintsAndStorageHandlerInfo(Table table) throws HiveException {
     if (desc.isExtended() || desc.isFormatted()) {
-      TableConstraintsInfo tableConstraintsInfo = context.getDb().getTableConstraints(
-          table.getDbName(), table.getTableName(), false, false);
+      Hive hive = context.getDb();
+      TableConstraintsInfo tableConstraintsInfo;
+      if (table.getCatName() != null && hive.isJdbcCatalog(table.getCatName())) {
+        tableConstraintsInfo = new TableConstraintsInfo();
+      } else if (table.getCatName() == null) {
+        tableConstraintsInfo = hive.getTableConstraints(table.getDbName(), table.getTableName(), false, false);
+      } else {
+        tableConstraintsInfo = hive.getTableConstraints(table.getCatName(), table.getDbName(),
+            table.getTableName(), false, false);
+      }
       table.setTableConstraintsInfo(tableConstraintsInfo);
-      table.setStorageHandlerInfo(context.getDb().getStorageHandlerInfo(table));
+      table.setStorageHandlerInfo(hive.getStorageHandlerInfo(table));
     }
   }
 

@@ -42,14 +42,12 @@ public class AlterCatalogSetLocationAnalyzer extends AbstractAlterCatalogAnalyze
   protected AbstractAlterCatalogDesc buildAlterCatalogDesc(ASTNode root) throws SemanticException {
     String catalogName = getUnescapedName((ASTNode) root.getChild(0));
     Catalog catalog = getCatalog(catalogName);
-    CatalogUtil.CatalogType catalogType;
     try {
-      catalogType = CatalogUtil.getCatalogType(catalog);
+      if (CatalogUtil.isExternalCatalog(catalog)) {
+        throw new SemanticException("An external catalog does not support a location");
+      }
     } catch (IllegalArgumentException e) {
       throw new SemanticException("Invalid type for catalog " + catalogName + ": " + e.getMessage());
-    }
-    if (catalogType != CatalogUtil.CatalogType.NATIVE) {
-      throw new SemanticException("A " + catalogType.getValue() + " catalog does not support a location");
     }
     throw new SemanticException("Location of catalog " + catalogName + " can't be changed.");
   }

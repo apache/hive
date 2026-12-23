@@ -59,6 +59,7 @@ public class CreateDatabaseAnalyzer extends BaseSemanticAnalyzer {
     } else if (getCatalog(catalogName, false) == null) {
       throw new SemanticException(ErrorMsg.CATALOG_NOT_EXISTS, catalogName);
     }
+    checkCatalogWritable(catalogName);
 
     String databaseName = catDbNamePair.getRight();
 

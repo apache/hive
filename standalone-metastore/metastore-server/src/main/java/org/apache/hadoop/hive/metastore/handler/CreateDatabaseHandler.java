@@ -27,7 +27,6 @@ import java.util.Map;
 
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.metastore.CatalogUtil;
-import org.apache.hadoop.hive.metastore.CatalogUtil.CatalogType;
 import org.apache.hadoop.hive.metastore.HMSHandler;
 import org.apache.hadoop.hive.metastore.IHMSHandler;
 import org.apache.hadoop.hive.metastore.MetaStoreListenerNotifier;
@@ -214,15 +213,13 @@ public class CreateDatabaseHandler
       throw new InvalidObjectException("No such catalog " + catalogName);
     }
 
-    CatalogType catalogType;
     try {
-      catalogType = CatalogUtil.getCatalogType(cat);
+      if (CatalogUtil.isExternalCatalog(cat)) {
+        throw new InvalidObjectException("Catalog " + catalogName
+            + " is external and does not support creating local databases");
+      }
     } catch (IllegalArgumentException e) {
       throw new InvalidObjectException("Invalid type for catalog " + catalogName + ": " + e.getMessage());
-    }
-    if (catalogType != CatalogType.NATIVE) {
-      throw new InvalidObjectException("Catalog " + catalogName + " has type " + catalogType.getValue()
-          + " and does not support creating local databases");
     }
 
     db = new Database(name, request.getDescription(), request.getLocationUri(), request.getParameters());

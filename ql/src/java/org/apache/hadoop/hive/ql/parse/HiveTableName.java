@@ -39,7 +39,10 @@ public final class HiveTableName extends TableName {
    * @throws SemanticException
    */
   public static TableName of(Table table) throws SemanticException {
-    return ofNullable(table.getTableName(), table.getDbName(), table.getSnapshotRef());
+    // Use the catalog stored on the table. A Table obtained from metastore or a JDBC catalog is
+    // already resolved; falling back to the session catalog here would lose an explicit catalog.
+    String catalog = table.getCatName() == null ? SessionState.get().getCurrentCatalog() : table.getCatName();
+    return new TableName(catalog, table.getDbName(), table.getTableName(), table.getSnapshotRef());
   }
 
   /**

@@ -49,6 +49,7 @@ import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.common.type.Date;
 import org.apache.hadoop.hive.conf.Constants;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.ql.plan.HiveOperation;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.DataConnector;
 import org.apache.hadoop.hive.metastore.api.Database;
@@ -346,6 +347,12 @@ public abstract class BaseSemanticAnalyzer {
     //no-op
   }
 
+  private boolean catalogWriteTargetChecked;
+
+  protected void resetJdbcCatalogWriteCheck() {
+    catalogWriteTargetChecked = false;
+  }
+
   public void initCtx(Context ctx) {
     this.ctx = ctx;
   }
@@ -357,7 +364,79 @@ public abstract class BaseSemanticAnalyzer {
   public void analyze(ASTNode ast, Context ctx) throws SemanticException {
     initCtx(ctx);
     init(true);
+    resetJdbcCatalogWriteCheck();
     analyzeInternal(ast);
+    rejectWriteTargetsOnJdbcCatalog();
+  }
+
+  /** Statements that neither change data nor change metadata of the catalog they refer to. */
+  private static final Set<HiveOperation> NON_WRITING_OPERATIONS = Set.of(
+      HiveOperation.EXPLAIN, HiveOperation.SHOWCATALOGS, HiveOperation.SHOWDATABASES,
+      HiveOperation.SHOWDATACONNECTORS, HiveOperation.SHOWTABLES, HiveOperation.SHOWCOLUMNS,
+      HiveOperation.SHOW_TABLESTATUS, HiveOperation.SHOW_TBLPROPERTIES, HiveOperation.SHOW_CREATEDATABASE,
+      HiveOperation.SHOW_CREATETABLE, HiveOperation.SHOWFUNCTIONS, HiveOperation.SHOWPARTITIONS,
+      HiveOperation.SHOWLOCKS, HiveOperation.SHOWCONF, HiveOperation.SHOWVIEWS,
+      HiveOperation.SHOWMATERIALIZEDVIEWS, HiveOperation.SHOW_GRANT, HiveOperation.SHOW_COMPACTIONS,
+      HiveOperation.SHOW_TRANSACTIONS, HiveOperation.SHOW_RESOURCEPLAN,
+      HiveOperation.SHOW_ROLES, HiveOperation.SHOW_ROLE_GRANT, HiveOperation.SHOW_ROLE_PRINCIPALS,
+      HiveOperation.DESCCATALOG, HiveOperation.DESCDATABASE, HiveOperation.DESCTABLE,
+      HiveOperation.DESCFUNCTION, HiveOperation.DESCDATACONNECTOR,
+      // A query is also the shape of an insert, but its write targets are the write entities the
+      // analysis produces, which are checked after the analysis.
+      HiveOperation.QUERY,
+      HiveOperation.SWITCHCATALOG, HiveOperation.SWITCHDATABASE,
+      HiveOperation.CREATECATALOG, HiveOperation.DROPCATALOG, HiveOperation.ALTERCATALOG_LOCATION,
+      HiveOperation.ALTERCATALOG_PROPERTIES,
+      HiveOperation.START_TRANSACTION, HiveOperation.COMMIT, HiveOperation.ROLLBACK,
+      HiveOperation.SET_AUTOCOMMIT, HiveOperation.KILL_QUERY);
+
+  /**
+   * Reject a statement that changes data or metadata when no catalog-scoped write target was
+   * resolved and the current catalog is a JDBC catalog. Every statement is treated as a write
+   * unless it is known to only read, so that a statement type added later is rejected rather
+   * than allowed.
+   */
+  protected void rejectWritesToJdbcCatalog() throws SemanticException {
+    HiveOperation operation = queryState.getHiveOperation();
+    if (operation != null && NON_WRITING_OPERATIONS.contains(operation)) {
+      return;
+    }
+    checkCatalogWritable(null);
+  }
+
+  /**
+   * Reject a statement whose resolved write targets belong to a JDBC catalog, whichever catalog
+   * is current. This runs after the analysis, so source tables in a JDBC catalog are not
+   * rejected and an explicitly qualified target catalog is honored instead of the session one.
+   * If a write command neither validated a target catalog nor produced a catalog-scoped
+   * target, fall back to checking the current catalog so that unknown write commands remain
+   * fail-closed.
+   */
+  protected void rejectWriteTargetsOnJdbcCatalog() throws SemanticException {
+    boolean hasCatalogWriteTarget = catalogWriteTargetChecked;
+    for (WriteEntity output : outputs) {
+      switch (output.getTyp()) {
+        case TABLE:
+        case PARTITION:
+        case DUMMYPARTITION:
+          if (output.getT() != null) {
+            hasCatalogWriteTarget = true;
+            checkCatalogWritable(output.getT().getCatName());
+          }
+          break;
+        case DATABASE:
+          if (output.getDatabase() != null) {
+            hasCatalogWriteTarget = true;
+            checkCatalogWritable(output.getDatabase().getCatalogName());
+          }
+          break;
+        default:
+          break;
+      }
+    }
+    if (!hasCatalogWriteTarget) {
+      rejectWritesToJdbcCatalog();
+    }
   }
 
   public void validate() throws SemanticException {
@@ -511,6 +590,15 @@ public abstract class BaseSemanticAnalyzer {
     }
 
     if (tabNameNode.getChildCount() == 3) {
+      // The same disambiguation as everywhere else: the name is catalog.database.table unless the
+      // last part is a metadata reference such as an Iceberg branch.
+      String name = unescapeIdentifier(tabNameNode.getChild(0).getText()) + '.'
+          + unescapeIdentifier(tabNameNode.getChild(1).getText()) + '.'
+          + unescapeIdentifier(tabNameNode.getChild(2).getText());
+      TableName parsed = HiveTableName.withNoDefault(name);
+      if (parsed.getCat() != null) {
+        return parsed;
+      }
       final String dbName = unescapeIdentifier(tabNameNode.getChild(0).getText());
       final String tableName = unescapeIdentifier(tabNameNode.getChild(1).getText());
       final String tableMetaRef = unescapeIdentifier(tabNameNode.getChild(2).getText());
@@ -1959,6 +2047,26 @@ public abstract class BaseSemanticAnalyzer {
     }
   }
 
+  /**
+   * Reject a statement that would change the data or the schema of a read-only catalog.
+   * @param catalogName the catalog the statement writes to, or null for the current catalog
+   */
+  protected void checkCatalogWritable(String catalogName) throws SemanticException {
+    catalogWriteTargetChecked = true;
+    if (catalogName == null) {
+      catalogName = HiveUtils.getCurrentCatalogOrDefault(conf);
+    }
+    boolean isJdbcCatalog;
+    try {
+      isJdbcCatalog = db.isJdbcCatalog(catalogName);
+    } catch (HiveException e) {
+      throw new SemanticException("Failed to retrieve catalog " + catalogName + ": " + e.getMessage(), e);
+    }
+    if (isJdbcCatalog) {
+      throw new SemanticException("Catalog " + catalogName + " is a jdbc catalog and is read-only");
+    }
+  }
+
   protected Database getDatabase(String dbName) throws SemanticException {
     return getDatabase(dbName, true);
   }
@@ -2009,7 +2117,7 @@ public abstract class BaseSemanticAnalyzer {
   }
 
   protected Table getTable(TableName tn, boolean throwException) throws SemanticException {
-    return getTable(tn.getDb(), tn.getTable(), tn.getTableMetaRef(), throwException);
+    return getTable(tn.getCat(), tn.getDb(), tn.getTable(), tn.getTableMetaRef(), throwException);
   }
 
   protected Table getTable(String tblName) throws SemanticException {
@@ -2026,11 +2134,16 @@ public abstract class BaseSemanticAnalyzer {
 
   protected Table getTable(String database, String tblName, String tableMetaRef, boolean throwException)
       throws SemanticException {
+    return getTable(null, database, tblName, tableMetaRef, throwException);
+  }
+
+  protected Table getTable(String catalog, String database, String tblName, String tableMetaRef,
+      boolean throwException) throws SemanticException {
     Table tab;
     try {
       String tableName = tableMetaRef == null ? tblName : tblName + "." + tableMetaRef;
       tab = database == null ? db.getTable(tableName, false)
-          : db.getTable(database, tblName, tableMetaRef, false);
+          : db.getTable(catalog, database, tblName, tableMetaRef, false);
     }
     catch (InvalidTableException e) {
       throw new SemanticException(ErrorMsg.INVALID_TABLE.getMsg(TableName.fromString(tblName, null, database).getNotEmptyDbTable()), e);
@@ -2198,14 +2311,42 @@ public abstract class BaseSemanticAnalyzer {
   }
 
   /**
-   * @return table name in db.table form with proper quoting/escaping to be used in a SQL statement
+   * Build a table name with proper quoting/escaping to be used in a SQL statement.
+   * @param tableName the parsed table name
+   * @param conf the configuration used to choose the identifier quotation
+   * @param includeCatalog whether to include the catalog when the name has a database
+   * @return the table name in SQL form
+   */
+  protected static String getFullTableNameForSQL(TableName tableName, Configuration conf,
+      boolean includeCatalog) {
+    StringBuilder builder = new StringBuilder();
+    if (includeCatalog && tableName.getCat() != null && tableName.getDb() != null
+        && !tableName.getDb().isEmpty()) {
+      builder.append(HiveUtils.unparseIdentifier(tableName.getCat(), conf)).append('.');
+    }
+    if (tableName.getDb() != null && !tableName.getDb().isEmpty()) {
+      builder.append(HiveUtils.unparseIdentifier(tableName.getDb(), conf)).append('.');
+    }
+    builder.append(HiveUtils.unparseIdentifier(tableName.getTable(), conf));
+    if (tableName.getTableMetaRef() != null) {
+      builder.append('.').append(HiveUtils.unparseIdentifier(tableName.getTableMetaRef(), conf));
+    }
+    return builder.toString();
+  }
+
+  /**
+   * @return table name in [catalog.]db.table form with proper quoting/escaping to be used in a SQL
+   *         statement. An explicitly specified catalog is preserved.
    */
   protected String getFullTableNameForSQL(ASTNode n) throws SemanticException {
     switch (n.getType()) {
       case HiveParser.TOK_TABNAME:
         TableName tableName = getQualifiedTableName(n);
-        return HiveTableName.ofNullable(HiveUtils.unparseIdentifier(tableName.getTable(), this.conf),
-                HiveUtils.unparseIdentifier(tableName.getDb(), this.conf), tableName.getTableMetaRef()).getNotEmptyDbTable();
+        // A two-part name is resolved against the current catalog by the analyzer. Only a
+        // three-part catalog.db.table name needs to carry a catalog into the rewritten SQL.
+        boolean includeCatalog = n.getChildCount() == 3 && tableName.getCat() != null
+            && tableName.getTableMetaRef() == null;
+        return getFullTableNameForSQL(tableName, conf, includeCatalog);
       case HiveParser.TOK_TABREF:
         return getFullTableNameForSQL((ASTNode) n.getChild(0));
       default:

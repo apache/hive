@@ -81,9 +81,11 @@ public class CreateTableOperation extends DDLOperation<CreateTableDesc> {
     if (desc.getReplicationSpec().isInReplicationScope()) {
       // If in replication scope, we should check if the object we're looking at exists, and if so,
       // trigger replace-mode semantics.
-      Table existingTable = context.getDb().getTable(tbl.getDbName(), tbl.getTableName(), false);
+      Table existingTable = context.getDb().getTable(tbl.getCatName(), tbl.getDbName(), tbl.getTableName(),
+          null, false);
       if (existingTable != null) {
-        Map<String, String> dbParams = context.getDb().getDatabase(existingTable.getDbName()).getParameters();
+        Map<String, String> dbParams = context.getDb().getDatabase(existingTable.getCatName(),
+            existingTable.getDbName()).getParameters();
         if (desc.getReplicationSpec().allowEventReplacementInto(dbParams) || desc.getReplicationSpec()
             .isForceOverwrite()) {
           desc.setReplaceMode(true); // we replace existing table.
@@ -160,7 +162,8 @@ public class CreateTableOperation extends DDLOperation<CreateTableDesc> {
     }
 
     if (desc.isCTAS()) {
-      Table createdTable = context.getDb().getTable(tbl.getDbName(), tbl.getTableName());
+      Table createdTable = context.getDb().getTable(tbl.getCatName(), tbl.getDbName(), tbl.getTableName(),
+          null, true);
       DataContainer dc = new DataContainer(createdTable.getTTable());
       context.getQueryState().getLineageState().setLineage(
           createdTable.getPath(), dc, createdTable);

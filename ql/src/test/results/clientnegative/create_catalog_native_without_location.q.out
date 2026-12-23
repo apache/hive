@@ -1,1 +1,1 @@
-FAILED: SemanticException Catalog type defaults to 'native', which requires a location; specify LOCATION or set type to 'hive' or 'jdbc'.
+FAILED: SemanticException A catalog requires a location; use CREATE EXTERNAL CATALOG to create an external catalog

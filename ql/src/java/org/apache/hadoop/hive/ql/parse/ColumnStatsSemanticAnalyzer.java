@@ -43,6 +43,7 @@ import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.exec.UDFArgumentException;
 import org.apache.hadoop.hive.ql.exec.Utilities;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
+import org.apache.hadoop.hive.ql.metadata.HiveUtils;
 import org.apache.hadoop.hive.ql.metadata.Partition;
 import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.plan.HiveOperation;
@@ -319,6 +320,18 @@ public class ColumnStatsSemanticAnalyzer extends SemanticAnalyzer {
         partTransformSpec, partSpec, isPartitionStats, true);
   }
 
+  /**
+   * Return the source table name to use in the temporary query that computes column statistics.
+   * Keep an explicitly selected catalog when it differs from the session catalog; otherwise the
+   * rewritten query would analyze the table with the same db.table name in the session catalog.
+   */
+  static String getRewrittenSourceTableName(Table tbl, HiveConf conf) {
+    boolean includeCatalog = tbl.getCatName() != null
+        && !tbl.getCatName().equalsIgnoreCase(HiveUtils.getCurrentCatalogOrDefault(conf))
+        && tbl.getSnapshotRef() == null;
+    return getFullTableNameForSQL(tbl.getFullTableName(), conf, includeCatalog);
+  }
+
   private static String genRewrittenQuery(Table tbl, FieldSchemas columnSchemas, HiveConf conf,
       List<TransformSpec> partTransformSpec, Map<String, String> partSpec, boolean isPartitionStats,
       boolean useTableValues) throws SemanticException {
@@ -379,12 +392,7 @@ public class ColumnStatsSemanticAnalyzer extends SemanticAnalyzer {
         .append(columnNamesBuilder)
         .append(")");
     } else {
-      rewrittenQueryBuilder.append(unparseIdentifier(tbl.getDbName(), conf))
-        .append(".").append(unparseIdentifier(tbl.getTableName(), conf));
-
-      if (tbl.getSnapshotRef() != null) {
-        rewrittenQueryBuilder.append(".").append(unparseIdentifier(tbl.getSnapshotRef(), conf));
-      }
+      rewrittenQueryBuilder.append(getRewrittenSourceTableName(tbl, conf));
     }
 
     // If partition level statistics is requested, add predicate and group by as needed to rewritten
@@ -669,6 +677,7 @@ public class ColumnStatsSemanticAnalyzer extends SemanticAnalyzer {
 
     // initialize QB
     init(true);
+    resetJdbcCatalogWriteCheck();
 
     // check if it is no scan. grammar prevents coexit noscan/columns
     super.processNoScanCommand(ast);
@@ -678,6 +687,9 @@ public class ColumnStatsSemanticAnalyzer extends SemanticAnalyzer {
      */
     if (shouldRewrite(ast)) {
       tbl = AnalyzeCommandUtils.getTable(ast, this);
+      // ANALYZE writes column statistics. JDBC catalogs are read-only even when the table is
+      // named with an explicit catalog instead of being in the session catalog.
+      checkCatalogWritable(tbl.getCatName());
 
       if (tbl.getMetaTable() != null) {
         throw new SemanticException("Cannot analyze metadata table: " + tbl.getMetaTable());
@@ -735,6 +747,7 @@ public class ColumnStatsSemanticAnalyzer extends SemanticAnalyzer {
       LOG.info("Invoking analyze on original query");
       analyzeInternal(originalTree);
     }
+    rejectWriteTargetsOnJdbcCatalog();
   }
 
   /**

@@ -24,10 +24,10 @@ PREHOOK: Input: catalog:test_cat
 #### A masked pattern was here ####
 POSTHOOK: type: CREATECATALOG
 POSTHOOK: Input: catalog:test_cat
-#### A masked pattern was here ####
+PREHOOK: query: CREATE EXTERNAL CATALOG IF NOT EXISTS test_cat PROPERTIES('type'='hive')
 PREHOOK: type: CREATECATALOG
 PREHOOK: Input: catalog:test_cat
-#### A masked pattern was here ####
+POSTHOOK: query: CREATE EXTERNAL CATALOG IF NOT EXISTS test_cat PROPERTIES('type'='hive')
 POSTHOOK: type: CREATECATALOG
 POSTHOOK: Input: catalog:test_cat
 PREHOOK: query: SHOW CATALOGS
@@ -80,16 +80,16 @@ PREHOOK: query: DROP CATALOG IF EXISTS test_cat
 PREHOOK: type: DROPCATALOG
 POSTHOOK: query: DROP CATALOG IF EXISTS test_cat
 POSTHOOK: type: DROPCATALOG
-PREHOOK: query: CREATE CATALOG hive_cat PROPERTIES('type'='hive')
+PREHOOK: query: CREATE EXTERNAL CATALOG hive_cat PROPERTIES('type'='hive')
 PREHOOK: type: CREATECATALOG
 PREHOOK: Output: catalog:hive_cat
-POSTHOOK: query: CREATE CATALOG hive_cat PROPERTIES('type'='hive')
+POSTHOOK: query: CREATE EXTERNAL CATALOG hive_cat PROPERTIES('type'='hive')
 POSTHOOK: type: CREATECATALOG
 POSTHOOK: Output: catalog:hive_cat
-PREHOOK: query: CREATE CATALOG jdbc_cat PROPERTIES('type'='jdbc')
+PREHOOK: query: CREATE EXTERNAL CATALOG jdbc_cat PROPERTIES('type'='jdbc', 'hive.sql.database.type'='MYSQL', 'hive.sql.jdbc.url'='jdbc:mysql://localhost:3306', 'hive.sql.jdbc.driver'='com.mysql.cj.jdbc.Driver')
 PREHOOK: type: CREATECATALOG
 PREHOOK: Output: catalog:jdbc_cat
-POSTHOOK: query: CREATE CATALOG jdbc_cat PROPERTIES('type'='jdbc')
+POSTHOOK: query: CREATE EXTERNAL CATALOG jdbc_cat PROPERTIES('type'='jdbc', 'hive.sql.database.type'='MYSQL', 'hive.sql.jdbc.url'='jdbc:mysql://localhost:3306', 'hive.sql.jdbc.driver'='com.mysql.cj.jdbc.Driver')
 POSTHOOK: type: CREATECATALOG
 POSTHOOK: Output: catalog:jdbc_cat
 PREHOOK: query: SHOW CATALOGS
@@ -155,7 +155,7 @@ PREHOOK: Input: catalog:test_cat
 POSTHOOK: query: DESC CATALOG EXTENDED test_cat
 POSTHOOK: type: DESCCATALOG
 POSTHOOK: Input: catalog:test_cat
-test_cat	Hive test catalog	hdfs://### HDFS PATH ###	native	#Masked#
+test_cat	Hive test catalog	hdfs://### HDFS PATH ###	hive	#Masked#
 PREHOOK: query: ALTER CATALOG test_cat SET PROPERTIES ('key2'='value2')
 PREHOOK: type: ALTERCATALOG_PROPERTIES
 PREHOOK: Output: catalog:test_cat

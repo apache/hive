@@ -538,9 +538,10 @@ public class ObjectStore implements RawStore, Configurable {
   }
 
   /**
-   * Validate and normalize the catalog type, defaulting to native if not specified. Native
-   * catalogs require a location and non-native catalogs must not specify one. CTLGS.LOCATION_URI
-   * is NOT NULL, so a blank location for non-native catalogs is stored as an empty string.
+   * Validate and normalize the catalog type, defaulting to hive if not specified. Hive catalogs
+   * may be local (with a location) or external (without a location), while JDBC catalogs are
+   * external and must not specify a location. CTLGS.LOCATION_URI is NOT NULL, so a blank location
+   * for external catalogs is stored as an empty string.
    */
   private void ensureCatalogType(Catalog cat) throws MetaException {
     Map<String, String> parameters = cat.getParameters();
@@ -549,12 +550,17 @@ public class ObjectStore implements RawStore, Configurable {
     parameters.put(CatalogUtil.TYPE, normalizedType);
     cat.setParameters(parameters);
 
+    if (cat.getLocationUri() == null) {
+      throw new MetaException(
+          "Catalog location must not be null; use an empty string for an external catalog");
+    }
     try {
       CatalogUtil.validateCatalogLocation(normalizedType, cat.getLocationUri());
     } catch (IllegalArgumentException e) {
       throw new MetaException(e.getMessage());
     }
-    if (!CatalogUtil.isNativeCatalogType(normalizedType)) {
+    CatalogUtil.CatalogType catalogType = CatalogUtil.getCatalogType(normalizedType);
+    if (CatalogUtil.isExternalCatalog(catalogType, cat.getLocationUri())) {
       cat.setLocationUri("");
     }
   }
@@ -606,9 +612,9 @@ public class ObjectStore implements RawStore, Configurable {
       Map<String, String> parameters = getAlteredCatalogParameters(cat, mCat);
       String newLocation = cat.getLocationUri();
       CatalogUtil.CatalogType catalogType = CatalogUtil.getCatalogType(parameters.get(CatalogUtil.TYPE));
-      if (catalogType != CatalogUtil.CatalogType.NATIVE && StringUtils.isNotBlank(newLocation)) {
-        throw new InvalidOperationException(
-            "A " + catalogType.getValue() + " catalog does not support a location");
+      if (CatalogUtil.isExternalCatalog(catalogType, mCat.getLocationUri())
+          && StringUtils.isNotBlank(newLocation)) {
+        throw new InvalidOperationException("An external catalog does not support a location");
       }
       boolean updateLocation = false;
       if (StringUtils.isNotBlank(newLocation) && !newLocation.equals(mCat.getLocationUri())) {

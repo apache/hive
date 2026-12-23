@@ -19,9 +19,8 @@
 
 package org.apache.hadoop.hive.ql.ddl.table.create.show;
 
-import java.util.Map.Entry;
-
-import org.apache.commons.lang3.StringUtils;
+import org.apache.hadoop.hive.common.TableName;
+import org.apache.hadoop.hive.ql.ErrorMsg;
 import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.ddl.DDLWork;
 import org.apache.hadoop.hive.ql.ddl.DDLSemanticAnalyzerFactory.DDLType;
@@ -47,17 +46,22 @@ public class ShowCreateTableAnalyzer extends BaseSemanticAnalyzer {
   public void analyzeInternal(ASTNode root) throws SemanticException {
     ctx.setResFile(ctx.getLocalTmpPath());
 
-    Entry<String, String> tableIdentifier = getDbTableNamePair((ASTNode) root.getChild(0));
-    if (tableIdentifier.getValue().contains(".")) {
+    ASTNode tableNameNode = (ASTNode) root.getChild(0);
+    TableName tableName = getQualifiedTableName(tableNameNode);
+    if (tableName.getTableMetaRef() != null) {
       throw new SemanticException("The SHOW CREATE TABLE command is not supported for metadata tables.");
     }
-    Table table = getTable(tableIdentifier.getKey(), tableIdentifier.getValue(), true);
+    Table table = getTable(tableName, false);
+    if (table == null) {
+      // Preserve the user-written name in the error (e.g. tmp_nonexist, not default.tmp_nonexist).
+      throw new SemanticException(ErrorMsg.INVALID_TABLE.getMsg(getUnescapedName(tableNameNode)));
+    }
 
     inputs.add(new ReadEntity(table));
 
     // If no DB was specified in statement, do not include it in the final output
-    ShowCreateTableDesc desc = new ShowCreateTableDesc(table.getDbName(), table.getTableName(),
-        ctx.getResFile().toString(), StringUtils.isBlank(tableIdentifier.getKey()));
+    ShowCreateTableDesc desc = new ShowCreateTableDesc(tableName.getCat(), table.getDbName(), table.getTableName(),
+        ctx.getResFile().toString(), tableNameNode.getChildCount() == 1);
     Task<DDLWork> task = TaskFactory.get(new DDLWork(getInputs(), getOutputs(), desc));
     rootTasks.add(task);
 
