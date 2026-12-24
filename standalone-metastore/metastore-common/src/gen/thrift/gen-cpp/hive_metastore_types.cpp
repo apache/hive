@@ -62421,6 +62421,11 @@ MetaException::MetaException() noexcept
 void MetaException::__set_message(const std::string& val) {
   this->message = val;
 }
+
+void MetaException::__set_infos(const std::vector<std::string> & val) {
+  this->infos = val;
+__isset.infos = true;
+}
 std::ostream& operator<<(std::ostream& out, const MetaException& obj)
 {
   obj.printTo(out);
@@ -62457,6 +62462,26 @@ uint32_t MetaException::read(::apache::thrift::protocol::TProtocol* iprot) {
           xfer += iprot->skip(ftype);
         }
         break;
+      case 2:
+        if (ftype == ::apache::thrift::protocol::T_LIST) {
+          {
+            this->infos.clear();
+            uint32_t _size1955;
+            ::apache::thrift::protocol::TType _etype1958;
+            xfer += iprot->readListBegin(_etype1958, _size1955);
+            this->infos.resize(_size1955);
+            uint32_t _i1959;
+            for (_i1959 = 0; _i1959 < _size1955; ++_i1959)
+            {
+              xfer += iprot->readString(this->infos[_i1959]);
+            }
+            xfer += iprot->readListEnd();
+          }
+          this->__isset.infos = true;
+        } else {
+          xfer += iprot->skip(ftype);
+        }
+        break;
       default:
         xfer += iprot->skip(ftype);
         break;
@@ -62478,6 +62503,19 @@ uint32_t MetaException::write(::apache::thrift::protocol::TProtocol* oprot) cons
   xfer += oprot->writeString(this->message);
   xfer += oprot->writeFieldEnd();
 
+  if (this->__isset.infos) {
+    xfer += oprot->writeFieldBegin("infos", ::apache::thrift::protocol::T_LIST, 2);
+    {
+      xfer += oprot->writeListBegin(::apache::thrift::protocol::T_STRING, static_cast<uint32_t>(this->infos.size()));
+      std::vector<std::string> ::const_iterator _iter1960;
+      for (_iter1960 = this->infos.begin(); _iter1960 != this->infos.end(); ++_iter1960)
+      {
+        xfer += oprot->writeString((*_iter1960));
+      }
+      xfer += oprot->writeListEnd();
+    }
+    xfer += oprot->writeFieldEnd();
+  }
   xfer += oprot->writeFieldStop();
   xfer += oprot->writeStructEnd();
   return xfer;
@@ -62486,6 +62524,7 @@ uint32_t MetaException::write(::apache::thrift::protocol::TProtocol* oprot) cons
 void swap(MetaException &a, MetaException &b) noexcept {
   using ::std::swap;
   swap(a.message, b.message);
+  swap(a.infos, b.infos);
   swap(a.__isset, b.__isset);
 }
 
@@ -62493,22 +62532,29 @@ bool MetaException::operator==(const MetaException & rhs) const
 {
   if (!(message == rhs.message))
     return false;
+  if (__isset.infos != rhs.__isset.infos)
+    return false;
+  else if (__isset.infos && !(infos == rhs.infos))
+    return false;
   return true;
 }
 
-MetaException::MetaException(const MetaException& other1955) : TException() {
-  message = other1955.message;
-  __isset = other1955.__isset;
+MetaException::MetaException(const MetaException& other1961) : TException() {
+  message = other1961.message;
+  infos = other1961.infos;
+  __isset = other1961.__isset;
 }
-MetaException& MetaException::operator=(const MetaException& other1956) {
-  message = other1956.message;
-  __isset = other1956.__isset;
+MetaException& MetaException::operator=(const MetaException& other1962) {
+  message = other1962.message;
+  infos = other1962.infos;
+  __isset = other1962.__isset;
   return *this;
 }
 void MetaException::printTo(std::ostream& out) const {
   using ::apache::thrift::to_string;
   out << "MetaException(";
   out << "message=" << to_string(message);
+  out << ", " << "infos="; (__isset.infos ? (out << to_string(infos)) : (out << "<null>"));
   out << ")";
 }
 
@@ -62609,13 +62655,13 @@ bool UnknownTableException::operator==(const UnknownTableException & rhs) const
   return true;
 }
 
-UnknownTableException::UnknownTableException(const UnknownTableException& other1957) : TException() {
-  message = other1957.message;
-  __isset = other1957.__isset;
+UnknownTableException::UnknownTableException(const UnknownTableException& other1963) : TException() {
+  message = other1963.message;
+  __isset = other1963.__isset;
 }
-UnknownTableException& UnknownTableException::operator=(const UnknownTableException& other1958) {
-  message = other1958.message;
-  __isset = other1958.__isset;
+UnknownTableException& UnknownTableException::operator=(const UnknownTableException& other1964) {
+  message = other1964.message;
+  __isset = other1964.__isset;
   return *this;
 }
 void UnknownTableException::printTo(std::ostream& out) const {
@@ -62722,13 +62768,13 @@ bool UnknownDBException::operator==(const UnknownDBException & rhs) const
   return true;
 }
 
-UnknownDBException::UnknownDBException(const UnknownDBException& other1959) : TException() {
-  message = other1959.message;
-  __isset = other1959.__isset;
+UnknownDBException::UnknownDBException(const UnknownDBException& other1965) : TException() {
+  message = other1965.message;
+  __isset = other1965.__isset;
 }
-UnknownDBException& UnknownDBException::operator=(const UnknownDBException& other1960) {
-  message = other1960.message;
-  __isset = other1960.__isset;
+UnknownDBException& UnknownDBException::operator=(const UnknownDBException& other1966) {
+  message = other1966.message;
+  __isset = other1966.__isset;
   return *this;
 }
 void UnknownDBException::printTo(std::ostream& out) const {
@@ -62835,13 +62881,13 @@ bool AlreadyExistsException::operator==(const AlreadyExistsException & rhs) cons
   return true;
 }
 
-AlreadyExistsException::AlreadyExistsException(const AlreadyExistsException& other1961) : TException() {
-  message = other1961.message;
-  __isset = other1961.__isset;
+AlreadyExistsException::AlreadyExistsException(const AlreadyExistsException& other1967) : TException() {
+  message = other1967.message;
+  __isset = other1967.__isset;
 }
-AlreadyExistsException& AlreadyExistsException::operator=(const AlreadyExistsException& other1962) {
-  message = other1962.message;
-  __isset = other1962.__isset;
+AlreadyExistsException& AlreadyExistsException::operator=(const AlreadyExistsException& other1968) {
+  message = other1968.message;
+  __isset = other1968.__isset;
   return *this;
 }
 void AlreadyExistsException::printTo(std::ostream& out) const {
@@ -62948,13 +62994,13 @@ bool InvalidPartitionException::operator==(const InvalidPartitionException & rhs
   return true;
 }
 
-InvalidPartitionException::InvalidPartitionException(const InvalidPartitionException& other1963) : TException() {
-  message = other1963.message;
-  __isset = other1963.__isset;
+InvalidPartitionException::InvalidPartitionException(const InvalidPartitionException& other1969) : TException() {
+  message = other1969.message;
+  __isset = other1969.__isset;
 }
-InvalidPartitionException& InvalidPartitionException::operator=(const InvalidPartitionException& other1964) {
-  message = other1964.message;
-  __isset = other1964.__isset;
+InvalidPartitionException& InvalidPartitionException::operator=(const InvalidPartitionException& other1970) {
+  message = other1970.message;
+  __isset = other1970.__isset;
   return *this;
 }
 void InvalidPartitionException::printTo(std::ostream& out) const {
@@ -63061,13 +63107,13 @@ bool UnknownPartitionException::operator==(const UnknownPartitionException & rhs
   return true;
 }
 
-UnknownPartitionException::UnknownPartitionException(const UnknownPartitionException& other1965) : TException() {
-  message = other1965.message;
-  __isset = other1965.__isset;
+UnknownPartitionException::UnknownPartitionException(const UnknownPartitionException& other1971) : TException() {
+  message = other1971.message;
+  __isset = other1971.__isset;
 }
-UnknownPartitionException& UnknownPartitionException::operator=(const UnknownPartitionException& other1966) {
-  message = other1966.message;
-  __isset = other1966.__isset;
+UnknownPartitionException& UnknownPartitionException::operator=(const UnknownPartitionException& other1972) {
+  message = other1972.message;
+  __isset = other1972.__isset;
   return *this;
 }
 void UnknownPartitionException::printTo(std::ostream& out) const {
@@ -63174,13 +63220,13 @@ bool InvalidObjectException::operator==(const InvalidObjectException & rhs) cons
   return true;
 }
 
-InvalidObjectException::InvalidObjectException(const InvalidObjectException& other1967) : TException() {
-  message = other1967.message;
-  __isset = other1967.__isset;
+InvalidObjectException::InvalidObjectException(const InvalidObjectException& other1973) : TException() {
+  message = other1973.message;
+  __isset = other1973.__isset;
 }
-InvalidObjectException& InvalidObjectException::operator=(const InvalidObjectException& other1968) {
-  message = other1968.message;
-  __isset = other1968.__isset;
+InvalidObjectException& InvalidObjectException::operator=(const InvalidObjectException& other1974) {
+  message = other1974.message;
+  __isset = other1974.__isset;
   return *this;
 }
 void InvalidObjectException::printTo(std::ostream& out) const {
@@ -63287,13 +63333,13 @@ bool NoSuchObjectException::operator==(const NoSuchObjectException & rhs) const
   return true;
 }
 
-NoSuchObjectException::NoSuchObjectException(const NoSuchObjectException& other1969) : TException() {
-  message = other1969.message;
-  __isset = other1969.__isset;
+NoSuchObjectException::NoSuchObjectException(const NoSuchObjectException& other1975) : TException() {
+  message = other1975.message;
+  __isset = other1975.__isset;
 }
-NoSuchObjectException& NoSuchObjectException::operator=(const NoSuchObjectException& other1970) {
-  message = other1970.message;
-  __isset = other1970.__isset;
+NoSuchObjectException& NoSuchObjectException::operator=(const NoSuchObjectException& other1976) {
+  message = other1976.message;
+  __isset = other1976.__isset;
   return *this;
 }
 void NoSuchObjectException::printTo(std::ostream& out) const {
@@ -63400,13 +63446,13 @@ bool InvalidOperationException::operator==(const InvalidOperationException & rhs
   return true;
 }
 
-InvalidOperationException::InvalidOperationException(const InvalidOperationException& other1971) : TException() {
-  message = other1971.message;
-  __isset = other1971.__isset;
+InvalidOperationException::InvalidOperationException(const InvalidOperationException& other1977) : TException() {
+  message = other1977.message;
+  __isset = other1977.__isset;
 }
-InvalidOperationException& InvalidOperationException::operator=(const InvalidOperationException& other1972) {
-  message = other1972.message;
-  __isset = other1972.__isset;
+InvalidOperationException& InvalidOperationException::operator=(const InvalidOperationException& other1978) {
+  message = other1978.message;
+  __isset = other1978.__isset;
   return *this;
 }
 void InvalidOperationException::printTo(std::ostream& out) const {
@@ -63513,13 +63559,13 @@ bool ConfigValSecurityException::operator==(const ConfigValSecurityException & r
   return true;
 }
 
-ConfigValSecurityException::ConfigValSecurityException(const ConfigValSecurityException& other1973) : TException() {
-  message = other1973.message;
-  __isset = other1973.__isset;
+ConfigValSecurityException::ConfigValSecurityException(const ConfigValSecurityException& other1979) : TException() {
+  message = other1979.message;
+  __isset = other1979.__isset;
 }
-ConfigValSecurityException& ConfigValSecurityException::operator=(const ConfigValSecurityException& other1974) {
-  message = other1974.message;
-  __isset = other1974.__isset;
+ConfigValSecurityException& ConfigValSecurityException::operator=(const ConfigValSecurityException& other1980) {
+  message = other1980.message;
+  __isset = other1980.__isset;
   return *this;
 }
 void ConfigValSecurityException::printTo(std::ostream& out) const {
@@ -63626,13 +63672,13 @@ bool InvalidInputException::operator==(const InvalidInputException & rhs) const
   return true;
 }
 
-InvalidInputException::InvalidInputException(const InvalidInputException& other1975) : TException() {
-  message = other1975.message;
-  __isset = other1975.__isset;
+InvalidInputException::InvalidInputException(const InvalidInputException& other1981) : TException() {
+  message = other1981.message;
+  __isset = other1981.__isset;
 }
-InvalidInputException& InvalidInputException::operator=(const InvalidInputException& other1976) {
-  message = other1976.message;
-  __isset = other1976.__isset;
+InvalidInputException& InvalidInputException::operator=(const InvalidInputException& other1982) {
+  message = other1982.message;
+  __isset = other1982.__isset;
   return *this;
 }
 void InvalidInputException::printTo(std::ostream& out) const {
@@ -63739,13 +63785,13 @@ bool NoSuchTxnException::operator==(const NoSuchTxnException & rhs) const
   return true;
 }
 
-NoSuchTxnException::NoSuchTxnException(const NoSuchTxnException& other1977) : TException() {
-  message = other1977.message;
-  __isset = other1977.__isset;
+NoSuchTxnException::NoSuchTxnException(const NoSuchTxnException& other1983) : TException() {
+  message = other1983.message;
+  __isset = other1983.__isset;
 }
-NoSuchTxnException& NoSuchTxnException::operator=(const NoSuchTxnException& other1978) {
-  message = other1978.message;
-  __isset = other1978.__isset;
+NoSuchTxnException& NoSuchTxnException::operator=(const NoSuchTxnException& other1984) {
+  message = other1984.message;
+  __isset = other1984.__isset;
   return *this;
 }
 void NoSuchTxnException::printTo(std::ostream& out) const {
@@ -63852,13 +63898,13 @@ bool TxnAbortedException::operator==(const TxnAbortedException & rhs) const
   return true;
 }
 
-TxnAbortedException::TxnAbortedException(const TxnAbortedException& other1979) : TException() {
-  message = other1979.message;
-  __isset = other1979.__isset;
+TxnAbortedException::TxnAbortedException(const TxnAbortedException& other1985) : TException() {
+  message = other1985.message;
+  __isset = other1985.__isset;
 }
-TxnAbortedException& TxnAbortedException::operator=(const TxnAbortedException& other1980) {
-  message = other1980.message;
-  __isset = other1980.__isset;
+TxnAbortedException& TxnAbortedException::operator=(const TxnAbortedException& other1986) {
+  message = other1986.message;
+  __isset = other1986.__isset;
   return *this;
 }
 void TxnAbortedException::printTo(std::ostream& out) const {
@@ -63965,13 +64011,13 @@ bool TxnOpenException::operator==(const TxnOpenException & rhs) const
   return true;
 }
 
-TxnOpenException::TxnOpenException(const TxnOpenException& other1981) : TException() {
-  message = other1981.message;
-  __isset = other1981.__isset;
+TxnOpenException::TxnOpenException(const TxnOpenException& other1987) : TException() {
+  message = other1987.message;
+  __isset = other1987.__isset;
 }
-TxnOpenException& TxnOpenException::operator=(const TxnOpenException& other1982) {
-  message = other1982.message;
-  __isset = other1982.__isset;
+TxnOpenException& TxnOpenException::operator=(const TxnOpenException& other1988) {
+  message = other1988.message;
+  __isset = other1988.__isset;
   return *this;
 }
 void TxnOpenException::printTo(std::ostream& out) const {
@@ -64078,13 +64124,13 @@ bool NoSuchLockException::operator==(const NoSuchLockException & rhs) const
   return true;
 }
 
-NoSuchLockException::NoSuchLockException(const NoSuchLockException& other1983) : TException() {
-  message = other1983.message;
-  __isset = other1983.__isset;
+NoSuchLockException::NoSuchLockException(const NoSuchLockException& other1989) : TException() {
+  message = other1989.message;
+  __isset = other1989.__isset;
 }
-NoSuchLockException& NoSuchLockException::operator=(const NoSuchLockException& other1984) {
-  message = other1984.message;
-  __isset = other1984.__isset;
+NoSuchLockException& NoSuchLockException::operator=(const NoSuchLockException& other1990) {
+  message = other1990.message;
+  __isset = other1990.__isset;
   return *this;
 }
 void NoSuchLockException::printTo(std::ostream& out) const {
@@ -64191,13 +64237,13 @@ bool CompactionAbortedException::operator==(const CompactionAbortedException & r
   return true;
 }
 
-CompactionAbortedException::CompactionAbortedException(const CompactionAbortedException& other1985) : TException() {
-  message = other1985.message;
-  __isset = other1985.__isset;
+CompactionAbortedException::CompactionAbortedException(const CompactionAbortedException& other1991) : TException() {
+  message = other1991.message;
+  __isset = other1991.__isset;
 }
-CompactionAbortedException& CompactionAbortedException::operator=(const CompactionAbortedException& other1986) {
-  message = other1986.message;
-  __isset = other1986.__isset;
+CompactionAbortedException& CompactionAbortedException::operator=(const CompactionAbortedException& other1992) {
+  message = other1992.message;
+  __isset = other1992.__isset;
   return *this;
 }
 void CompactionAbortedException::printTo(std::ostream& out) const {
@@ -64304,13 +64350,13 @@ bool NoSuchCompactionException::operator==(const NoSuchCompactionException & rhs
   return true;
 }
 
-NoSuchCompactionException::NoSuchCompactionException(const NoSuchCompactionException& other1987) : TException() {
-  message = other1987.message;
-  __isset = other1987.__isset;
+NoSuchCompactionException::NoSuchCompactionException(const NoSuchCompactionException& other1993) : TException() {
+  message = other1993.message;
+  __isset = other1993.__isset;
 }
-NoSuchCompactionException& NoSuchCompactionException::operator=(const NoSuchCompactionException& other1988) {
-  message = other1988.message;
-  __isset = other1988.__isset;
+NoSuchCompactionException& NoSuchCompactionException::operator=(const NoSuchCompactionException& other1994) {
+  message = other1994.message;
+  __isset = other1994.__isset;
   return *this;
 }
 void NoSuchCompactionException::printTo(std::ostream& out) const {

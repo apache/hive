@@ -8563,15 +8563,12 @@ end
 
 class MetaException < ::Thrift::Exception
   include ::Thrift::Struct, ::Thrift::Struct_Union
-  def initialize(message = nil)
-    super()
-    self.message = message
-  end
-
   MESSAGE_FIELD_ID = 1
+  INFOS_FIELD_ID = 2
 
   FIELDS = {
-    MESSAGE_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'message'}
+    MESSAGE_FIELD_ID => {:type => ::Thrift::Types::STRING, :name => 'message'},
+    INFOS_FIELD_ID => {:type => ::Thrift::Types::LIST, :name => 'infos', :element => {:type => ::Thrift::Types::STRING}, :optional => true}
   }
 
   def struct_fields; FIELDS; end

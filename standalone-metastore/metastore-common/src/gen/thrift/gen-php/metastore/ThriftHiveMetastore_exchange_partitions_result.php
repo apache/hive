@@ -117,14 +117,14 @@ class ThriftHiveMetastore_exchange_partitions_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size1703 = 0;
-                            $_etype1706 = 0;
-                            $xfer += $input->readListBegin($_etype1706, $_size1703);
-                            for ($_i1707 = 0; $_i1707 < $_size1703; ++$_i1707) {
-                                $elem1708 = null;
-                                $elem1708 = new \metastore\Partition();
-                                $xfer += $elem1708->read($input);
-                                $this->success[] = $elem1708;
+                            $_size1710 = 0;
+                            $_etype1713 = 0;
+                            $xfer += $input->readListBegin($_etype1713, $_size1710);
+                            for ($_i1714 = 0; $_i1714 < $_size1710; ++$_i1714) {
+                                $elem1715 = null;
+                                $elem1715 = new \metastore\Partition();
+                                $xfer += $elem1715->read($input);
+                                $this->success[] = $elem1715;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -189,8 +189,8 @@ class ThriftHiveMetastore_exchange_partitions_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRUCT, count($this->success));
-                foreach ($this->success as $iter1709) {
-                    $xfer += $iter1709->write($output);
+                foreach ($this->success as $iter1716) {
+                    $xfer += $iter1716->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

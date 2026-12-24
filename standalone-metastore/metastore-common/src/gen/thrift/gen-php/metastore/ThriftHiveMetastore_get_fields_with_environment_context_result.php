@@ -107,14 +107,14 @@ class ThriftHiveMetastore_get_fields_with_environment_context_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size1496 = 0;
-                            $_etype1499 = 0;
-                            $xfer += $input->readListBegin($_etype1499, $_size1496);
-                            for ($_i1500 = 0; $_i1500 < $_size1496; ++$_i1500) {
-                                $elem1501 = null;
-                                $elem1501 = new \metastore\FieldSchema();
-                                $xfer += $elem1501->read($input);
-                                $this->success[] = $elem1501;
+                            $_size1503 = 0;
+                            $_etype1506 = 0;
+                            $xfer += $input->readListBegin($_etype1506, $_size1503);
+                            for ($_i1507 = 0; $_i1507 < $_size1503; ++$_i1507) {
+                                $elem1508 = null;
+                                $elem1508 = new \metastore\FieldSchema();
+                                $xfer += $elem1508->read($input);
+                                $this->success[] = $elem1508;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -171,8 +171,8 @@ class ThriftHiveMetastore_get_fields_with_environment_context_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRUCT, count($this->success));
-                foreach ($this->success as $iter1502) {
-                    $xfer += $iter1502->write($output);
+                foreach ($this->success as $iter1509) {
+                    $xfer += $iter1509->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

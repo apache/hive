@@ -34885,13 +34885,15 @@ class MetaException(TException):
     """
     Attributes:
      - message
+     - infos
 
     """
     thrift_spec = None
 
 
-    def __init__(self, message = None,):
+    def __init__(self, message = None, infos = None,):
         super(MetaException, self).__setattr__('message', message)
+        super(MetaException, self).__setattr__('infos', infos)
 
     def __setattr__(self, *args):
         raise TypeError("can't modify immutable instance")
@@ -34900,7 +34902,7 @@ class MetaException(TException):
         raise TypeError("can't modify immutable instance")
 
     def __hash__(self):
-        return hash(self.__class__) ^ hash((self.message, ))
+        return hash(self.__class__) ^ hash((self.message, self.infos, ))
 
     @classmethod
     def read(cls, iprot):
@@ -34910,6 +34912,7 @@ class MetaException(TException):
         try:
             iprot.readStructBegin()
             message = None
+            infos = None
             while True:
                 (fname, ftype, fid) = iprot.readFieldBegin()
                 if ftype == TType.STOP:
@@ -34919,12 +34922,23 @@ class MetaException(TException):
                         message = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
                     else:
                         iprot.skip(ftype)
+                elif fid == 2:
+                    if ftype == TType.LIST:
+                        infos = []
+                        (_etype1459, _size1456) = iprot.readListBegin()
+                        for _i1460 in range(_size1456):
+                            _elem1461 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            infos.append(_elem1461)
+                        iprot.readListEnd()
+                    else:
+                        iprot.skip(ftype)
                 else:
                     iprot.skip(ftype)
                 iprot.readFieldEnd()
             iprot.readStructEnd()
             return cls(
                 message=message,
+                infos=infos,
             )
         finally:
             iprot.decrement_recursion_depth()
@@ -34940,6 +34954,13 @@ class MetaException(TException):
             if self.message is not None:
                 oprot.writeFieldBegin('message', TType.STRING, 1)
                 oprot.writeString(self.message.encode('utf-8') if sys.version_info[0] == 2 else self.message)
+                oprot.writeFieldEnd()
+            if self.infos is not None:
+                oprot.writeFieldBegin('infos', TType.LIST, 2)
+                oprot.writeListBegin(TType.STRING, len(self.infos))
+                for iter1462 in self.infos:
+                    oprot.writeString(iter1462.encode('utf-8') if sys.version_info[0] == 2 else iter1462)
+                oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
             oprot.writeStructEnd()
@@ -38827,6 +38848,7 @@ all_structs.append(MetaException)
 MetaException.thrift_spec = (
     None,  # 0
     (1, TType.STRING, 'message', 'UTF8', None, ),  # 1
+    (2, TType.LIST, 'infos', (TType.STRING, 'UTF8', False), None, ),  # 2
 )
 all_structs.append(UnknownTableException)
 UnknownTableException.thrift_spec = (

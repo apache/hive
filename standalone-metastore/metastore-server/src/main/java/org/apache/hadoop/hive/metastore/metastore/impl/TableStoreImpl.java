@@ -59,7 +59,6 @@ import org.apache.hadoop.hive.metastore.api.SourceTable;
 import org.apache.hadoop.hive.metastore.api.StorageDescriptor;
 import org.apache.hadoop.hive.metastore.api.TableParamsUpdate;
 import org.apache.hadoop.hive.metastore.PartFilterExprUtil;
-import org.apache.hadoop.hive.metastore.PartitionNameFilter;
 import org.apache.hadoop.hive.metastore.PartitionProjectionEvaluator;
 import org.apache.hadoop.hive.metastore.PersistenceManagerProvider;
 import org.apache.hadoop.hive.metastore.QueryWrapper;
@@ -1557,10 +1556,6 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     // would treat that client-eval error as a recoverable direct-SQL failure and fall through to JDO.
     CompiledPartitionFilter compiledFilter = compilePartitionFilter(convertToTable(mTable), preparedFilter, args);
     return new GetListHelper<TableName, String>(this, tableName) {
-      @Override
-      protected boolean canUseDirectSql() {
-        return preparedFilter.serverPrunesOnMiss() || compiledFilter.sqlPushDown;
-      }
 
       @Override
       protected List<String> getSqlResult() throws MetaException {
@@ -1637,12 +1632,6 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     // recoverable direct-SQL failure and fall through to JDO instead of telling the client to prune.
     CompiledPartitionFilter compiledFilter = compilePartitionFilter(convertToTable(mTable), preparedFilter, args);
     result.addAll(new GetListHelper<TableName, Partition>(this, tableName) {
-      @Override
-      protected boolean canUseDirectSql() {
-        // Legacy alone is not a reason to enter direct SQL. The prune fallback used to live here,
-        // and for a string filter it asks the client to prune — an error GetHelper would swallow.
-        return preparedFilter.serverPrunesOnMiss() || compiledFilter.sqlPushDown;
-      }
 
       @Override
       protected List<Partition> getSqlResult() throws MetaException {

@@ -33,8 +33,6 @@ import org.apache.hadoop.hive.metastore.parser.ExpressionTree.LeafNode;
 import org.apache.hadoop.hive.metastore.parser.ExpressionTree.LogicalOperator;
 import org.apache.hadoop.hive.metastore.parser.ExpressionTree.Operator;
 import org.apache.hadoop.hive.metastore.parser.ExpressionTree.TreeNode;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Applies a parsed partition filter to partition names inside the Metastore. Used for plain-text filters from
@@ -42,8 +40,6 @@ import org.slf4j.LoggerFactory;
  * as numbers, so {@code (year='2024')} matches an integer partition key.
  */
 public final class PartitionNameFilter {
-  private static final Logger log = LoggerFactory.getLogger(PartitionNameFilter.class);
-
   private PartitionNameFilter() {
   }
 

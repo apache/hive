@@ -23699,10 +23699,10 @@ class get_databases_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1459, _size1456) = iprot.readListBegin()
-                        for _i1460 in range(_size1456):
-                            _elem1461 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1461)
+                        (_etype1466, _size1463) = iprot.readListBegin()
+                        for _i1467 in range(_size1463):
+                            _elem1468 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1468)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -23729,8 +23729,8 @@ class get_databases_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1462 in self.success:
-                    oprot.writeString(iter1462.encode('utf-8') if sys.version_info[0] == 2 else iter1462)
+                for iter1469 in self.success:
+                    oprot.writeString(iter1469.encode('utf-8') if sys.version_info[0] == 2 else iter1469)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -23843,10 +23843,10 @@ class get_all_databases_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1466, _size1463) = iprot.readListBegin()
-                        for _i1467 in range(_size1463):
-                            _elem1468 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1468)
+                        (_etype1473, _size1470) = iprot.readListBegin()
+                        for _i1474 in range(_size1470):
+                            _elem1475 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1475)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -23873,8 +23873,8 @@ class get_all_databases_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1469 in self.success:
-                    oprot.writeString(iter1469.encode('utf-8') if sys.version_info[0] == 2 else iter1469)
+                for iter1476 in self.success:
+                    oprot.writeString(iter1476.encode('utf-8') if sys.version_info[0] == 2 else iter1476)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -24977,10 +24977,10 @@ class get_dataconnectors_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1473, _size1470) = iprot.readListBegin()
-                        for _i1474 in range(_size1470):
-                            _elem1475 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1475)
+                        (_etype1480, _size1477) = iprot.readListBegin()
+                        for _i1481 in range(_size1477):
+                            _elem1482 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1482)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -25007,8 +25007,8 @@ class get_dataconnectors_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1476 in self.success:
-                    oprot.writeString(iter1476.encode('utf-8') if sys.version_info[0] == 2 else iter1476)
+                for iter1483 in self.success:
+                    oprot.writeString(iter1483.encode('utf-8') if sys.version_info[0] == 2 else iter1483)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -25812,12 +25812,12 @@ class get_type_all_result(object):
                 if fid == 0:
                     if ftype == TType.MAP:
                         self.success = {}
-                        (_ktype1478, _vtype1479, _size1477) = iprot.readMapBegin()
-                        for _i1481 in range(_size1477):
-                            _key1482 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            _val1483 = Type()
-                            _val1483.read(iprot)
-                            self.success[_key1482] = _val1483
+                        (_ktype1485, _vtype1486, _size1484) = iprot.readMapBegin()
+                        for _i1488 in range(_size1484):
+                            _key1489 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            _val1490 = Type()
+                            _val1490.read(iprot)
+                            self.success[_key1489] = _val1490
                         iprot.readMapEnd()
                     else:
                         iprot.skip(ftype)
@@ -25844,9 +25844,9 @@ class get_type_all_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.MAP, 0)
                 oprot.writeMapBegin(TType.STRING, TType.STRUCT, len(self.success))
-                for kiter1484, viter1485 in self.success.items():
-                    oprot.writeString(kiter1484.encode('utf-8') if sys.version_info[0] == 2 else kiter1484)
-                    viter1485.write(oprot)
+                for kiter1491, viter1492 in self.success.items():
+                    oprot.writeString(kiter1491.encode('utf-8') if sys.version_info[0] == 2 else kiter1491)
+                    viter1492.write(oprot)
                 oprot.writeMapEnd()
                 oprot.writeFieldEnd()
             if self.o2 is not None:
@@ -25994,11 +25994,11 @@ class get_fields_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1489, _size1486) = iprot.readListBegin()
-                        for _i1490 in range(_size1486):
-                            _elem1491 = FieldSchema()
-                            _elem1491.read(iprot)
-                            self.success.append(_elem1491)
+                        (_etype1496, _size1493) = iprot.readListBegin()
+                        for _i1497 in range(_size1493):
+                            _elem1498 = FieldSchema()
+                            _elem1498.read(iprot)
+                            self.success.append(_elem1498)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -26035,8 +26035,8 @@ class get_fields_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1492 in self.success:
-                    iter1492.write(oprot)
+                for iter1499 in self.success:
+                    iter1499.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -26207,11 +26207,11 @@ class get_fields_with_environment_context_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1496, _size1493) = iprot.readListBegin()
-                        for _i1497 in range(_size1493):
-                            _elem1498 = FieldSchema()
-                            _elem1498.read(iprot)
-                            self.success.append(_elem1498)
+                        (_etype1503, _size1500) = iprot.readListBegin()
+                        for _i1504 in range(_size1500):
+                            _elem1505 = FieldSchema()
+                            _elem1505.read(iprot)
+                            self.success.append(_elem1505)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -26248,8 +26248,8 @@ class get_fields_with_environment_context_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1499 in self.success:
-                    iter1499.write(oprot)
+                for iter1506 in self.success:
+                    iter1506.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -26588,11 +26588,11 @@ class get_schema_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1503, _size1500) = iprot.readListBegin()
-                        for _i1504 in range(_size1500):
-                            _elem1505 = FieldSchema()
-                            _elem1505.read(iprot)
-                            self.success.append(_elem1505)
+                        (_etype1510, _size1507) = iprot.readListBegin()
+                        for _i1511 in range(_size1507):
+                            _elem1512 = FieldSchema()
+                            _elem1512.read(iprot)
+                            self.success.append(_elem1512)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -26629,8 +26629,8 @@ class get_schema_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1506 in self.success:
-                    iter1506.write(oprot)
+                for iter1513 in self.success:
+                    iter1513.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -26801,11 +26801,11 @@ class get_schema_with_environment_context_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1510, _size1507) = iprot.readListBegin()
-                        for _i1511 in range(_size1507):
-                            _elem1512 = FieldSchema()
-                            _elem1512.read(iprot)
-                            self.success.append(_elem1512)
+                        (_etype1517, _size1514) = iprot.readListBegin()
+                        for _i1518 in range(_size1514):
+                            _elem1519 = FieldSchema()
+                            _elem1519.read(iprot)
+                            self.success.append(_elem1519)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -26842,8 +26842,8 @@ class get_schema_with_environment_context_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1513 in self.success:
-                    iter1513.write(oprot)
+                for iter1520 in self.success:
+                    iter1520.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -27485,66 +27485,66 @@ class create_table_with_constraints_args(object):
                 elif fid == 2:
                     if ftype == TType.LIST:
                         self.primaryKeys = []
-                        (_etype1517, _size1514) = iprot.readListBegin()
-                        for _i1518 in range(_size1514):
-                            _elem1519 = SQLPrimaryKey()
-                            _elem1519.read(iprot)
-                            self.primaryKeys.append(_elem1519)
+                        (_etype1524, _size1521) = iprot.readListBegin()
+                        for _i1525 in range(_size1521):
+                            _elem1526 = SQLPrimaryKey()
+                            _elem1526.read(iprot)
+                            self.primaryKeys.append(_elem1526)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.foreignKeys = []
-                        (_etype1523, _size1520) = iprot.readListBegin()
-                        for _i1524 in range(_size1520):
-                            _elem1525 = SQLForeignKey()
-                            _elem1525.read(iprot)
-                            self.foreignKeys.append(_elem1525)
+                        (_etype1530, _size1527) = iprot.readListBegin()
+                        for _i1531 in range(_size1527):
+                            _elem1532 = SQLForeignKey()
+                            _elem1532.read(iprot)
+                            self.foreignKeys.append(_elem1532)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
                 elif fid == 4:
                     if ftype == TType.LIST:
                         self.uniqueConstraints = []
-                        (_etype1529, _size1526) = iprot.readListBegin()
-                        for _i1530 in range(_size1526):
-                            _elem1531 = SQLUniqueConstraint()
-                            _elem1531.read(iprot)
-                            self.uniqueConstraints.append(_elem1531)
+                        (_etype1536, _size1533) = iprot.readListBegin()
+                        for _i1537 in range(_size1533):
+                            _elem1538 = SQLUniqueConstraint()
+                            _elem1538.read(iprot)
+                            self.uniqueConstraints.append(_elem1538)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
                 elif fid == 5:
                     if ftype == TType.LIST:
                         self.notNullConstraints = []
-                        (_etype1535, _size1532) = iprot.readListBegin()
-                        for _i1536 in range(_size1532):
-                            _elem1537 = SQLNotNullConstraint()
-                            _elem1537.read(iprot)
-                            self.notNullConstraints.append(_elem1537)
+                        (_etype1542, _size1539) = iprot.readListBegin()
+                        for _i1543 in range(_size1539):
+                            _elem1544 = SQLNotNullConstraint()
+                            _elem1544.read(iprot)
+                            self.notNullConstraints.append(_elem1544)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
                 elif fid == 6:
                     if ftype == TType.LIST:
                         self.defaultConstraints = []
-                        (_etype1541, _size1538) = iprot.readListBegin()
-                        for _i1542 in range(_size1538):
-                            _elem1543 = SQLDefaultConstraint()
-                            _elem1543.read(iprot)
-                            self.defaultConstraints.append(_elem1543)
+                        (_etype1548, _size1545) = iprot.readListBegin()
+                        for _i1549 in range(_size1545):
+                            _elem1550 = SQLDefaultConstraint()
+                            _elem1550.read(iprot)
+                            self.defaultConstraints.append(_elem1550)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
                 elif fid == 7:
                     if ftype == TType.LIST:
                         self.checkConstraints = []
-                        (_etype1547, _size1544) = iprot.readListBegin()
-                        for _i1548 in range(_size1544):
-                            _elem1549 = SQLCheckConstraint()
-                            _elem1549.read(iprot)
-                            self.checkConstraints.append(_elem1549)
+                        (_etype1554, _size1551) = iprot.readListBegin()
+                        for _i1555 in range(_size1551):
+                            _elem1556 = SQLCheckConstraint()
+                            _elem1556.read(iprot)
+                            self.checkConstraints.append(_elem1556)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -27570,43 +27570,43 @@ class create_table_with_constraints_args(object):
             if self.primaryKeys is not None:
                 oprot.writeFieldBegin('primaryKeys', TType.LIST, 2)
                 oprot.writeListBegin(TType.STRUCT, len(self.primaryKeys))
-                for iter1550 in self.primaryKeys:
-                    iter1550.write(oprot)
+                for iter1557 in self.primaryKeys:
+                    iter1557.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.foreignKeys is not None:
                 oprot.writeFieldBegin('foreignKeys', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRUCT, len(self.foreignKeys))
-                for iter1551 in self.foreignKeys:
-                    iter1551.write(oprot)
+                for iter1558 in self.foreignKeys:
+                    iter1558.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.uniqueConstraints is not None:
                 oprot.writeFieldBegin('uniqueConstraints', TType.LIST, 4)
                 oprot.writeListBegin(TType.STRUCT, len(self.uniqueConstraints))
-                for iter1552 in self.uniqueConstraints:
-                    iter1552.write(oprot)
+                for iter1559 in self.uniqueConstraints:
+                    iter1559.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.notNullConstraints is not None:
                 oprot.writeFieldBegin('notNullConstraints', TType.LIST, 5)
                 oprot.writeListBegin(TType.STRUCT, len(self.notNullConstraints))
-                for iter1553 in self.notNullConstraints:
-                    iter1553.write(oprot)
+                for iter1560 in self.notNullConstraints:
+                    iter1560.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.defaultConstraints is not None:
                 oprot.writeFieldBegin('defaultConstraints', TType.LIST, 6)
                 oprot.writeListBegin(TType.STRUCT, len(self.defaultConstraints))
-                for iter1554 in self.defaultConstraints:
-                    iter1554.write(oprot)
+                for iter1561 in self.defaultConstraints:
+                    iter1561.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.checkConstraints is not None:
                 oprot.writeFieldBegin('checkConstraints', TType.LIST, 7)
                 oprot.writeListBegin(TType.STRUCT, len(self.checkConstraints))
-                for iter1555 in self.checkConstraints:
-                    iter1555.write(oprot)
+                for iter1562 in self.checkConstraints:
+                    iter1562.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -29803,10 +29803,10 @@ class truncate_table_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.partNames = []
-                        (_etype1559, _size1556) = iprot.readListBegin()
-                        for _i1560 in range(_size1556):
-                            _elem1561 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.partNames.append(_elem1561)
+                        (_etype1566, _size1563) = iprot.readListBegin()
+                        for _i1567 in range(_size1563):
+                            _elem1568 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.partNames.append(_elem1568)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -29836,8 +29836,8 @@ class truncate_table_args(object):
             if self.partNames is not None:
                 oprot.writeFieldBegin('partNames', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.partNames))
-                for iter1562 in self.partNames:
-                    oprot.writeString(iter1562.encode('utf-8') if sys.version_info[0] == 2 else iter1562)
+                for iter1569 in self.partNames:
+                    oprot.writeString(iter1569.encode('utf-8') if sys.version_info[0] == 2 else iter1569)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -30208,10 +30208,10 @@ class get_tables_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1566, _size1563) = iprot.readListBegin()
-                        for _i1567 in range(_size1563):
-                            _elem1568 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1568)
+                        (_etype1573, _size1570) = iprot.readListBegin()
+                        for _i1574 in range(_size1570):
+                            _elem1575 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1575)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -30238,8 +30238,8 @@ class get_tables_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1569 in self.success:
-                    oprot.writeString(iter1569.encode('utf-8') if sys.version_info[0] == 2 else iter1569)
+                for iter1576 in self.success:
+                    oprot.writeString(iter1576.encode('utf-8') if sys.version_info[0] == 2 else iter1576)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -30395,10 +30395,10 @@ class get_tables_by_type_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1573, _size1570) = iprot.readListBegin()
-                        for _i1574 in range(_size1570):
-                            _elem1575 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1575)
+                        (_etype1580, _size1577) = iprot.readListBegin()
+                        for _i1581 in range(_size1577):
+                            _elem1582 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1582)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -30425,8 +30425,8 @@ class get_tables_by_type_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1576 in self.success:
-                    oprot.writeString(iter1576.encode('utf-8') if sys.version_info[0] == 2 else iter1576)
+                for iter1583 in self.success:
+                    oprot.writeString(iter1583.encode('utf-8') if sys.version_info[0] == 2 else iter1583)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -30539,11 +30539,11 @@ class get_all_materialized_view_objects_for_rewriting_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1580, _size1577) = iprot.readListBegin()
-                        for _i1581 in range(_size1577):
-                            _elem1582 = Table()
-                            _elem1582.read(iprot)
-                            self.success.append(_elem1582)
+                        (_etype1587, _size1584) = iprot.readListBegin()
+                        for _i1588 in range(_size1584):
+                            _elem1589 = Table()
+                            _elem1589.read(iprot)
+                            self.success.append(_elem1589)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -30570,8 +30570,8 @@ class get_all_materialized_view_objects_for_rewriting_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1583 in self.success:
-                    iter1583.write(oprot)
+                for iter1590 in self.success:
+                    iter1590.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -30703,10 +30703,10 @@ class get_materialized_views_for_rewriting_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1587, _size1584) = iprot.readListBegin()
-                        for _i1588 in range(_size1584):
-                            _elem1589 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1589)
+                        (_etype1594, _size1591) = iprot.readListBegin()
+                        for _i1595 in range(_size1591):
+                            _elem1596 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1596)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -30733,8 +30733,8 @@ class get_materialized_views_for_rewriting_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1590 in self.success:
-                    oprot.writeString(iter1590.encode('utf-8') if sys.version_info[0] == 2 else iter1590)
+                for iter1597 in self.success:
+                    oprot.writeString(iter1597.encode('utf-8') if sys.version_info[0] == 2 else iter1597)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -30806,10 +30806,10 @@ class get_table_meta_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.tbl_types = []
-                        (_etype1594, _size1591) = iprot.readListBegin()
-                        for _i1595 in range(_size1591):
-                            _elem1596 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.tbl_types.append(_elem1596)
+                        (_etype1601, _size1598) = iprot.readListBegin()
+                        for _i1602 in range(_size1598):
+                            _elem1603 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.tbl_types.append(_elem1603)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -30839,8 +30839,8 @@ class get_table_meta_args(object):
             if self.tbl_types is not None:
                 oprot.writeFieldBegin('tbl_types', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.tbl_types))
-                for iter1597 in self.tbl_types:
-                    oprot.writeString(iter1597.encode('utf-8') if sys.version_info[0] == 2 else iter1597)
+                for iter1604 in self.tbl_types:
+                    oprot.writeString(iter1604.encode('utf-8') if sys.version_info[0] == 2 else iter1604)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -30898,11 +30898,11 @@ class get_table_meta_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1601, _size1598) = iprot.readListBegin()
-                        for _i1602 in range(_size1598):
-                            _elem1603 = TableMeta()
-                            _elem1603.read(iprot)
-                            self.success.append(_elem1603)
+                        (_etype1608, _size1605) = iprot.readListBegin()
+                        for _i1609 in range(_size1605):
+                            _elem1610 = TableMeta()
+                            _elem1610.read(iprot)
+                            self.success.append(_elem1610)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -30929,8 +30929,8 @@ class get_table_meta_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1604 in self.success:
-                    iter1604.write(oprot)
+                for iter1611 in self.success:
+                    iter1611.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -31062,10 +31062,10 @@ class get_all_tables_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1608, _size1605) = iprot.readListBegin()
-                        for _i1609 in range(_size1605):
-                            _elem1610 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1610)
+                        (_etype1615, _size1612) = iprot.readListBegin()
+                        for _i1616 in range(_size1612):
+                            _elem1617 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1617)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -31092,8 +31092,8 @@ class get_all_tables_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1611 in self.success:
-                    oprot.writeString(iter1611.encode('utf-8') if sys.version_info[0] == 2 else iter1611)
+                for iter1618 in self.success:
+                    oprot.writeString(iter1618.encode('utf-8') if sys.version_info[0] == 2 else iter1618)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -31226,11 +31226,11 @@ class get_tables_ext_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1615, _size1612) = iprot.readListBegin()
-                        for _i1616 in range(_size1612):
-                            _elem1617 = ExtendedTableInfo()
-                            _elem1617.read(iprot)
-                            self.success.append(_elem1617)
+                        (_etype1622, _size1619) = iprot.readListBegin()
+                        for _i1623 in range(_size1619):
+                            _elem1624 = ExtendedTableInfo()
+                            _elem1624.read(iprot)
+                            self.success.append(_elem1624)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -31257,8 +31257,8 @@ class get_tables_ext_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1618 in self.success:
-                    iter1618.write(oprot)
+                for iter1625 in self.success:
+                    iter1625.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -32166,10 +32166,10 @@ class get_table_names_by_filter_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1622, _size1619) = iprot.readListBegin()
-                        for _i1623 in range(_size1619):
-                            _elem1624 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1624)
+                        (_etype1629, _size1626) = iprot.readListBegin()
+                        for _i1630 in range(_size1626):
+                            _elem1631 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1631)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -32206,8 +32206,8 @@ class get_table_names_by_filter_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1625 in self.success:
-                    oprot.writeString(iter1625.encode('utf-8') if sys.version_info[0] == 2 else iter1625)
+                for iter1632 in self.success:
+                    oprot.writeString(iter1632.encode('utf-8') if sys.version_info[0] == 2 else iter1632)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -33012,11 +33012,11 @@ class update_table_params_args(object):
                 if fid == 1:
                     if ftype == TType.LIST:
                         self.updates = []
-                        (_etype1629, _size1626) = iprot.readListBegin()
-                        for _i1630 in range(_size1626):
-                            _elem1631 = TableParamsUpdate()
-                            _elem1631.read(iprot)
-                            self.updates.append(_elem1631)
+                        (_etype1636, _size1633) = iprot.readListBegin()
+                        for _i1637 in range(_size1633):
+                            _elem1638 = TableParamsUpdate()
+                            _elem1638.read(iprot)
+                            self.updates.append(_elem1638)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -33038,8 +33038,8 @@ class update_table_params_args(object):
             if self.updates is not None:
                 oprot.writeFieldBegin('updates', TType.LIST, 1)
                 oprot.writeListBegin(TType.STRUCT, len(self.updates))
-                for iter1632 in self.updates:
-                    iter1632.write(oprot)
+                for iter1639 in self.updates:
+                    iter1639.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -33540,11 +33540,11 @@ class add_partitions_args(object):
                 if fid == 1:
                     if ftype == TType.LIST:
                         self.new_parts = []
-                        (_etype1636, _size1633) = iprot.readListBegin()
-                        for _i1637 in range(_size1633):
-                            _elem1638 = Partition()
-                            _elem1638.read(iprot)
-                            self.new_parts.append(_elem1638)
+                        (_etype1643, _size1640) = iprot.readListBegin()
+                        for _i1644 in range(_size1640):
+                            _elem1645 = Partition()
+                            _elem1645.read(iprot)
+                            self.new_parts.append(_elem1645)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -33566,8 +33566,8 @@ class add_partitions_args(object):
             if self.new_parts is not None:
                 oprot.writeFieldBegin('new_parts', TType.LIST, 1)
                 oprot.writeListBegin(TType.STRUCT, len(self.new_parts))
-                for iter1639 in self.new_parts:
-                    iter1639.write(oprot)
+                for iter1646 in self.new_parts:
+                    iter1646.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -33728,11 +33728,11 @@ class add_partitions_pspec_args(object):
                 if fid == 1:
                     if ftype == TType.LIST:
                         self.new_parts = []
-                        (_etype1643, _size1640) = iprot.readListBegin()
-                        for _i1644 in range(_size1640):
-                            _elem1645 = PartitionSpec()
-                            _elem1645.read(iprot)
-                            self.new_parts.append(_elem1645)
+                        (_etype1650, _size1647) = iprot.readListBegin()
+                        for _i1651 in range(_size1647):
+                            _elem1652 = PartitionSpec()
+                            _elem1652.read(iprot)
+                            self.new_parts.append(_elem1652)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -33754,8 +33754,8 @@ class add_partitions_pspec_args(object):
             if self.new_parts is not None:
                 oprot.writeFieldBegin('new_parts', TType.LIST, 1)
                 oprot.writeListBegin(TType.STRUCT, len(self.new_parts))
-                for iter1646 in self.new_parts:
-                    iter1646.write(oprot)
+                for iter1653 in self.new_parts:
+                    iter1653.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -33930,10 +33930,10 @@ class append_partition_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1650, _size1647) = iprot.readListBegin()
-                        for _i1651 in range(_size1647):
-                            _elem1652 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1652)
+                        (_etype1657, _size1654) = iprot.readListBegin()
+                        for _i1658 in range(_size1654):
+                            _elem1659 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1659)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -33963,8 +33963,8 @@ class append_partition_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1653 in self.part_vals:
-                    oprot.writeString(iter1653.encode('utf-8') if sys.version_info[0] == 2 else iter1653)
+                for iter1660 in self.part_vals:
+                    oprot.writeString(iter1660.encode('utf-8') if sys.version_info[0] == 2 else iter1660)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -34325,10 +34325,10 @@ class append_partition_with_environment_context_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1657, _size1654) = iprot.readListBegin()
-                        for _i1658 in range(_size1654):
-                            _elem1659 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1659)
+                        (_etype1664, _size1661) = iprot.readListBegin()
+                        for _i1665 in range(_size1661):
+                            _elem1666 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1666)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -34364,8 +34364,8 @@ class append_partition_with_environment_context_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1660 in self.part_vals:
-                    oprot.writeString(iter1660.encode('utf-8') if sys.version_info[0] == 2 else iter1660)
+                for iter1667 in self.part_vals:
+                    oprot.writeString(iter1667.encode('utf-8') if sys.version_info[0] == 2 else iter1667)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.environment_context is not None:
@@ -35152,10 +35152,10 @@ class drop_partition_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1664, _size1661) = iprot.readListBegin()
-                        for _i1665 in range(_size1661):
-                            _elem1666 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1666)
+                        (_etype1671, _size1668) = iprot.readListBegin()
+                        for _i1672 in range(_size1668):
+                            _elem1673 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1673)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -35190,8 +35190,8 @@ class drop_partition_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1667 in self.part_vals:
-                    oprot.writeString(iter1667.encode('utf-8') if sys.version_info[0] == 2 else iter1667)
+                for iter1674 in self.part_vals:
+                    oprot.writeString(iter1674.encode('utf-8') if sys.version_info[0] == 2 else iter1674)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.deleteData is not None:
@@ -35365,10 +35365,10 @@ class drop_partition_with_environment_context_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1671, _size1668) = iprot.readListBegin()
-                        for _i1672 in range(_size1668):
-                            _elem1673 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1673)
+                        (_etype1678, _size1675) = iprot.readListBegin()
+                        for _i1679 in range(_size1675):
+                            _elem1680 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1680)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -35409,8 +35409,8 @@ class drop_partition_with_environment_context_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1674 in self.part_vals:
-                    oprot.writeString(iter1674.encode('utf-8') if sys.version_info[0] == 2 else iter1674)
+                for iter1681 in self.part_vals:
+                    oprot.writeString(iter1681.encode('utf-8') if sys.version_info[0] == 2 else iter1681)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.deleteData is not None:
@@ -36341,10 +36341,10 @@ class get_partition_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1678, _size1675) = iprot.readListBegin()
-                        for _i1679 in range(_size1675):
-                            _elem1680 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1680)
+                        (_etype1685, _size1682) = iprot.readListBegin()
+                        for _i1686 in range(_size1682):
+                            _elem1687 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1687)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -36374,8 +36374,8 @@ class get_partition_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1681 in self.part_vals:
-                    oprot.writeString(iter1681.encode('utf-8') if sys.version_info[0] == 2 else iter1681)
+                for iter1688 in self.part_vals:
+                    oprot.writeString(iter1688.encode('utf-8') if sys.version_info[0] == 2 else iter1688)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -36704,11 +36704,11 @@ class exchange_partition_args(object):
                 if fid == 1:
                     if ftype == TType.MAP:
                         self.partitionSpecs = {}
-                        (_ktype1683, _vtype1684, _size1682) = iprot.readMapBegin()
-                        for _i1686 in range(_size1682):
-                            _key1687 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            _val1688 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.partitionSpecs[_key1687] = _val1688
+                        (_ktype1690, _vtype1691, _size1689) = iprot.readMapBegin()
+                        for _i1693 in range(_size1689):
+                            _key1694 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            _val1695 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.partitionSpecs[_key1694] = _val1695
                         iprot.readMapEnd()
                     else:
                         iprot.skip(ftype)
@@ -36750,9 +36750,9 @@ class exchange_partition_args(object):
             if self.partitionSpecs is not None:
                 oprot.writeFieldBegin('partitionSpecs', TType.MAP, 1)
                 oprot.writeMapBegin(TType.STRING, TType.STRING, len(self.partitionSpecs))
-                for kiter1689, viter1690 in self.partitionSpecs.items():
-                    oprot.writeString(kiter1689.encode('utf-8') if sys.version_info[0] == 2 else kiter1689)
-                    oprot.writeString(viter1690.encode('utf-8') if sys.version_info[0] == 2 else viter1690)
+                for kiter1696, viter1697 in self.partitionSpecs.items():
+                    oprot.writeString(kiter1696.encode('utf-8') if sys.version_info[0] == 2 else kiter1696)
+                    oprot.writeString(viter1697.encode('utf-8') if sys.version_info[0] == 2 else viter1697)
                 oprot.writeMapEnd()
                 oprot.writeFieldEnd()
             if self.source_db is not None:
@@ -36954,11 +36954,11 @@ class exchange_partitions_args(object):
                 if fid == 1:
                     if ftype == TType.MAP:
                         self.partitionSpecs = {}
-                        (_ktype1692, _vtype1693, _size1691) = iprot.readMapBegin()
-                        for _i1695 in range(_size1691):
-                            _key1696 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            _val1697 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.partitionSpecs[_key1696] = _val1697
+                        (_ktype1699, _vtype1700, _size1698) = iprot.readMapBegin()
+                        for _i1702 in range(_size1698):
+                            _key1703 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            _val1704 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.partitionSpecs[_key1703] = _val1704
                         iprot.readMapEnd()
                     else:
                         iprot.skip(ftype)
@@ -37000,9 +37000,9 @@ class exchange_partitions_args(object):
             if self.partitionSpecs is not None:
                 oprot.writeFieldBegin('partitionSpecs', TType.MAP, 1)
                 oprot.writeMapBegin(TType.STRING, TType.STRING, len(self.partitionSpecs))
-                for kiter1698, viter1699 in self.partitionSpecs.items():
-                    oprot.writeString(kiter1698.encode('utf-8') if sys.version_info[0] == 2 else kiter1698)
-                    oprot.writeString(viter1699.encode('utf-8') if sys.version_info[0] == 2 else viter1699)
+                for kiter1705, viter1706 in self.partitionSpecs.items():
+                    oprot.writeString(kiter1705.encode('utf-8') if sys.version_info[0] == 2 else kiter1705)
+                    oprot.writeString(viter1706.encode('utf-8') if sys.version_info[0] == 2 else viter1706)
                 oprot.writeMapEnd()
                 oprot.writeFieldEnd()
             if self.source_db is not None:
@@ -37084,11 +37084,11 @@ class exchange_partitions_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1703, _size1700) = iprot.readListBegin()
-                        for _i1704 in range(_size1700):
-                            _elem1705 = Partition()
-                            _elem1705.read(iprot)
-                            self.success.append(_elem1705)
+                        (_etype1710, _size1707) = iprot.readListBegin()
+                        for _i1711 in range(_size1707):
+                            _elem1712 = Partition()
+                            _elem1712.read(iprot)
+                            self.success.append(_elem1712)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -37130,8 +37130,8 @@ class exchange_partitions_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1706 in self.success:
-                    iter1706.write(oprot)
+                for iter1713 in self.success:
+                    iter1713.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -37222,10 +37222,10 @@ class get_partition_with_auth_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1710, _size1707) = iprot.readListBegin()
-                        for _i1711 in range(_size1707):
-                            _elem1712 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1712)
+                        (_etype1717, _size1714) = iprot.readListBegin()
+                        for _i1718 in range(_size1714):
+                            _elem1719 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1719)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -37237,10 +37237,10 @@ class get_partition_with_auth_args(object):
                 elif fid == 5:
                     if ftype == TType.LIST:
                         self.group_names = []
-                        (_etype1716, _size1713) = iprot.readListBegin()
-                        for _i1717 in range(_size1713):
-                            _elem1718 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.group_names.append(_elem1718)
+                        (_etype1723, _size1720) = iprot.readListBegin()
+                        for _i1724 in range(_size1720):
+                            _elem1725 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.group_names.append(_elem1725)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -37270,8 +37270,8 @@ class get_partition_with_auth_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1719 in self.part_vals:
-                    oprot.writeString(iter1719.encode('utf-8') if sys.version_info[0] == 2 else iter1719)
+                for iter1726 in self.part_vals:
+                    oprot.writeString(iter1726.encode('utf-8') if sys.version_info[0] == 2 else iter1726)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.user_name is not None:
@@ -37281,8 +37281,8 @@ class get_partition_with_auth_args(object):
             if self.group_names is not None:
                 oprot.writeFieldBegin('group_names', TType.LIST, 5)
                 oprot.writeListBegin(TType.STRING, len(self.group_names))
-                for iter1720 in self.group_names:
-                    oprot.writeString(iter1720.encode('utf-8') if sys.version_info[0] == 2 else iter1720)
+                for iter1727 in self.group_names:
+                    oprot.writeString(iter1727.encode('utf-8') if sys.version_info[0] == 2 else iter1727)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -37728,11 +37728,11 @@ class get_partitions_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1724, _size1721) = iprot.readListBegin()
-                        for _i1725 in range(_size1721):
-                            _elem1726 = Partition()
-                            _elem1726.read(iprot)
-                            self.success.append(_elem1726)
+                        (_etype1731, _size1728) = iprot.readListBegin()
+                        for _i1732 in range(_size1728):
+                            _elem1733 = Partition()
+                            _elem1733.read(iprot)
+                            self.success.append(_elem1733)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -37764,8 +37764,8 @@ class get_partitions_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1727 in self.success:
-                    iter1727.write(oprot)
+                for iter1734 in self.success:
+                    iter1734.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -38025,10 +38025,10 @@ class get_partitions_with_auth_args(object):
                 elif fid == 5:
                     if ftype == TType.LIST:
                         self.group_names = []
-                        (_etype1731, _size1728) = iprot.readListBegin()
-                        for _i1732 in range(_size1728):
-                            _elem1733 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.group_names.append(_elem1733)
+                        (_etype1738, _size1735) = iprot.readListBegin()
+                        for _i1739 in range(_size1735):
+                            _elem1740 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.group_names.append(_elem1740)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -38066,8 +38066,8 @@ class get_partitions_with_auth_args(object):
             if self.group_names is not None:
                 oprot.writeFieldBegin('group_names', TType.LIST, 5)
                 oprot.writeListBegin(TType.STRING, len(self.group_names))
-                for iter1734 in self.group_names:
-                    oprot.writeString(iter1734.encode('utf-8') if sys.version_info[0] == 2 else iter1734)
+                for iter1741 in self.group_names:
+                    oprot.writeString(iter1741.encode('utf-8') if sys.version_info[0] == 2 else iter1741)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -38129,11 +38129,11 @@ class get_partitions_with_auth_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1738, _size1735) = iprot.readListBegin()
-                        for _i1739 in range(_size1735):
-                            _elem1740 = Partition()
-                            _elem1740.read(iprot)
-                            self.success.append(_elem1740)
+                        (_etype1745, _size1742) = iprot.readListBegin()
+                        for _i1746 in range(_size1742):
+                            _elem1747 = Partition()
+                            _elem1747.read(iprot)
+                            self.success.append(_elem1747)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -38165,8 +38165,8 @@ class get_partitions_with_auth_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1741 in self.success:
-                    iter1741.write(oprot)
+                for iter1748 in self.success:
+                    iter1748.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -38329,11 +38329,11 @@ class get_partitions_pspec_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1745, _size1742) = iprot.readListBegin()
-                        for _i1746 in range(_size1742):
-                            _elem1747 = PartitionSpec()
-                            _elem1747.read(iprot)
-                            self.success.append(_elem1747)
+                        (_etype1752, _size1749) = iprot.readListBegin()
+                        for _i1753 in range(_size1749):
+                            _elem1754 = PartitionSpec()
+                            _elem1754.read(iprot)
+                            self.success.append(_elem1754)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -38365,8 +38365,8 @@ class get_partitions_pspec_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1748 in self.success:
-                    iter1748.write(oprot)
+                for iter1755 in self.success:
+                    iter1755.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -38529,10 +38529,10 @@ class get_partition_names_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1752, _size1749) = iprot.readListBegin()
-                        for _i1753 in range(_size1749):
-                            _elem1754 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1754)
+                        (_etype1759, _size1756) = iprot.readListBegin()
+                        for _i1760 in range(_size1756):
+                            _elem1761 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1761)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -38564,8 +38564,8 @@ class get_partition_names_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1755 in self.success:
-                    oprot.writeString(iter1755.encode('utf-8') if sys.version_info[0] == 2 else iter1755)
+                for iter1762 in self.success:
+                    oprot.writeString(iter1762.encode('utf-8') if sys.version_info[0] == 2 else iter1762)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -38705,10 +38705,10 @@ class fetch_partition_names_req_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1759, _size1756) = iprot.readListBegin()
-                        for _i1760 in range(_size1756):
-                            _elem1761 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1761)
+                        (_etype1766, _size1763) = iprot.readListBegin()
+                        for _i1767 in range(_size1763):
+                            _elem1768 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1768)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -38740,8 +38740,8 @@ class fetch_partition_names_req_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1762 in self.success:
-                    oprot.writeString(iter1762.encode('utf-8') if sys.version_info[0] == 2 else iter1762)
+                for iter1769 in self.success:
+                    oprot.writeString(iter1769.encode('utf-8') if sys.version_info[0] == 2 else iter1769)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -38989,10 +38989,10 @@ class get_partitions_ps_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1766, _size1763) = iprot.readListBegin()
-                        for _i1767 in range(_size1763):
-                            _elem1768 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1768)
+                        (_etype1773, _size1770) = iprot.readListBegin()
+                        for _i1774 in range(_size1770):
+                            _elem1775 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1775)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -39027,8 +39027,8 @@ class get_partitions_ps_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1769 in self.part_vals:
-                    oprot.writeString(iter1769.encode('utf-8') if sys.version_info[0] == 2 else iter1769)
+                for iter1776 in self.part_vals:
+                    oprot.writeString(iter1776.encode('utf-8') if sys.version_info[0] == 2 else iter1776)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.max_parts is not None:
@@ -39093,11 +39093,11 @@ class get_partitions_ps_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1773, _size1770) = iprot.readListBegin()
-                        for _i1774 in range(_size1770):
-                            _elem1775 = Partition()
-                            _elem1775.read(iprot)
-                            self.success.append(_elem1775)
+                        (_etype1780, _size1777) = iprot.readListBegin()
+                        for _i1781 in range(_size1777):
+                            _elem1782 = Partition()
+                            _elem1782.read(iprot)
+                            self.success.append(_elem1782)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -39129,8 +39129,8 @@ class get_partitions_ps_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1776 in self.success:
-                    iter1776.write(oprot)
+                for iter1783 in self.success:
+                    iter1783.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -39213,10 +39213,10 @@ class get_partitions_ps_with_auth_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1780, _size1777) = iprot.readListBegin()
-                        for _i1781 in range(_size1777):
-                            _elem1782 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1782)
+                        (_etype1787, _size1784) = iprot.readListBegin()
+                        for _i1788 in range(_size1784):
+                            _elem1789 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1789)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -39233,10 +39233,10 @@ class get_partitions_ps_with_auth_args(object):
                 elif fid == 6:
                     if ftype == TType.LIST:
                         self.group_names = []
-                        (_etype1786, _size1783) = iprot.readListBegin()
-                        for _i1787 in range(_size1783):
-                            _elem1788 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.group_names.append(_elem1788)
+                        (_etype1793, _size1790) = iprot.readListBegin()
+                        for _i1794 in range(_size1790):
+                            _elem1795 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.group_names.append(_elem1795)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -39266,8 +39266,8 @@ class get_partitions_ps_with_auth_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1789 in self.part_vals:
-                    oprot.writeString(iter1789.encode('utf-8') if sys.version_info[0] == 2 else iter1789)
+                for iter1796 in self.part_vals:
+                    oprot.writeString(iter1796.encode('utf-8') if sys.version_info[0] == 2 else iter1796)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.max_parts is not None:
@@ -39281,8 +39281,8 @@ class get_partitions_ps_with_auth_args(object):
             if self.group_names is not None:
                 oprot.writeFieldBegin('group_names', TType.LIST, 6)
                 oprot.writeListBegin(TType.STRING, len(self.group_names))
-                for iter1790 in self.group_names:
-                    oprot.writeString(iter1790.encode('utf-8') if sys.version_info[0] == 2 else iter1790)
+                for iter1797 in self.group_names:
+                    oprot.writeString(iter1797.encode('utf-8') if sys.version_info[0] == 2 else iter1797)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -39345,11 +39345,11 @@ class get_partitions_ps_with_auth_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1794, _size1791) = iprot.readListBegin()
-                        for _i1795 in range(_size1791):
-                            _elem1796 = Partition()
-                            _elem1796.read(iprot)
-                            self.success.append(_elem1796)
+                        (_etype1801, _size1798) = iprot.readListBegin()
+                        for _i1802 in range(_size1798):
+                            _elem1803 = Partition()
+                            _elem1803.read(iprot)
+                            self.success.append(_elem1803)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -39381,8 +39381,8 @@ class get_partitions_ps_with_auth_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1797 in self.success:
-                    iter1797.write(oprot)
+                for iter1804 in self.success:
+                    iter1804.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -39630,10 +39630,10 @@ class get_partition_names_ps_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1801, _size1798) = iprot.readListBegin()
-                        for _i1802 in range(_size1798):
-                            _elem1803 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1803)
+                        (_etype1808, _size1805) = iprot.readListBegin()
+                        for _i1809 in range(_size1805):
+                            _elem1810 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1810)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -39668,8 +39668,8 @@ class get_partition_names_ps_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1804 in self.part_vals:
-                    oprot.writeString(iter1804.encode('utf-8') if sys.version_info[0] == 2 else iter1804)
+                for iter1811 in self.part_vals:
+                    oprot.writeString(iter1811.encode('utf-8') if sys.version_info[0] == 2 else iter1811)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.max_parts is not None:
@@ -39734,10 +39734,10 @@ class get_partition_names_ps_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1808, _size1805) = iprot.readListBegin()
-                        for _i1809 in range(_size1805):
-                            _elem1810 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1810)
+                        (_etype1815, _size1812) = iprot.readListBegin()
+                        for _i1816 in range(_size1812):
+                            _elem1817 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1817)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -39769,8 +39769,8 @@ class get_partition_names_ps_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1811 in self.success:
-                    oprot.writeString(iter1811.encode('utf-8') if sys.version_info[0] == 2 else iter1811)
+                for iter1818 in self.success:
+                    oprot.writeString(iter1818.encode('utf-8') if sys.version_info[0] == 2 else iter1818)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -40079,10 +40079,10 @@ class get_partition_names_req_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1815, _size1812) = iprot.readListBegin()
-                        for _i1816 in range(_size1812):
-                            _elem1817 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1817)
+                        (_etype1822, _size1819) = iprot.readListBegin()
+                        for _i1823 in range(_size1819):
+                            _elem1824 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1824)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -40114,8 +40114,8 @@ class get_partition_names_req_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1818 in self.success:
-                    oprot.writeString(iter1818.encode('utf-8') if sys.version_info[0] == 2 else iter1818)
+                for iter1825 in self.success:
+                    oprot.writeString(iter1825.encode('utf-8') if sys.version_info[0] == 2 else iter1825)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -40290,11 +40290,11 @@ class get_partitions_by_filter_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1822, _size1819) = iprot.readListBegin()
-                        for _i1823 in range(_size1819):
-                            _elem1824 = Partition()
-                            _elem1824.read(iprot)
-                            self.success.append(_elem1824)
+                        (_etype1829, _size1826) = iprot.readListBegin()
+                        for _i1830 in range(_size1826):
+                            _elem1831 = Partition()
+                            _elem1831.read(iprot)
+                            self.success.append(_elem1831)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -40326,8 +40326,8 @@ class get_partitions_by_filter_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1825 in self.success:
-                    iter1825.write(oprot)
+                for iter1832 in self.success:
+                    iter1832.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -40467,11 +40467,11 @@ class get_partitions_by_filter_req_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1829, _size1826) = iprot.readListBegin()
-                        for _i1830 in range(_size1826):
-                            _elem1831 = Partition()
-                            _elem1831.read(iprot)
-                            self.success.append(_elem1831)
+                        (_etype1836, _size1833) = iprot.readListBegin()
+                        for _i1837 in range(_size1833):
+                            _elem1838 = Partition()
+                            _elem1838.read(iprot)
+                            self.success.append(_elem1838)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -40503,8 +40503,8 @@ class get_partitions_by_filter_req_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1832 in self.success:
-                    iter1832.write(oprot)
+                for iter1839 in self.success:
+                    iter1839.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -40679,11 +40679,11 @@ class get_part_specs_by_filter_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1836, _size1833) = iprot.readListBegin()
-                        for _i1837 in range(_size1833):
-                            _elem1838 = PartitionSpec()
-                            _elem1838.read(iprot)
-                            self.success.append(_elem1838)
+                        (_etype1843, _size1840) = iprot.readListBegin()
+                        for _i1844 in range(_size1840):
+                            _elem1845 = PartitionSpec()
+                            _elem1845.read(iprot)
+                            self.success.append(_elem1845)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -40715,8 +40715,8 @@ class get_part_specs_by_filter_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1839 in self.success:
-                    iter1839.write(oprot)
+                for iter1846 in self.success:
+                    iter1846.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -41322,10 +41322,10 @@ class get_partitions_by_names_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.names = []
-                        (_etype1843, _size1840) = iprot.readListBegin()
-                        for _i1844 in range(_size1840):
-                            _elem1845 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.names.append(_elem1845)
+                        (_etype1850, _size1847) = iprot.readListBegin()
+                        for _i1851 in range(_size1847):
+                            _elem1852 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.names.append(_elem1852)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -41355,8 +41355,8 @@ class get_partitions_by_names_args(object):
             if self.names is not None:
                 oprot.writeFieldBegin('names', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.names))
-                for iter1846 in self.names:
-                    oprot.writeString(iter1846.encode('utf-8') if sys.version_info[0] == 2 else iter1846)
+                for iter1853 in self.names:
+                    oprot.writeString(iter1853.encode('utf-8') if sys.version_info[0] == 2 else iter1853)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -41418,11 +41418,11 @@ class get_partitions_by_names_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1850, _size1847) = iprot.readListBegin()
-                        for _i1851 in range(_size1847):
-                            _elem1852 = Partition()
-                            _elem1852.read(iprot)
-                            self.success.append(_elem1852)
+                        (_etype1857, _size1854) = iprot.readListBegin()
+                        for _i1858 in range(_size1854):
+                            _elem1859 = Partition()
+                            _elem1859.read(iprot)
+                            self.success.append(_elem1859)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -41459,8 +41459,8 @@ class get_partitions_by_names_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1853 in self.success:
-                    iter1853.write(oprot)
+                for iter1860 in self.success:
+                    iter1860.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -42241,11 +42241,11 @@ class alter_partitions_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.new_parts = []
-                        (_etype1857, _size1854) = iprot.readListBegin()
-                        for _i1858 in range(_size1854):
-                            _elem1859 = Partition()
-                            _elem1859.read(iprot)
-                            self.new_parts.append(_elem1859)
+                        (_etype1864, _size1861) = iprot.readListBegin()
+                        for _i1865 in range(_size1861):
+                            _elem1866 = Partition()
+                            _elem1866.read(iprot)
+                            self.new_parts.append(_elem1866)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -42275,8 +42275,8 @@ class alter_partitions_args(object):
             if self.new_parts is not None:
                 oprot.writeFieldBegin('new_parts', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRUCT, len(self.new_parts))
-                for iter1860 in self.new_parts:
-                    iter1860.write(oprot)
+                for iter1867 in self.new_parts:
+                    iter1867.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -42432,11 +42432,11 @@ class alter_partitions_with_environment_context_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.new_parts = []
-                        (_etype1864, _size1861) = iprot.readListBegin()
-                        for _i1865 in range(_size1861):
-                            _elem1866 = Partition()
-                            _elem1866.read(iprot)
-                            self.new_parts.append(_elem1866)
+                        (_etype1871, _size1868) = iprot.readListBegin()
+                        for _i1872 in range(_size1868):
+                            _elem1873 = Partition()
+                            _elem1873.read(iprot)
+                            self.new_parts.append(_elem1873)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -42472,8 +42472,8 @@ class alter_partitions_with_environment_context_args(object):
             if self.new_parts is not None:
                 oprot.writeFieldBegin('new_parts', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRUCT, len(self.new_parts))
-                for iter1867 in self.new_parts:
-                    iter1867.write(oprot)
+                for iter1874 in self.new_parts:
+                    iter1874.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.environment_context is not None:
@@ -42997,10 +42997,10 @@ class rename_partition_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1871, _size1868) = iprot.readListBegin()
-                        for _i1872 in range(_size1868):
-                            _elem1873 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1873)
+                        (_etype1878, _size1875) = iprot.readListBegin()
+                        for _i1879 in range(_size1875):
+                            _elem1880 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1880)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -43036,8 +43036,8 @@ class rename_partition_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1874 in self.part_vals:
-                    oprot.writeString(iter1874.encode('utf-8') if sys.version_info[0] == 2 else iter1874)
+                for iter1881 in self.part_vals:
+                    oprot.writeString(iter1881.encode('utf-8') if sys.version_info[0] == 2 else iter1881)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.new_part is not None:
@@ -43353,10 +43353,10 @@ class partition_name_has_valid_characters_args(object):
                 if fid == 1:
                     if ftype == TType.LIST:
                         self.part_vals = []
-                        (_etype1878, _size1875) = iprot.readListBegin()
-                        for _i1879 in range(_size1875):
-                            _elem1880 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals.append(_elem1880)
+                        (_etype1885, _size1882) = iprot.readListBegin()
+                        for _i1886 in range(_size1882):
+                            _elem1887 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals.append(_elem1887)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -43383,8 +43383,8 @@ class partition_name_has_valid_characters_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.LIST, 1)
                 oprot.writeListBegin(TType.STRING, len(self.part_vals))
-                for iter1881 in self.part_vals:
-                    oprot.writeString(iter1881.encode('utf-8') if sys.version_info[0] == 2 else iter1881)
+                for iter1888 in self.part_vals:
+                    oprot.writeString(iter1888.encode('utf-8') if sys.version_info[0] == 2 else iter1888)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.throw_exception is not None:
@@ -43767,10 +43767,10 @@ class partition_name_to_vals_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1885, _size1882) = iprot.readListBegin()
-                        for _i1886 in range(_size1882):
-                            _elem1887 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1887)
+                        (_etype1892, _size1889) = iprot.readListBegin()
+                        for _i1893 in range(_size1889):
+                            _elem1894 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1894)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -43797,8 +43797,8 @@ class partition_name_to_vals_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1888 in self.success:
-                    oprot.writeString(iter1888.encode('utf-8') if sys.version_info[0] == 2 else iter1888)
+                for iter1895 in self.success:
+                    oprot.writeString(iter1895.encode('utf-8') if sys.version_info[0] == 2 else iter1895)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -43930,11 +43930,11 @@ class partition_name_to_spec_result(object):
                 if fid == 0:
                     if ftype == TType.MAP:
                         self.success = {}
-                        (_ktype1890, _vtype1891, _size1889) = iprot.readMapBegin()
-                        for _i1893 in range(_size1889):
-                            _key1894 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            _val1895 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success[_key1894] = _val1895
+                        (_ktype1897, _vtype1898, _size1896) = iprot.readMapBegin()
+                        for _i1900 in range(_size1896):
+                            _key1901 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            _val1902 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success[_key1901] = _val1902
                         iprot.readMapEnd()
                     else:
                         iprot.skip(ftype)
@@ -43961,9 +43961,9 @@ class partition_name_to_spec_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.MAP, 0)
                 oprot.writeMapBegin(TType.STRING, TType.STRING, len(self.success))
-                for kiter1896, viter1897 in self.success.items():
-                    oprot.writeString(kiter1896.encode('utf-8') if sys.version_info[0] == 2 else kiter1896)
-                    oprot.writeString(viter1897.encode('utf-8') if sys.version_info[0] == 2 else viter1897)
+                for kiter1903, viter1904 in self.success.items():
+                    oprot.writeString(kiter1903.encode('utf-8') if sys.version_info[0] == 2 else kiter1903)
+                    oprot.writeString(viter1904.encode('utf-8') if sys.version_info[0] == 2 else viter1904)
                 oprot.writeMapEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -44037,11 +44037,11 @@ class markPartitionForEvent_args(object):
                 elif fid == 3:
                     if ftype == TType.MAP:
                         self.part_vals = {}
-                        (_ktype1899, _vtype1900, _size1898) = iprot.readMapBegin()
-                        for _i1902 in range(_size1898):
-                            _key1903 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            _val1904 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals[_key1903] = _val1904
+                        (_ktype1906, _vtype1907, _size1905) = iprot.readMapBegin()
+                        for _i1909 in range(_size1905):
+                            _key1910 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            _val1911 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals[_key1910] = _val1911
                         iprot.readMapEnd()
                     else:
                         iprot.skip(ftype)
@@ -44076,9 +44076,9 @@ class markPartitionForEvent_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.MAP, 3)
                 oprot.writeMapBegin(TType.STRING, TType.STRING, len(self.part_vals))
-                for kiter1905, viter1906 in self.part_vals.items():
-                    oprot.writeString(kiter1905.encode('utf-8') if sys.version_info[0] == 2 else kiter1905)
-                    oprot.writeString(viter1906.encode('utf-8') if sys.version_info[0] == 2 else viter1906)
+                for kiter1912, viter1913 in self.part_vals.items():
+                    oprot.writeString(kiter1912.encode('utf-8') if sys.version_info[0] == 2 else kiter1912)
+                    oprot.writeString(viter1913.encode('utf-8') if sys.version_info[0] == 2 else viter1913)
                 oprot.writeMapEnd()
                 oprot.writeFieldEnd()
             if self.eventType is not None:
@@ -44287,11 +44287,11 @@ class isPartitionMarkedForEvent_args(object):
                 elif fid == 3:
                     if ftype == TType.MAP:
                         self.part_vals = {}
-                        (_ktype1908, _vtype1909, _size1907) = iprot.readMapBegin()
-                        for _i1911 in range(_size1907):
-                            _key1912 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            _val1913 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.part_vals[_key1912] = _val1913
+                        (_ktype1915, _vtype1916, _size1914) = iprot.readMapBegin()
+                        for _i1918 in range(_size1914):
+                            _key1919 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            _val1920 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.part_vals[_key1919] = _val1920
                         iprot.readMapEnd()
                     else:
                         iprot.skip(ftype)
@@ -44326,9 +44326,9 @@ class isPartitionMarkedForEvent_args(object):
             if self.part_vals is not None:
                 oprot.writeFieldBegin('part_vals', TType.MAP, 3)
                 oprot.writeMapBegin(TType.STRING, TType.STRING, len(self.part_vals))
-                for kiter1914, viter1915 in self.part_vals.items():
-                    oprot.writeString(kiter1914.encode('utf-8') if sys.version_info[0] == 2 else kiter1914)
-                    oprot.writeString(viter1915.encode('utf-8') if sys.version_info[0] == 2 else viter1915)
+                for kiter1921, viter1922 in self.part_vals.items():
+                    oprot.writeString(kiter1921.encode('utf-8') if sys.version_info[0] == 2 else kiter1921)
+                    oprot.writeString(viter1922.encode('utf-8') if sys.version_info[0] == 2 else viter1922)
                 oprot.writeMapEnd()
                 oprot.writeFieldEnd()
             if self.eventType is not None:
@@ -49047,10 +49047,10 @@ class get_functions_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1919, _size1916) = iprot.readListBegin()
-                        for _i1920 in range(_size1916):
-                            _elem1921 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1921)
+                        (_etype1926, _size1923) = iprot.readListBegin()
+                        for _i1927 in range(_size1923):
+                            _elem1928 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1928)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -49077,8 +49077,8 @@ class get_functions_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1922 in self.success:
-                    oprot.writeString(iter1922.encode('utf-8') if sys.version_info[0] == 2 else iter1922)
+                for iter1929 in self.success:
+                    oprot.writeString(iter1929.encode('utf-8') if sys.version_info[0] == 2 else iter1929)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -49976,10 +49976,10 @@ class get_role_names_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1926, _size1923) = iprot.readListBegin()
-                        for _i1927 in range(_size1923):
-                            _elem1928 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1928)
+                        (_etype1933, _size1930) = iprot.readListBegin()
+                        for _i1934 in range(_size1930):
+                            _elem1935 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1935)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -50006,8 +50006,8 @@ class get_role_names_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1929 in self.success:
-                    oprot.writeString(iter1929.encode('utf-8') if sys.version_info[0] == 2 else iter1929)
+                for iter1936 in self.success:
+                    oprot.writeString(iter1936.encode('utf-8') if sys.version_info[0] == 2 else iter1936)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -50545,11 +50545,11 @@ class list_roles_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1933, _size1930) = iprot.readListBegin()
-                        for _i1934 in range(_size1930):
-                            _elem1935 = Role()
-                            _elem1935.read(iprot)
-                            self.success.append(_elem1935)
+                        (_etype1940, _size1937) = iprot.readListBegin()
+                        for _i1941 in range(_size1937):
+                            _elem1942 = Role()
+                            _elem1942.read(iprot)
+                            self.success.append(_elem1942)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -50576,8 +50576,8 @@ class list_roles_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1936 in self.success:
-                    iter1936.write(oprot)
+                for iter1943 in self.success:
+                    iter1943.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -51121,10 +51121,10 @@ class get_privilege_set_args(object):
                 elif fid == 3:
                     if ftype == TType.LIST:
                         self.group_names = []
-                        (_etype1940, _size1937) = iprot.readListBegin()
-                        for _i1941 in range(_size1937):
-                            _elem1942 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.group_names.append(_elem1942)
+                        (_etype1947, _size1944) = iprot.readListBegin()
+                        for _i1948 in range(_size1944):
+                            _elem1949 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.group_names.append(_elem1949)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -51154,8 +51154,8 @@ class get_privilege_set_args(object):
             if self.group_names is not None:
                 oprot.writeFieldBegin('group_names', TType.LIST, 3)
                 oprot.writeListBegin(TType.STRING, len(self.group_names))
-                for iter1943 in self.group_names:
-                    oprot.writeString(iter1943.encode('utf-8') if sys.version_info[0] == 2 else iter1943)
+                for iter1950 in self.group_names:
+                    oprot.writeString(iter1950.encode('utf-8') if sys.version_info[0] == 2 else iter1950)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -51394,11 +51394,11 @@ class list_privileges_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1947, _size1944) = iprot.readListBegin()
-                        for _i1948 in range(_size1944):
-                            _elem1949 = HiveObjectPrivilege()
-                            _elem1949.read(iprot)
-                            self.success.append(_elem1949)
+                        (_etype1954, _size1951) = iprot.readListBegin()
+                        for _i1955 in range(_size1951):
+                            _elem1956 = HiveObjectPrivilege()
+                            _elem1956.read(iprot)
+                            self.success.append(_elem1956)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -51425,8 +51425,8 @@ class list_privileges_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter1950 in self.success:
-                    iter1950.write(oprot)
+                for iter1957 in self.success:
+                    iter1957.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -52142,10 +52142,10 @@ class set_ugi_args(object):
                 elif fid == 2:
                     if ftype == TType.LIST:
                         self.group_names = []
-                        (_etype1954, _size1951) = iprot.readListBegin()
-                        for _i1955 in range(_size1951):
-                            _elem1956 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.group_names.append(_elem1956)
+                        (_etype1961, _size1958) = iprot.readListBegin()
+                        for _i1962 in range(_size1958):
+                            _elem1963 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.group_names.append(_elem1963)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -52171,8 +52171,8 @@ class set_ugi_args(object):
             if self.group_names is not None:
                 oprot.writeFieldBegin('group_names', TType.LIST, 2)
                 oprot.writeListBegin(TType.STRING, len(self.group_names))
-                for iter1957 in self.group_names:
-                    oprot.writeString(iter1957.encode('utf-8') if sys.version_info[0] == 2 else iter1957)
+                for iter1964 in self.group_names:
+                    oprot.writeString(iter1964.encode('utf-8') if sys.version_info[0] == 2 else iter1964)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -52229,10 +52229,10 @@ class set_ugi_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1961, _size1958) = iprot.readListBegin()
-                        for _i1962 in range(_size1958):
-                            _elem1963 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1963)
+                        (_etype1968, _size1965) = iprot.readListBegin()
+                        for _i1969 in range(_size1965):
+                            _elem1970 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1970)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -52259,8 +52259,8 @@ class set_ugi_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1964 in self.success:
-                    oprot.writeString(iter1964.encode('utf-8') if sys.version_info[0] == 2 else iter1964)
+                for iter1971 in self.success:
+                    oprot.writeString(iter1971.encode('utf-8') if sys.version_info[0] == 2 else iter1971)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -53278,10 +53278,10 @@ class get_all_token_identifiers_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1968, _size1965) = iprot.readListBegin()
-                        for _i1969 in range(_size1965):
-                            _elem1970 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1970)
+                        (_etype1975, _size1972) = iprot.readListBegin()
+                        for _i1976 in range(_size1972):
+                            _elem1977 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1977)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -53303,8 +53303,8 @@ class get_all_token_identifiers_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1971 in self.success:
-                    oprot.writeString(iter1971.encode('utf-8') if sys.version_info[0] == 2 else iter1971)
+                for iter1978 in self.success:
+                    oprot.writeString(iter1978.encode('utf-8') if sys.version_info[0] == 2 else iter1978)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -53876,10 +53876,10 @@ class get_master_keys_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1975, _size1972) = iprot.readListBegin()
-                        for _i1976 in range(_size1972):
-                            _elem1977 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1977)
+                        (_etype1982, _size1979) = iprot.readListBegin()
+                        for _i1983 in range(_size1979):
+                            _elem1984 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem1984)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -53901,8 +53901,8 @@ class get_master_keys_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1978 in self.success:
-                    oprot.writeString(iter1978.encode('utf-8') if sys.version_info[0] == 2 else iter1978)
+                for iter1985 in self.success:
+                    oprot.writeString(iter1985.encode('utf-8') if sys.version_info[0] == 2 else iter1985)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -55254,11 +55254,11 @@ class add_write_ids_to_min_history_args(object):
                 elif fid == 2:
                     if ftype == TType.MAP:
                         self.writeIds = {}
-                        (_ktype1980, _vtype1981, _size1979) = iprot.readMapBegin()
-                        for _i1983 in range(_size1979):
-                            _key1984 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            _val1985 = iprot.readI64()
-                            self.writeIds[_key1984] = _val1985
+                        (_ktype1987, _vtype1988, _size1986) = iprot.readMapBegin()
+                        for _i1990 in range(_size1986):
+                            _key1991 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            _val1992 = iprot.readI64()
+                            self.writeIds[_key1991] = _val1992
                         iprot.readMapEnd()
                     else:
                         iprot.skip(ftype)
@@ -55284,9 +55284,9 @@ class add_write_ids_to_min_history_args(object):
             if self.writeIds is not None:
                 oprot.writeFieldBegin('writeIds', TType.MAP, 2)
                 oprot.writeMapBegin(TType.STRING, TType.I64, len(self.writeIds))
-                for kiter1986, viter1987 in self.writeIds.items():
-                    oprot.writeString(kiter1986.encode('utf-8') if sys.version_info[0] == 2 else kiter1986)
-                    oprot.writeI64(viter1987)
+                for kiter1993, viter1994 in self.writeIds.items():
+                    oprot.writeString(kiter1993.encode('utf-8') if sys.version_info[0] == 2 else kiter1993)
+                    oprot.writeI64(viter1994)
                 oprot.writeMapEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -58284,10 +58284,10 @@ class find_columns_with_stats_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1991, _size1988) = iprot.readListBegin()
-                        for _i1992 in range(_size1988):
-                            _elem1993 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem1993)
+                        (_etype1998, _size1995) = iprot.readListBegin()
+                        for _i1999 in range(_size1995):
+                            _elem2000 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem2000)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -58309,8 +58309,8 @@ class find_columns_with_stats_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter1994 in self.success:
-                    oprot.writeString(iter1994.encode('utf-8') if sys.version_info[0] == 2 else iter1994)
+                for iter2001 in self.success:
+                    oprot.writeString(iter2001.encode('utf-8') if sys.version_info[0] == 2 else iter2001)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             oprot.writeFieldStop()
@@ -65801,11 +65801,11 @@ class get_schema_all_versions_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype1998, _size1995) = iprot.readListBegin()
-                        for _i1999 in range(_size1995):
-                            _elem2000 = SchemaVersion()
-                            _elem2000.read(iprot)
-                            self.success.append(_elem2000)
+                        (_etype2005, _size2002) = iprot.readListBegin()
+                        for _i2006 in range(_size2002):
+                            _elem2007 = SchemaVersion()
+                            _elem2007.read(iprot)
+                            self.success.append(_elem2007)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -65837,8 +65837,8 @@ class get_schema_all_versions_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter2001 in self.success:
-                    iter2001.write(oprot)
+                for iter2008 in self.success:
+                    iter2008.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -67711,11 +67711,11 @@ class get_runtime_stats_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype2005, _size2002) = iprot.readListBegin()
-                        for _i2006 in range(_size2002):
-                            _elem2007 = RuntimeStat()
-                            _elem2007.read(iprot)
-                            self.success.append(_elem2007)
+                        (_etype2012, _size2009) = iprot.readListBegin()
+                        for _i2013 in range(_size2009):
+                            _elem2014 = RuntimeStat()
+                            _elem2014.read(iprot)
+                            self.success.append(_elem2014)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -67742,8 +67742,8 @@ class get_runtime_stats_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter2008 in self.success:
-                    iter2008.write(oprot)
+                for iter2015 in self.success:
+                    iter2015.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -69615,10 +69615,10 @@ class get_all_stored_procedures_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype2012, _size2009) = iprot.readListBegin()
-                        for _i2013 in range(_size2009):
-                            _elem2014 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem2014)
+                        (_etype2019, _size2016) = iprot.readListBegin()
+                        for _i2020 in range(_size2016):
+                            _elem2021 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem2021)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -69645,8 +69645,8 @@ class get_all_stored_procedures_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter2015 in self.success:
-                    oprot.writeString(iter2015.encode('utf-8') if sys.version_info[0] == 2 else iter2015)
+                for iter2022 in self.success:
+                    oprot.writeString(iter2022.encode('utf-8') if sys.version_info[0] == 2 else iter2022)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -70093,10 +70093,10 @@ class get_all_packages_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype2019, _size2016) = iprot.readListBegin()
-                        for _i2020 in range(_size2016):
-                            _elem2021 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
-                            self.success.append(_elem2021)
+                        (_etype2026, _size2023) = iprot.readListBegin()
+                        for _i2027 in range(_size2023):
+                            _elem2028 = iprot.readString().decode('utf-8', errors='replace') if sys.version_info[0] == 2 else iprot.readString()
+                            self.success.append(_elem2028)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -70123,8 +70123,8 @@ class get_all_packages_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRING, len(self.success))
-                for iter2022 in self.success:
-                    oprot.writeString(iter2022.encode('utf-8') if sys.version_info[0] == 2 else iter2022)
+                for iter2029 in self.success:
+                    oprot.writeString(iter2029.encode('utf-8') if sys.version_info[0] == 2 else iter2029)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:
@@ -70402,11 +70402,11 @@ class get_all_write_event_info_result(object):
                 if fid == 0:
                     if ftype == TType.LIST:
                         self.success = []
-                        (_etype2026, _size2023) = iprot.readListBegin()
-                        for _i2027 in range(_size2023):
-                            _elem2028 = WriteEventInfo()
-                            _elem2028.read(iprot)
-                            self.success.append(_elem2028)
+                        (_etype2033, _size2030) = iprot.readListBegin()
+                        for _i2034 in range(_size2030):
+                            _elem2035 = WriteEventInfo()
+                            _elem2035.read(iprot)
+                            self.success.append(_elem2035)
                         iprot.readListEnd()
                     else:
                         iprot.skip(ftype)
@@ -70433,8 +70433,8 @@ class get_all_write_event_info_result(object):
             if self.success is not None:
                 oprot.writeFieldBegin('success', TType.LIST, 0)
                 oprot.writeListBegin(TType.STRUCT, len(self.success))
-                for iter2029 in self.success:
-                    iter2029.write(oprot)
+                for iter2036 in self.success:
+                    iter2036.write(oprot)
                 oprot.writeListEnd()
                 oprot.writeFieldEnd()
             if self.o1 is not None:

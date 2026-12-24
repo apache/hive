@@ -15721,8 +15721,9 @@ void swap(TableName &a, TableName &b) noexcept;
 std::ostream& operator<<(std::ostream& out, const TableName& obj);
 
 typedef struct _MetaException__isset {
-  _MetaException__isset() : message(false) {}
+  _MetaException__isset() : message(false), infos(false) {}
   bool message :1;
+  bool infos :1;
 } _MetaException__isset;
 
 class MetaException : public ::apache::thrift::TException {
@@ -15734,10 +15735,13 @@ class MetaException : public ::apache::thrift::TException {
 
   virtual ~MetaException() noexcept;
   std::string message;
+  std::vector<std::string>  infos;
 
   _MetaException__isset __isset;
 
   void __set_message(const std::string& val);
+
+  void __set_infos(const std::vector<std::string> & val);
 
   bool operator == (const MetaException & rhs) const;
   bool operator != (const MetaException &rhs) const {

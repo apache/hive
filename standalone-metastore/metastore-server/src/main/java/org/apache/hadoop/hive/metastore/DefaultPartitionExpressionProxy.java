@@ -48,6 +48,7 @@ public class DefaultPartitionExpressionProxy implements PartitionExpressionProxy
       List<String> partitionNames) throws MetaException {
     // Attaching the partition names together with the MetaException
     MetaException exception = clientEvalRequired(PartitionExprRequestPolicy.PUSH_DOWN_FAILED_DETAIL);
+    exception.setInfos(partitionNames);
     throw exception;
   }
 

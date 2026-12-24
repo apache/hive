@@ -126,14 +126,6 @@ public final class PartitionExprRequestPolicy {
       return kind == ExprKind.LEGACY;
     }
 
-    /**
-     * The Metastore lists names and prunes them if the filter is an
-     * empty request, a serialized legacy expression, or plain text from a client that cannot prune itself(Msck).
-     */
-    public boolean serverPrunesOnMiss() {
-      return isEmpty() || isLegacy() || kind == ExprKind.TEXT;
-    }
-
     public static PreparedFilter none() {
       return NONE;
     }

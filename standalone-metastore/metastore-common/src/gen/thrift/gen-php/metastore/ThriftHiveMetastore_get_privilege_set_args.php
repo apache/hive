@@ -110,13 +110,13 @@ class ThriftHiveMetastore_get_privilege_set_args
                     case 3:
                         if ($ftype == TType::LST) {
                             $this->group_names = [];
-                            $_size1940 = 0;
-                            $_etype1943 = 0;
-                            $xfer += $input->readListBegin($_etype1943, $_size1940);
-                            for ($_i1944 = 0; $_i1944 < $_size1940; ++$_i1944) {
-                                $elem1945 = null;
-                                $xfer += $input->readString($elem1945);
-                                $this->group_names[] = $elem1945;
+                            $_size1947 = 0;
+                            $_etype1950 = 0;
+                            $xfer += $input->readListBegin($_etype1950, $_size1947);
+                            for ($_i1951 = 0; $_i1951 < $_size1947; ++$_i1951) {
+                                $elem1952 = null;
+                                $xfer += $input->readString($elem1952);
+                                $this->group_names[] = $elem1952;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -162,8 +162,8 @@ class ThriftHiveMetastore_get_privilege_set_args
                 }
                 $xfer += $output->writeFieldBegin('group_names', TType::LST, 3);
                 $output->writeListBegin(TType::STRING, count($this->group_names));
-                foreach ($this->group_names as $iter1946) {
-                    $xfer += $output->writeString($iter1946);
+                foreach ($this->group_names as $iter1953) {
+                    $xfer += $output->writeString($iter1953);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();
