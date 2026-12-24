@@ -83,7 +83,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     return new StringPartitionFilterMetaStoreClient(delegate, conf);
   }
 
-  public StringPartitionFilterMetaStoreClient(IMetaStoreClient delegate, Configuration conf) {
+  private StringPartitionFilterMetaStoreClient(IMetaStoreClient delegate, Configuration conf) {
     super(delegate, conf);
     this.hiveConf = HiveConf.cloneConf(conf);
   }
@@ -93,7 +93,8 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     PartitionFilterCall call = new PartitionFilterCall(req);
     PartitionsByExprRequest wire = call.getWireRequest();
     return withFallback(() -> delegate.listPartitionsByExpr(wire, result),
-        ime -> listPartitionsByExpr(ime, call, result), isUtf8Wire(wire));
+        ime -> listPartitionsByExpr(ime, call, result),
+        isUtf8Wire(req), isUtf8Wire(wire));
   }
 
   @Override
@@ -106,7 +107,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
           boolean hasUnknown = listPartitionsByExpr(ime, call, partitions);
           addPartitionsAsSpecs(call.getTable(), partitions, result);
           return hasUnknown;
-        }, isUtf8Wire(wire));
+        }, isUtf8Wire(req), isUtf8Wire(wire));
   }
 
   @Override
@@ -118,7 +119,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         return new ArrayList<>();
       }
       return listPartitionNames(ime, call);
-    }, isUtf8Wire(wire));
+    }, isUtf8Wire(req), isUtf8Wire(wire));
   }
 
   @Override
@@ -127,7 +128,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     RequestPartsSpec wireSpec = convertDropPartsSpec(partsSpec);
     return withFallback(() -> delegate.dropPartitions(tableName, wireSpec, options, context),
         ime -> dropPartitions(ime, tableName, partsSpec, options, context),
-        hasUtf8Expr(wireSpec));
+        hasUtf8Expr(partsSpec), hasUtf8Expr(wireSpec));
   }
 
   private RequestPartsSpec convertDropPartsSpec(RequestPartsSpec partsSpec) throws TException {
@@ -162,7 +163,13 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         && partsSpec.getExprs().stream().anyMatch(e -> e.isSetExprIsUtf8() && e.isExprIsUtf8());
   }
 
-  private static boolean asClientEvalRequired(Exception e, boolean utf8ExprSent) {
+  private static boolean asClientEvalRequired(Exception e,
+      boolean isUtf8Expr, boolean utf8ExprSent) {
+    // First check if it can prune the partitions in current client, one StringPartitionFilterMetaStoreClient might
+    // be on top of another one.
+    if (isUtf8Expr) {
+      return false;
+    }
     if (e instanceof IMetaStoreClient.IncompatibleMetastoreException) {
       return true;
     }
@@ -171,11 +178,13 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         "SerializationUtilities#deserializeObject") || msg.contains("Failed to deserialize the expression"))));
   }
 
-  private <T> T withFallback(ThrowingSupplier<T> call, Fallback<T> fallback, boolean utf8ExprSent) throws TException {
+  private <T> T withFallback(ThrowingSupplier<T> call, Fallback<T> fallback,
+      boolean isUtf8Expr,
+      boolean utf8ExprSent) throws TException {
     try {
       return call.get();
     } catch (TException e) {
-      if (asClientEvalRequired(e, utf8ExprSent)) {
+      if (asClientEvalRequired(e, isUtf8Expr, utf8ExprSent)) {
         return fallback.apply(e);
       }
       throw e;
@@ -225,7 +234,10 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
       if (call != null) {
         PartitionsByExprRequest request = call.request.deepCopy();
         // We need to prune it locally, set the expr to empty expression
-        request.setExpr(new byte[] {-1});
+        if (!isEmptyExpr(request.getExpr())) {
+          request.setMaxParts((short) -1);
+        }
+        request.setExpr(new byte[]{-1});
         List<String> partNames = delegate.listPartitionNames(request);
         return partNames == null ? new ArrayList<>() : new ArrayList<>(partNames);
       }

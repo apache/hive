@@ -101,7 +101,7 @@ public final class PartitionNameFilter {
 
     private boolean eval(LeafNode leaf) throws MetaException {
       FieldSchema column = findColumn(partColumns, leaf.keyName);
-      String partValue = spec.get(column.getName());
+      String partValue = spec.get(column.getName().toLowerCase());
       Object value = leaf.value;
       if (partValue == null || partValue.equals(defaultPartitionName)) {
         return leaf.operator == Operator.EQUALS && constantIsDefault(value, defaultPartitionName);
