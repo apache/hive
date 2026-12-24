@@ -296,7 +296,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         PartitionsByExprRequest req = dropExprToListRequest(tableName, dropExpr);
         PartitionFilterCall call = new PartitionFilterCall(req);
         List<Partition> matched = new ArrayList<>();
-        if (pruneBySequentialScan(allNames, table, matched, call, request)) {
+        if (pruneBySequentialScan(new ArrayList<>(allNames), table, matched, call, request)) {
           throw new HiveException("Unexpected unknown partitions to drop");
         }
         if (matched.isEmpty() && !options.ifExists) {

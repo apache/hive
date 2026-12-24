@@ -160,7 +160,7 @@ public class MetaStoreDirectSql {
   /**
    * Whether direct SQL can be used with the current datastore backing {@link #pm}.
    */
-  private final boolean isCompatibleDatastore;
+  private static Boolean isCompatibleDatastore;
   private final boolean isAggregateStatsCacheEnabled;
   private final ImmutableMap<String, String> fieldnameToTableName;
   private AggregateStatsCache aggrStatsCache;
@@ -235,19 +235,7 @@ public class MetaStoreDirectSql {
     convertMapNullsToEmptyStrings =
         MetastoreConf.getBoolVar(conf, ConfVars.ORM_RETRIEVE_MAPNULLS_AS_EMPTY_STRINGS);
 
-    String jdoIdFactory = MetastoreConf.getVar(conf, ConfVars.IDENTIFIER_FACTORY);
-    if (! ("datanucleus1".equalsIgnoreCase(jdoIdFactory))){
-      LOG.warn("Underlying metastore does not use 'datanucleus1' for its ORM naming scheme."
-          + " Disabling directSQL as it uses hand-hardcoded SQL with that assumption.");
-      isCompatibleDatastore = false;
-    } else {
-      boolean isInTest = MetastoreConf.getBoolVar(conf, ConfVars.HIVE_IN_TEST);
-      isCompatibleDatastore = (!isInTest || ensureDbInit()) && runTestQuery();
-      if (isCompatibleDatastore) {
-        LOG.debug("Using direct SQL, underlying DB is " + dbType);
-      }
-    }
-
+    isCompatibleDatastore(pm, conf);
     isAggregateStatsCacheEnabled = MetastoreConf.getBoolVar(
         conf, ConfVars.AGGREGATE_STATS_CACHE_ENABLED);
     if (isAggregateStatsCacheEnabled) {
@@ -276,7 +264,7 @@ public class MetaStoreDirectSql {
             .build();
   }
 
-  private boolean ensureDbInit() {
+  private static boolean ensureDbInit(PersistenceManager pm) {
     Transaction tx = pm.currentTransaction();
     boolean doCommit = false;
     if (!tx.isActive()) {
@@ -321,7 +309,7 @@ public class MetaStoreDirectSql {
     }
   }
 
-  private boolean runTestQuery() {
+  private static boolean runTestQuery(PersistenceManager pm) {
     boolean doTrace = LOG.isDebugEnabled();
     Transaction tx = pm.currentTransaction();
     boolean doCommit = false;
@@ -330,9 +318,8 @@ public class MetaStoreDirectSql {
       doCommit = true;
     }
     // Run a self-test query. If it doesn't work, we will self-disable. What a PITA...
-    String selfTestQuery = "select \"DB_ID\" from " + DBS + " WHERE \"DB_ID\"=1";
+    String selfTestQuery = "select \"DB_ID\" from \"DBS\" WHERE \"DB_ID\"=1";
     try (QueryWrapper query = new QueryWrapper(pm.newQuery("javax.jdo.query.SQL", selfTestQuery))) {
-      prepareTxn();
       long start = doTrace ? System.nanoTime() : 0;
       query.execute();
       MetastoreDirectSqlUtils.timingTrace(doTrace, selfTestQuery, start, doTrace ? System.nanoTime() : 0);
@@ -351,6 +338,26 @@ public class MetaStoreDirectSql {
 
   public String getSchema() {
     return schema;
+  }
+
+  public static boolean isCompatibleDatastore(PersistenceManager pm, Configuration conf) {
+    if (isCompatibleDatastore != null) {
+      return isCompatibleDatastore;
+    }
+    String jdoIdFactory = MetastoreConf.getVar(conf, ConfVars.IDENTIFIER_FACTORY);
+    if (! ("datanucleus1".equalsIgnoreCase(jdoIdFactory))){
+      LOG.warn("Underlying metastore does not use 'datanucleus1' for its ORM naming scheme."
+          + " Disabling directSQL as it uses hand-hardcoded SQL with that assumption.");
+      isCompatibleDatastore = false;
+    } else {
+      boolean isInTest = MetastoreConf.getBoolVar(conf, ConfVars.HIVE_IN_TEST);
+      isCompatibleDatastore = (!isInTest || ensureDbInit(pm)) && runTestQuery(pm);
+      if (isCompatibleDatastore) {
+        LOG.debug("Using direct SQL, underlying DB is {}",
+            PersistenceManagerProvider.getDatabaseProduct());
+      }
+    }
+    return isCompatibleDatastore;
   }
 
   public boolean isCompatibleDatastore() {

@@ -90,6 +90,7 @@ import org.apache.hadoop.hive.metastore.api.UnknownPartitionException;
 import org.apache.hadoop.hive.metastore.api.UnknownTableException;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
+import org.apache.hadoop.hive.metastore.directsql.MetaStoreDirectSql;
 import org.apache.hadoop.hive.metastore.directsql.SqlFilterForPushDown;
 import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 import org.apache.hadoop.hive.metastore.metastore.FilterForPushDown;
@@ -1567,6 +1568,14 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       }
 
       @Override
+      protected boolean canUseJdoQuery() {
+        boolean tryDirectSql =
+            MetastoreConf.getBoolVar(baseStore.getConf(), MetastoreConf.ConfVars.TRY_DIRECT_SQL)
+                && MetaStoreDirectSql.isCompatibleDatastore(pm, conf);
+        return !tryDirectSql || compiledFilter.jdoPushDown;
+      }
+
+      @Override
       protected List<String> getJdoResult() throws MetaException, NoSuchObjectException {
         if (compiledFilter.jdoPushDown) {
           return getPartitionNamesViaOrm(catName, dbName, tblName, compiledFilter.jdo, order, maxParts);
@@ -1640,6 +1649,14 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
               compiledFilter.sql, isAcidTable, args);
         }
         return partitionsByPrunedNames(true);
+      }
+
+      @Override
+      protected boolean canUseJdoQuery() {
+        boolean tryDirectSql =
+            MetastoreConf.getBoolVar(baseStore.getConf(), MetastoreConf.ConfVars.TRY_DIRECT_SQL)
+                && MetaStoreDirectSql.isCompatibleDatastore(pm, conf);
+        return !tryDirectSql || compiledFilter.jdoPushDown;
       }
 
       @Override

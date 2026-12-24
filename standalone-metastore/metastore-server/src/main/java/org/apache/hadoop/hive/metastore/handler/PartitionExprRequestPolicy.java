@@ -191,7 +191,8 @@ public final class PartitionExprRequestPolicy {
     // exprIsUtf8 is set by current clients.
     if (Boolean.TRUE.equals(args.exprIsUtf8())) {
       ExpressionTree expressionTree = tryParseFilter(expr);
-      return new PreparedFilter(ExprKind.STRING, expressionTree, new DefaultPartitionExpressionProxy());
+      return new PreparedFilter(ExprKind.STRING, expressionTree,
+          new DefaultPartitionExpressionProxy());
     }
 
     // Older HS2 MSCK repair drops partitions with a UTF-8 filter such as (year='2024') and does not set
@@ -200,7 +201,8 @@ public final class PartitionExprRequestPolicy {
     // with a quoted literal is not pushed down while integral JDO pushdown is off.
     ExpressionTree expressionTree = tryParseFilter(expr);
     if (expressionTree != null) {
-      return new PreparedFilter(ExprKind.TEXT, expressionTree, new MsckPartitionExpressionProxy(expressionTree));
+      return new PreparedFilter(ExprKind.TEXT, expressionTree,
+          new MsckPartitionExpressionProxy(expressionTree));
     }
     boolean allowed = isLegacyAllowed(configuration);
     // Audited before deserializing, so that payloads which fail to deserialize are audited too
