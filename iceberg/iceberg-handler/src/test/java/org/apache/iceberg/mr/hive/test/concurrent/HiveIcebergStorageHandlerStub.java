@@ -54,6 +54,13 @@ public class HiveIcebergStorageHandlerStub extends HiveIcebergStorageHandler {
     PRE_ALTER_TABLE.set(interceptor);
   }
 
+  /**
+   * Drops an interceptor that no alter_table call consumed, so it cannot fire in a later test.
+   */
+  static void clearPreAlterTableInterceptor() {
+    PRE_ALTER_TABLE.set(null);
+  }
+
   @Override
   public HiveMetaHook getMetaHook() {
     HiveMetaHook metaHook = super.getMetaHook();

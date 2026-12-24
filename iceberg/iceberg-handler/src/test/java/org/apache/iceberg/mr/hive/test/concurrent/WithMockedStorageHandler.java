@@ -92,6 +92,8 @@ public @interface WithMockedStorageHandler {
             tableOps.when(() -> setStorageHandlerMethod.invoke(null, anyMap(), eq(true)))
                 .thenAnswer(invocation -> null);
             base.evaluate();
+          } finally {
+            HiveIcebergStorageHandlerStub.clearPreAlterTableInterceptor();
           }
         }
       };
