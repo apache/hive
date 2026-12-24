@@ -46,8 +46,6 @@ import org.apache.hadoop.hive.common.StatsSetupConst;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.Deadline;
 import org.apache.hadoop.hive.metastore.ObjectStore;
-import org.apache.hadoop.hive.metastore.PartFilterExprUtil;
-import org.apache.hadoop.hive.metastore.PartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.RawStore;
 import org.apache.hadoop.hive.metastore.TableType;
 import org.apache.hadoop.hive.metastore.TransactionalMetaStoreEventListener;
@@ -124,7 +122,6 @@ public class CachedStore implements RawStore, Configurable {
   private RawStore rawStore = null;
   private Configuration conf;
   private static boolean areTxnStatsSupported;
-  private PartitionExpressionProxy expressionProxy = null;
   private static String lock = "L";
   private static boolean sharedCacheInited = false;
   private static SharedCache sharedCache = new SharedCache();
@@ -207,15 +204,8 @@ public class CachedStore implements RawStore, Configurable {
       }
     }
     rawStore.setConf(conf);
-    Configuration oldConf = this.conf;
     this.conf = conf;
     this.areTxnStatsSupported = MetastoreConf.getBoolVar(conf, ConfVars.HIVE_TXN_STATS_ENABLED);
-    if (expressionProxy != null && conf != oldConf) {
-      LOG.warn("Unexpected setConf when we were already configured");
-    } else {
-      // only used for the serialized partition expressions of legacy clients, see getPartitionsByExpr
-      expressionProxy = PartFilterExprUtil.createLegacyExpressionProxy();
-    }
   }
 
   private void initSharedCache(Configuration conf) {

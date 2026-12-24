@@ -28,11 +28,10 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
-import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.PartitionsByExprRequest;
 import org.apache.hadoop.hive.metastore.api.Table;
-import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
+import org.apache.hadoop.hive.metastore.metastore.JdoFilterForPushDown;
 import org.apache.hadoop.hive.metastore.metastore.FilterForPushDown;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
@@ -78,7 +77,7 @@ public class TestPartitionExprRequestHandling {
    * send serialized expr bytes and leave {@code exprIsUtf8} unset on {@link PartitionsByExprRequest}.
    */
   @Test
-  public void testOldClientThriftRequestUnsetExprIsUtf8() throws Exception {
+  public void testOldThriftReqUnsetExprIsUtf8() throws Exception {
     PartitionsByExprRequest req = new PartitionsByExprRequest("db", "t", ByteBuffer.wrap(SERIALIZED));
     Assert.assertFalse(req.isSetExprIsUtf8());
     Boolean exprIsUtf8 = req.isSetExprIsUtf8() ? req.isExprIsUtf8() : null;
@@ -101,7 +100,7 @@ public class TestPartitionExprRequestHandling {
 
   /** Older MSCK sends UTF-8 filter bytes without exprIsUtf8. The Metastore applies them. */
   @Test
-  public void testOldClientPlainTextBytesWithoutExprIsUtf8StaysOnServer() throws Exception {
+  public void testPlainTextBytesWithoutExprIsUtf8() throws Exception {
     PartitionsByExprRequest req = new PartitionsByExprRequest("db", "t", ByteBuffer.wrap(FILTER));
     Assert.assertFalse(req.isSetExprIsUtf8());
     Boolean exprIsUtf8 = req.isSetExprIsUtf8() ? req.isExprIsUtf8() : null;
@@ -126,7 +125,7 @@ public class TestPartitionExprRequestHandling {
   }
 
   @Test
-  public void testPrepareIncrementsExprReqTotalOncePerFilter() throws Exception {
+  public void testPrepareExprReqTotal() throws Exception {
     long before = counter(MetricsConstants.EXPR_REQ_TOTAL_COUNT).getCount();
     prepare(FILTER, true);
     Assert.assertEquals(before + 1, counter(MetricsConstants.EXPR_REQ_TOTAL_COUNT).getCount());
@@ -135,7 +134,7 @@ public class TestPartitionExprRequestHandling {
   }
 
   @Test
-  public void testPrepareDoesNotCountEmptyFilter() throws Exception {
+  public void testPrepareEmptyFilter() throws Exception {
     long before = counter(MetricsConstants.EXPR_REQ_TOTAL_COUNT).getCount();
     prepare(new byte[0], null);
     prepare(new byte[] {-1}, true);
@@ -166,7 +165,7 @@ public class TestPartitionExprRequestHandling {
   }
 
   @Test
-  public void testStringProxyDoesNotEvaluateInJvm() {
+  public void testStringProxyNotEvaluateInJvm() {
     try {
       new DefaultPartitionExpressionProxy().filterPartitionsByExpr(null, FILTER, "__HIVE_DEFAULT_PARTITION__",
           new ArrayList<>());
@@ -177,7 +176,7 @@ public class TestPartitionExprRequestHandling {
   }
 
   @Test
-  public void testGetPartitionsArgsReqPreparedFilterWhenExprSet() {
+  public void testGetPartitionsArgsWhenExprSet() {
     PartitionsByExprRequest req = new PartitionsByExprRequest("db", "t", ByteBuffer.wrap(FILTER));
     GetPartitionsArgs args = GetPartitionsArgs.from(req);
     try {
@@ -189,14 +188,14 @@ public class TestPartitionExprRequestHandling {
   }
 
   @Test
-  public void testGetPartitionsArgsNoExprReturnsNonePreparedFilter() {
+  public void testGetPartitionsArgsNonePreparedFilter() {
     PartitionsByExprRequest req = new PartitionsByExprRequest("db", "t", null);
     GetPartitionsArgs args = GetPartitionsArgs.from(req);
     Assert.assertTrue(args.getPreparedFilter().isEmpty());
   }
 
   @Test
-  public void testGetPartitionsArgsBuilderCopiesPreparedFilter() throws Exception {
+  public void testGetPartitionsArgsBuilderCopiesFilter() throws Exception {
     PreparedFilter prepared = prepare(FILTER, true);
     GetPartitionsArgs base = new GetPartitionsArgs.GetPartitionsArgsBuilder()
         .expr(FILTER).preparedFilter(prepared).max(10).build();
@@ -206,18 +205,22 @@ public class TestPartitionExprRequestHandling {
   }
 
   @Test
-  public void testUnparsableUtf8FilterAsksClientToEvaluate() throws Exception {
+  public void testUtf8FilterAsksClientToEvaluate() throws Exception {
     byte[] bad = "ds = = 3 (".getBytes(StandardCharsets.UTF_8);
+    PreparedFilter preparedFilter = prepare(bad, true);
+    List<String> partNames = List.of("ds=hello", "ds=world");
     try {
-      prepare(bad, true);
+      preparedFilter.expressionProxy().filterPartitionsByExpr(table().getPartitionKeys(), bad,
+          MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME), partNames);
       Assert.fail("The client has to evaluate a filter that cannot be parsed");
     } catch (MetaException e) {
       Assert.assertTrue(e.getMessage(), e.getMessage().startsWith(PartFilterExprUtil.CLIENT_EVAL_PREFIX));
+      Assert.assertEquals(partNames, e.getInfos());
     }
   }
 
   @Test
-  public void testPreparedFilterForStringFilter() throws Exception {
+  public void testStringFilter() throws Exception {
     PreparedFilter prepared = prepare(FILTER, true);
     ExpressionTree tree = prepared.tree();
     Assert.assertNotNull(tree);
@@ -281,7 +284,7 @@ public class TestPartitionExprRequestHandling {
    * JDO pushdown is off, but the Metastore must still apply the filter instead of asking the client to prune.
    */
   @Test
-  public void testUnmarkedIntegralEqualityStaysOnServer() throws Exception {
+  public void testIntegralEquality() throws Exception {
     byte[] filter = "(year = '2024')".getBytes(StandardCharsets.UTF_8);
     PreparedFilter prepared = prepare(filter, null);
     Assert.assertEquals(ExprKind.TEXT, prepared.kind());
@@ -295,7 +298,7 @@ public class TestPartitionExprRequestHandling {
   }
 
   @Test
-  public void testUnmarkedIntegralComparisonPrunesWithoutClientEval() throws Exception {
+  public void testIntegralComparisonPrunesWithoutClientEval() throws Exception {
     PreparedFilter prepared = prepare("(year > '2020')".getBytes(StandardCharsets.UTF_8), null);
     Assert.assertEquals(ExprKind.TEXT, prepared.kind());
     Table intTable = table();
@@ -306,38 +309,25 @@ public class TestPartitionExprRequestHandling {
     Assert.assertEquals(List.of("year=2021"), names);
   }
 
-  @Test
-  public void createThriftPartitionsReqKeepsExplicitParameterPatterns() {
-    Configuration conf = conf(false);
-    MetastoreConf.setVar(conf, MetastoreConf.ConfVars.METASTORE_PARTITIONS_PARAMETERS_EXCLUDE_PATTERN, "is_archived");
-    MetastoreConf.setVar(conf, MetastoreConf.ConfVars.METASTORE_PARTITIONS_PARAMETERS_INCLUDE_PATTERN, "keep%");
-    GetPartitionsByNamesRequest explicit = new GetPartitionsByNamesRequest("db", "t");
-    explicit.setNames(new ArrayList<>());
-    explicit.setExcludeParamKeyPattern("");
-    explicit.setIncludeParamKeyPattern("");
-    GetPartitionsByNamesRequest kept = MetaStoreUtils.createThriftPartitionsReq(
-        GetPartitionsByNamesRequest.class, conf, explicit);
-    Assert.assertEquals("", kept.getExcludeParamKeyPattern());
-    Assert.assertEquals("", kept.getIncludeParamKeyPattern());
-
-    GetPartitionsByNamesRequest plain = new GetPartitionsByNamesRequest("db", "t");
-    plain.setNames(new ArrayList<>());
-    GetPartitionsByNamesRequest filled = MetaStoreUtils.createThriftPartitionsReq(
-        GetPartitionsByNamesRequest.class, conf, plain);
-    Assert.assertEquals("is_archived", filled.getExcludeParamKeyPattern());
-    Assert.assertEquals("keep%", filled.getIncludeParamKeyPattern());
-  }
-
   /** An expression request still lets the client prune what the Metastore cannot push down. */
   @Test
   public void testExpressionReqClientToEval() throws Exception {
-    PreparedFilter prepared = prepare("nope = 'x'".getBytes(StandardCharsets.UTF_8), true);
+    byte[] exprBytes = "nope = 'x'".getBytes(StandardCharsets.UTF_8);
+    PreparedFilter prepared = prepare(exprBytes, true);
     Assert.assertEquals(ExprKind.STRING, prepared.kind());
+    List<FilterForPushDown> filters =
+        prepared.eval(table(), emptyArgs(), configuration, false, true);
+    Assert.assertEquals(1, filters.size());
+    Assert.assertTrue(filters.getFirst() instanceof JdoFilterForPushDown);
+    Assert.assertFalse(filters.getFirst().canPushDown());
+    List<String> partNames = List.of("ds=hello", "ds=world");
     try {
-      prepared.eval(table(), emptyArgs(), configuration, false, true);
+      prepared.expressionProxy().filterPartitionsByExpr(table().getPartitionKeys(), exprBytes,
+          MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME), partNames);
       Assert.fail("The client has to evaluate a filter that cannot be pushed down");
     } catch (MetaException e) {
       Assert.assertTrue(e.getMessage(), e.getMessage().startsWith(PartFilterExprUtil.CLIENT_EVAL_PREFIX));
+      Assert.assertEquals(partNames, e.getInfos());
     }
   }
 

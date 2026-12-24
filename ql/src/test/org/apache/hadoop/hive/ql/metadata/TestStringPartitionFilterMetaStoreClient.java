@@ -23,8 +23,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -233,7 +231,7 @@ public class TestStringPartitionFilterMetaStoreClient {
 
   private List<GetPartitionsByNamesRequest> stubFallback(List<String> cachedNames) throws Exception {
     when(delegate.getTable(any(GetTableRequest.class))).thenReturn(partitionedTable());
-    when(delegate.listPartitionNames(anyString(), anyString(), anyString(), eq(-1))).thenReturn(cachedNames);
+    when(delegate.listPartitionNames(any(PartitionsByExprRequest.class))).thenReturn(cachedNames);
     when(delegate.listPartitionsByExpr(any(), any())).thenThrow(
         new IMetaStoreClient.IncompatibleMetastoreException("PARTITION_EXPR_CLIENT_EVAL: test"));
     List<GetPartitionsByNamesRequest> seen = new ArrayList<>();

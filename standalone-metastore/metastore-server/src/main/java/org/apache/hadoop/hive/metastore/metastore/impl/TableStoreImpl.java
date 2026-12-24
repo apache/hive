@@ -90,7 +90,6 @@ import org.apache.hadoop.hive.metastore.api.UnknownPartitionException;
 import org.apache.hadoop.hive.metastore.api.UnknownTableException;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
-import org.apache.hadoop.hive.metastore.directsql.MetaStoreDirectSql;
 import org.apache.hadoop.hive.metastore.directsql.SqlFilterForPushDown;
 import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 import org.apache.hadoop.hive.metastore.metastore.FilterForPushDown;
@@ -1557,7 +1556,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     // would treat that client-eval error as a recoverable direct-SQL failure and fall through to JDO.
     CompiledPartitionFilter compiledFilter = compilePartitionFilter(convertToTable(mTable), preparedFilter, args);
     return new GetListHelper<TableName, String>(this, tableName) {
-
+      private MetaException pruningException;
       @Override
       protected List<String> getSqlResult() throws MetaException {
         if (compiledFilter.sqlPushDown) {
@@ -1568,11 +1567,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       }
 
       @Override
-      protected boolean canUseJdoQuery() {
-        boolean tryDirectSql =
-            MetastoreConf.getBoolVar(baseStore.getConf(), MetastoreConf.ConfVars.TRY_DIRECT_SQL)
-                && MetaStoreDirectSql.isCompatibleDatastore(pm, conf);
-        return !tryDirectSql || compiledFilter.jdoPushDown;
+      protected boolean canUseDirectSql() throws MetaException {
+        // If jdo can push down the filter, and the sql fails to do so, the run jdo.
+        return compiledFilter.sqlPushDown || !compiledFilter.jdoPushDown;
       }
 
       @Override
@@ -1585,6 +1582,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
 
       /** Empty filters keep {@code max}. A legacy filter lists every name, then prunes in the Metastore. */
       private List<String> listNamesThenPrune(boolean jdoQuery) throws MetaException {
+        if (pruningException != null) {
+          throw pruningException;
+        }
         Table table = getTable();
         int max = preparedFilter.isEmpty() ? maxParts : -1;
         List<String> result;
@@ -1596,7 +1596,12 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
           result = getDirectSql().getPartitionNamesViaSql(filter, table.getPartitionKeys(),
               defaultPartitionName, order, max);
         }
-        prunePartitionNamesByExpr(catName, dbName, tblName, result, args);
+        try {
+          prunePartitionNamesByExpr(catName, dbName, tblName, result, args);
+        } catch (MetaException e) {
+          pruningException = e;
+          throw e;
+        }
         return result;
       }
     }.run(true);
@@ -1641,7 +1646,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     // recoverable direct-SQL failure and fall through to JDO instead of telling the client to prune.
     CompiledPartitionFilter compiledFilter = compilePartitionFilter(convertToTable(mTable), preparedFilter, args);
     result.addAll(new GetListHelper<TableName, Partition>(this, tableName) {
-
+      private MetaException pruningException;
       @Override
       protected List<Partition> getSqlResult() throws MetaException {
         if (compiledFilter.sqlPushDown) {
@@ -1652,11 +1657,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       }
 
       @Override
-      protected boolean canUseJdoQuery() {
-        boolean tryDirectSql =
-            MetastoreConf.getBoolVar(baseStore.getConf(), MetastoreConf.ConfVars.TRY_DIRECT_SQL)
-                && MetaStoreDirectSql.isCompatibleDatastore(pm, conf);
-        return !tryDirectSql || compiledFilter.jdoPushDown;
+      protected boolean canUseDirectSql() throws MetaException {
+        // If jdo can push down the filter, however the sql fails to do so, the run jdo.
+        return compiledFilter.sqlPushDown || !compiledFilter.jdoPushDown;
       }
 
       @Override
@@ -1668,10 +1671,19 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
       }
 
       private List<Partition> partitionsByPrunedNames(boolean directSql) throws MetaException {
+        if (pruningException != null) {
+          // Bail early, so fallback to jdo doesn't try pruning the same partition names again.
+          throw pruningException;
+        }
         List<String> partNames = new ArrayList<>();
-        hasUnknownPartitions.set(getPartitionNamesPrunedByExprNoTxn(
-            catName, dbName, tblName, args, partNames));
-        GetPartitionsArgs newArgs = new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build();
+        try {
+          hasUnknownPartitions.set(getPartitionNamesPrunedByExprNoTxn(catName, dbName, tblName, args, partNames));
+        } catch (MetaException e) {
+          pruningException = e;
+          throw e;
+        }
+        GetPartitionsArgs newArgs =
+            new GetPartitionsArgs.GetPartitionsArgsBuilder(args).partNames(partNames).build();
         if (directSql) {
           return getDirectSql().getPartitionsViaPartNames(catName, dbName, tblName, newArgs);
         }
