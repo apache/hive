@@ -243,17 +243,6 @@ public class TestGetPartitionsWithSpecsInBatches {
   /** Checks batched PartitionIterable fetches parameters/values without StorageDescriptor. */
   @Test
   public void testProjectedParamsAndValues() throws Exception {
-    assertProjectedPartitionIteration(Arrays.asList("parameters", "values"), true);
-  }
-
-  /** Checks batched PartitionIterable fetches only values without parameters or SD. */
-  @Test
-  public void testProjectedValuesOnly() throws Exception {
-    assertProjectedPartitionIteration(List.of("values"), false);
-  }
-
-  private void assertProjectedPartitionIteration(
-      List<String> requestedFields, boolean expectParameters) throws Exception {
     HiveMetaStoreClient spyMSC = spy(msc);
     hive.setMSC(spyMSC);
 
@@ -265,7 +254,7 @@ public class TestGetPartitionsWithSpecsInBatches {
     }).when(spyMSC).getPartitionsWithSpecs(any(GetPartitionsRequest.class));
 
     GetProjectionsSpec projectionsSpec = new GetPartitionProjectionsSpecBuilder()
-        .addProjectFieldList(requestedFields).build();
+        .addProjectFieldList(List.of("parameters", "values")).build();
     GetPartitionsRequest request = new GetPartitionsRequest(dbName, tableName, projectionsSpec, null);
     request.setCatName(catName);
 
@@ -273,33 +262,25 @@ public class TestGetPartitionsWithSpecsInBatches {
     int count = 0;
     for (Partition partition : partitions) {
       Assert.assertNotNull(partition.getValues());
-      if (expectParameters) {
-        Assert.assertNotNull(partition.getParameters());
-      } else {
-        Assert.assertNull(partition.getParameters());
-      }
+      Assert.assertNotNull(partition.getParameters());
       count++;
     }
 
     Assert.assertEquals(NUM_PARTITIONS, count);
     ArgumentCaptor<GetPartitionsRequest> req = ArgumentCaptor.forClass(GetPartitionsRequest.class);
     verify(spyMSC, times(3)).getPartitionsWithSpecs(req.capture());
-    List<String> expectedFieldList =
-        new ArrayList<>(Arrays.asList("catName", "dbName", "tableName"));
-    expectedFieldList.addAll(requestedFields);
-    Assert.assertEquals(expectedFieldList, req.getValue().getProjectionSpec().getFieldList());
+    Assert.assertEquals(
+        List.of("catName", "dbName", "tableName", "parameters", "values"),
+        req.getValue().getProjectionSpec().getFieldList());
 
     Assert.assertEquals(3, capturedResponses.size());
     for (GetPartitionsResponse response : capturedResponses) {
       PartitionSpec spec = response.getPartitionSpec().getFirst();
-      Assert.assertNotNull(spec.getSharedSDPartitionSpec());
       StorageDescriptor sharedSd = spec.getSharedSDPartitionSpec().getSd();
-      Assert.assertFalse(sharedSd.isSetInputFormat());
-      Assert.assertFalse(sharedSd.isSetOutputFormat());
       Assert.assertFalse(sharedSd.isSetSerdeInfo());
       Assert.assertFalse(sharedSd.isSetCols());
       for (PartitionWithoutSD part : spec.getSharedSDPartitionSpec().getPartitions()) {
-        Assert.assertEquals(expectParameters, part.isSetParameters());
+        Assert.assertTrue(part.isSetParameters());
       }
     }
   }

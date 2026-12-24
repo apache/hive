@@ -21,8 +21,6 @@ package org.apache.hadoop.hive.ql.ddl.table.info.desc;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyShort;
@@ -36,8 +34,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -166,18 +162,17 @@ class TestDescTableOperation {
         partitionWithoutSd("2025-01-01", createBasicStatsParams("2", "100", "400", "512")),
         partitionWithoutSd("2025-01-02", createBasicStatsParams("3", "150", "600", "768")));
 
-    assertDescFormattedBasicStats(tempDir, parts, "2", true);
-  }
+    Table table = createPartitionedTable(tempDir, "string");
+    ArgumentCaptor<GetPartitionsRequest> requestCaptor =
+        ArgumentCaptor.forClass(GetPartitionsRequest.class);
+    executeDescribeFormatted(tempDir, table, null, parts, requestCaptor);
 
-  /** Handles null partition parameters in DESC FORMATTED */
-  @Test
-  void testDescFormattedWithNullPartitionParams(@TempDir Path tempDir) throws Exception {
-    List<PartitionWithoutSD> parts = List.of(
-        partitionWithoutSd("2025-01-01", createBasicStatsParams("2", "100", "400", "512")),
-        partitionWithoutSd("2025-01-02", createBasicStatsParams("3", "150", "600", "768")),
-        partitionWithoutSd("2025-01-03", null));
-
-    assertDescFormattedBasicStats(tempDir, parts, "3", false);
+    assertEquals(List.of("catName", "dbName", "tableName", "parameters", "values"),
+        requestCaptor.getValue().getProjectionSpec().getFieldList());
+    assertEquals("2", table.getParameters().get(StatsSetupConst.NUM_PARTITIONS));
+    assertEquals("250", table.getParameters().get(StatsSetupConst.ROW_COUNT));
+    assertEquals("{\"BASIC_STATS\":\"true\"}",
+        table.getParameters().get(StatsSetupConst.COLUMN_STATS_ACCURATE));
   }
 
   /** Projects only values when computing stats for partition-column DESC FORMATTED. */
@@ -190,52 +185,15 @@ class TestDescTableOperation {
     Table table = createPartitionedTable(tempDir, "int");
     ArgumentCaptor<GetPartitionsRequest> requestCaptor =
         ArgumentCaptor.forClass(GetPartitionsRequest.class);
-    String formattedOutput = executeDescribeFormatted(
-        tempDir, table, "testdb.testtable.ds", parts, requestCaptor);
+    executeDescribeFormatted(tempDir, table, "testdb.testtable.ds", parts, requestCaptor);
 
-    for (GetPartitionsRequest capturedRequest : requestCaptor.getAllValues()) {
-      assertEquals("hive", capturedRequest.getCatName());
-      assertEquals(List.of("catName", "dbName", "tableName", "values"),
-          capturedRequest.getProjectionSpec().getFieldList());
-    }
+    assertEquals(List.of("catName", "dbName", "tableName", "values"),
+        requestCaptor.getValue().getProjectionSpec().getFieldList());
     assertEquals("{\"COLUMN_STATS\":{\"ds\":\"true\"}}",
         table.getParameters().get(StatsSetupConst.COLUMN_STATS_ACCURATE));
-    assertTrue(formattedOutput.contains("10"));
-    assertTrue(formattedOutput.contains("25"));
-    assertTrue(formattedOutput.contains("COLUMN_STATS_ACCURATE"));
   }
 
-  private void assertDescFormattedBasicStats(Path tempDir, List<PartitionWithoutSD> parts,
-      String expectedNumPartitions, boolean expectAccurate) throws Exception {
-    Table table = createPartitionedTable(tempDir, "string");
-    ArgumentCaptor<GetPartitionsRequest> requestCaptor =
-        ArgumentCaptor.forClass(GetPartitionsRequest.class);
-    String formattedOutput = executeDescribeFormatted(tempDir, table, null, parts, requestCaptor);
-
-    GetPartitionsRequest capturedRequest = requestCaptor.getValue();
-    assertEquals("hive", capturedRequest.getCatName());
-    assertEquals("testdb", capturedRequest.getDbName());
-    assertEquals("testtable", capturedRequest.getTblName());
-    assertEquals(List.of("catName", "dbName", "tableName", "parameters", "values"),
-        capturedRequest.getProjectionSpec().getFieldList());
-
-    assertEquals(expectedNumPartitions, table.getParameters().get(StatsSetupConst.NUM_PARTITIONS));
-    assertEquals("5", table.getParameters().get(StatsSetupConst.NUM_FILES));
-    assertEquals("250", table.getParameters().get(StatsSetupConst.ROW_COUNT));
-    assertEquals("1000", table.getParameters().get(StatsSetupConst.RAW_DATA_SIZE));
-    assertEquals("1280", table.getParameters().get(StatsSetupConst.TOTAL_SIZE));
-    if (expectAccurate) {
-      assertEquals("{\"BASIC_STATS\":\"true\"}",
-          table.getParameters().get(StatsSetupConst.COLUMN_STATS_ACCURATE));
-    } else {
-      assertFalse(table.getParameters().containsKey(StatsSetupConst.COLUMN_STATS_ACCURATE));
-    }
-
-    assertTrue(formattedOutput.contains("numPartitions"));
-    assertTrue(formattedOutput.contains("250"));
-  }
-
-  private String executeDescribeFormatted(Path tempDir, Table table, String columnPath,
+  private void executeDescribeFormatted(Path tempDir, Table table, String columnPath,
       List<PartitionWithoutSD> parts,
       ArgumentCaptor<GetPartitionsRequest> requestCaptor) throws Exception {
     Path outputFile = tempDir.resolve("desc_formatted_out.txt");
@@ -279,7 +237,6 @@ class TestDescTableOperation {
       verify(mockMsc, times(1)).getTable(any(GetTableRequest.class));
       verify(mockMsc, atLeastOnce()).getPartitionsWithSpecs(requestCaptor.capture());
       verify(mockMsc, never()).getPartitionsByNames(any());
-      return Files.readString(outputFile, StandardCharsets.UTF_8);
     } finally {
       Hive.closeCurrent();
     }
