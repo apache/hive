@@ -24,6 +24,9 @@ import org.apache.hadoop.hive.ql.exec.vector.expressions.StringExpr;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
+import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BIT_MASK;
+import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BYTE_SHIFT;
+
 /**
  * Reads PLAIN values straight from the page buffer: little-endian fixed-width values, LSB-first bit-packed booleans
  * and length-prefixed binaries.
@@ -75,7 +78,7 @@ final class VectorizedPlainValuesReader {
   void readBooleans(int n, long[] values, int offset) {
     int b = bit;
     for (int i = offset; i < offset + n; i++, b++) {
-      values[i] = (buffer.get(position + (b >>> 3)) >>> (b & 7)) & 1;
+      values[i] = (buffer.get(position + (b >>> BYTE_SHIFT)) >>> (b & BIT_MASK)) & 1;
     }
     bit = b;
   }
@@ -86,7 +89,7 @@ final class VectorizedPlainValuesReader {
     for (int i = offset; i < offset + n; i++, p += width) {
       long v = buffer.get(p) < 0 ? -1L : 0L;
       for (int k = 0; k < width; k++) {
-        v = (v << 8) | (buffer.get(p + k) & 0xFF);
+        v = (v << Byte.SIZE) | Byte.toUnsignedInt(buffer.get(p + k));
       }
       values[i] = v;
     }

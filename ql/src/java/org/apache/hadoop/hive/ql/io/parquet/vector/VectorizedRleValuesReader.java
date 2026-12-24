@@ -18,6 +18,7 @@
  */
 package org.apache.hadoop.hive.ql.io.parquet.vector;
 
+import org.apache.parquet.bytes.BytesUtils;
 import org.apache.parquet.column.values.bitpacking.BytePacker;
 import org.apache.parquet.column.values.bitpacking.Packer;
 import org.apache.parquet.io.ParquetDecodingException;
@@ -60,7 +61,7 @@ import java.util.Arrays;
  *
  * <pre>{@code
  *   bit-packed run:   [ group 0 ][ group 1 ][ group 2 ][ group 3 ] ...
- *   call 1, n = 21:   |  16 values: whole groups  |5 |              whole = 21 & ~7 = 16, then group 2 into group[]
+ *   call 1, n = 21:   |  16 values: whole groups  |5 |              21 / 8 = 2 whole groups, then group 2 into group[]
  *   call 2, n = ...:                                 |3 | ...        group[5..8) first (groupLeft = 3), then the stream
  * }</pre>
  *
@@ -79,7 +80,19 @@ import java.util.Arrays;
  */
 final class VectorizedRleValuesReader {
 
-  private final int[] group = new int[8];
+  /** Values in a bit-packed group. */
+  private static final int GROUP_SIZE = 8;
+
+  /** A run header byte holds 7 bits of the header, the low ones first, and a flag that more bytes follow. */
+  private static final int VARINT_BITS = 7;
+  private static final int VARINT_PAYLOAD = 0x7F;
+  private static final int VARINT_MORE = 0x80;
+
+  /** A bit's index in a stream, shifted by this, is its byte's index; masked with {@link #BIT_MASK}, its bit there. */
+  static final int BYTE_SHIFT = 3;
+  static final int BIT_MASK = Byte.SIZE - 1;
+
+  private final int[] group = new int[GROUP_SIZE];
   private int bitWidth;
   private int rleValueBytes;
   private BytePacker packer;
@@ -99,7 +112,7 @@ final class VectorizedRleValuesReader {
 
   private void setBitWidth(int bitWidth) {
     this.bitWidth = bitWidth;
-    this.rleValueBytes = (bitWidth + 7) / 8;
+    this.rleValueBytes = BytesUtils.paddedByteCountFromBits(bitWidth);
     this.packer = Packer.LITTLE_ENDIAN.newBytePacker(bitWidth);
     this.paddedGroup = new byte[bitWidth];
   }
@@ -112,7 +125,7 @@ final class VectorizedRleValuesReader {
   /** A dictionary id stream, whose first byte is the bit width; an all-NULL page may carry no byte at all. */
   void initDictionaryIds(ByteBuffer page) {
     int start = page.position();
-    int width = page.hasRemaining() ? page.get(start) & 0xFF : 0;
+    int width = page.hasRemaining() ? Byte.toUnsignedInt(page.get(start)) : 0;
     if (width != bitWidth) {
       setBitWidth(width);
     }
@@ -120,7 +133,9 @@ final class VectorizedRleValuesReader {
   }
 
   private void reset(ByteBuffer page, int start, int end) {
-    buf = page.order() == ByteOrder.LITTLE_ENDIAN ? page : page.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+    buf = page.order() == ByteOrder.LITTLE_ENDIAN
+        ? page
+        : page.duplicate().order(ByteOrder.LITTLE_ENDIAN);
     pos = start;
     limit = end;
     runLeft = 0;
@@ -135,8 +150,10 @@ final class VectorizedRleValuesReader {
     int end = offset + n;
     if (bitWidth == 1) {
       int nulls = readNulls(isNull, offset, n);
-      for (int i = offset; levels != null && i < end; i++) {
-        levels[i] = isNull[i] ? 0 : 1;
+      if (levels != null) {
+        for (int i = offset; i < end; i++) {
+          levels[i] = isNull[i] ? 0 : 1;
+        }
       }
       return nulls;
     }
@@ -166,14 +183,14 @@ final class VectorizedRleValuesReader {
       int k;
       if (groupLeft > 0) {
         k = Math.min(left, groupLeft);
-        System.arraycopy(group, 8 - groupLeft, out, offset, k);
+        System.arraycopy(group, GROUP_SIZE - groupLeft, out, offset, k);
         groupLeft -= k;
       } else if (!bitPacked) {
         k = Math.min(left, runLeft);
         Arrays.fill(out, offset, offset + k, rleValue);
         runLeft -= k;
       } else {
-        k = unpackGroups(out, offset, Math.min(left, runLeft) >>> 3);
+        k = unpackGroups(out, offset, Math.min(left, runLeft) / GROUP_SIZE);
       }
       offset += k;
     }
@@ -187,7 +204,7 @@ final class VectorizedRleValuesReader {
     if (runLeft == 0) {
       readRunHeader();
     }
-    if (bitPacked && left < 8 && runLeft > 0) {
+    if (bitPacked && left < GROUP_SIZE && runLeft > 0) {
       bufferGroup();
     }
   }
@@ -207,7 +224,7 @@ final class VectorizedRleValuesReader {
       int k;
       if (groupLeft > 0) {
         k = Math.min(left, groupLeft);
-        for (int i = 8 - groupLeft, j = offset; j < offset + k; i++, j++) {
+        for (int i = GROUP_SIZE - groupLeft, j = offset; j < offset + k; i++, j++) {
           boolean nullValue = group[i] == 0;
           isNull[j] = nullValue;
           nulls += nullValue ? 1 : 0;
@@ -221,15 +238,15 @@ final class VectorizedRleValuesReader {
         runLeft -= k;
       } else {
         // A run cut short by the end of the stream decodes its missing bytes as zeros, as parquet-mr's decoder does.
-        int bytes = Math.clamp(limit - pos, 0, Math.min(left, runLeft) >>> 3);
-        for (int j = offset, stop = pos + bytes; pos < stop; pos++) {
-          int b = buf.get(pos);
-          for (int bit = 0; bit < 8; bit++, j++) {
-            isNull[j] = (b & (1 << bit)) == 0;
+        int groups = Math.clamp(limit - pos, 0, Math.min(left, runLeft) / GROUP_SIZE);
+        for (int j = offset, stop = pos + groups; pos < stop; pos++) {
+          int levels = Byte.toUnsignedInt(buf.get(pos));
+          for (int bit = 0; bit < GROUP_SIZE; bit++, j++) {
+            isNull[j] = (levels & (1 << bit)) == 0;
           }
-          nulls += 8 - Integer.bitCount(b & 0xFF);
+          nulls += GROUP_SIZE - Integer.bitCount(levels);
         }
-        k = bytes * 8;
+        k = groups * GROUP_SIZE;
         runLeft -= k;
         if (k == 0 && runLeft > 0) {
           // A truncated last group goes through the group buffer.
@@ -244,20 +261,23 @@ final class VectorizedRleValuesReader {
   /** Unpack {@code groups} whole groups of the bit-packed run into {@code out[offset ..)}; returns the value count. */
   private int unpackGroups(int[] out, int offset, int groups) {
     // Groups whose 8-byte loads stay inside the stream unpack a word per value; the rest byte-wise.
-    int wordGroups = bitWidth == 0 ? 0 : Math.clamp((limit - pos - Long.BYTES) / bitWidth, 0, groups);
+    int wordGroups = bitWidth == 0
+        ? 0
+        : Math.clamp((limit - pos - Long.BYTES) / bitWidth, 0, groups);
     unpackWords(out, offset, wordGroups);
     for (int g = wordGroups; g < groups; g++) {
-      unpack(out, offset + g * 8);
+      unpack(out, offset + g * GROUP_SIZE);
     }
-    runLeft -= groups * 8;
-    return groups * 8;
+    int n = groups * GROUP_SIZE;
+    runLeft -= n;
+    return n;
   }
 
   /** Unpack the next group of the bit-packed run into {@code group}, for a slice that ends inside it. */
   private void bufferGroup() {
     unpack(group, 0);
-    runLeft -= 8;
-    groupLeft = 8;
+    runLeft -= GROUP_SIZE;
+    groupLeft = GROUP_SIZE;
   }
 
   private void readRunHeader() {
@@ -265,15 +285,15 @@ final class VectorizedRleValuesReader {
     bitPacked = (header & 1) == 1;
     if (bitPacked) {
       int groups = header >>> 1;
-      if (groups > Integer.MAX_VALUE >>> 3) {
-        throw runTooLong(groups);
+      if (groups > Integer.MAX_VALUE / GROUP_SIZE) {
+        throw runTooLongException(groups);
       }
-      runLeft = groups * 8;
+      runLeft = groups * GROUP_SIZE;
     } else {
       runLeft = header >>> 1;
       rleValue = 0;
       for (int i = 0; i < rleValueBytes; i++) {
-        rleValue |= (buf.get(pos++) & 0xFF) << (8 * i);
+        rleValue |= Byte.toUnsignedInt(buf.get(pos++)) << (Byte.SIZE * i);
       }
     }
   }
@@ -281,32 +301,33 @@ final class VectorizedRleValuesReader {
   /** An unsigned LEB128 int, which takes at most 5 bytes; most run headers take one. */
   private int readUnsignedVarInt() {
     byte b = buf.get(pos++);
-    return b >= 0 ? b : readMultiByteVarInt(b & 0x7F);
+    // VARINT_MORE is a byte's sign bit
+    return b >= 0 ? b : readMultiByteVarInt(b & VARINT_PAYLOAD);
   }
 
-  /** The rest of a header longer than one byte, whose low 7 bits are {@code value}; kept out of the common path. */
+  /** The rest of a header longer than one byte, whose first byte held {@code value}; kept out of the common path. */
   private int readMultiByteVarInt(int value) {
-    for (int shift = 7; shift <= 28; shift += 7) {
+    for (int shift = VARINT_BITS; shift < Integer.SIZE; shift += VARINT_BITS) {
       int b = buf.get(pos++);
-      value |= (b & 0x7F) << shift;
-      if ((b & 0x80) == 0) {
+      value |= (b & VARINT_PAYLOAD) << shift;
+      if ((b & VARINT_MORE) == 0) {
         return value;
       }
     }
     throw new ParquetDecodingException("run header longer than 5 bytes");
   }
 
-  /** Built out of line, so the header check stays small. */
-  private static ParquetDecodingException runTooLong(int groups) {
+  /** The value count of the run overflows an int. Built out of line, so the header check stays small. */
+  private static ParquetDecodingException runTooLongException(int groups) {
     return new ParquetDecodingException("bit-packed run of " + groups + " groups is too long");
   }
 
   /** Unpack {@code groups} groups with one little-endian 8-byte load per value; see the class Javadoc for the bound. */
   private void unpackWords(int[] out, int offset, int groups) {
     long mask = (1L << bitWidth) - 1;
-    int n = groups * 8;
+    int n = groups * GROUP_SIZE;
     for (int i = 0, bit = 0; i < n; i++, bit += bitWidth) {
-      out[offset + i] = (int) ((buf.getLong(pos + (bit >>> 3)) >>> (bit & 7)) & mask);
+      out[offset + i] = (int) ((buf.getLong(pos + (bit >>> BYTE_SHIFT)) >>> (bit & BIT_MASK)) & mask);
     }
     pos += groups * bitWidth;
   }
@@ -317,7 +338,7 @@ final class VectorizedRleValuesReader {
   private void unpack(int[] out, int offset) {
     if (bitWidth == 0) {
       // A zero-width group packs into no bytes; the unpacker leaves the output untouched.
-      Arrays.fill(out, offset, offset + 8, 0);
+      Arrays.fill(out, offset, offset + GROUP_SIZE, 0);
       return;
     }
     if (pos + bitWidth <= limit) {
