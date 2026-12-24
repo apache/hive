@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.ql.metadata;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -39,16 +40,22 @@ import org.apache.hadoop.hive.metastore.api.DropPartitionsExpr;
 import org.apache.hadoop.hive.metastore.api.EnvironmentContext;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
+import org.apache.hadoop.hive.metastore.api.GetPartitionsFilterSpec;
+import org.apache.hadoop.hive.metastore.api.GetPartitionsRequest;
+import org.apache.hadoop.hive.metastore.api.GetProjectionsSpec;
 import org.apache.hadoop.hive.metastore.api.GetTableRequest;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.Partition;
+import org.apache.hadoop.hive.metastore.api.PartitionFilterMode;
 import org.apache.hadoop.hive.metastore.api.PartitionListComposingSpec;
 import org.apache.hadoop.hive.metastore.api.PartitionSpec;
 import org.apache.hadoop.hive.metastore.api.PartitionsByExprRequest;
 import org.apache.hadoop.hive.metastore.api.RequestPartsSpec;
 import org.apache.hadoop.hive.metastore.client.MetaStoreClientWrapper;
+import org.apache.hadoop.hive.metastore.client.builder.GetPartitionProjectionsSpecBuilder;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
+import org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.ql.optimizer.ppr.PartitionExpressionForMetastore;
 import org.apache.hadoop.hive.ql.optimizer.ppr.PartitionPruner;
@@ -183,8 +190,9 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         incompatibleEx.getMessage());
     List<String> allNames = getAllPartitionNames(incompatibleEx, table, call);
     try {
-      return pruneBySequentialScan(allNames, table, apiOut, call);
+      return pruneBySequentialScan(allNames, table, apiOut, call, null);
     } catch (HiveException e) {
+      LOG.error("Failed to prune partitions", e);
       throw new MetaException(e.getMessage());
     }
   }
@@ -244,6 +252,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         LOG.info("Took {} ms to prune {} out of total {} partition names", System.currentTimeMillis() - start,
             partNamesSize - allNames.size(), partNamesSize);
       } catch (HiveException e) {
+        LOG.error("Failed to prune partition names", e);
         throw new MetaException(e.getMessage());
       }
     }
@@ -260,7 +269,14 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     GetTableRequest getTableRequest = new GetTableRequest(tableName.getDb(), tableName.getTable());
     getTableRequest.setCatName(tableName.getCat());
     Table table = new Table(delegate.getTable(getTableRequest));
+
     List<String> allNames = getAllPartitionNames(ime, table, null);
+    GetProjectionsSpec getProjectionsSpec = new GetPartitionProjectionsSpecBuilder()
+        .addProjectFieldList(Arrays.asList("values", "parameters")).build();
+    getProjectionsSpec.setExcludeParamKeyPattern("");
+    getProjectionsSpec.setIncludeParamKeyPattern("");
+    GetPartitionsRequest request = new GetPartitionsRequest(table.getDbName(), table.getTableName(), getProjectionsSpec, null);
+    request.setCatName(table.getCatName());
     try {
       Set<String> names = new LinkedHashSet<>();
       List<DropPartitionsExpr> dropExprs = partsSpec.getExprs();
@@ -268,7 +284,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
         PartitionsByExprRequest req = dropExprToListRequest(tableName, dropExpr);
         PartitionFilterCall call = new PartitionFilterCall(req);
         List<Partition> matched = new ArrayList<>();
-        if (pruneBySequentialScan(allNames, table, matched, call)) {
+        if (pruneBySequentialScan(allNames, table, matched, call, request)) {
           throw new HiveException("Unexpected unknown partitions to drop");
         }
         if (matched.isEmpty() && !options.ifExists) {
@@ -290,6 +306,7 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
       byNames.setNames(new ArrayList<>(names));
       return delegate.dropPartitions(tableName, byNames, options, context);
     } catch (HiveException e) {
+      LOG.error("Failed to drop partitions", e);
       throw new MetaException(e.getMessage());
     }
   }
@@ -306,7 +323,8 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
   }
 
   private boolean pruneBySequentialScan(List<String> partNames,
-      Table tab, List<Partition> partitions, PartitionFilterCall call) throws TException, HiveException {
+      Table tab, List<Partition> partitions, PartitionFilterCall call,
+      GetPartitionsRequest req) throws TException, HiveException {
     ExprNodeDesc prunerExpr = call.getExpr();
     boolean hasUnknown = false;
     if (prunerExpr != null) {
@@ -316,6 +334,11 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
           prunerExpr, call.defaultPartitionName, partNames);
       LOG.info("Took {} ms to prune {} out of total {} partition names", System.currentTimeMillis() - start,
           partNamesSize - partNames.size(), partNamesSize);
+    }
+
+    if (hasUnknown && req != null) {
+      // Drop partitions doesn't allow dropping unknown partitions, bail early.
+      return hasUnknown;
     }
     // maxParts -1 means all. 0 means none. Limit the names before fetching partition objects.
     int maxParts = call.request.getMaxParts();
@@ -327,22 +350,31 @@ public class StringPartitionFilterMetaStoreClient extends MetaStoreClientWrapper
     }
     int batchSize = Math.max(1, MetastoreConf.getIntVar(hiveConf, MetastoreConf.ConfVars.BATCH_RETRIEVE_MAX));
     for (int start = 0; start < partNames.size(); start += batchSize) {
-      GetPartitionsByNamesRequest request = new GetPartitionsByNamesRequest(
-          MetaStoreUtils.prependCatalogToDbName(tab.getCatName(), tab.getDbName(), conf), tab.getTableName());
-      request.setNames(new ArrayList<>(partNames.subList(start, Math.min(start + batchSize, partNames.size()))));
-      if (call.request.isSetExcludeParamKeyPattern()) {
-        request.setExcludeParamKeyPattern(call.request.getExcludeParamKeyPattern());
-      }
-      if (call.request.isSetIncludeParamKeyPattern()) {
-        request.setIncludeParamKeyPattern(call.request.getIncludeParamKeyPattern());
-      }
-      if (call.request.isSetSkipColumnSchemaForPartition()) {
-        request.setSkipColumnSchemaForPartition(call.request.isSkipColumnSchemaForPartition());
-      }
-      List<Partition> fetched = delegate.getPartitionsByNames(request).getPartitions();
-      if (fetched != null) {
-        // Keep the metastore projection. ql.metadata.Partition.initialize() would fill missing columns.
-        partitions.addAll(fetched);
+      List<String> names = new ArrayList<>(partNames.subList(start, Math.min(start + batchSize, partNames.size())));
+      if (req != null) {
+        GetPartitionsFilterSpec filterSpec = new GetPartitionsFilterSpec();
+        filterSpec.setFilters(names);
+        filterSpec.setFilterMode(PartitionFilterMode.BY_NAMES);
+        req.setFilterSpec(filterSpec);
+        partitions.addAll(MetaStoreServerUtils.getPartitionsByProjectSpec(delegate, req));
+      } else {
+        GetPartitionsByNamesRequest request = new GetPartitionsByNamesRequest(
+            MetaStoreUtils.prependCatalogToDbName(tab.getCatName(), tab.getDbName(), conf), tab.getTableName());
+        request.setNames(names);
+        if (call.request.isSetExcludeParamKeyPattern()) {
+          request.setExcludeParamKeyPattern(call.request.getExcludeParamKeyPattern());
+        }
+        if (call.request.isSetIncludeParamKeyPattern()) {
+          request.setIncludeParamKeyPattern(call.request.getIncludeParamKeyPattern());
+        }
+        if (call.request.isSetSkipColumnSchemaForPartition()) {
+          request.setSkipColumnSchemaForPartition(call.request.isSkipColumnSchemaForPartition());
+        }
+        List<Partition> fetched = delegate.getPartitionsByNames(request).getPartitions();
+        if (fetched != null) {
+          // Keep the metastore projection. ql.metadata.Partition.initialize() would fill missing columns.
+          partitions.addAll(fetched);
+        }
       }
     }
     return hasUnknown;

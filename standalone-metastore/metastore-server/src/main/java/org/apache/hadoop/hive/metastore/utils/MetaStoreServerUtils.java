@@ -1485,7 +1485,7 @@ public class MetaStoreServerUtils {
   }
 
   public static List<Partition> getPartitionsByProjectSpec(IMetaStoreClient msc, GetPartitionsRequest request)
-      throws MetastoreException {
+      throws MetaException {
     try {
       GetPartitionsResponse response = msc.getPartitionsWithSpecs(request);
       List<PartitionSpec> partitionSpecList = response.getPartitionSpec();
@@ -1517,7 +1517,7 @@ public class MetaStoreServerUtils {
       }
       return result;
     } catch (Exception e) {
-      throw new MetastoreException(e);
+      throw new MetaException(e.getMessage());
     }
   }
 
