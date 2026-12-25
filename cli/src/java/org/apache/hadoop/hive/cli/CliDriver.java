@@ -36,6 +36,7 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -140,7 +141,7 @@ public class CliDriver {
     String[] tokens = tokenizeCmd(cmd_trimmed);
     CommandProcessorResponse response = new CommandProcessorResponse();
 
-    if (cmd_trimmed.toLowerCase().equals("quit") || cmd_trimmed.toLowerCase().equals("exit")) {
+    if (cmd_trimmed.toLowerCase(Locale.ROOT).equals("quit") || cmd_trimmed.toLowerCase(Locale.ROOT).equals("exit")) {
 
       // if we have come this far - either the previous commands
       // are all successful or this is command line. in either case
