@@ -25,7 +25,6 @@ import org.apache.hadoop.hive.ql.exec.vector.LongColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.VectorExpressionDescriptor;
 import org.apache.hadoop.hive.ql.exec.vector.VectorExpressionDescriptor.Builder;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.MurmurHashExpression;
-import org.apache.hive.common.util.Murmur3;
 
 /**
  * Vectorized expression for hash(Column[int], Column[int]).
@@ -53,17 +52,13 @@ public class MurmurHashIntColIntCol extends MurmurHashExpression {
     // hash of value from 1. column
     int hash = 0;
     if (!inV1.isNull[idx1]) {
-      byteBuffer.clear();
-      byteBuffer.putLong(inV1.vector[idx1]);
-      hash = Murmur3.hash32(byteBuffer.array(), 8);
+      hash = hashIntFamily(inV1.vector[idx1], hashWidth1, byteBuffer);
     }
 
     int hash2 = 0;
     // hash of value from 2. column
     if (!inV2.isNull[idx2]) {
-      byteBuffer.clear();
-      byteBuffer.putLong(inV2.vector[idx2]);
-      hash2 = Murmur3.hash32(byteBuffer.array(), 8);
+      hash2 = hashIntFamily(inV2.vector[idx2], hashWidth2, byteBuffer);
     }
 
     outputColVector.vector[i] = 31 * hash + hash2;

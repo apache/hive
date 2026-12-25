@@ -58,9 +58,7 @@ public class MurmurHashStringColIntCol extends MurmurHashExpression {
     // hash of value from 2. column
     int hash2 = 0;
     if (!inV2.isNull[idx2]) {
-      byteBuffer.clear();
-      byteBuffer.putLong(inV2.vector[idx2]);
-      hash2 = Murmur3.hash32(byteBuffer.array(), 8);
+      hash2 = hashIntFamily(inV2.vector[idx2], hashWidth2, byteBuffer);
     }
 
     outputColVector.vector[i] = 31 * hash + hash2;

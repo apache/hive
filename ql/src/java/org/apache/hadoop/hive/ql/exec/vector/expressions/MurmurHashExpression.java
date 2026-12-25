@@ -27,6 +27,9 @@ import org.apache.hadoop.hive.ql.exec.vector.VectorExpressionDescriptor.Builder;
 import org.apache.hadoop.hive.ql.exec.vector.VectorExpressionDescriptor.Descriptor;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
+import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
+import org.apache.hive.common.util.Murmur3;
 
 /**
  * Base class for vectorized implementation of GenericUDFMurmurHash. See subclasses for int/string
@@ -34,6 +37,12 @@ import org.apache.hadoop.hive.ql.metadata.HiveException;
  */
 public abstract class MurmurHashExpression extends VectorExpression {
   private static final long serialVersionUID = 1L;
+
+  // Byte width used to hash each argument (see hashWidth); resolved once, on the first batch.
+  protected transient int hashWidth1;
+  protected transient int hashWidth2;
+  private transient boolean hashWidthsResolved;
+  private transient ByteBuffer buffer;
 
   public MurmurHashExpression() {
     super();
@@ -73,7 +82,12 @@ public abstract class MurmurHashExpression extends VectorExpression {
     // We do not need to do a column reset since we are carefully changing the output.
     outputColVector.isRepeating = false;
 
-    ByteBuffer buffer = ByteBuffer.allocate(8);
+    if (!hashWidthsResolved) {
+      hashWidth1 = hashWidth(inputTypeInfos[0]);
+      hashWidth2 = hashWidth(inputTypeInfos[1]);
+      buffer = ByteBuffer.allocate(8);
+      hashWidthsResolved = true;
+    }
 
     if (inputColVector1.isRepeating && inputColVector2.isRepeating) {
       outputIsNull[0] = false; // output of hash will never be null
@@ -97,6 +111,47 @@ public abstract class MurmurHashExpression extends VectorExpression {
       for (int i = 0; i != n; i++) {
         hash(inputColVector1, inputColVector2, outputColVector, i, buffer);
       }
+    }
+  }
+
+  /**
+   * Returns the number of bytes ObjectInspectorUtils.hashCodeMurmur hashes for the given type:
+   * 1 means the value itself is used unhashed (boolean, tinyint), 0 means not an int-family type.
+   */
+  private static int hashWidth(TypeInfo typeInfo) {
+    switch (((PrimitiveTypeInfo) typeInfo).getPrimitiveCategory()) {
+    case BOOLEAN:
+    case BYTE:
+      return 1;
+    case SHORT:
+      return 2;
+    case INT:
+      return 4;
+    case LONG:
+      return 8;
+    default:
+      return 0;
+    }
+  }
+
+  /**
+   * Hashes a value of an int-family column the same way as ObjectInspectorUtils.hashCodeMurmur
+   * does for its type; width is the hashWidth of the column.
+   */
+  protected static int hashIntFamily(long value, int width, ByteBuffer buf) {
+    switch (width) {
+    case 1:
+      return (int) value; // boolean and tinyint are not hashed in row mode
+    case 2:
+      buf.clear();
+      buf.putShort((short) value);
+      return Murmur3.hash32(buf.array(), 2);
+    case 4:
+      buf.clear();
+      buf.putInt((int) value);
+      return Murmur3.hash32(buf.array(), 4);
+    default:
+      return Murmur3.hash32(value);
     }
   }
 
