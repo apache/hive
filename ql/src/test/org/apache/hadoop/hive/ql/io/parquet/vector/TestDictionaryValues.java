@@ -18,16 +18,17 @@
  */
 package org.apache.hadoop.hive.ql.io.parquet.vector;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.time.DateTimeException;
-import java.util.Arrays;
+import java.time.ZoneOffset;
 import org.apache.hadoop.hive.ql.exec.vector.BytesColumnVector;
+import org.apache.hadoop.hive.ql.io.parquet.timestamp.NanoTime;
+import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetRowGroupDecoder.TimestampConversionOptions;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.parquet.column.Dictionary;
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
@@ -36,38 +37,33 @@ import org.junit.Test;
 
 public class TestDictionaryValues {
 
-  /**
-   * A dictionary entry whose conversion fails (an INT96 date the proleptic calendar rejects, read as a string) fails
-   * only the rows that read it.
-   */
+  private static final int JULIAN_DAY_2020_06_01 = 2_459_002;
+  /** February 29, 1500: a day of the Julian calendar that the proleptic Gregorian one doesn't have. */
+  private static final int JULIAN_DAY_1500_02_29 = 2_268_992;
+
+  /** An entry whose conversion fails, here an INT96 date read as a string, fails only the rows that read it. */
   @Test
-  public void testFailingEntryFailsOnlyItsRows() {
-    DateTimeException error = new DateTimeException("Invalid date 'February 29' as '1500' is not a leap year");
+  public void testFailingEntryFailsOnlyItsRows() throws IOException {
     Dictionary dictionary = mock(Dictionary.class);
     when(dictionary.getMaxId()).thenReturn(2);
-    ParquetDataColumnReader reader = mock(ParquetDataColumnReader.class);
-    when(reader.getDictionary()).thenReturn(dictionary);
-    when(reader.readString(0)).thenReturn(bytes("a"));
-    when(reader.readString(1)).thenThrow(error);
-    when(reader.readString(2)).thenReturn(bytes("c"));
-    DictionaryValues values = new DictionaryValues.Bytes(reader,
-        Types.required(PrimitiveTypeName.INT96).named("ts"), TypeInfoFactory.stringTypeInfo);
-
+    when(dictionary.decodeToBinary(0)).thenReturn(new NanoTime(JULIAN_DAY_2020_06_01, 0).toBinary());
+    when(dictionary.decodeToBinary(1)).thenReturn(new NanoTime(JULIAN_DAY_1500_02_29, 0).toBinary());
+    when(dictionary.decodeToBinary(2)).thenReturn(new NanoTime(JULIAN_DAY_2020_06_01 + 1, 0).toBinary());
     BytesColumnVector column = new BytesColumnVector(2);
+    DictionaryValues values = DictionaryValues.create(dictionary,
+        Types.required(PrimitiveTypeName.INT96).named("ts"), TypeInfoFactory.stringTypeInfo,
+        new TimestampConversionOptions(false, ZoneOffset.UTC, false, false), column);
+
     values.decodeDictionaryIds(2, 2, 0, column, new int[] {0, 2});
-    assertArrayEquals(bytes("a"), row(column, 0));
-    assertArrayEquals(bytes("c"), row(column, 1));
+    assertEquals("2020-06-01 00:00:00", column.toString(0));
+    assertEquals("2020-06-02 00:00:00", column.toString(1));
 
-    BytesColumnVector failing = new BytesColumnVector(1);
-    int[] badId = {1};
-    assertSame(error, assertThrows(DateTimeException.class, () -> values.decodeDictionaryIds(1, 1, 0, failing, badId)));
-  }
+    int[] failing = {0, 1};
+    DateTimeException e =
+        assertThrows(DateTimeException.class, () -> values.decodeDictionaryIds(2, 2, 0, column, failing));
+    assertEquals("Invalid date 'February 29' as '1500' is not a leap year", e.getMessage());
 
-  private static byte[] bytes(String value) {
-    return value.getBytes(StandardCharsets.UTF_8);
-  }
-
-  private static byte[] row(BytesColumnVector column, int row) {
-    return Arrays.copyOfRange(column.vector[row], column.start[row], column.start[row] + column.length[row]);
+    values.decodeDictionaryIds(2, 2, 0, column, new int[] {2, 0});
+    assertEquals("2020-06-02 00:00:00", column.toString(0));
   }
 }

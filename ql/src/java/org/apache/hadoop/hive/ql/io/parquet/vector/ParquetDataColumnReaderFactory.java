@@ -830,7 +830,7 @@ public final class ParquetDataColumnReaderFactory {
 
     @Override
     public long readLong(int id) {
-      return super.validatedLong(dict.decodeToLong(id), serdeConstants.BIGINT_TYPE_NAME, true);
+      return super.validatedLong(dict.decodeToInt(id), serdeConstants.BIGINT_TYPE_NAME, true);
     }
 
     @Override
@@ -871,7 +871,7 @@ public final class ParquetDataColumnReaderFactory {
 
     @Override
     public float readFloat(int id) {
-      return (float) super.validatedLong(dict.decodeToLong(id), serdeConstants.BIGINT_TYPE_NAME,
+      return (float) super.validatedLong(dict.decodeToInt(id), serdeConstants.BIGINT_TYPE_NAME,
           true);
     }
 
@@ -883,7 +883,7 @@ public final class ParquetDataColumnReaderFactory {
 
     @Override
     public double readDouble(int id) {
-      return (double) super.validatedLong(dict.decodeToLong(id), serdeConstants.BIGINT_TYPE_NAME,
+      return (double) super.validatedLong(dict.decodeToInt(id), serdeConstants.BIGINT_TYPE_NAME,
           true);
     }
 
@@ -1498,11 +1498,6 @@ public final class ParquetDataColumnReaderFactory {
       return validatedDecimal64(binaryToUnscaledLong(valuesReader.readBytes()));
     }
 
-    @Override
-    public long readDecimal64(int id) {
-      return validatedDecimal64(binaryToUnscaledLong(dict.decodeToBinary(id)));
-    }
-
     /**
      * Big-endian two's-complement bytes -> unscaled long (the low 64 bits). The fast path runs only
      * for file precision <= 18 (see isFastDecimal64), so a value conforming to that precision fits a
@@ -1693,11 +1688,6 @@ public final class ParquetDataColumnReaderFactory {
     public long readDecimal64() {
       return validatedDecimal64(valuesReader.readInteger());
     }
-
-    @Override
-    public long readDecimal64(int id) {
-      return validatedDecimal64(dict.decodeToInt(id));
-    }
   }
 
   /**
@@ -1871,11 +1861,6 @@ public final class ParquetDataColumnReaderFactory {
     @Override
     public long readDecimal64() {
       return validatedDecimal64(valuesReader.readLong());
-    }
-
-    @Override
-    public long readDecimal64(int id) {
-      return validatedDecimal64(dict.decodeToLong(id));
     }
   }
 

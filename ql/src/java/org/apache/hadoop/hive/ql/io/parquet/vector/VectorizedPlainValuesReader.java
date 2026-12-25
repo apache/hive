@@ -20,6 +20,7 @@ package org.apache.hadoop.hive.ql.io.parquet.vector;
 
 import org.apache.hadoop.hive.ql.exec.vector.BytesColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.StringExpr;
+import org.apache.parquet.io.ParquetDecodingException;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -105,6 +106,9 @@ final class VectorizedPlainValuesReader {
     for (int i = offset; i < offset + n; i++) {
       int length = buffer.getInt(p);
       p += Integer.BYTES;
+      if (length < 0 || length > buffer.limit() - p) {
+        throw corruptLengthException(length, buffer.limit() - p);
+      }
       values.ensureValPreallocated(length);
       byte[] target = values.getValPreallocatedBytes();
       int start = values.getValPreallocatedStart();
@@ -113,5 +117,10 @@ final class VectorizedPlainValuesReader {
       values.setValPreallocated(i, maxLength > 0 ? StringExpr.truncate(target, start, length, maxLength) : length);
     }
     position = p;
+  }
+
+  /** Built out of line, so the length check stays small. */
+  private static ParquetDecodingException corruptLengthException(int length, int bytesLeft) {
+    return new ParquetDecodingException("binary of " + length + " bytes in a page with " + bytesLeft + " left");
   }
 }

@@ -109,8 +109,7 @@ public interface ParquetDataColumnReader {
    * True when this reader can supply DECIMAL_64 values as raw unscaled longs at the column's scale,
    * with no per-row HiveDecimal/byte[] conversion -- i.e. an INT32/INT64- or byte-array-backed decimal
    * whose file scale equals the requested Hive scale and whose value fits a long. When true, the
-   * long-backed reader may call {@link #readDecimal64()} / {@link #readDecimal64(int)} instead of
-   * {@link #readDecimal()} / {@link #readDecimal(int)}.
+   * long-backed reader may call {@link #readDecimal64()} instead of {@link #readDecimal()}.
    */
   default boolean isFastDecimal64() {
     return false;
@@ -121,13 +120,6 @@ public interface ParquetDataColumnReader {
    * {@link #isValid()} is set false when the value does not fit the Hive precision (caller -> NULL).
    */
   default long readDecimal64() {
-    throw new UnsupportedOperationException();
-  }
-
-  /**
-   * @return the dictionary value at {@code id} as a raw unscaled decimal64 long. See {@link #readDecimal64()}.
-   */
-  default long readDecimal64(int id) {
     throw new UnsupportedOperationException();
   }
 

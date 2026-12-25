@@ -23,23 +23,18 @@ import org.apache.hadoop.hive.ql.exec.vector.BytesColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.DoubleColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.LongColumnVector;
-import org.apache.hadoop.hive.serde2.io.HiveDecimalWritable;
-import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
-import org.apache.hadoop.hive.serde2.typeinfo.DecimalTypeInfo;
-import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
-import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.parquet.schema.PrimitiveType;
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
 
 /**
- * The updaters that read PLAIN pages in bulk, for the pairings of Parquet and Hive type that need no conversion per
- * value. There is one per family of Hive vector:
+ * The updaters that read PLAIN pages in bulk:
  *
  * <ul>
- *   <li>{@link LongUpdater}: INT32, INT64 and BOOLEAN into the long-backed vectors (INT, BIGINT, DATE, ...)</li>
+ *   <li>{@link LongUpdater}: INT32, INT64 and BOOLEAN into the long-backed vectors (INT, BIGINT, ...)</li>
+ *   <li>{@link DateUpdater}: INT32 into DATE</li>
  *   <li>{@link DoubleUpdater}: FLOAT and DOUBLE</li>
- *   <li>{@link Decimal64Updater}: decimals of at most 18 digits at the Hive scale, range-checked against the Hive
- *       precision</li>
+ *   <li>{@link RangeCheckedUpdater}: INT32 and INT64 into narrower integers, and decimals of at most 18 digits at the
+ *       Hive scale into decimal64</li>
  *   <li>{@link BinaryUpdater}: BINARY into STRING, CHAR, VARCHAR and BINARY</li>
  * </ul>
  *
@@ -60,8 +55,7 @@ import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
  *     one per row                      only the non-NULL rows
  * }</pre>
  *
- * <p>A REQUIRED column has no definition levels: every row has a value. In a v1 page the levels come first, after a
- * 4-byte length; a v2 page stores them as a separate buffer.
+ * <p>A REQUIRED column has no definition levels: every row has a value.
  *
  * <h2>Filling a slice</h2>
  *
@@ -81,34 +75,25 @@ import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
  *                    NULL rows: the value is undefined
  * }</pre>
  *
- * <p>The dense read is a branch-free copy from the page buffer. The spread only runs when the slice has NULLs, so a
- * slice without NULLs costs that one copy and nothing more. Walking backwards lets the dense values and the final
- * rows share one array. A row's value never comes from a later slot than the row itself, so every slot a value is
- * written to has already been read.
+ * <p>The dense read is a branch-free copy from the page buffer. The spread only runs when the slice has NULLs. Walking
+ * backwards lets the dense values and the final rows share one array. A row's value never comes from a later slot than
+ * the row itself, so every slot a value is written to has already been read.
  *
  * <p>{@link BinaryUpdater} moves the {@code vector}, {@code start} and {@code length} entries together.
- * {@link Decimal64Updater} moves the values in its own loop, so it can range-check each one on the way and NULL those
- * beyond the Hive precision.
- *
- * <p>Dictionary pages are decoded by the {@link DictionaryValues} subclass each updater extends. Their values section
- * holds dictionary ids instead of values, and is also only for the non-NULL rows.
+ * {@link RangeCheckedUpdater} moves the values in its own loop, so it can check each one on the way and NULL those the
+ * Hive type can't hold.
  */
 final class ParquetVectorUpdaters {
 
   private ParquetVectorUpdaters() {
   }
 
-  /** INT32 into INT, BIGINT, INTERVAL_YEAR_MONTH or DATE; INT64 into BIGINT or INTERVAL_YEAR_MONTH; BOOLEAN. */
-  static final class LongUpdater extends DictionaryValues.Longs implements ParquetVectorUpdater {
+  /** INT32 into INT, BIGINT or INTERVAL_YEAR_MONTH; INT64 into BIGINT or INTERVAL_YEAR_MONTH; BOOLEAN. */
+  static final class LongUpdater implements ParquetVectorUpdater {
     private final PrimitiveTypeName physical;
-    private final boolean prolepticDates;
 
-    LongUpdater(ParquetDataColumnReader dictionary, PrimitiveType type, TypeInfo hiveType,
-        boolean skipProlepticConversion) {
-      super(dictionary, type, hiveType, skipProlepticConversion);
-      this.physical = type.getPrimitiveTypeName();
-      this.prolepticDates = !skipProlepticConversion
-          && ((PrimitiveTypeInfo) hiveType).getPrimitiveCategory() == PrimitiveCategory.DATE;
+    LongUpdater(PrimitiveTypeName physical) {
+      this.physical = physical;
     }
 
     @Override
@@ -120,27 +105,45 @@ final class ParquetVectorUpdaters {
         case INT64 -> values.readLongs(nonNull, v, offset);
         default -> values.readBooleans(nonNull, v, offset);
       }
-      for (int i = offset; prolepticDates && i < offset + nonNull; i++) {
-        v[i] = CalendarUtils.convertDateToProleptic((int) v[i]);
+      spread(v, column.isNull, total, nonNull, offset);
+    }
+  }
+
+  /** INT32 into DATE, shifted from the hybrid to the proleptic Gregorian calendar unless the file is proleptic. */
+  static final class DateUpdater implements ParquetVectorUpdater {
+    private final boolean skipProlepticConversion;
+
+    DateUpdater(boolean skipProlepticConversion) {
+      this.skipProlepticConversion = skipProlepticConversion;
+    }
+
+    @Override
+    public void readValues(int total, int nonNull, int offset, ColumnVector column,
+        VectorizedPlainValuesReader values) {
+      long[] v = ((LongColumnVector) column).vector;
+      values.readIntegers(nonNull, v, offset);
+      if (!skipProlepticConversion) {
+        for (int i = offset; i < offset + nonNull; i++) {
+          v[i] = CalendarUtils.convertDateToProleptic((int) v[i]);
+        }
       }
       spread(v, column.isNull, total, nonNull, offset);
     }
   }
 
   /** FLOAT into FLOAT or DOUBLE, DOUBLE into DOUBLE. */
-  static final class DoubleUpdater extends DictionaryValues.Doubles implements ParquetVectorUpdater {
-    private final boolean isFloat;
+  static final class DoubleUpdater implements ParquetVectorUpdater {
+    private final PrimitiveTypeName physical;
 
-    DoubleUpdater(ParquetDataColumnReader dictionary, PrimitiveType type, TypeInfo hiveType) {
-      super(dictionary, type, hiveType);
-      this.isFloat = type.getPrimitiveTypeName() == PrimitiveTypeName.FLOAT;
+    DoubleUpdater(PrimitiveTypeName physical) {
+      this.physical = physical;
     }
 
     @Override
     public void readValues(int total, int nonNull, int offset, ColumnVector column,
         VectorizedPlainValuesReader values) {
       double[] v = ((DoubleColumnVector) column).vector;
-      if (isFloat) {
+      if (physical == PrimitiveTypeName.FLOAT) {
         values.readFloats(nonNull, v, offset);
       } else {
         values.readDoubles(nonNull, v, offset);
@@ -150,19 +153,20 @@ final class ParquetVectorUpdaters {
   }
 
   /**
-   * DECIMAL into decimal64 at the file scale: the unscaled INT32, INT64 or big-endian FIXED_LEN_BYTE_ARRAY values; one
-   * beyond the Hive precision is NULL with value 0.
+   * INT32, INT64 or big-endian FIXED_LEN_BYTE_ARRAY into a long-backed vector whose Hive type holds the values from
+   * {@code min} to {@code max}; any other is NULL with value 0.
    */
-  static final class Decimal64Updater extends DictionaryValues.Decimal64s implements ParquetVectorUpdater {
+  static final class RangeCheckedUpdater implements ParquetVectorUpdater {
     private final PrimitiveTypeName physical;
     private final int width;
-    private final long absMax;
+    private final long min;
+    private final long max;
 
-    Decimal64Updater(ParquetDataColumnReader dictionary, PrimitiveType type, TypeInfo hiveType) {
-      super(dictionary, type, hiveType);
+    RangeCheckedUpdater(PrimitiveType type, long min, long max) {
       this.physical = type.getPrimitiveTypeName();
       this.width = type.getTypeLength();
-      this.absMax = HiveDecimalWritable.getDecimal64AbsMax(((DecimalTypeInfo) hiveType).getPrecision());
+      this.min = min;
+      this.max = max;
     }
 
     @Override
@@ -174,27 +178,26 @@ final class ParquetVectorUpdaters {
         case INT64 -> values.readLongs(nonNull, v, offset);
         default -> values.readBigEndianLongs(nonNull, width, v, offset);
       }
-      // The range check rides on the spread, which visits every value anyway.
       boolean outOfRange = false;
       if (nonNull == total) {
         for (int i = offset; i < offset + total; i++) {
-          outOfRange |= v[i] < -absMax || v[i] > absMax;
+          outOfRange |= v[i] < min || v[i] > max;
         }
       } else {
+        // spreads the values, checking each on the way
         boolean[] isNull = column.isNull;
         for (int i = offset + total - 1, j = offset + nonNull - 1; i >= offset; i--) {
           if (!isNull[i]) {
             long x = v[j--];
             v[i] = x;
-            outOfRange |= x < -absMax || x > absMax;
+            outOfRange |= x < min || x > max;
           }
         }
       }
       if (outOfRange) {
         for (int i = offset; i < offset + total; i++) {
-          if (!column.isNull[i] && (v[i] < -absMax || v[i] > absMax)) {
-            v[i] = 0;
-            PerValueUpdater.setNullValue(column, i);
+          if (!column.isNull[i] && (v[i] < min || v[i] > max)) {
+            column.clearValue(i);
           }
         }
       }
@@ -202,11 +205,11 @@ final class ParquetVectorUpdaters {
   }
 
   /** BINARY into STRING, CHAR, VARCHAR or BINARY; only a UTF8 column truncates to the CHAR or VARCHAR length. */
-  static final class BinaryUpdater extends DictionaryValues.Bytes implements ParquetVectorUpdater {
+  static final class BinaryUpdater implements ParquetVectorUpdater {
     private final int maxLength;
 
-    BinaryUpdater(ParquetDataColumnReader dictionary, PrimitiveType type, TypeInfo hiveType, int maxLength) {
-      super(dictionary, type, hiveType);
+    /** @param maxLength the characters a value is truncated to, or -1 */
+    BinaryUpdater(int maxLength) {
       this.maxLength = maxLength;
     }
 
@@ -215,7 +218,10 @@ final class ParquetVectorUpdaters {
         VectorizedPlainValuesReader values) {
       BytesColumnVector c = (BytesColumnVector) column;
       values.readBinary(nonNull, c, offset, maxLength);
-      for (int i = offset + total - 1, j = offset + nonNull - 1; nonNull < total && i >= offset; i--) {
+      if (nonNull == total) {
+        return;
+      }
+      for (int i = offset + total - 1, j = offset + nonNull - 1; i >= offset; i--) {
         if (!c.isNull[i]) {
           c.vector[i] = c.vector[j];
           c.start[i] = c.start[j];

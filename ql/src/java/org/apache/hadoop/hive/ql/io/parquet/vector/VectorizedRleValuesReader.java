@@ -88,7 +88,7 @@ final class VectorizedRleValuesReader {
   private static final int VARINT_PAYLOAD = 0x7F;
   private static final int VARINT_MORE = 0x80;
 
-  /** A bit's index in a stream, shifted by this, is its byte's index; masked with {@link #BIT_MASK}, its bit there. */
+  /** Bit {@code i} of a stream is bit {@code i & BIT_MASK} of byte {@code i >>> BYTE_SHIFT}. */
   static final int BYTE_SHIFT = 3;
   static final int BIT_MASK = Byte.SIZE - 1;
 
@@ -126,6 +126,9 @@ final class VectorizedRleValuesReader {
   void initDictionaryIds(ByteBuffer page) {
     int start = page.position();
     int width = page.hasRemaining() ? Byte.toUnsignedInt(page.get(start)) : 0;
+    if (width > Integer.SIZE) {
+      throw new ParquetDecodingException("dictionary ids of " + width + " bits");
+    }
     if (width != bitWidth) {
       setBitWidth(width);
     }

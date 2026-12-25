@@ -19,21 +19,22 @@
 package org.apache.hadoop.hive.ql.io.parquet.vector;
 
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
+import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetRowGroupDecoder.TimestampConversionOptions;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.parquet.bytes.ByteBufferInputStream;
 import org.apache.parquet.bytes.BytesUtils;
 import org.apache.parquet.column.ColumnDescriptor;
+import org.apache.parquet.column.Dictionary;
 import org.apache.parquet.column.Encoding;
 import org.apache.parquet.column.page.DataPage;
 import org.apache.parquet.column.page.DataPageV1;
 import org.apache.parquet.column.page.DataPageV2;
-import org.apache.parquet.column.page.DictionaryPage;
 import org.apache.parquet.column.page.PageReader;
 import org.apache.parquet.column.values.ValuesReader;
+import org.apache.parquet.schema.PrimitiveType;
 import org.apache.parquet.schema.Type;
 
 import java.io.IOException;
-import java.time.ZoneId;
 import java.util.Arrays;
 
 import static org.apache.parquet.column.ValuesType.DEFINITION_LEVEL;
@@ -63,18 +64,17 @@ import static org.apache.parquet.column.ValuesType.VALUES;
  *       no levels: every row has a value.</li>
  *   <li>The values are read according to the page's encoding:
  *     <ul>
- *       <li>dictionary pages: {@code dictionaryIdReader} decodes the ids, and the updater gathers the values from the
- *           dictionary, converted once per column chunk;</li>
- *       <li>PLAIN pages, when the updater reads them in bulk: {@link VectorizedPlainValuesReader} reads the values
- *           straight from the page buffer;</li>
- *       <li>every other encoding (DELTA_*, RLE booleans, and PLAIN for pairings without a bulk updater): parquet-mr's
- *           reader for the encoding, read through {@link PerValueUpdater}.</li>
+ *       <li>dictionary pages: {@link DictionaryValues} copies the values from the dictionary, converted once per column
+ *           chunk, by the ids of the rows;</li>
+ *       <li>PLAIN pages of a pairing that {@link ParquetVectorUpdaterFactory} has an updater for: the updater reads
+ *           the values in bulk from the page buffer;</li>
+ *       <li>every other page: {@link PerValueReader} reads one value at a time through parquet-mr's reader for the
+ *           encoding.</li>
  *     </ul>
  *   </li>
  * </ol>
  *
- * <p>{@link ParquetVectorUpdaterFactory} picks the updater once, at the first batch, from the Parquet type, the Hive
- * type and the class of the vector.
+ * <p>A column chunk, a column's part of one row group, has one reader and is read into one class of vector.
  *
  * <h2>Page layout</h2>
  *
@@ -85,10 +85,9 @@ import static org.apache.parquet.column.ValuesType.VALUES;
  *
  * <h2>Repeating batches</h2>
  *
- * <p>After the last slice, the batch is marked repeating only if the caller allowed it, no row is NULL, and the updater
- * agrees. When every slice came from a dictionary page, every row reading the same id is enough; otherwise the values
- * are compared (doubles by their bits). String batches are never repeating, and HiveDecimal batches only when they
- * have one row.
+ * <p>After the last slice, the batch is marked repeating only if the caller allowed it, no row is NULL, and all rows
+ * hold one value (doubles are compared by their bits). String batches are never repeating, and HiveDecimal batches only
+ * when they have one row.
  *
  * <h2>Caller contract</h2>
  *
@@ -101,33 +100,37 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
 
   private final ColumnDescriptor descriptor;
   private final PageReader pageReader;
+  private final PrimitiveType type;
+  private final TypeInfo hiveType;
+  private final TimestampConversionOptions conversions;
   private final int maxDefLevel;
-  private final boolean hasDictionary;
   private final boolean structField;
-  private final ParquetVectorUpdaterFactory updaterFactory;
+  /** The dictionary of the column chunk, or null. */
+  private final Dictionary dictionary;
+
   /** Definition levels, null when maxDefLevel is 0. */
   private final VectorizedRleValuesReader levelReader;
   /** The definition levels of a page in the legacy BIT_PACKED encoding, or null. */
   private ValuesReader bitPackedLevelReader;
   private final VectorizedRleValuesReader dictionaryIdReader = new VectorizedRleValuesReader(0);
   private final VectorizedPlainValuesReader plainReader = new VectorizedPlainValuesReader();
-  private ParquetVectorUpdater updater;
-  /** Reads the pages the updater does not read in bulk. */
-  private PerValueUpdater perValue;
-  private ParquetVectorUpdater pageUpdater;
+  private final PerValueReader perValueReader;
+
+  /** Set at the first batch, once the class of the vector is known; a chunk without a dictionary has one too. */
+  private DictionaryValues dictionaryValues;
+  /** Reads the PLAIN pages, or null when they are read per value. */
+  private ParquetVectorUpdater plainUpdater;
+
+  private Encoding pageEncoding;
+  private int valuesLeftInPage;
   private int[] ids = new int[0];
   /** A struct field's definition levels, where the struct reader finds its own NULLs. */
   private int[] definitionLevels;
-  private int valuesLeftInPage;
-  private boolean dictionaryEncoded;
 
   public VectorizedPrimitiveColumnReader(
       ColumnDescriptor descriptor,
       PageReader pageReader,
-      boolean skipTimestampConversion,
-      ZoneId writerTimezone,
-      boolean skipProlepticConversion,
-      boolean legacyConversionEnabled,
+      TimestampConversionOptions conversions,
       Type type,
       TypeInfo hiveType)
       throws IOException {
@@ -141,10 +144,11 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
         ? null
         : new VectorizedRleValuesReader(BytesUtils.getWidthFromMaxInt(maxDefLevel));
     this.structField = descriptor.getPath().length > 1;
-    DictionaryPage dictionary = pageReader.readDictionaryPage();
-    this.hasDictionary = dictionary != null;
-    this.updaterFactory = new ParquetVectorUpdaterFactory(descriptor, type.asPrimitiveType(), hiveType,
-        dictionary, skipTimestampConversion, writerTimezone, skipProlepticConversion, legacyConversionEnabled);
+    this.type = type.asPrimitiveType();
+    this.hiveType = hiveType;
+    this.conversions = conversions;
+    this.dictionary = BaseVectorizedColumnReader.readDictionary(pageReader, descriptor);
+    this.perValueReader = new PerValueReader(this.type, hiveType, conversions);
   }
 
   @Override
@@ -153,9 +157,6 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
       return;
     }
     beginBatch(total, column);
-    boolean dictionaryOnly = true;
-    boolean sameIds = true;
-    int firstId = 0;
     int rowId = 0;
     while (rowId < total) {
       if (valuesLeftInPage == 0) {
@@ -163,46 +164,37 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
       }
       int n = Math.min(total - rowId, valuesLeftInPage);
       int nonNull = n - readLevels(n, column, rowId);
-      if (dictionaryEncoded) {
+      if (pageEncoding.usesDictionary()) {
         dictionaryIdReader.readIntegers(nonNull, ids, 0);
-        if (rowId == 0 && nonNull > 0) {
-          firstId = ids[0];
-        }
-        sameIds = sameIds && allEqual(ids, nonNull, firstId);
-        updater.decodeDictionaryIds(n, nonNull, rowId, column, ids);
+        dictionaryValues.decodeDictionaryIds(n, nonNull, rowId, column, ids);
+      } else if (isReadInBulk()) {
+        plainUpdater.readValues(n, nonNull, rowId, column, plainReader);
       } else {
-        dictionaryOnly = false;
-        pageUpdater.readValues(n, nonNull, rowId, column, plainReader);
+        perValueReader.readValues(n, rowId, column);
       }
       valuesLeftInPage -= n;
       rowId += n;
     }
     // A NULL makes a batch non-repeating, as does a caller that did not allow it (a struct field).
-    column.isRepeating = column.isRepeating && column.noNulls
-        && updater.isRepeating(column, total, dictionaryOnly, sameIds);
+    column.isRepeating = column.isRepeating && column.noNulls && dictionaryValues.isRepeating(column, total);
   }
 
-  /** Whether {@code ids[0 .. n)} all equal {@code id}. */
-  private static boolean allEqual(int[] ids, int n, int id) {
-    for (int i = 0; i < n; i++) {
-      if (ids[i] != id) {
-        return false;
-      }
-    }
-    return true;
+  /** Whether the updater reads the current page, which is not dictionary-encoded. */
+  private boolean isReadInBulk() {
+    return pageEncoding == Encoding.PLAIN && plainUpdater != null;
   }
 
-  /** Picks the updater at the first batch, once the vector type is known, and sizes the arrays of a batch. */
+  /** Sizes the arrays of a batch and sets up the vector; the first batch tells the class of the vector. */
   private void beginBatch(int total, ColumnVector column) throws IOException {
-    if (updater == null) {
-      updater = updaterFactory.create(column);
-      perValue = updaterFactory.perValue(updater);
+    if (dictionaryValues == null) {
+      dictionaryValues = DictionaryValues.create(dictionary, type, hiveType, conversions, column);
+      plainUpdater = ParquetVectorUpdaterFactory.create(type, hiveType, conversions.skipProlepticConversion(), column);
     }
     if (ids.length < total) {
       ids = new int[total];
       definitionLevels = structField ? new int[total] : null;
     }
-    updater.beginBatch(column);
+    dictionaryValues.beginBatch(column);
   }
 
   /**
@@ -237,6 +229,9 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
 
   private void readNextPage() throws IOException {
     DataPage page = pageReader.readPage();
+    if (page == null) {
+      throw new IOException("no more pages in col " + descriptor);
+    }
     valuesLeftInPage = page.getValueCount();
     try {
       bitPackedLevelReader = null;
@@ -256,30 +251,25 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
         }
         initValues(v2.getDataEncoding(), v2.getData().toInputStream());
       }
-    } catch (IOException e) {
+    } catch (IOException | RuntimeException e) {
       throw new IOException("could not read page " + page + " in col " + descriptor, e);
     }
   }
 
-  /**
-   * Sets up the values of a page: dictionary ids; the page buffer itself for a PLAIN page the updater reads in bulk;
-   * otherwise parquet-mr's reader for the encoding, read per value.
-   */
+  /** Positions the reader of the page's encoding at the first value. */
   private void initValues(Encoding encoding, ByteBufferInputStream in) throws IOException {
-    dictionaryEncoded = encoding.usesDictionary();
-    if (dictionaryEncoded) {
-      if (!hasDictionary) {
+    pageEncoding = encoding;
+    if (encoding.usesDictionary()) {
+      if (dictionary == null) {
         throw new IOException("the dictionary was missing for encoding " + encoding);
       }
       dictionaryIdReader.initDictionaryIds(in.slice(in.available()));
-    } else if (encoding == Encoding.PLAIN && updater.readsPlainInBulk()) {
+    } else if (isReadInBulk()) {
       plainReader.initFromPage(in.slice(in.available()));
-      pageUpdater = updater;
     } else {
       ValuesReader values = encoding.getValuesReader(descriptor, VALUES);
       values.initFromPage(valuesLeftInPage, in);
-      perValue.startPage(values);
-      pageUpdater = perValue;
+      perValueReader.setValues(values);
     }
   }
 

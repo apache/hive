@@ -197,9 +197,8 @@ public class ParquetRowGroupDecoder {
     }
     switch (typeInfo.getCategory()) {
       case PRIMITIVE:
-        return new VectorizedPrimitiveColumnReader(descriptor, pages.getPageReader(descriptor),
-            options.skipTimestampConversion(), options.writerTimezone(),
-            options.skipProlepticConversion(), options.legacyConversionEnabled(), type, typeInfo);
+        return new VectorizedPrimitiveColumnReader(descriptor, pages.getPageReader(descriptor), options, type,
+            typeInfo);
       case STRUCT:
         StructTypeInfo structTypeInfo = (StructTypeInfo) typeInfo;
         List<VectorizedColumnReader> fieldReaders = new ArrayList<>();

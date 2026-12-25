@@ -18,6 +18,7 @@
  */
 package org.apache.hadoop.hive.ql.io.parquet.vector;
 
+import org.apache.parquet.bytes.BytesUtils;
 import org.apache.parquet.bytes.HeapByteBufferAllocator;
 import org.apache.parquet.column.values.bitpacking.BytePacker;
 import org.apache.parquet.column.values.bitpacking.Packer;
@@ -38,366 +39,303 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
 /**
- * The hybrid decoder against parquet's own encoder and decoder, over every bit width and random run structure, read
- * in random slice sizes; against known bytes; over the buffer layouts LLAP hands over; across the end of the 8-byte
- * loads; on run headers parquet-mr never writes; and definition levels decoded into NULL flags.
+ * {@link VectorizedRleValuesReader} against the values parquet-mr's encoder was given, for every bit width and read in
+ * slices of random size; and against streams the encoder doesn't write.
  */
 public class TestVectorizedRleValuesReader {
 
+  private static final int MAX_BIT_WIDTH = Integer.SIZE;
+  private static final int GROUP_SIZE = 8;
+  /** The longest run {@link #randomRuns} makes, and the longest slice {@link #forEachSlice} reads. */
+  private static final int MAX_RUN = 40;
+  private static final int MAX_SLICE = 300;
+  private static final byte ALL_ONES = (byte) 0xFF;
+
+  /** Where the bytes of a page are: a heap array, or an LLAP cache buffer. */
+  private enum Layout {
+    HEAP(false, false), READ_ONLY_HEAP(false, true), DIRECT(true, false), READ_ONLY_DIRECT(true, true);
+
+    private final boolean direct;
+    private final boolean readOnly;
+
+    Layout(boolean direct, boolean readOnly) {
+      this.direct = direct;
+      this.readOnly = readOnly;
+    }
+
+    /** {@code bytes} inside a larger buffer of ones, which a read past the limit would return. */
+    ByteBuffer bufferOf(byte[] bytes) {
+      int padding = 13;
+      int size = bytes.length + 2 * padding;
+      ByteBuffer buffer = direct ? ByteBuffer.allocateDirect(size) : ByteBuffer.allocate(size);
+      while (buffer.hasRemaining()) {
+        buffer.put(ALL_ONES);
+      }
+      buffer.position(padding);
+      buffer.put(bytes);
+      buffer.limit(padding + bytes.length).position(padding);
+      return readOnly ? buffer.asReadOnlyBuffer() : buffer;
+    }
+  }
+
+  private final Random rnd = new Random(7);
+
   @Test
   public void testReadIntegers() throws IOException {
-    Random rnd = new Random(7);
-    for (int bitWidth = 0; bitWidth <= 32; bitWidth++) {
-      for (int round = 0; round < 4; round++) {
-        int n = 1 + rnd.nextInt(5000);
-        int[] values = randomRuns(rnd, bitWidth, n);
-        byte[] bytes = encode(bitWidth, values);
-        RunLengthBitPackingHybridDecoder reference =
-            new RunLengthBitPackingHybridDecoder(bitWidth, new ByteArrayInputStream(bytes));
+    for (int bitWidth = 0; bitWidth <= MAX_BIT_WIDTH; bitWidth++) {
+      for (Layout layout : Layout.values()) {
+        int[] values = randomRuns(bitWidth);
         VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
-        reader.initFromPage(ByteBuffer.wrap(bytes));
-        int[] out = new int[n];
-        for (int pos = 0; pos < n;) {
-          int slice = Math.min(n - pos, 1 + rnd.nextInt(300));
-          reader.readIntegers(slice, out, pos);
-          pos += slice;
-        }
-        for (int k = 0; k < n; k++) {
-          int expected = reference.readInt();
-          assertEquals(values[k], expected);
-          assertEquals("bitWidth " + bitWidth + " round " + round + " value " + k, expected, out[k]);
-        }
+        reader.initFromPage(layout.bufferOf(encode(bitWidth, values)));
+        assertArrayEquals("bitWidth " + bitWidth + " " + layout, values, readInSlices(reader, values.length));
       }
     }
   }
 
-  /** A dictionary id stream starts with its bit width; an all-NULL page may hold no byte at all. */
+  /** The ids of each page come after their bit width; an all-NULL page may hold no byte at all. */
   @Test
   public void testDictionaryIds() throws IOException {
-    Random rnd = new Random(3);
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(0);
     for (int bitWidth : new int[] {3, 11, 1, 0, 20}) {
-      int[] values = randomRuns(rnd, bitWidth, 3000);
-      byte[] encoded = encode(bitWidth, values);
-      byte[] page = new byte[encoded.length + 1];
-      page[0] = (byte) bitWidth;
-      System.arraycopy(encoded, 0, page, 1, encoded.length);
-      reader.initDictionaryIds(ByteBuffer.wrap(page));
-      int[] out = new int[values.length];
-      reader.readIntegers(values.length, out, 0);
-      for (int k = 0; k < values.length; k++) {
-        assertEquals("bitWidth " + bitWidth + " id " + k, values[k], out[k]);
-      }
+      int[] ids = randomRuns(bitWidth);
+      byte[] encoded = encode(bitWidth, ids);
+      reader.initDictionaryIds(
+          ByteBuffer.allocate(1 + encoded.length).put((byte) bitWidth).put(encoded).flip());
+      assertArrayEquals("bitWidth " + bitWidth, ids, readInSlices(reader, ids.length));
     }
     reader.initDictionaryIds(ByteBuffer.allocate(0));
     reader.readIntegers(0, new int[0], 0);
   }
 
-  /**
-   * Definition levels of a column with one to seven levels, read in random slices into NULL flags, with and without
-   * the struct field's level array, against the levels the stream holds.
-   */
   @Test
   public void testDefinitionLevels() throws IOException {
-    Random rnd = new Random(11);
     for (int maxLevel = 1; maxLevel <= 7; maxLevel++) {
-      int bitWidth = 32 - Integer.numberOfLeadingZeros(maxLevel);
-      for (int round = 0; round < 20; round++) {
-        int n = 1 + rnd.nextInt(5000);
-        int[] written = randomRuns(rnd, bitWidth, n);
-        for (int k = 0; k < n; k++) {
-          written[k] = written[k] % (maxLevel + 1);
+      int bitWidth = BytesUtils.getWidthFromMaxInt(maxLevel);
+      for (Layout layout : Layout.values()) {
+        int[] written = randomRuns(bitWidth);
+        for (int i = 0; i < written.length; i++) {
+          written[i] %= maxLevel + 1;
         }
         byte[] bytes = encode(bitWidth, written);
-        // Only a one-bit stream may come without the struct field's level array.
-        for (boolean withLevels : bitWidth == 1 ? new boolean[] {false, true} : new boolean[] {true}) {
-          VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
-          reader.initFromPage(ByteBuffer.wrap(bytes));
-          boolean[] isNull = new boolean[n];
-          int[] levels = withLevels ? new int[n] : null;
-          String label = "maxLevel " + maxLevel + " round " + round + " levels " + withLevels;
-          for (int pos = 0; pos < n;) {
-            int slice = Math.min(n - pos, 1 + rnd.nextInt(300));
-            int expectedNulls = 0;
-            for (int k = pos; k < pos + slice; k++) {
-              expectedNulls += written[k] < maxLevel ? 1 : 0;
-            }
-            assertEquals(label + " nulls at " + pos, expectedNulls,
-                reader.readDefinitionLevels(slice, maxLevel, isNull, levels, pos));
-            pos += slice;
-          }
-          for (int k = 0; k < n; k++) {
-            assertEquals(label + " isNull " + k, written[k] < maxLevel, isNull[k]);
-            if (withLevels) {
-              assertEquals(label + " level " + k, written[k], levels[k]);
-            }
-          }
+        assertReadsLevels(layout.bufferOf(bytes), maxLevel, written, new int[written.length]);
+        if (maxLevel == 1) {
+          // a top-level column doesn't keep its levels
+          assertReadsLevels(layout.bufferOf(bytes), maxLevel, written, null);
         }
       }
     }
   }
 
-  /** A bit-packed run whose last group the writer truncated decodes the missing levels as NULL. */
-  @Test
-  public void testTruncatedGroup() {
-    // Two groups announced, one byte present: eight non-NULLs, then the missing group.
-    byte[] bytes = {(2 << 1) | 1, (byte) 0xFF};
-    VectorizedRleValuesReader reader = new VectorizedRleValuesReader(1);
-    reader.initFromPage(ByteBuffer.wrap(bytes));
-    boolean[] isNull = new boolean[16];
-    assertEquals(3, reader.readDefinitionLevels(11, 1, isNull, null, 0));
-    assertEquals(5, reader.readDefinitionLevels(5, 1, isNull, null, 11));
-    for (int k = 0; k < 16; k++) {
-      assertEquals("level " + k, k >= 8, isNull[k]);
+  private void assertReadsLevels(ByteBuffer page, int maxLevel, int[] written, int[] levels) {
+    VectorizedRleValuesReader reader = new VectorizedRleValuesReader(BytesUtils.getWidthFromMaxInt(maxLevel));
+    reader.initFromPage(page);
+    boolean[] isNull = new boolean[written.length];
+    forEachSlice(written.length, (offset, n) -> {
+      long nulls = Arrays.stream(written, offset, offset + n).filter(level -> level < maxLevel).count();
+      assertEquals("NULLs of " + n + " rows from " + offset, nulls,
+          reader.readDefinitionLevels(n, maxLevel, isNull, levels, offset));
+    });
+    for (int i = 0; i < written.length; i++) {
+      assertEquals("maxLevel " + maxLevel + " row " + i, written[i] < maxLevel, isNull[i]);
+    }
+    if (levels != null) {
+      assertArrayEquals("maxLevel " + maxLevel, written, levels);
     }
   }
 
-  /** A one-bit run the stream ends groups before its end decodes every missing level as NULL, as parquet-mr does. */
-  @Test
-  public void testMissingGroups() throws IOException {
-    // Four groups announced, one byte present.
-    byte[] bytes = {(4 << 1) | 1, (byte) 0xFF};
-    RunLengthBitPackingHybridDecoder reference =
-        new RunLengthBitPackingHybridDecoder(1, new ByteArrayInputStream(bytes));
-    VectorizedRleValuesReader reader = new VectorizedRleValuesReader(1);
-    reader.initFromPage(ByteBuffer.wrap(bytes));
-    boolean[] isNull = new boolean[32];
-    assertEquals(4, reader.readDefinitionLevels(12, 1, isNull, null, 0));
-    assertEquals(20, reader.readDefinitionLevels(20, 1, isNull, null, 12));
-    for (int k = 0; k < 32; k++) {
-      assertEquals("level " + k, reference.readInt() == 0, isNull[k]);
-    }
-  }
-
-  /**
-   * Decodes a fixed byte stream taken from the format description in the {@link VectorizedRleValuesReader} Javadoc:
-   *
-   * <pre>{@code
-   *   03            header (1 << 1) | 1: a bit-packed run of one group
-   *   88 C6 FA      the group: values 0..7 at width 3, LSB-first
-   *   28            header 20 << 1: an RLE run of 20 values
-   *   05            the run's value, ceil(3 / 8) = 1 byte
-   * }</pre>
-   *
-   * <p>The other tests compare the decoder with parquet-mr's encoder and decoder. This one checks it against known
-   * bytes instead, so it doesn't depend on how parquet-mr happens to lay out runs. It fails if the decoder:
-   *
-   * <ul>
-   *   <li>reads the run kind from the wrong header bit, or the count from the wrong bits;</li>
-   *   <li>takes a bit-packed run's count as values instead of groups of 8;</li>
-   *   <li>unpacks the bits of a group in the wrong order, e.g. MSB-first, or reads a group as other than
-   *       {@code bitWidth} bytes;</li>
-   *   <li>reads an RLE value with the wrong number of bytes;</li>
-   *   <li>loses its position when one run ends and the next header starts.</li>
-   * </ul>
-   *
-   * <p>It doesn't cover: draining a run across several calls (see {@link #testReadIntegers}), multi-byte headers, or
-   * the 8-byte word loads of {@code unpackWords}. The stream is too short for those (6 bytes, less than one group plus
-   * {@code Long.BYTES}), so the group goes through the byte-wise packer.
-   */
+  /** The example of the {@link VectorizedRleValuesReader} Javadoc, byte by byte. */
   @Test
   public void testKnownBytes() {
-    // values 0..7 as one bit-packed group of width 3, then an RLE run of 20 x 5
-    byte[] bytes = {0x03, (byte) 0x88, (byte) 0xC6, (byte) 0xFA, 0x28, 0x05};
+    byte[] bytes = {
+        (1 << 1) | 1,                          // a bit-packed run of one group
+        (byte) 0x88, (byte) 0xC6, (byte) 0xFA, // 0 to 7 in 3 bits each
+        20 << 1,                               // an RLE run of 20 values
+        5};
+    int[] expected = new int[GROUP_SIZE + 20];
+    Arrays.setAll(expected, i -> i < GROUP_SIZE ? i : 5);
+
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(3);
     reader.initFromPage(ByteBuffer.wrap(bytes));
-    int[] out = new int[28];
-    reader.readIntegers(28, out, 0);
-    for (int k = 0; k < 8; k++) {
-      assertEquals(k, out[k]);
-    }
-    for (int k = 8; k < 28; k++) {
-      assertEquals(5, out[k]);
-    }
+    assertArrayEquals(expected, readInSlices(reader, expected.length));
   }
 
-  /**
-   * The stream as LLAP hands it over: at a non-zero position inside a larger buffer whose other bytes are 0xFF, on the
-   * heap or direct, writable or read-only. A read past the limit would pick up the 0xFF bytes.
-   */
-  @Test
-  public void testBufferLayouts() throws IOException {
-    Random rnd = new Random(5);
-    for (int bitWidth = 0; bitWidth <= 32; bitWidth++) {
-      int n = 1 + rnd.nextInt(3000);
-      int[] values = randomRuns(rnd, bitWidth, n);
-      byte[] bytes = encode(bitWidth, values);
-      int[] levels = new int[n];
-      for (int k = 0; k < n; k++) {
-        levels[k] = values[k] & 1;
-      }
-      byte[] levelBytes = encode(1, levels);
-      for (boolean direct : new boolean[] {false, true}) {
-        for (boolean readOnly : new boolean[] {false, true}) {
-          String label = "bitWidth " + bitWidth + " direct " + direct + " readOnly " + readOnly;
-          VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
-          reader.initFromPage(embed(bytes, direct, readOnly));
-          assertArrayEquals(label, values, readInSlices(reader, n, rnd));
-
-          VectorizedRleValuesReader nulls = new VectorizedRleValuesReader(1);
-          nulls.initFromPage(embed(levelBytes, direct, readOnly));
-          boolean[] isNull = new boolean[n];
-          for (int pos = 0; pos < n;) {
-            int slice = Math.min(n - pos, 1 + rnd.nextInt(300));
-            nulls.readDefinitionLevels(slice, 1, isNull, null, pos);
-            pos += slice;
-          }
-          for (int k = 0; k < n; k++) {
-            assertEquals(label + " isNull " + k, levels[k] == 0, isNull[k]);
-          }
-        }
-      }
-    }
-  }
-
-  /**
-   * Run headers of more than one varint byte: a bit-packed run of 100 groups, longer than the 63 groups parquet-mr's
-   * encoder writes in one run, then an RLE run of 100,000 values.
-   */
+  /** Runs longer than the encoder's, whose headers take more than one byte. */
   @Test
   public void testMultiByteRunHeaders() throws IOException {
+    int groups = 100;
+    int rleCount = 100_000;
     for (int bitWidth : new int[] {1, 5, 17, 32}) {
-      Random rnd = new Random(bitWidth);
-      int groups = 100;
-      int rle = 100_000;
-      int[] values = new int[groups * 8 + rle];
-      for (int k = 0; k < groups * 8; k++) {
-        values[k] = (int) (rnd.nextLong() & ((1L << bitWidth) - 1));
-      }
-      Arrays.fill(values, groups * 8, values.length, (int) ((1L << bitWidth) - 1));
+      int[] values = Arrays.copyOf(randomValues(bitWidth, groups * GROUP_SIZE), groups * GROUP_SIZE + rleCount);
+      int repeated = randomValue(bitWidth);
+      Arrays.fill(values, groups * GROUP_SIZE, values.length, repeated);
       ByteArrayOutputStream out = new ByteArrayOutputStream();
       writeBitPacked(out, bitWidth, values, groups);
-      writeUnsignedVarInt(out, rle << 1);
-      for (int i = 0; i < (bitWidth + 7) / 8; i++) {
-        out.write(values[values.length - 1] >>> (8 * i));
-      }
-      byte[] bytes = out.toByteArray();
-      RunLengthBitPackingHybridDecoder reference =
-          new RunLengthBitPackingHybridDecoder(bitWidth, new ByteArrayInputStream(bytes));
-      for (int k = 0; k < values.length; k++) {
-        assertEquals("bitWidth " + bitWidth + " reference " + k, values[k], reference.readInt());
+      BytesUtils.writeUnsignedVarInt(rleCount << 1, out);
+      for (int i = 0; i < BytesUtils.paddedByteCountFromBits(bitWidth); i++) {
+        out.write(repeated >>> (Byte.SIZE * i));
       }
       VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
-      reader.initFromPage(ByteBuffer.wrap(bytes));
-      assertArrayEquals("bitWidth " + bitWidth, values, readInSlices(reader, values.length, rnd));
+      reader.initFromPage(ByteBuffer.wrap(out.toByteArray()));
+      assertArrayEquals("bitWidth " + bitWidth, values, readInSlices(reader, values.length));
     }
   }
 
-  /**
-   * Bit-packed runs ending exactly at the limit and 1 to 8 bytes before it, for every bit width: the groups whose
-   * 8-byte loads would cross the limit go through the byte-wise packer, and the switch must not drop, repeat or
-   * misread a value. The bytes after the run and past the limit are 0xFF.
-   */
+  /** Groups are unpacked by 8-byte loads up to where a load would cross the limit: runs that end around there. */
   @Test
-  public void testWordLoadBoundary() {
-    Random rnd = new Random(17);
-    for (int bitWidth = 1; bitWidth <= 32; bitWidth++) {
+  public void testWordLoadBoundary() throws IOException {
+    for (int bitWidth = 1; bitWidth <= MAX_BIT_WIDTH; bitWidth++) {
       for (int groups = 1; groups <= 10; groups++) {
-        int[] values = new int[groups * 8];
-        for (int k = 0; k < values.length; k++) {
-          values[k] = (int) (rnd.nextLong() & ((1L << bitWidth) - 1));
-        }
+        int[] values = randomValues(bitWidth, groups * GROUP_SIZE);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         writeBitPacked(out, bitWidth, values, groups);
-        byte[] run = out.toByteArray();
-        for (int tail = 0; tail <= Long.BYTES; tail++) {
-          byte[] bytes = Arrays.copyOf(run, run.length + tail);
-          Arrays.fill(bytes, run.length, bytes.length, (byte) 0xFF);
+        for (int bytesAfterRun = 0; bytesAfterRun <= Long.BYTES; bytesAfterRun++) {
           VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
-          reader.initFromPage(embed(bytes, false, false));
+          reader.initFromPage(Layout.HEAP.bufferOf(out.toByteArray()));
           int[] decoded = new int[values.length];
           reader.readIntegers(values.length, decoded, 0);
-          assertArrayEquals("bitWidth " + bitWidth + " groups " + groups + " tail " + tail, values, decoded);
+          assertArrayEquals("bitWidth " + bitWidth + " groups " + groups + " bytes after " + bytesAfterRun, values,
+              decoded);
+          out.write(ALL_ONES);
         }
       }
     }
   }
 
-  /** A bit-packed run header whose value count overflows an int fails, as parquet-mr's decoder does. */
+  /** The bytes missing from the last group of a page are zeros, as for parquet-mr's decoder. */
   @Test
-  public void testRunLengthOverflow() {
-    // varint (2^28 << 1) | 1: a bit-packed run of 2^28 groups, 2^31 values
-    byte[] bytes = {(byte) 0x81, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x02, 1, 2, 3, 4, 5, 6, 7, 8};
+  public void testTruncatedGroup() throws IOException {
+    int bitWidth = 3;
+    // the group of testKnownBytes without its last byte, which has the values from the sixth on
+    byte[] bytes = {(1 << 1) | 1, (byte) 0x88, (byte) 0xC6};
+    int[] expected = {0, 1, 2, 3, 4, 1, 0, 0};
+    assertArrayEquals(expected, readWithParquet(bitWidth, bytes, GROUP_SIZE));
+
+    int[] whole = new int[GROUP_SIZE];
+    VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
+    reader.initFromPage(Layout.HEAP.bufferOf(bytes));
+    reader.readIntegers(GROUP_SIZE, whole, 0);
+    assertArrayEquals(expected, whole);
+
+    int[] inTwoSlices = new int[GROUP_SIZE];
+    reader.initFromPage(Layout.HEAP.bufferOf(bytes));
+    reader.readIntegers(5, inTwoSlices, 0);
+    reader.readIntegers(3, inTwoSlices, 5);
+    assertArrayEquals(expected, inTwoSlices);
+  }
+
+  /** The levels missing from a page that ends groups before its run does are zeros too: NULLs. */
+  @Test
+  public void testMissingGroups() throws IOException {
+    int rows = 4 * GROUP_SIZE;
+    byte[] bytes = {(4 << 1) | 1, ALL_ONES};
+    int[] levels = readWithParquet(1, bytes, rows);
+    assertEquals("levels in the page", GROUP_SIZE, Arrays.stream(levels).sum());
+
+    VectorizedRleValuesReader reader = new VectorizedRleValuesReader(1);
+    reader.initFromPage(Layout.HEAP.bufferOf(bytes));
+    boolean[] isNull = new boolean[rows];
+    assertEquals(4, reader.readDefinitionLevels(12, 1, isNull, null, 0));
+    assertEquals(20, reader.readDefinitionLevels(20, 1, isNull, null, 12));
+    for (int i = 0; i < rows; i++) {
+      assertEquals("row " + i, levels[i] == 0, isNull[i]);
+    }
+  }
+
+  /** The value count of a bit-packed run, 8 times the group count of its header, overflows an int. */
+  @Test
+  public void testRunLengthOverflow() throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    BytesUtils.writeUnsignedVarInt(((1 << 28) << 1) | 1, out);
+    out.writeBytes(new byte[Long.BYTES]);
+    ByteBuffer page = ByteBuffer.wrap(out.toByteArray());
+
     VectorizedRleValuesReader ids = new VectorizedRleValuesReader(4);
-    ids.initFromPage(ByteBuffer.wrap(bytes));
+    ids.initFromPage(page);
     assertThrows(ParquetDecodingException.class, () -> ids.readIntegers(16, new int[16], 0));
     VectorizedRleValuesReader levels = new VectorizedRleValuesReader(1);
-    levels.initFromPage(ByteBuffer.wrap(bytes));
+    levels.initFromPage(page);
     assertThrows(ParquetDecodingException.class,
         () -> levels.readDefinitionLevels(16, 1, new boolean[16], null, 0));
   }
 
-  /** A run header longer than the 5 bytes an int takes fails rather than wrapping around. */
+  /** An int takes at most 5 bytes in a run header. */
   @Test
   public void testRunHeaderTooLong() {
-    byte[] bytes = {(byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x01, 0x05};
+    byte moreBytesFollow = (byte) 0x80;
+    byte[] bytes = {moreBytesFollow, moreBytesFollow, moreBytesFollow, moreBytesFollow, moreBytesFollow, 1, 5};
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(3);
     reader.initFromPage(ByteBuffer.wrap(bytes));
     assertThrows(ParquetDecodingException.class, () -> reader.readIntegers(4, new int[4], 0));
   }
 
-  /** Runs of repeated values and runs of random ones, so the encoder writes both RLE and bit-packed runs. */
-  private static int[] randomRuns(Random rnd, int bitWidth, int n) {
-    long bound = 1L << bitWidth;
+  private int randomValue(int bitWidth) {
+    return (int) (rnd.nextLong() & ((1L << bitWidth) - 1));
+  }
+
+  private int[] randomValues(int bitWidth, int n) {
     int[] values = new int[n];
-    int i = 0;
-    while (i < n) {
-      int run = 1 + rnd.nextInt(40);
-      boolean repeat = rnd.nextBoolean();
-      int v = (int) (rnd.nextLong() & (bound - 1));
-      for (int k = 0; k < run && i < n; k++, i++) {
-        values[i] = repeat ? v : (int) (rnd.nextLong() & (bound - 1));
+    Arrays.setAll(values, i -> randomValue(bitWidth));
+    return values;
+  }
+
+  /** Stretches of one repeated value and of different ones, so the encoder writes both RLE and bit-packed runs. */
+  private int[] randomRuns(int bitWidth) {
+    int[] values = randomValues(bitWidth, 1 + rnd.nextInt(5000));
+    for (int from = 0; from < values.length;) {
+      int to = Math.min(values.length, from + 1 + rnd.nextInt(MAX_RUN));
+      if (rnd.nextBoolean()) {
+        Arrays.fill(values, from, to, values[from]);
       }
+      from = to;
     }
     return values;
   }
 
-  private static int[] readInSlices(VectorizedRleValuesReader reader, int n, Random rnd) {
-    int[] out = new int[n];
-    for (int pos = 0; pos < n;) {
-      int slice = Math.min(n - pos, 1 + rnd.nextInt(300));
-      reader.readIntegers(slice, out, pos);
-      pos += slice;
+  private interface Slice {
+    void read(int offset, int n);
+  }
+
+  private void forEachSlice(int total, Slice slice) {
+    for (int offset = 0; offset < total;) {
+      int n = Math.min(total - offset, 1 + rnd.nextInt(MAX_SLICE));
+      slice.read(offset, n);
+      offset += n;
     }
+  }
+
+  private int[] readInSlices(VectorizedRleValuesReader reader, int total) {
+    int[] out = new int[total];
+    forEachSlice(total, (offset, n) -> reader.readIntegers(n, out, offset));
     return out;
   }
 
-  /** {@code bytes} at position 13 of a buffer of 0xFF bytes, with the limit at their end. */
-  private static ByteBuffer embed(byte[] bytes, boolean direct, boolean readOnly) {
-    int pad = 13;
-    ByteBuffer whole = direct ? ByteBuffer.allocateDirect(bytes.length + 2 * pad)
-        : ByteBuffer.allocate(bytes.length + 2 * pad);
-    while (whole.hasRemaining()) {
-      whole.put((byte) 0xFF);
+  private static int[] readWithParquet(int bitWidth, byte[] bytes, int n) throws IOException {
+    RunLengthBitPackingHybridDecoder decoder =
+        new RunLengthBitPackingHybridDecoder(bitWidth, new ByteArrayInputStream(bytes));
+    int[] values = new int[n];
+    for (int i = 0; i < n; i++) {
+      values[i] = decoder.readInt();
     }
-    whole.position(pad);
-    whole.put(bytes);
-    whole.limit(pad + bytes.length).position(pad);
-    return readOnly ? whole.asReadOnlyBuffer() : whole;
+    return values;
   }
 
   /** A bit-packed run of the first {@code groups} groups of {@code values}, with its header. */
-  private static void writeBitPacked(ByteArrayOutputStream out, int bitWidth, int[] values, int groups) {
-    writeUnsignedVarInt(out, (groups << 1) | 1);
+  private static void writeBitPacked(ByteArrayOutputStream out, int bitWidth, int[] values, int groups)
+      throws IOException {
+    BytesUtils.writeUnsignedVarInt((groups << 1) | 1, out);
     BytePacker packer = Packer.LITTLE_ENDIAN.newBytePacker(bitWidth);
     byte[] group = new byte[bitWidth];
     for (int g = 0; g < groups; g++) {
-      packer.pack8Values(values, g * 8, group, 0);
+      packer.pack8Values(values, g * GROUP_SIZE, group, 0);
       out.write(group, 0, bitWidth);
     }
   }
 
-  private static void writeUnsignedVarInt(ByteArrayOutputStream out, int value) {
-    while ((value & ~0x7F) != 0) {
-      out.write((value & 0x7F) | 0x80);
-      value >>>= 7;
-    }
-    out.write(value);
-  }
-
   private static byte[] encode(int bitWidth, int[] values) throws IOException {
+    int slabSize = 64;
+    int pageSize = 64 * 1024;
     try (RunLengthBitPackingHybridEncoder encoder =
-        new RunLengthBitPackingHybridEncoder(bitWidth, 64, 64 << 10, new HeapByteBufferAllocator())) {
+        new RunLengthBitPackingHybridEncoder(bitWidth, slabSize, pageSize, new HeapByteBufferAllocator())) {
       for (int v : values) {
         encoder.writeInt(v);
       }
