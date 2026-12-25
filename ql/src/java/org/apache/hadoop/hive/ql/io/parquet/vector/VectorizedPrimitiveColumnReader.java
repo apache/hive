@@ -18,739 +18,266 @@
  */
 package org.apache.hadoop.hive.ql.io.parquet.vector;
 
-import org.apache.hadoop.hive.ql.exec.vector.BytesColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
-import org.apache.hadoop.hive.ql.exec.vector.DateColumnVector;
-import org.apache.hadoop.hive.ql.exec.vector.Decimal64ColumnVector;
-import org.apache.hadoop.hive.ql.exec.vector.DecimalColumnVector;
-import org.apache.hadoop.hive.ql.exec.vector.DoubleColumnVector;
-import org.apache.hadoop.hive.ql.exec.vector.LongColumnVector;
-import org.apache.hadoop.hive.ql.exec.vector.TimestampColumnVector;
-import org.apache.hadoop.hive.common.type.CalendarUtils;
-import org.apache.hadoop.hive.serde.serdeConstants;
-import org.apache.hadoop.hive.serde2.typeinfo.DecimalTypeInfo;
-import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
+import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetRowGroupDecoder.TimestampConversionOptions;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
-import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
-import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
+import org.apache.parquet.bytes.ByteBufferInputStream;
+import org.apache.parquet.bytes.BytesUtils;
 import org.apache.parquet.column.ColumnDescriptor;
+import org.apache.parquet.column.Dictionary;
+import org.apache.parquet.column.Encoding;
+import org.apache.parquet.column.page.DataPage;
+import org.apache.parquet.column.page.DataPageV1;
+import org.apache.parquet.column.page.DataPageV2;
 import org.apache.parquet.column.page.PageReader;
-import org.apache.parquet.schema.LogicalTypeAnnotation.DecimalLogicalTypeAnnotation;
+import org.apache.parquet.column.values.ValuesReader;
+import org.apache.parquet.schema.PrimitiveType;
 import org.apache.parquet.schema.Type;
 
 import java.io.IOException;
-import java.time.ZoneId;
+import java.util.Arrays;
+
+import static org.apache.parquet.column.ValuesType.DEFINITION_LEVEL;
+import static org.apache.parquet.column.ValuesType.VALUES;
 
 /**
- * It's column level Parquet reader which is used to read a batch of records for a column,
- * part of the code is referred from Apache Spark and Apache Parquet.
+ * Reads a primitive column with no repetition, a top-level column or a struct field, a batch at a time.
  *
- * The read calls correspond to the various hivetypes.  When the data was read, it would have been
- * checked for validity with respect to the hivetype.  The isValid call will return the result
- * of that check.  The readers will keep the value as returned by the reader when valid, and
- * set the value to null when it is invalid.
+ * <h2>Batches and pages</h2>
+ *
+ * <p>A column chunk is an optional dictionary page followed by data pages, each holding any number of rows. Batches
+ * have the size the caller asks for and don't line up with pages, so {@link #readBatch} fills a batch in slices, one
+ * per page it touches. A page's position, and the decoders' run state, carry over from one batch to the next:
+ *
+ * <pre>{@code
+ *   row      0                               1024           1500             2048          2500              3072
+ *   pages    |------- page A: dictionary, 1500 rows --------|-- page B: dictionary, 1000 --|- page C: PLAIN ----...
+ *   batches  |----------- batch 1 -----------|----------- batch 2 -----------|----------- batch 3 -----------|
+ *   slices   |            A: 1024            |    A: 476    |     B: 548     |   B: 452    |     C: 572      |
+ * }</pre>
+ *
+ * <h2>One slice</h2>
+ *
+ * <ol>
+ *   <li>The slice's definition levels decode straight into the vector's {@code isNull}, and for a struct field also
+ *       into {@link #getDefinitionLevels}. Their NULL count gives the number of values to read. A REQUIRED column has
+ *       no levels: every row has a value.</li>
+ *   <li>The values are read according to the page's encoding:
+ *     <ul>
+ *       <li>dictionary pages: {@link DictionaryValues} copies the values from the dictionary, converted once per column
+ *           chunk, by the ids of the rows;</li>
+ *       <li>PLAIN pages of a pairing that {@link ParquetVectorUpdaterFactory} has an updater for: the updater reads
+ *           the values in bulk from the page buffer;</li>
+ *       <li>every other page: {@link PerValueReader} reads one value at a time through parquet-mr's reader for the
+ *           encoding.</li>
+ *     </ul>
+ *   </li>
+ * </ol>
+ *
+ * <p>A column chunk, a column's part of one row group, has one reader and is read into one class of vector.
+ *
+ * <h2>Page layout</h2>
+ *
+ * <p>A v1 page is one buffer: the definition levels after their 4-byte length, then the values. Levels written by
+ * parquet-mr before 1.0 may be BIT_PACKED rather than RLE; they are read one at a time. A v2 page keeps the levels and
+ * the values in separate buffers, and its levels have no length prefix. Repetition levels are never read: the
+ * constructor rejects a column that has them.
+ *
+ * <h2>Repeating batches</h2>
+ *
+ * <p>After the last slice, the batch is marked repeating only if the caller allowed it, no row is NULL, and all rows
+ * hold one value (doubles are compared by their bits). String and HiveDecimal batches are never repeating.
+ *
+ * <h2>Caller contract</h2>
+ *
+ * <p>Before each call the caller resets the vector ({@code noNulls} true) and sets {@code isRepeating} to true where a
+ * repeating batch is allowed, as {@code VectorizedParquetRecordReader} and LLAP's {@code ParquetEncodedDataConsumer}
+ * do. A struct field's vector is not marked, so it is never repeating; {@code VectorizedStructColumnReader} uses the
+ * field's {@link #getDefinitionLevels} to find the rows where the struct itself is NULL.
  */
-public class VectorizedPrimitiveColumnReader extends BaseVectorizedColumnReader {
+public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
+
+  private final ColumnDescriptor descriptor;
+  private final PageReader pageReader;
+  private final PrimitiveType parquetType;
+  private final TypeInfo hiveType;
+  private final TimestampConversionOptions conversionOptions;
+  private final int maxDefLevel;
+  private final boolean isStructField;
+  /** The dictionary of the column chunk, or null. */
+  private final Dictionary dictionary;
+
+  /**
+   * The definition levels of a page in the RLE encoding, whose runs repeat a value or are bit-packed; null when
+   * maxDefLevel is 0.
+   */
+  private final VectorizedRleValuesReader rleLevelReader;
+  /** The definition levels of a page in the BIT_PACKED encoding, an older one without runs; null in any other page. */
+  private ValuesReader bitPackedLevelReader;
+  private final VectorizedRleValuesReader dictionaryIdReader = new VectorizedRleValuesReader(0);
+  private final VectorizedPlainValuesReader plainReader = new VectorizedPlainValuesReader();
+  private final PerValueReader perValueReader;
+
+  /** Set at the first batch, once the class of the vector is known; a chunk without a dictionary has one too. */
+  private DictionaryValues dictionaryValues;
+  /** Reads the PLAIN pages, or null when they are read per value. */
+  private ParquetVectorUpdater plainUpdater;
+
+  private Encoding pageEncoding;
+  private int rowsLeftInPage;
+  private int[] dictionaryIds = new int[0];
+  /** The definition levels of a struct field, where the struct reader finds its own NULLs; null for any other. */
+  private int[] definitionLevels;
 
   public VectorizedPrimitiveColumnReader(
       ColumnDescriptor descriptor,
       PageReader pageReader,
-      boolean skipTimestampConversion,
-      ZoneId writerTimezone,
-      boolean skipProlepticConversion,
-      boolean legacyConversionEnabled,
+      TimestampConversionOptions conversionOptions,
       Type type,
       TypeInfo hiveType)
       throws IOException {
-    super(descriptor, pageReader, skipTimestampConversion, writerTimezone, skipProlepticConversion,
-        legacyConversionEnabled, type, hiveType);
+    if (descriptor.getMaxRepetitionLevel() != 0) {
+      throw new IOException("repeated column " + descriptor + " cannot be read as a primitive column");
+    }
+    this.descriptor = descriptor;
+    this.pageReader = pageReader;
+    this.maxDefLevel = descriptor.getMaxDefinitionLevel();
+    this.rleLevelReader = maxDefLevel == 0
+        ? null
+        : new VectorizedRleValuesReader(BytesUtils.getWidthFromMaxInt(maxDefLevel));
+    this.isStructField = descriptor.getPath().length > 1;
+    this.parquetType = type.asPrimitiveType();
+    this.hiveType = hiveType;
+    this.conversionOptions = conversionOptions;
+    this.dictionary = BaseVectorizedColumnReader.readDictionary(pageReader, descriptor);
+    this.perValueReader = new PerValueReader(parquetType, hiveType, conversionOptions);
   }
 
   @Override
-  public void readBatch(
-      int total,
-      ColumnVector column,
-      TypeInfo columnType) throws IOException {
-    this.currentDefLevels = new int[total];
-    this.defLevelIndex = 0;
+  public void readBatch(int total, ColumnVector column, TypeInfo columnType) throws IOException {
+    if (total == 0) {
+      return;
+    }
+    beginBatch(total, column);
     int rowId = 0;
-    while (total > 0) {
-      // Compute the number of values we want to read in this page.
-      int leftInPage = (int) (endOfPageValueCount - valuesRead);
-      if (leftInPage == 0) {
-        readPage();
-        leftInPage = (int) (endOfPageValueCount - valuesRead);
+    while (rowId < total) {
+      if (rowsLeftInPage == 0) {
+        readNextPage();
       }
-
-      int num = Math.min(total, leftInPage);
-      if (isCurrentPageDictionaryEncoded) {
-        LongColumnVector dictionaryIds = new LongColumnVector();
-        // Read and decode dictionary ids.
-        readDictionaryIDs(num, dictionaryIds, rowId);
-        decodeDictionaryIds(rowId, num, column, columnType, dictionaryIds);
+      int n = Math.min(total - rowId, rowsLeftInPage);
+      int nulls = readLevels(n, column, rowId);
+      int nonNull = n - nulls;
+      if (pageEncoding.usesDictionary()) {
+        dictionaryIdReader.readIntegers(nonNull, dictionaryIds, 0);
+        dictionaryValues.decodeDictionaryIds(n, nonNull, rowId, column, dictionaryIds);
+      } else if (usesPlainUpdater()) {
+        plainUpdater.readValues(n, nonNull, rowId, column, plainReader);
       } else {
-        // assign values in vector
-        readBatchHelper(num, column, columnType, rowId);
+        perValueReader.readValues(n, rowId, column);
       }
-      rowId += num;
-      total -= num;
+      rowsLeftInPage -= n;
+      rowId += n;
     }
+    // A NULL makes a batch non-repeating, as does a caller that did not allow it (a struct field).
+    column.isRepeating = column.isRepeating && column.noNulls && dictionaryValues.isBatchRepeating(column, total);
   }
 
-  private void readBatchHelper(
-      int num,
-      ColumnVector column,
-      TypeInfo columnType,
-      int rowId) throws IOException {
-    PrimitiveTypeInfo primitiveColumnType = (PrimitiveTypeInfo) columnType;
-
-    switch (primitiveColumnType.getPrimitiveCategory()) {
-    case INT:
-      readIntegers(num, (LongColumnVector) column, rowId);
-      break;
-    case BYTE:
-      readTinyInts(num, (LongColumnVector) column, rowId);
-      break;
-    case SHORT:
-      readSmallInts(num, (LongColumnVector) column, rowId);
-      break;
-    case DATE:
-      readDate(num, (DateColumnVector) column, rowId);
-      break;
-    case INTERVAL_YEAR_MONTH:
-    case LONG:
-      readLongs(num, (LongColumnVector) column, rowId);
-      break;
-    case BOOLEAN:
-      readBooleans(num, (LongColumnVector) column, rowId);
-      break;
-    case DOUBLE:
-      readDoubles(num, (DoubleColumnVector) column, rowId);
-      break;
-    case BINARY:
-      readBinaries(num, (BytesColumnVector) column, rowId);
-      break;
-    case STRING:
-      readString(num, (BytesColumnVector) column, rowId);
-      break;
-    case VARCHAR:
-      readVarchar(num, (BytesColumnVector) column, rowId);
-      break;
-    case CHAR:
-      readChar(num, (BytesColumnVector) column, rowId);
-      break;
-    case FLOAT:
-      readFloats(num, (DoubleColumnVector) column, rowId);
-      break;
-    case DECIMAL:
-      if (column instanceof Decimal64ColumnVector) {
-        readDecimal64(num, (Decimal64ColumnVector) column, rowId);
-      } else {
-        readDecimal(num, (DecimalColumnVector) column, rowId);
-      }
-      break;
-    case TIMESTAMP:
-      readTimestamp(num, (TimestampColumnVector) column, rowId);
-      break;
-    case INTERVAL_DAY_TIME:
-    default:
-      throw new IOException("Unsupported type: " + type);
-    }
+  /** Whether {@link #plainUpdater} reads the current page. */
+  private boolean usesPlainUpdater() {
+    return pageEncoding == Encoding.PLAIN && plainUpdater != null;
   }
 
-  private static void setNullValue(ColumnVector c, int rowId) {
-    c.isNull[rowId] = true;
-    c.isRepeating = false;
-    c.noNulls = false;
-  }
-
-  private void readDictionaryIDs(int total, LongColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.vector[rowId] = dataColumn.readValueDictionaryId();
-        c.isNull[rowId] = false;
-        c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
+  /** Sizes the arrays of a batch and sets up the vector; the first batch tells the class of the vector. */
+  private void beginBatch(int total, ColumnVector column) throws IOException {
+    if (dictionaryValues == null) {
+      dictionaryValues = DictionaryValues.create(dictionary, parquetType, hiveType, conversionOptions, column);
+      plainUpdater = ParquetVectorUpdaterFactory.create(parquetType, hiveType, conversionOptions, column);
     }
-  }
-
-  private void readIntegers(int total, LongColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.vector[rowId] = dataColumn.readInteger();
-        if (dataColumn.isValid()) {
-          c.isNull[rowId] = false;
-          c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-        } else {
-          c.vector[rowId] = 0;
-          setNullValue(c, rowId);
-        }
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
+    if (dictionaryIds.length < total) {
+      dictionaryIds = new int[total];
+      definitionLevels = isStructField ? new int[total] : null;
     }
-  }
-
-  private void readSmallInts(int total, LongColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.vector[rowId] = dataColumn.readSmallInt();
-        if (dataColumn.isValid()) {
-          c.isNull[rowId] = false;
-          c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-        } else {
-          c.vector[rowId] = 0;
-          setNullValue(c, rowId);
-        }
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readTinyInts(int total, LongColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.vector[rowId] = dataColumn.readTinyInt();
-        if (dataColumn.isValid()) {
-          c.isNull[rowId] = false;
-          c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-        } else {
-          c.vector[rowId] = 0;
-          setNullValue(c, rowId);
-        }
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readDoubles(int total, DoubleColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.vector[rowId] = dataColumn.readDouble();
-        if (dataColumn.isValid()) {
-          c.isNull[rowId] = false;
-          c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-        } else {
-          c.vector[rowId] = 0;
-          setNullValue(c, rowId);
-        }
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readBooleans(int total, LongColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.vector[rowId] = dataColumn.readBoolean() ? 1 : 0;
-        c.isNull[rowId] = false;
-        c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readLongs(int total, LongColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.vector[rowId] = dataColumn.readLong();
-        if (dataColumn.isValid()) {
-          c.isNull[rowId] = false;
-          c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-        } else {
-          c.vector[rowId] = 0;
-          setNullValue(c, rowId);
-        }
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readFloats(int total, DoubleColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.vector[rowId] = dataColumn.readFloat();
-        if (dataColumn.isValid()) {
-          c.isNull[rowId] = false;
-          c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-        } else {
-          c.vector[rowId] = 0;
-          setNullValue(c, rowId);
-        }
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readDecimal(int total, DecimalColumnVector c, int rowId) {
-    byte[] decimalData;
-    fillDecimalPrecisionScale(c);
-
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        decimalData = dataColumn.readDecimal();
-        if (dataColumn.isValid()) {
-          c.vector[rowId].set(decimalData, c.scale);
-          c.isNull[rowId] = false;
-          c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-        } else {
-          setNullValue(c, rowId);
-        }
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readString(int total, BytesColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.setVal(rowId, dataColumn.readString());
-        c.isNull[rowId] = false;
-        // TODO figure out a better way to set repeat for Binary type
-        c.isRepeating = false;
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readChar(int total, BytesColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.setVal(rowId, dataColumn.readChar());
-        c.isNull[rowId] = false;
-        // TODO figure out a better way to set repeat for Binary type
-        c.isRepeating = false;
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readVarchar(int total, BytesColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.setVal(rowId, dataColumn.readVarchar());
-        c.isNull[rowId] = false;
-        // TODO figure out a better way to set repeat for Binary type
-        c.isRepeating = false;
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readBinaries(int total, BytesColumnVector c, int rowId) {
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.setVal(rowId, dataColumn.readBytes());
-        c.isNull[rowId] = false;
-        // TODO figure out a better way to set repeat for Binary type
-        c.isRepeating = false;
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readDate(int total, DateColumnVector c, int rowId) {
-    c.setUsingProlepticCalendar(true);
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        c.vector[rowId] = skipProlepticConversion ?
-            dataColumn.readLong() : CalendarUtils.convertDateToProleptic((int) dataColumn.readLong());
-        if (dataColumn.isValid()) {
-          c.isNull[rowId] = false;
-          c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
-        } else {
-          c.vector[rowId] = 0;
-          setNullValue(c, rowId);
-        }
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
-  }
-
-  private void readTimestamp(int total, TimestampColumnVector c, int rowId) throws IOException {
-    c.setUsingProlepticCalendar(true);
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        switch (descriptor.getType()) {
-        //INT64 is not yet supported
-        case INT96:
-          c.set(rowId, dataColumn.readTimestamp().toSqlTimestamp());
-          break;
-        case INT64:
-          c.set(rowId, dataColumn.readTimestamp().toSqlTimestamp());
-          break;
-        default:
-          throw new IOException(
-              "Unsupported parquet logical type: " + type.getLogicalTypeAnnotation().toString() + " for timestamp");
-        }
-        c.isNull[rowId] = false;
-        c.isRepeating =
-            c.isRepeating && ((c.time[0] == c.time[rowId]) && (c.nanos[0] == c.nanos[rowId]));
-      } else {
-        setNullValue(c, rowId);
-      }
-      rowId++;
-      left--;
-    }
+    dictionaryValues.beginBatch(column);
   }
 
   /**
-   * Reads `num` values into column, decoding the values from `dictionaryIds` and `dictionary`.
+   * The definition levels of the next {@code n} rows into the NULL flags and, for a struct field, into
+   * {@link #definitionLevels}; returns how many rows are NULL. A field with no definition level stays at level 0.
    */
-  private void decodeDictionaryIds(
-      int rowId,
-      int num,
-      ColumnVector column,
-      TypeInfo columnType,
-      LongColumnVector dictionaryIds) {
-    System.arraycopy(dictionaryIds.isNull, rowId, column.isNull, rowId, num);
-    if (column.noNulls) {
-      column.noNulls = dictionaryIds.noNulls;
+  private int readLevels(int n, ColumnVector column, int rowId) {
+    if (rleLevelReader == null) {
+      Arrays.fill(column.isNull, rowId, rowId + n, false);
+      return 0;
     }
-    column.isRepeating = column.isRepeating && dictionaryIds.isRepeating;
+    int nulls = bitPackedLevelReader == null
+        ? rleLevelReader.readDefinitionLevels(n, maxDefLevel, column.isNull, definitionLevels, rowId)
+        : readLevelsPerValue(n, column.isNull, rowId);
+    column.noNulls &= nulls == 0;
+    return nulls;
+  }
 
-
-    PrimitiveTypeInfo primitiveColumnType = (PrimitiveTypeInfo) columnType;
-
-    switch (primitiveColumnType.getPrimitiveCategory()) {
-    case INT:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((LongColumnVector) column).vector[i] =
-                  dictionary.readInteger((int) dictionaryIds.vector[i]);
-          if (!dictionary.isValid()) {
-            setNullValue(column, i);
-            ((LongColumnVector) column).vector[i] = 0;
-          }
-        }
+  /** Levels in an encoding other than RLE, BIT_PACKED from writers before parquet-mr 1.0, one at a time. */
+  private int readLevelsPerValue(int n, boolean[] isNull, int rowId) {
+    int nulls = 0;
+    for (int i = rowId; i < rowId + n; i++) {
+      int level = bitPackedLevelReader.readInteger();
+      isNull[i] = level < maxDefLevel;
+      nulls += isNull[i] ? 1 : 0;
+      if (definitionLevels != null) {
+        definitionLevels[i] = level;
       }
-      break;
-    case BYTE:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((LongColumnVector) column).vector[i] =
-                  dictionary.readTinyInt((int) dictionaryIds.vector[i]);
-          if (!dictionary.isValid()) {
-            setNullValue(column, i);
-            ((LongColumnVector) column).vector[i] = 0;
-          }
-        }
-      }
-      break;
-    case SHORT:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((LongColumnVector) column).vector[i] =
-                  dictionary.readSmallInt((int) dictionaryIds.vector[i]);
-          if (!dictionary.isValid()) {
-            setNullValue(column, i);
-            ((LongColumnVector) column).vector[i] = 0;
-          }
-        }
-      }
-      break;
-    case DATE:
-      DateColumnVector dc = (DateColumnVector) column;
-      dc.setUsingProlepticCalendar(true);
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          dc.vector[i] =
-                  skipProlepticConversion ?
-                          dictionary.readLong((int) dictionaryIds.vector[i]) :
-                          CalendarUtils.convertDateToProleptic((int) dictionary.readLong((int) dictionaryIds.vector[i]));
-          if (!dictionary.isValid()) {
-            setNullValue(column, i);
-            dc.vector[i] = 0;
-          }
-        }
-      }
-      break;
-    case INTERVAL_YEAR_MONTH:
-    case LONG:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((LongColumnVector) column).vector[i] =
-                  dictionary.readLong((int) dictionaryIds.vector[i]);
-          if (!dictionary.isValid()) {
-            setNullValue(column, i);
-            ((LongColumnVector) column).vector[i] = 0;
-          }
-        }
-      }
-      break;
-    case BOOLEAN:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((LongColumnVector) column).vector[i] =
-                  dictionary.readBoolean((int) dictionaryIds.vector[i]) ? 1 : 0;
-        }
-      }
-      break;
-    case DOUBLE:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((DoubleColumnVector) column).vector[i] =
-                  dictionary.readDouble((int) dictionaryIds.vector[i]);
-          if (!dictionary.isValid()) {
-            setNullValue(column, i);
-            ((DoubleColumnVector) column).vector[i] = 0;
-          }
-        }
-      }
-      break;
-    case BINARY:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((BytesColumnVector) column)
-                  .setVal(i, dictionary.readBytes((int) dictionaryIds.vector[i]));
-        }
-      }
-      break;
-    case STRING:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((BytesColumnVector) column)
-                  .setVal(i, dictionary.readString((int) dictionaryIds.vector[i]));
-        }
-      }
-      break;
-    case VARCHAR:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((BytesColumnVector) column)
-                  .setVal(i, dictionary.readVarchar((int) dictionaryIds.vector[i]));
-        }
-      }
-      break;
-    case CHAR:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((BytesColumnVector) column)
-                  .setVal(i, dictionary.readChar((int) dictionaryIds.vector[i]));
-        }
-      }
-      break;
-    case FLOAT:
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          ((DoubleColumnVector) column).vector[i] =
-                  dictionary.readFloat((int) dictionaryIds.vector[i]);
-          if (!dictionary.isValid()) {
-            setNullValue(column, i);
-            ((DoubleColumnVector) column).vector[i] = 0;
-          }
-        }
-      }
-      break;
-    case DECIMAL:
-      if (column instanceof Decimal64ColumnVector dec64) {
-        fillDecimal64PrecisionScale(dec64);
-        boolean fast = dictionary.isFastDecimal64();
-        short valueScale = (short) getDecimalTypeInfo().getScale();
-        for (int i = rowId; i < rowId + num; ++i) {
-          if (!column.isNull[i]) {
-            setDecimal64Value(dec64, i, fast, dictionary, (int) dictionaryIds.vector[i], valueScale);
-          }
-        }
-        break;
-      }
-      DecimalColumnVector decimalColumnVector = ((DecimalColumnVector) column);
-      byte[] decimalData;
-
-      fillDecimalPrecisionScale(decimalColumnVector);
-
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          decimalData = dictionary.readDecimal((int) dictionaryIds.vector[i]);
-          if (dictionary.isValid()) {
-            decimalColumnVector.vector[i].set(decimalData, decimalColumnVector.scale);
-          } else {
-            setNullValue(column, i);
-          }
-        }
-      }
-      break;
-    case TIMESTAMP:
-      TimestampColumnVector tsc = (TimestampColumnVector) column;
-      tsc.setUsingProlepticCalendar(true);
-      for (int i = rowId; i < rowId + num; ++i) {
-        if (!column.isNull[i]) {
-          tsc.set(i, dictionary.readTimestamp((int) dictionaryIds.vector[i]).toSqlTimestamp());
-        }
-      }
-      break;
-    case INTERVAL_DAY_TIME:
-    default:
-      throw new UnsupportedOperationException("Unsupported type: " + type);
     }
+    return nulls;
   }
 
-  /**
-   * Fill a {@link DecimalColumnVector} at the Parquet file (logical-type) precision/scale: the scale
-   * {@link #readDecimal} reads the unscaled bytes at, carried per row by the HiveDecimal.
-   */
-  private void fillDecimalPrecisionScale(DecimalColumnVector c) {
-    DecimalTypeInfo dti = getDecimalTypeInfo();
-    c.precision = (short) dti.getPrecision();
-    c.scale = (short) dti.getScale();
-  }
-
-  /**
-   * Fill a long-backed {@link Decimal64ColumnVector} at the Hive (table) scale -- the scale every
-   * consumer reads {@code c.vector} at, and the only scale at which the unscaled value fits the long.
-   * NOT the Parquet file scale from {@link #getDecimalTypeInfo()}: under schema evolution that
-   * scale can be larger (e.g. a DECIMAL(38,37) file read as DECIMAL(16,8)) and would overflow.
-   */
-  private void fillDecimal64PrecisionScale(Decimal64ColumnVector c) {
-    DecimalTypeInfo dti = hiveType instanceof DecimalTypeInfo hiveDti ? hiveDti : getDecimalTypeInfo();
-    c.precision = (short) dti.getPrecision();
-    c.scale = (short) dti.getScale();
-  }
-
-  /**
-   * Decimal precision/scale for this column: from the Parquet decimal logical type when present,
-   * otherwise from the Hive type (Parquet stores it as a non-decimal physical type but HMS reports
-   * decimal).
-   */
-  private DecimalTypeInfo getDecimalTypeInfo() {
-    if (type.getLogicalTypeAnnotation() instanceof DecimalLogicalTypeAnnotation d) {
-      return TypeInfoFactory.getDecimalTypeInfo(d.getPrecision(), d.getScale());
-    } else if (TypeInfoUtils.getBaseName(hiveType.getTypeName())
-        .equalsIgnoreCase(serdeConstants.DECIMAL_TYPE_NAME)) {
-      return (DecimalTypeInfo) hiveType;
+  private void readNextPage() throws IOException {
+    DataPage page = pageReader.readPage();
+    if (page == null) {
+      throw new IOException("no more pages in col " + descriptor);
     }
-    throw new UnsupportedOperationException(
-        "The underlying Parquet type cannot be converted to Hive Decimal type: " + type);
-  }
-
-  /**
-   * Decimal64 fast path: read the unscaled value straight into the long-backed vector instead of
-   * materializing a HiveDecimal per row. Only for columns the vectorizer tagged DECIMAL_64
-   * (precision <= 18); higher precision uses {@link #readDecimal}.
-   */
-  private void readDecimal64(int total, Decimal64ColumnVector c, int rowId) {
-    fillDecimal64PrecisionScale(c);
-    boolean fast = dataColumn.isFastDecimal64();
-    short valueScale = (short) getDecimalTypeInfo().getScale();
-    int left = total;
-    while (left > 0) {
-      readRepetitionAndDefinitionLevels();
-      if (definitionLevel >= maxDefLevel) {
-        setDecimal64Value(c, rowId, fast, dataColumn, -1, valueScale);
-        if (!c.isNull[rowId]) {
-          c.isRepeating = c.isRepeating && (c.vector[0] == c.vector[rowId]);
+    rowsLeftInPage = page.getValueCount();
+    try {
+      bitPackedLevelReader = null;
+      if (page instanceof DataPageV1 v1) {
+        ByteBufferInputStream in = v1.getBytes().toInputStream();
+        if (rleLevelReader != null && v1.getDlEncoding() == Encoding.RLE) {
+          rleLevelReader.initDefinitionLevels(in.slice(BytesUtils.readIntLittleEndian(in)));
+        } else if (rleLevelReader != null) {
+          bitPackedLevelReader = v1.getDlEncoding().getValuesReader(descriptor, DEFINITION_LEVEL);
+          bitPackedLevelReader.initFromPage(rowsLeftInPage, in);
         }
+        initDataReader(v1.getValueEncoding(), in);
       } else {
-        setNullValue(c, rowId);
+        DataPageV2 v2 = (DataPageV2) page;
+        if (rleLevelReader != null) {
+          rleLevelReader.initDefinitionLevels(v2.getDefinitionLevels().toByteBuffer());
+        }
+        initDataReader(v2.getDataEncoding(), v2.getData().toInputStream());
       }
-      rowId++;
-      left--;
+    } catch (IOException | RuntimeException e) {
+      throw new IOException("could not read page " + page + " in col " + descriptor, e);
     }
   }
 
-  /**
-   * Store one decimal64 value into {@code c[rowId]} from {@code reader}, NULLing the entry when the
-   * value is out of range. {@code fast} selects the identity fast path (raw unscaled long) over the
-   * HiveDecimal/byte[] slow path. {@code id >= 0} reads that dictionary entry; a negative {@code id}
-   * reads the current page value. Shared by the page ({@link #readDecimal64}) and dictionary
-   * ({@link #decodeDictionaryIds}) decode loops.
-   */
-  private void setDecimal64Value(Decimal64ColumnVector c, int rowId, boolean fast,
-      ParquetDataColumnReader reader, int id, short valueScale) {
-    c.isNull[rowId] = false;
-    boolean stored;
-    if (fast) {
-      // Identity fast path: store the raw unscaled long directly (no HiveDecimal/byte[] per row).
-      long v = id >= 0 ? reader.readDecimal64(id) : reader.readDecimal64();
-      stored = reader.isValid();
-      if (stored) {
-        c.vector[rowId] = v;
+  /** Positions the reader of the page's encoding at the first value. */
+  private void initDataReader(Encoding encoding, ByteBufferInputStream in) throws IOException {
+    pageEncoding = encoding;
+    if (encoding.usesDictionary()) {
+      if (dictionary == null) {
+        throw new IOException("the dictionary was missing for encoding " + encoding);
       }
+      dictionaryIdReader.initDictionaryIds(in.slice(in.available()));
+    } else if (usesPlainUpdater()) {
+      plainReader.initFromPage(in.slice(in.available()));
     } else {
-      // set() enforces the column precision/scale and marks the entry NULL if the value does not
-      // fit (e.g. schema-evolved data whose larger file scale can't be held at the column scale).
-      byte[] bytes = id >= 0 ? reader.readDecimal(id) : reader.readDecimal();
-      stored = reader.isValid();
-      if (stored) {
-        c.set(rowId, bytes, valueScale);
-        stored = !c.isNull[rowId];
-      }
+      ValuesReader valuesReader = encoding.getValuesReader(descriptor, VALUES);
+      valuesReader.initFromPage(rowsLeftInPage, in);
+      perValueReader.setSource(valuesReader);
     }
-    if (!stored) {
-      c.vector[rowId] = 0;
-      setNullValue(c, rowId);
-    }
+  }
+
+  @Override
+  public int[] getDefinitionLevels() {
+    return definitionLevels;
   }
 }

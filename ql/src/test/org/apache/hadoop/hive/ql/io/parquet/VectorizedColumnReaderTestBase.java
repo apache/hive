@@ -60,6 +60,7 @@ import org.apache.parquet.example.data.Group;
 import org.apache.parquet.example.data.simple.SimpleGroupFactory;
 import org.apache.parquet.hadoop.ParquetInputFormat;
 import org.apache.parquet.hadoop.ParquetWriter;
+import org.apache.parquet.hadoop.example.ExampleParquetWriter;
 import org.apache.parquet.hadoop.example.GroupReadSupport;
 import org.apache.parquet.hadoop.example.GroupWriteSupport;
 import org.apache.parquet.io.api.Binary;
@@ -811,7 +812,7 @@ public class VectorizedColumnReaderTestBase {
   // Big-endian two's-complement of value, left-padded to exactly len bytes (FIXED_LEN_BYTE_ARRAY
   // storage). Negative values pad with 0xFF, exercising the leading sign-extension bytes that
   // binaryToUnscaledLong must drop losslessly.
-  private static byte[] toFixedLenBytes(long value, int len) {
+  static byte[] toFixedLenBytes(long value, int len) {
     byte[] bytes = new byte[len];
     if (value < 0) {
       Arrays.fill(bytes, (byte) 0xFF);
@@ -1473,6 +1474,74 @@ public class VectorizedColumnReaderTestBase {
     }
   }
 
+  /**
+   * Struct fields at definition levels 2 and 3, with NULLs at every level: the outer struct, the inner struct and
+   * each field. The struct readers find their NULLs in the levels the first field records.
+   */
+  protected void assertStructFieldNullsAtEveryLevel(boolean dictionaryEncoding) throws Exception {
+    MessageType writeSchema = parseMessageType("message hive_schema { optional group outer { "
+        + "optional group inner { optional int32 x; } optional int32 y; } }");
+    Path path = new Path(System.getProperty("java.io.tmpdir"), "testStructNullsParquetFile");
+    FileSystem fs = path.getFileSystem(conf);
+    fs.delete(path, true);
+    try (ParquetWriter<Group> writer = ExampleParquetWriter.builder(path).withConf(conf).withType(writeSchema)
+        .withDictionaryEncoding(dictionaryEncoding).withPageSize(1024).build()) {
+      SimpleGroupFactory f = new SimpleGroupFactory(writeSchema);
+      for (int i = 0; i < nElements; i++) {
+        Group group = f.newGroup();
+        if (i % 7 != 0) {
+          Group outer = group.addGroup("outer");
+          if (i % 5 != 0) {
+            Group inner = outer.addGroup("inner");
+            if (i % 3 != 0) {
+              inner.append("x", getIntValue(dictionaryEncoding, i));
+            }
+          }
+          if (i % 2 != 0) {
+            outer.append("y", getIntValue(dictionaryEncoding, i));
+          }
+        }
+        writer.write(group);
+      }
+    }
+    Configuration readerConf = new Configuration();
+    readerConf.set(IOConstants.COLUMNS, "outer");
+    readerConf.set(IOConstants.COLUMNS_TYPES, "struct<inner:struct<x:int>,y:int>");
+    readerConf.setBoolean(ColumnProjectionUtils.READ_ALL_COLUMNS, false);
+    readerConf.set(ColumnProjectionUtils.READ_COLUMN_IDS_CONF_STR, "0");
+    VectorizedParquetRecordReader reader = createTestParquetReader(writeSchema.toString(), readerConf, null, path);
+    VectorizedRowBatch previous = reader.createValue();
+    try {
+      int c = 0;
+      while (reader.next(NullWritable.get(), previous)) {
+        StructColumnVector outer = (StructColumnVector) previous.cols[0];
+        StructColumnVector inner = (StructColumnVector) outer.fields[0];
+        LongColumnVector x = (LongColumnVector) inner.fields[0];
+        LongColumnVector y = (LongColumnVector) outer.fields[1];
+        for (int i = 0; i < previous.size; i++, c++) {
+          boolean outerNull = c % 7 == 0;
+          boolean innerNull = outerNull || c % 5 == 0;
+          boolean xNull = innerNull || c % 3 == 0;
+          boolean yNull = outerNull || c % 2 == 0;
+          assertEquals("outer at " + c, outerNull, outer.isNull[i]);
+          assertEquals("inner at " + c, innerNull, inner.isNull[i]);
+          assertEquals("x at " + c, xNull, x.isNull[i]);
+          assertEquals("y at " + c, yNull, y.isNull[i]);
+          if (!xNull) {
+            assertEquals("x at " + c, getIntValue(dictionaryEncoding, c), x.vector[i]);
+          }
+          if (!yNull) {
+            assertEquals("y at " + c, getIntValue(dictionaryEncoding, c), y.vector[i]);
+          }
+        }
+      }
+      assertEquals(nElements, c);
+    } finally {
+      reader.close();
+      fs.delete(path, true);
+    }
+  }
+
   protected void stringReadDecimal(boolean isDictionaryEncoding) throws Exception {
     Configuration conf = new Configuration();
     conf.set(IOConstants.COLUMNS, "value");
@@ -1555,6 +1624,48 @@ public class VectorizedColumnReaderTestBase {
       assertEquals(reader.getRowNumber(), nElements);
     } finally {
       reader.close();
+    }
+  }
+
+  /**
+   * A constant struct field is not flagged repeating, which only the caller allows; a constant top-level column is.
+   */
+  protected void assertStructFieldNotRepeating(boolean dictionaryEncoding) throws Exception {
+    MessageType writeSchema = parseMessageType("message hive_schema { optional group s { required int32 c; } "
+        + "required int32 k; }");
+    Path path = new Path(System.getProperty("java.io.tmpdir"), "testStructFieldNotRepeating");
+    path.getFileSystem(conf).delete(path, false);
+    try (ParquetWriter<Group> writer = ExampleParquetWriter.builder(path).withConf(conf).withType(writeSchema)
+        .withDictionaryEncoding(dictionaryEncoding).build()) {
+      SimpleGroupFactory f = new SimpleGroupFactory(writeSchema);
+      for (int i = 0; i < nElements; i++) {
+        Group group = f.newGroup();
+        group.addGroup("s").append("c", 42);
+        group.append("k", 42);
+        writer.write(group);
+      }
+    }
+    Configuration readerConf = new Configuration();
+    readerConf.set(IOConstants.COLUMNS, "s,k");
+    readerConf.set(IOConstants.COLUMNS_TYPES, "struct<c:int>,int");
+    readerConf.setBoolean(ColumnProjectionUtils.READ_ALL_COLUMNS, false);
+    readerConf.set(ColumnProjectionUtils.READ_COLUMN_IDS_CONF_STR, "0,1");
+    VectorizedParquetRecordReader reader = createTestParquetReader(writeSchema.toString(), readerConf, null, path);
+    VectorizedRowBatch batch = reader.createValue();
+    try {
+      int batches = 0;
+      while (reader.next(NullWritable.get(), batch)) {
+        LongColumnVector c = (LongColumnVector) ((StructColumnVector) batch.cols[0]).fields[0];
+        assertEquals(42, c.vector[batch.size - 1]);
+        assertFalse("struct field batch " + batches, c.isRepeating);
+        assertTrue("top-level batch " + batches, batch.cols[1].isRepeating);
+        assertEquals(42, ((LongColumnVector) batch.cols[1]).vector[0]);
+        batches++;
+      }
+      assertTrue(batches > 1);
+    } finally {
+      reader.close();
+      path.getFileSystem(conf).delete(path, false);
     }
   }
 }

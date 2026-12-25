@@ -24,6 +24,7 @@ import org.apache.parquet.bytes.ByteBufferInputStream;
 import org.apache.parquet.bytes.BytesInput;
 import org.apache.parquet.bytes.BytesUtils;
 import org.apache.parquet.column.ColumnDescriptor;
+import org.apache.parquet.column.Dictionary;
 import org.apache.parquet.column.Encoding;
 import org.apache.parquet.column.page.DataPage;
 import org.apache.parquet.column.page.DataPageV1;
@@ -88,9 +89,6 @@ public abstract class BaseVectorizedColumnReader implements VectorizedColumnRead
   protected int definitionLevel;
   protected int repetitionLevel;
 
-  protected int[] currentDefLevels;
-  protected int defLevelIndex = 0;
-
   /**
    * Repetition/Definition/Value readers.
    */
@@ -138,29 +136,30 @@ public abstract class BaseVectorizedColumnReader implements VectorizedColumnRead
     this.legacyConversionEnabled = legacyConversionEnabled;
     this.hiveType = hiveType;
 
-    DictionaryPage dictionaryPage = pageReader.readDictionaryPage();
-    if (dictionaryPage != null) {
-      try {
-        this.dictionary = ParquetDataColumnReaderFactory
-            .getDataColumnReaderByTypeOnDictionary(parquetType.asPrimitiveType(), hiveType,
-                dictionaryPage.getEncoding().initDictionary(descriptor, dictionaryPage),
-                skipTimestampConversion, writerTimezone, legacyConversionEnabled);
-        this.isCurrentPageDictionaryEncoded = true;
-      } catch (IOException e) {
-        throw new IOException("could not decode the dictionary for " + descriptor, e);
-      }
-    } else {
-      this.dictionary = null;
-      this.isCurrentPageDictionaryEncoded = false;
+    Dictionary chunkDictionary = readDictionary(pageReader, descriptor);
+    this.dictionary = chunkDictionary == null
+        ? null
+        : ParquetDataColumnReaderFactory.getDataColumnReaderByTypeOnDictionary(parquetType.asPrimitiveType(), hiveType,
+            chunkDictionary, skipTimestampConversion, writerTimezone, legacyConversionEnabled);
+    this.isCurrentPageDictionaryEncoded = dictionary != null;
+  }
+
+  /** The dictionary of the column chunk, or null if it has none. */
+  static Dictionary readDictionary(PageReader pageReader, ColumnDescriptor descriptor) throws IOException {
+    DictionaryPage page = pageReader.readDictionaryPage();
+    if (page == null) {
+      return null;
+    }
+    try {
+      return page.getEncoding().initDictionary(descriptor, page);
+    } catch (IOException e) {
+      throw new IOException("could not decode the dictionary for " + descriptor, e);
     }
   }
 
   protected void readRepetitionAndDefinitionLevels() {
     repetitionLevel = repetitionLevelColumn.nextInt();
     definitionLevel = definitionLevelColumn.nextInt();
-    if (currentDefLevels != null && defLevelIndex < currentDefLevels.length) {
-      currentDefLevels[defLevelIndex++] = definitionLevel;
-    }
     valuesRead++;
   }
 
@@ -315,10 +314,5 @@ public abstract class BaseVectorizedColumnReader implements VectorizedColumnRead
     int nextInt() {
       return 0;
     }
-  }
-
-  @Override
-  public int[] getDefinitionLevels() {
-    return currentDefLevels;
   }
 }

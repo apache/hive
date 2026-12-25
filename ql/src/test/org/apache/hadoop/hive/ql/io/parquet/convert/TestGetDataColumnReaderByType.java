@@ -19,7 +19,12 @@
 
 package org.apache.hadoop.hive.ql.io.parquet.convert;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetDataColumnReader;
 import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetDataColumnReaderFactory;
@@ -35,7 +40,14 @@ import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetDataColumnReaderFactor
 import org.apache.hadoop.hive.serde2.typeinfo.DecimalTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
+import org.apache.parquet.bytes.BytesInput;
+import org.apache.parquet.column.ColumnDescriptor;
+import org.apache.parquet.column.Dictionary;
+import org.apache.parquet.column.Encoding;
+import org.apache.parquet.column.page.DictionaryPage;
 import org.apache.parquet.schema.LogicalTypeAnnotation;
+import org.apache.parquet.schema.PrimitiveType;
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
 import org.apache.parquet.schema.Types;
 import org.junit.Test;
@@ -175,5 +187,25 @@ public class TestGetDataColumnReaderByType {
         .getDataColumnReaderByType(Types.optional(PrimitiveTypeName.BOOLEAN).named("value"), hiveTypeInfo, null, true,
             null, false);
     assertTrue(reader instanceof TypesFromBooleanPageReader);
+  }
+
+  /** The entries of an unsigned INT32 dictionary, as the wider Hive types that a list or a map reads by id. */
+  @Test
+  public void testUnsignedInt32DictionaryAsWiderTypes() throws Exception {
+    PrimitiveType type =
+        Types.required(PrimitiveTypeName.INT32).as(LogicalTypeAnnotation.intType(32, false)).named("value");
+    ByteBuffer entry = ByteBuffer.allocate(Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN).putInt(7).flip();
+    Dictionary dictionary = Encoding.PLAIN.initDictionary(new ColumnDescriptor(new String[] {"value"}, type, 0, 0),
+        new DictionaryPage(BytesInput.from(entry), 1, Encoding.PLAIN));
+
+    assertEquals(7L, dictionaryReader(type, TypeInfoFactory.longTypeInfo, dictionary).readLong(0));
+    assertEquals(7f, dictionaryReader(type, TypeInfoFactory.floatTypeInfo, dictionary).readFloat(0), 0);
+    assertEquals(7d, dictionaryReader(type, TypeInfoFactory.doubleTypeInfo, dictionary).readDouble(0), 0);
+  }
+
+  private static ParquetDataColumnReader dictionaryReader(PrimitiveType type, TypeInfo hiveType, Dictionary dictionary)
+      throws IOException {
+    return ParquetDataColumnReaderFactory.getDataColumnReaderByTypeOnDictionary(type, hiveType, dictionary, false, null,
+        true);
   }
 }

@@ -93,6 +93,16 @@ public class TestVectorizedDictionaryEncodingColumnReader extends VectorizedColu
   }
 
   @Test
+  public void testStructFieldNotRepeating() throws Exception {
+    assertStructFieldNotRepeating(isDictionaryEncoding);
+  }
+
+  @Test
+  public void testStructFieldNullsAtEveryLevel() throws Exception {
+    assertStructFieldNullsAtEveryLevel(isDictionaryEncoding);
+  }
+
+  @Test
   public void decimalRead() throws Exception {
     decimalRead(isDictionaryEncoding);
     stringReadDecimal(isDictionaryEncoding);
