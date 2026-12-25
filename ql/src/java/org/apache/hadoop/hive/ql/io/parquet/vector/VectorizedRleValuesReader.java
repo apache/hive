@@ -68,13 +68,13 @@ import java.util.Arrays;
  *
  * <h2>Unpacking bit-packed groups</h2>
  *
- * <p>Whole groups unpack with one little-endian 8-byte load per value, shifted by the value's bit offset within its
- * first byte (at most 7) and masked; a value of up to 32 bits plus that offset fits in the 64 loaded bits. The last
- * value of {@code g} groups starts at byte {@code g * bitWidth - 1} at the latest, so its load stays inside the stream
- * while {@code g * bitWidth + Long.BYTES <= limit - position}, which bounds the groups unpacked this way. The groups
- * past that bound use parquet's byte-wise {@code BytePacker}. A writer may truncate the last group of a page; its
- * missing bytes decode as zeros. A bit width of 0, as for a dictionary of one entry, takes no bytes and decodes as
- * zeros.
+ * <p>Whole groups unpack with little-endian 8-byte loads. Up to a bit width of 16, a load holds the 4 values of half a
+ * group, which starts at a byte or in the middle of one. A wider value takes a load of its own, shifted by the value's
+ * bit offset within its first byte (at most 7); up to 32 bits plus that offset fit in the 64 loaded bits. The last load
+ * of {@code g} groups starts at byte {@code g * bitWidth - 1} at the latest, so it stays inside the stream while
+ * {@code g * bitWidth + Long.BYTES <= limit - position}, which bounds the groups unpacked this way. The groups past
+ * that bound use parquet's byte-wise {@code BytePacker}. A writer may truncate the last group of a page; its missing
+ * bytes decode as zeros. A bit width of 0, as for a dictionary of one entry, takes no bytes and decodes as zeros.
  *
  * <p>Definition levels of bit width 1, the levels of every optional top-level column, take a faster path in
  * {@code readNullFlags}: an RLE run is one fill of the NULL flags, and each byte of a bit-packed run is 8 NULL flags at
@@ -271,7 +271,7 @@ final class VectorizedRleValuesReader {
 
   /** Unpack {@code groups} whole groups of the bit-packed run into {@code out[offset ..)}; returns the value count. */
   private int unpackGroups(int[] out, int offset, int groups) {
-    // Groups whose 8-byte loads stay inside the stream unpack a word per value; the rest byte-wise.
+    // Groups whose 8-byte loads stay inside the stream unpack by word; the rest byte-wise.
     int wordGroups = bitWidth == 0
         ? 0
         : Math.clamp((limit - position - Long.BYTES) / bitWidth, 0, groups);
@@ -333,15 +333,46 @@ final class VectorizedRleValuesReader {
     return new ParquetDecodingException("bit-packed run of " + groups + " groups is too long");
   }
 
-  /** Unpack {@code groups} groups with one little-endian 8-byte load per value; see the class Javadoc for the bound. */
+  /** Unpack {@code groups} groups with little-endian 8-byte loads; see the class Javadoc for the bound. */
   private void unpackGroupsByWord(int[] out, int offset, int groups) {
+    if (bitWidth <= Short.SIZE) {
+      unpackNarrowGroups(out, offset, groups);
+    } else {
+      unpackWideGroups(out, offset, groups);
+    }
+    position += groups * bitWidth;
+  }
+
+  /** Values of up to 16 bits: a load holds 4 of them, half a group. */
+  private void unpackNarrowGroups(int[] out, int offset, int groups) {
+    int width = bitWidth;
+    int mask = (1 << width) - 1;
+    int halfGroupBits = GROUP_SIZE / 2 * width;
+    int halfGroupBytes = halfGroupBits >>> BYTE_SHIFT;
+    int halfGroupShift = halfGroupBits & BIT_MASK;
+    int p = position;
+    for (int i = offset; i < offset + groups * GROUP_SIZE; i += GROUP_SIZE, p += width) {
+      long low = buffer.getLong(p);
+      long high = buffer.getLong(p + halfGroupBytes) >>> halfGroupShift;
+      out[i] = (int) low & mask;
+      out[i + 1] = (int) (low >>> width) & mask;
+      out[i + 2] = (int) (low >>> 2 * width) & mask;
+      out[i + 3] = (int) (low >>> 3 * width) & mask;
+      out[i + 4] = (int) high & mask;
+      out[i + 5] = (int) (high >>> width) & mask;
+      out[i + 6] = (int) (high >>> 2 * width) & mask;
+      out[i + 7] = (int) (high >>> 3 * width) & mask;
+    }
+  }
+
+  /** Values of more than 16 bits: a load each. */
+  private void unpackWideGroups(int[] out, int offset, int groups) {
     long mask = (1L << bitWidth) - 1;
     int n = groups * GROUP_SIZE;
     for (int i = 0, bit = 0; i < n; i++, bit += bitWidth) {
       long word = buffer.getLong(position + (bit >>> BYTE_SHIFT));
       out[offset + i] = (int) ((word >>> (bit & BIT_MASK)) & mask);
     }
-    position += groups * bitWidth;
   }
 
   /**
