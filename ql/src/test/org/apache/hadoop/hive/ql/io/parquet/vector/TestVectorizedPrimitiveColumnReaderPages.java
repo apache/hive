@@ -142,6 +142,26 @@ public class TestVectorizedPrimitiveColumnReaderPages {
     assertEquals("two", vector.toString(2));
   }
 
+  /** A vector goes from one row group to the next: the strings of each have their own dictionary, or are PLAIN. */
+  @Test
+  public void testStringsOfRowGroupsInOneVector() throws IOException {
+    BytesColumnVector vector = new BytesColumnVector(2);
+    vector.initBuffer();
+    reader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo, null,
+        page(STRING_COLUMN, plain("plain", "plain"), 2, Encoding.PLAIN))
+        .readBatch(2, vector, TypeInfoFactory.stringTypeInfo);
+    for (String value : new String[] {"first", "second"}) {
+      // an RLE run of two ids 0 at bit width 1
+      ByteBuffer ids = ByteBuffer.wrap(new byte[] {1, 2 << 1, 0});
+      vector.reset();
+      reader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo,
+          new DictionaryPage(BytesInput.from(plain(value)), 1, Encoding.PLAIN),
+          page(STRING_COLUMN, ids, 2, Encoding.RLE_DICTIONARY)).readBatch(2, vector, TypeInfoFactory.stringTypeInfo);
+      assertEquals(value, vector.toString(0));
+      assertEquals(value, vector.toString(1));
+    }
+  }
+
   /** The length of a corrupt string is rejected before memory is allocated for it. */
   @Test
   public void testCorruptStringLength() throws IOException {

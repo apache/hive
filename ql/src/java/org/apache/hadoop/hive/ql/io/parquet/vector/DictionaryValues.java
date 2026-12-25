@@ -358,12 +358,21 @@ abstract class DictionaryValues {
         copyEntries((BytesColumnVector) entries);
       }
       BytesColumnVector c = (BytesColumnVector) column;
+      boolean[] isNull = c.isNull;
+      byte[][] vector = c.vector;
+      int[] start = c.start;
+      int[] length = c.length;
       byte[] bytes = values;
-      int[] starts = offsets;
+      int[] entryOffsets = offsets;
       for (int i = offset, j = 0; i < offset + total; i++) {
-        if (!c.isNull[i]) {
+        if (!isNull[i]) {
           int id = ids[j++];
-          c.setRef(i, bytes, starts[id], starts[id + 1] - starts[id]);
+          // Storing a reference has a GC barrier, and the rows of a reused vector mostly hold this one already.
+          if (vector[i] != bytes) {
+            vector[i] = bytes;
+          }
+          start[i] = entryOffsets[id];
+          length[i] = entryOffsets[id + 1] - entryOffsets[id];
         }
       }
     }
