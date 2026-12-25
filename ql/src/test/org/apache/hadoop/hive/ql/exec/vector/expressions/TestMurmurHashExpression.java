@@ -441,9 +441,9 @@ public class TestMurmurHashExpression {
       selectOddRows(dirty);
     }
 
-    for (VectorizedRowBatch vrb : new VectorizedRowBatch[] { clean, dirty }) {
+    for (VectorizedRowBatch vrb : new VectorizedRowBatch[] {clean, dirty}) {
       MurmurHashIntColIntCol outer = new MurmurHashIntColIntCol(3, 2, 4);
-      outer.setChildExpressions(new VectorExpression[] { new MurmurHashIntColIntCol(0, 1, 3) });
+      outer.setChildExpressions(new VectorExpression[] {new MurmurHashIntColIntCol(0, 1, 3)});
       outer.evaluate(vrb);
     }
 
@@ -490,7 +490,7 @@ public class TestMurmurHashExpression {
     Assert.assertFalse(output.isNull[0]);
     ObjectInspector longOI = PrimitiveObjectInspectorFactory.writableLongObjectInspector;
     Assert.assertEquals(ObjectInspectorUtils.getBucketHashCode(
-        new Object[] { new LongWritable(num1), new LongWritable(num2) }, new ObjectInspector[] { longOI, longOI }),
+        new Object[] {new LongWritable(num1), new LongWritable(num2)}, new ObjectInspector[] {longOI, longOI}),
         output.vector[0]);
   }
 
@@ -508,7 +508,7 @@ public class TestMurmurHashExpression {
         TypeInfoFactory.getPrimitiveTypeInfo("string"), false, false, SIZE, rand);
     BytesColumnVector cvString2 = (BytesColumnVector) ColumnVectorGenUtil.generateColumnVector(
         TypeInfoFactory.getPrimitiveTypeInfo("string"), false, false, SIZE, rand);
-    for (ColumnVector cv : new ColumnVector[] { cvInt1, cvInt2, cvString1, cvString2 }) {
+    for (ColumnVector cv : new ColumnVector[] {cvInt1, cvInt2, cvString1, cvString2}) {
       cv.noNulls = true;
       Arrays.fill(cv.isNull, true);
     }
@@ -535,13 +535,13 @@ public class TestMurmurHashExpression {
       Text text2 = new Text();
       text2.set(cvString2.vector[i], cvString2.start[i], cvString2.length[i]);
       Assert.assertEquals(ObjectInspectorUtils.getBucketHashCode(
-          new Object[] { long1, new LongWritable(cvInt2.vector[i]) }, new ObjectInspector[] { longOI, longOI }),
+          new Object[] {long1, new LongWritable(cvInt2.vector[i])}, new ObjectInspector[] {longOI, longOI}),
           ((LongColumnVector) vrb.cols[4]).vector[i]);
       Assert.assertEquals(ObjectInspectorUtils.getBucketHashCode(
-          new Object[] { text1, long1 }, new ObjectInspector[] { stringOI, longOI }),
+          new Object[] {text1, long1}, new ObjectInspector[] {stringOI, longOI}),
           ((LongColumnVector) vrb.cols[5]).vector[i]);
       Assert.assertEquals(ObjectInspectorUtils.getBucketHashCode(
-          new Object[] { text1, text2 }, new ObjectInspector[] { stringOI, stringOI }),
+          new Object[] {text1, text2}, new ObjectInspector[] {stringOI, stringOI}),
           ((LongColumnVector) vrb.cols[6]).vector[i]);
     }
   }
