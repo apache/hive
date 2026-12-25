@@ -24,6 +24,7 @@ import org.apache.parquet.io.ParquetDecodingException;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.IntBuffer;
 
 import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BIT_MASK;
 import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BYTE_SHIFT;
@@ -44,12 +45,14 @@ final class VectorizedPlainValuesReader {
     bit = 0;
   }
 
+  /** Through a view, whose byte order is fixed: {@code ByteBuffer.getInt} checks the order at every value. */
   void readIntegers(int n, long[] values, int offset) {
-    int p = position;
-    for (int i = offset; i < offset + n; i++, p += Integer.BYTES) {
-      values[i] = buffer.getInt(p);
+    int bytes = n * Integer.BYTES;
+    IntBuffer integers = buffer.slice(position, bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+    for (int i = 0; i < n; i++) {
+      values[offset + i] = integers.get(i);
     }
-    position = p;
+    position += bytes;
   }
 
   void readLongs(int n, long[] values, int offset) {
