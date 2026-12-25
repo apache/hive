@@ -35,7 +35,7 @@ import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
  *   <li>{@link DoubleUpdater}: FLOAT and DOUBLE</li>
  *   <li>{@link RangeCheckedUpdater}: INT32 and INT64 into narrower integers, and decimals of at most 18 digits at the
  *       Hive scale into decimal64</li>
- *   <li>{@link BytesUpdater}: BINARY into STRING, CHAR, VARCHAR and BINARY</li>
+ *   <li>{@link BinaryUpdater}: BINARY into STRING, CHAR, VARCHAR and BINARY</li>
  * </ul>
  *
  * <h2>Where the NULLs are</h2>
@@ -70,16 +70,16 @@ import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
  *
  *   1. dense     a   b   c   d   e   ?   ?   ?      one bulk read of nonNull values into the start of the slice
  *
- *   2. spread    a   ?   b   c   ?   ?   d   e      each value moves out to its non-NULL row,
+ *   2. expand    a   ?   b   c   ?   ?   d   e      each value moves out to its non-NULL row,
  *                    ^           ^   ^              walking from the last row back to the first
  *                    NULL rows: the value is undefined
  * }</pre>
  *
- * <p>The dense read is a branch-free copy from the page buffer. The spread only runs when the slice has NULLs. Walking
+ * <p>The dense read is a branch-free copy from the page buffer. Step 2 only runs when the slice has NULLs. Walking
  * backwards lets the dense values and the final rows share one array. A row's value never comes from a later slot than
  * the row itself, so every slot a value is written to has already been read.
  *
- * <p>{@link BytesUpdater} moves the {@code vector}, {@code start} and {@code length} entries together.
+ * <p>{@link BinaryUpdater} moves the {@code vector}, {@code start} and {@code length} entries together.
  * {@link RangeCheckedUpdater} moves the values in its own loop, so it can check each one on the way and NULL those the
  * Hive type can't hold.
  */
@@ -105,7 +105,7 @@ final class ParquetVectorUpdaters {
         case INT64 -> plainReader.readLongs(nonNull, v, offset);
         default -> plainReader.readBooleans(nonNull, v, offset);
       }
-      spreadToNonNullRows(v, column.isNull, total, nonNull, offset);
+      expandNonNullValues(v, column.isNull, total, nonNull, offset);
     }
   }
 
@@ -127,7 +127,7 @@ final class ParquetVectorUpdaters {
           v[i] = CalendarUtils.convertDateToProleptic((int) v[i]);
         }
       }
-      spreadToNonNullRows(v, column.isNull, total, nonNull, offset);
+      expandNonNullValues(v, column.isNull, total, nonNull, offset);
     }
   }
 
@@ -148,7 +148,7 @@ final class ParquetVectorUpdaters {
       } else {
         plainReader.readDoubles(nonNull, v, offset);
       }
-      spreadToNonNullRows(v, column.isNull, total, nonNull, offset);
+      expandNonNullValues(v, column.isNull, total, nonNull, offset);
     }
   }
 
@@ -184,7 +184,7 @@ final class ParquetVectorUpdaters {
           outOfRange |= v[i] < min || v[i] > max;
         }
       } else {
-        // spreads the values, checking each on the way
+        // expands the values, checking each on the way
         boolean[] isNull = column.isNull;
         for (int i = offset + total - 1, j = offset + nonNull - 1; i >= offset; i--) {
           if (!isNull[i]) {
@@ -205,11 +205,11 @@ final class ParquetVectorUpdaters {
   }
 
   /** BINARY into STRING, CHAR, VARCHAR or BINARY; only a UTF8 column truncates to the CHAR or VARCHAR length. */
-  static final class BytesUpdater implements ParquetVectorUpdater {
+  static final class BinaryUpdater implements ParquetVectorUpdater {
     private final int maxLength;
 
     /** @param maxLength the characters a value is truncated to, or -1 */
-    BytesUpdater(int maxLength) {
+    BinaryUpdater(int maxLength) {
       this.maxLength = maxLength;
     }
 
@@ -232,7 +232,7 @@ final class ParquetVectorUpdaters {
   }
 
   /** Moves the dense values {@code v[offset .. offset + nonNull)} out to the non-NULL rows, from the last one. */
-  private static void spreadToNonNullRows(long[] v, boolean[] isNull, int total, int nonNull, int offset) {
+  private static void expandNonNullValues(long[] v, boolean[] isNull, int total, int nonNull, int offset) {
     if (nonNull == total) {
       return;
     }
@@ -243,7 +243,7 @@ final class ParquetVectorUpdaters {
     }
   }
 
-  private static void spreadToNonNullRows(double[] v, boolean[] isNull, int total, int nonNull, int offset) {
+  private static void expandNonNullValues(double[] v, boolean[] isNull, int total, int nonNull, int offset) {
     if (nonNull == total) {
       return;
     }

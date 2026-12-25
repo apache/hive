@@ -90,14 +90,14 @@ final class VectorizedRleValuesReader {
   private static final int VARINT_PAYLOAD = 0x7F;
   private static final int VARINT_MORE = 0x80;
 
-  /** Bit {@code i} of a stream is bit {@code i & BIT_IN_BYTE_MASK} of byte {@code i >>> BIT_TO_BYTE_SHIFT}. */
-  static final int BIT_TO_BYTE_SHIFT = 3;
-  static final int BIT_IN_BYTE_MASK = Byte.SIZE - 1;
+  /** Bit {@code i} of a stream is bit {@code i & BIT_MASK} of byte {@code i >>> BYTE_SHIFT}. */
+  static final int BYTE_SHIFT = 3;
+  static final int BIT_MASK = Byte.SIZE - 1;
 
   private int bitWidth;
   /** The bytes that the value of an RLE run takes. */
-  private int rleValueByteCount;
-  private BytePacker groupUnpacker;
+  private int byteWidth;
+  private BytePacker packer;
 
   private ByteBuffer buffer;
   private int position;
@@ -120,8 +120,8 @@ final class VectorizedRleValuesReader {
 
   private void setBitWidth(int bitWidth) {
     this.bitWidth = bitWidth;
-    this.rleValueByteCount = BytesUtils.paddedByteCountFromBits(bitWidth);
-    this.groupUnpacker = Packer.LITTLE_ENDIAN.newBytePacker(bitWidth);
+    this.byteWidth = BytesUtils.paddedByteCountFromBits(bitWidth);
+    this.packer = Packer.LITTLE_ENDIAN.newBytePacker(bitWidth);
     this.paddedGroupBytes = new byte[bitWidth];
   }
 
@@ -181,7 +181,7 @@ final class VectorizedRleValuesReader {
 
   /**
    * Decode the next {@code n} values into {@code out[offset .. offset + n)}. Each step takes one source: the rest of
-   * the buffered group, an RLE run, or the whole groups of a bit-packed run; {@link #startRunOrBufferGroup} first
+   * the buffered group, an RLE run, or the whole groups of a bit-packed run; {@link #prepareNextValues} first
    * starts the next run or buffers a group the slice ends inside.
    */
   void readIntegers(int n, int[] out, int offset) {
@@ -189,7 +189,7 @@ final class VectorizedRleValuesReader {
     while (offset < end) {
       int left = end - offset;
       if (valuesLeftInGroup == 0) {
-        startRunOrBufferGroup(left);
+        prepareNextValues(left);
       }
       int k;
       if (valuesLeftInGroup > 0) {
@@ -211,7 +211,7 @@ final class VectorizedRleValuesReader {
    * With no buffered values: read the next run header if the run is used up, then buffer the next group of a
    * bit-packed run when the slice ends inside it.
    */
-  private void startRunOrBufferGroup(int left) {
+  private void prepareNextValues(int left) {
     if (valuesLeftInRun == 0) {
       readRunHeader();
     }
@@ -230,7 +230,7 @@ final class VectorizedRleValuesReader {
     while (offset < end) {
       int left = end - offset;
       if (valuesLeftInGroup == 0) {
-        startRunOrBufferGroup(left);
+        prepareNextValues(left);
       }
       int k;
       if (valuesLeftInGroup > 0) {
@@ -303,7 +303,7 @@ final class VectorizedRleValuesReader {
     } else {
       valuesLeftInRun = header >>> 1;
       rleValue = 0;
-      for (int i = 0; i < rleValueByteCount; i++) {
+      for (int i = 0; i < byteWidth; i++) {
         rleValue |= Byte.toUnsignedInt(buffer.get(position++)) << (Byte.SIZE * i);
       }
     }
@@ -338,8 +338,8 @@ final class VectorizedRleValuesReader {
     long mask = (1L << bitWidth) - 1;
     int n = groups * GROUP_SIZE;
     for (int i = 0, bit = 0; i < n; i++, bit += bitWidth) {
-      long word = buffer.getLong(position + (bit >>> BIT_TO_BYTE_SHIFT));
-      out[offset + i] = (int) ((word >>> (bit & BIT_IN_BYTE_MASK)) & mask);
+      long word = buffer.getLong(position + (bit >>> BYTE_SHIFT));
+      out[offset + i] = (int) ((word >>> (bit & BIT_MASK)) & mask);
     }
     position += groups * bitWidth;
   }
@@ -354,13 +354,13 @@ final class VectorizedRleValuesReader {
       return;
     }
     if (position + bitWidth <= limit) {
-      groupUnpacker.unpack8Values(buffer, position, out, offset);
+      packer.unpack8Values(buffer, position, out, offset);
     } else {
       Arrays.fill(paddedGroupBytes, (byte) 0);
       for (int i = 0; position + i < limit; i++) {
         paddedGroupBytes[i] = buffer.get(position + i);
       }
-      groupUnpacker.unpack8Values(paddedGroupBytes, 0, out, offset);
+      packer.unpack8Values(paddedGroupBytes, 0, out, offset);
     }
     position += bitWidth;
   }

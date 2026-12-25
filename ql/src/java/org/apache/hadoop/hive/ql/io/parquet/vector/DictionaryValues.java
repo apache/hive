@@ -64,7 +64,7 @@ abstract class DictionaryValues {
   private final Dictionary dictionary;
   private final PerValueReader entryReader;
   private boolean isConverted;
-  /** The converted entries, unless {@link #storeEntries} stores them in another form. */
+  /** The converted entries, unless {@link #setEntries} keeps them in another form. */
   ColumnVector entries;
   /** The ids of the entries whose conversion throws, or null if there are none. */
   private BitSet failedEntryIds;
@@ -99,7 +99,7 @@ abstract class DictionaryValues {
    * Fills the non-NULL rows of {@code [offset, offset + total)} from {@code ids[0 .. nonNull)}, one id per non-NULL row
    * in row order.
    */
-  final void readValues(int total, int nonNull, int offset, ColumnVector column, int[] ids)
+  final void decodeDictionaryIds(int total, int nonNull, int offset, ColumnVector column, int[] ids)
       throws IOException {
     if (!isConverted) {
       convertAllEntries();
@@ -126,12 +126,12 @@ abstract class DictionaryValues {
         }
       }
     }
-    storeEntries(convertedEntries);
+    setEntries(convertedEntries);
   }
 
-  private void convertEntries(int count, int firstId, ColumnVector target) throws IOException {
-    entryReader.setSource(new DictionaryEntriesReader(dictionary, firstId));
-    entryReader.readValues(count, firstId, target);
+  private void convertEntries(int count, int from, ColumnVector target) throws IOException {
+    entryReader.setSource(new DictionaryEntriesReader(dictionary, from));
+    entryReader.readValues(count, from, target);
   }
 
   /** Converts the first failed entry that a row reads once more, which throws its error. */
@@ -145,12 +145,12 @@ abstract class DictionaryValues {
 
   abstract ColumnVector newEntryVector(int size);
 
-  /** Stores the converted entries for {@link #copyEntriesToRows}. */
-  void storeEntries(ColumnVector convertedEntries) {
+  /** Sets the entries that {@link #copyEntriesToRows} copies. */
+  void setEntries(ColumnVector convertedEntries) {
     entries = convertedEntries;
   }
 
-  /** Copies the entries into the rows, as {@link #readValues} describes. */
+  /** Copies the entries into the rows, as {@link #decodeDictionaryIds} describes. */
   abstract void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids);
 
   /** Whether the {@code total} rows of a batch, none of them NULL, hold a single value. */
@@ -363,7 +363,7 @@ abstract class DictionaryValues {
     }
 
     @Override
-    void storeEntries(ColumnVector convertedEntries) {
+    void setEntries(ColumnVector convertedEntries) {
       BytesColumnVector e = (BytesColumnVector) convertedEntries;
       entryOffsets = new int[e.vector.length + 1];
       for (int id = 0; id < e.vector.length; id++) {

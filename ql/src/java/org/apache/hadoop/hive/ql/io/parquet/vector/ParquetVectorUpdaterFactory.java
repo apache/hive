@@ -46,7 +46,7 @@ import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
  *   BOOLEAN                                BOOLEAN                         bulk: LongUpdater
  *   FLOAT                                  FLOAT, DOUBLE                   bulk: DoubleUpdater (DOUBLE: widened)
  *   DOUBLE                                 DOUBLE                          bulk: DoubleUpdater
- *   BINARY, not a decimal                  STRING, CHAR, VARCHAR, BINARY   bulk: BytesUpdater (UTF8 truncates)
+ *   BINARY, not a decimal                  STRING, CHAR, VARCHAR, BINARY   bulk: BinaryUpdater (UTF8 truncates)
  *   INT32, signed, not a decimal           TINYINT, SMALLINT               bulk: RangeCheckedUpdater
  *   INT64, signed, not a decimal           TINYINT, SMALLINT, INT          bulk: RangeCheckedUpdater
  *   INT32 or INT64 decimal, or FIXED_LEN_  decimal64 vector                bulk: RangeCheckedUpdater
@@ -71,7 +71,7 @@ final class ParquetVectorUpdaterFactory {
     if (column instanceof Decimal64ColumnVector) {
       DecimalTypeInfo hiveDecimalType = (DecimalTypeInfo) hiveType;
       long absMax = HiveDecimalWritable.getDecimal64AbsMax(hiveDecimalType.getPrecision());
-      return isStoredAsDecimal64(parquetType, hiveDecimalType)
+      return isDecimal64(parquetType, hiveDecimalType)
           ? new ParquetVectorUpdaters.RangeCheckedUpdater(parquetType, -absMax, absMax)
           : null;
     }
@@ -101,7 +101,7 @@ final class ParquetVectorUpdaterFactory {
           ? new ParquetVectorUpdaters.DoubleUpdater(physicalType)
           : null;
       case STRING, CHAR, VARCHAR, BINARY -> physicalType == PrimitiveTypeName.BINARY && !isDecimal(parquetType)
-          ? new ParquetVectorUpdaters.BytesUpdater(maxLength(parquetType, hiveType))
+          ? new ParquetVectorUpdaters.BinaryUpdater(maxLength(parquetType, hiveType))
           : null;
       default -> null;
     };
@@ -134,7 +134,7 @@ final class ParquetVectorUpdaterFactory {
    * A decimal stored at the Hive scale, as INT32, INT64 or a FIXED_LEN_BYTE_ARRAY of at most 18 digits, whose unscaled
    * value is the decimal64 value.
    */
-  private static boolean isStoredAsDecimal64(PrimitiveType parquetType, DecimalTypeInfo hiveDecimalType) {
+  private static boolean isDecimal64(PrimitiveType parquetType, DecimalTypeInfo hiveDecimalType) {
     if (!(parquetType.getLogicalTypeAnnotation() instanceof DecimalLogicalTypeAnnotation decimal)
         || decimal.getScale() != hiveDecimalType.getScale()) {
       return false;

@@ -26,8 +26,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 
-import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BIT_IN_BYTE_MASK;
-import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BIT_TO_BYTE_SHIFT;
+import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BIT_MASK;
+import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BYTE_SHIFT;
 
 /**
  * Reads PLAIN values straight from the page buffer: little-endian fixed-width values, LSB-first bit-packed booleans
@@ -37,13 +37,13 @@ final class VectorizedPlainValuesReader {
 
   private ByteBuffer buffer;
   private int position;
-  /** How many booleans, a bit each, were read since {@link #position}. */
-  private int booleansRead;
+  /** The next boolean, in bits from {@link #position}. */
+  private int bitOffset;
 
   void initFromPage(ByteBuffer page) {
     buffer = page.order(ByteOrder.LITTLE_ENDIAN);
     position = page.position();
-    booleansRead = 0;
+    bitOffset = 0;
   }
 
   /** Through a view, whose byte order is fixed: {@code ByteBuffer.getInt} checks the order at every value. */
@@ -81,11 +81,11 @@ final class VectorizedPlainValuesReader {
   }
 
   void readBooleans(int n, long[] out, int offset) {
-    int b = booleansRead;
+    int b = bitOffset;
     for (int i = offset; i < offset + n; i++, b++) {
-      out[i] = (buffer.get(position + (b >>> BIT_TO_BYTE_SHIFT)) >>> (b & BIT_IN_BYTE_MASK)) & 1;
+      out[i] = (buffer.get(position + (b >>> BYTE_SHIFT)) >>> (b & BIT_MASK)) & 1;
     }
-    booleansRead = b;
+    bitOffset = b;
   }
 
   /** Big-endian two's-complement values of {@code byteWidth} bytes, as their low 64 bits. */

@@ -54,16 +54,16 @@ public class TestDictionaryValues {
         Types.required(PrimitiveTypeName.INT96).named("ts"), TypeInfoFactory.stringTypeInfo,
         new TimestampConversionOptions(false, ZoneOffset.UTC, false, false), column);
 
-    values.readValues(2, 2, 0, column, new int[] {0, 2});
+    values.decodeDictionaryIds(2, 2, 0, column, new int[] {0, 2});
     assertEquals("2020-06-01 00:00:00", column.toString(0));
     assertEquals("2020-06-02 00:00:00", column.toString(1));
 
     int[] failing = {0, 1};
     DateTimeException e =
-        assertThrows(DateTimeException.class, () -> values.readValues(2, 2, 0, column, failing));
+        assertThrows(DateTimeException.class, () -> values.decodeDictionaryIds(2, 2, 0, column, failing));
     assertEquals("Invalid date 'February 29' as '1500' is not a leap year", e.getMessage());
 
-    values.readValues(2, 2, 0, column, new int[] {2, 0});
+    values.decodeDictionaryIds(2, 2, 0, column, new int[] {2, 0});
     assertEquals("2020-06-02 00:00:00", column.toString(0));
   }
 }

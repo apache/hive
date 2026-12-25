@@ -70,31 +70,31 @@ final class PerValueReader {
   /** Reads one value into each non-NULL row of {@code [offset, offset + total)}. */
   void readValues(int total, int offset, ColumnVector column) {
     switch (((PrimitiveTypeInfo) hiveType).getPrimitiveCategory()) {
-      case INT -> readIntegers(total, offset, (LongColumnVector) column);
-      case BYTE -> readTinyInts(total, offset, (LongColumnVector) column);
-      case SHORT -> readSmallInts(total, offset, (LongColumnVector) column);
-      case DATE -> readDates(total, offset, (DateColumnVector) column);
-      case INTERVAL_YEAR_MONTH, LONG -> readLongs(total, offset, (LongColumnVector) column);
-      case BOOLEAN -> readBooleans(total, offset, (LongColumnVector) column);
-      case DOUBLE -> readDoubles(total, offset, (DoubleColumnVector) column);
-      case FLOAT -> readFloats(total, offset, (DoubleColumnVector) column);
-      case BINARY -> readBinaries(total, offset, (BytesColumnVector) column);
-      case STRING -> readStrings(total, offset, (BytesColumnVector) column);
-      case VARCHAR -> readVarchars(total, offset, (BytesColumnVector) column);
-      case CHAR -> readChars(total, offset, (BytesColumnVector) column);
+      case INT -> readIntegers(total, (LongColumnVector) column, offset);
+      case BYTE -> readTinyInts(total, (LongColumnVector) column, offset);
+      case SHORT -> readSmallInts(total, (LongColumnVector) column, offset);
+      case DATE -> readDates(total, (DateColumnVector) column, offset);
+      case INTERVAL_YEAR_MONTH, LONG -> readLongs(total, (LongColumnVector) column, offset);
+      case BOOLEAN -> readBooleans(total, (LongColumnVector) column, offset);
+      case DOUBLE -> readDoubles(total, (DoubleColumnVector) column, offset);
+      case FLOAT -> readFloats(total, (DoubleColumnVector) column, offset);
+      case BINARY -> readBinaries(total, (BytesColumnVector) column, offset);
+      case STRING -> readStrings(total, (BytesColumnVector) column, offset);
+      case VARCHAR -> readVarchars(total, (BytesColumnVector) column, offset);
+      case CHAR -> readChars(total, (BytesColumnVector) column, offset);
       case DECIMAL -> {
         if (column instanceof Decimal64ColumnVector decimal64) {
-          readDecimal64s(total, offset, decimal64);
+          readDecimal64s(total, decimal64, offset);
         } else {
-          readDecimals(total, offset, (DecimalColumnVector) column);
+          readDecimals(total, (DecimalColumnVector) column, offset);
         }
       }
-      case TIMESTAMP -> readTimestamps(total, offset, (TimestampColumnVector) column);
+      case TIMESTAMP -> readTimestamps(total, (TimestampColumnVector) column, offset);
       default -> throw new UnsupportedOperationException("Unsupported type: " + parquetType);
     }
   }
 
-  private void readIntegers(int total, int offset, LongColumnVector c) {
+  private void readIntegers(int total, LongColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     long[] v = c.vector;
@@ -108,7 +108,7 @@ final class PerValueReader {
     }
   }
 
-  private void readSmallInts(int total, int offset, LongColumnVector c) {
+  private void readSmallInts(int total, LongColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     long[] v = c.vector;
@@ -122,7 +122,7 @@ final class PerValueReader {
     }
   }
 
-  private void readTinyInts(int total, int offset, LongColumnVector c) {
+  private void readTinyInts(int total, LongColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     long[] v = c.vector;
@@ -136,7 +136,7 @@ final class PerValueReader {
     }
   }
 
-  private void readDoubles(int total, int offset, DoubleColumnVector c) {
+  private void readDoubles(int total, DoubleColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     double[] v = c.vector;
@@ -150,7 +150,7 @@ final class PerValueReader {
     }
   }
 
-  private void readBooleans(int total, int offset, LongColumnVector c) {
+  private void readBooleans(int total, LongColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     long[] v = c.vector;
@@ -161,7 +161,7 @@ final class PerValueReader {
     }
   }
 
-  private void readLongs(int total, int offset, LongColumnVector c) {
+  private void readLongs(int total, LongColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     long[] v = c.vector;
@@ -175,7 +175,7 @@ final class PerValueReader {
     }
   }
 
-  private void readFloats(int total, int offset, DoubleColumnVector c) {
+  private void readFloats(int total, DoubleColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     double[] v = c.vector;
@@ -189,7 +189,7 @@ final class PerValueReader {
     }
   }
 
-  private void readDecimals(int total, int offset, DecimalColumnVector c) {
+  private void readDecimals(int total, DecimalColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     for (int i = offset; i < offset + total; i++) {
@@ -204,7 +204,7 @@ final class PerValueReader {
     }
   }
 
-  private void readStrings(int total, int offset, BytesColumnVector c) {
+  private void readStrings(int total, BytesColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     for (int i = offset; i < offset + total; i++) {
@@ -214,7 +214,7 @@ final class PerValueReader {
     }
   }
 
-  private void readChars(int total, int offset, BytesColumnVector c) {
+  private void readChars(int total, BytesColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     for (int i = offset; i < offset + total; i++) {
@@ -224,7 +224,7 @@ final class PerValueReader {
     }
   }
 
-  private void readVarchars(int total, int offset, BytesColumnVector c) {
+  private void readVarchars(int total, BytesColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     for (int i = offset; i < offset + total; i++) {
@@ -234,7 +234,7 @@ final class PerValueReader {
     }
   }
 
-  private void readBinaries(int total, int offset, BytesColumnVector c) {
+  private void readBinaries(int total, BytesColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     for (int i = offset; i < offset + total; i++) {
@@ -244,7 +244,7 @@ final class PerValueReader {
     }
   }
 
-  private void readDates(int total, int offset, DateColumnVector c) {
+  private void readDates(int total, DateColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     long[] v = c.vector;
@@ -261,7 +261,7 @@ final class PerValueReader {
     }
   }
 
-  private void readTimestamps(int total, int offset, TimestampColumnVector c) {
+  private void readTimestamps(int total, TimestampColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     for (int i = offset; i < offset + total; i++) {
@@ -279,7 +279,7 @@ final class PerValueReader {
   }
 
   /** Decimal64 vectors, for columns the vectorizer tagged DECIMAL_64 (precision <= 18). */
-  private void readDecimal64s(int total, int offset, Decimal64ColumnVector c) {
+  private void readDecimal64s(int total, Decimal64ColumnVector c, int offset) {
     ParquetDataColumnReader valueReader = this.valueReader;
     boolean[] isNull = c.isNull;
     boolean unscaled = valueReader.isFastDecimal64();
