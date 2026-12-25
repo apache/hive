@@ -116,7 +116,7 @@ public abstract class AbstractTestParquetDirect {
     return path;
   }
 
-  private static class DirectBuilder extends ParquetWriter.Builder<Void, DirectBuilder> {
+  private static final class DirectBuilder extends ParquetWriter.Builder<Void, DirectBuilder> {
     private final MessageType type;
     private final DirectWriter writer;
     private final Map<String, String> metadata;

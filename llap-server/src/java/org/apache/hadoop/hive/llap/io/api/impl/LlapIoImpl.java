@@ -55,7 +55,6 @@ import org.apache.hadoop.hive.common.io.DataCache;
 import org.apache.hadoop.hive.common.io.DataCache.BooleanRef;
 import org.apache.hadoop.hive.common.io.DiskRange;
 import org.apache.hadoop.hive.common.io.DiskRangeList;
-import org.apache.hadoop.hive.common.io.FileMetadataCache;
 import org.apache.hadoop.hive.common.io.Allocator.BufferObjectFactory;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBuffer;
 import org.apache.hadoop.hive.conf.HiveConf;
@@ -596,7 +595,7 @@ public class LlapIoImpl implements LlapIo<VectorizedRowBatch>, LlapIoDebugDump {
         SortedMap<Long, Integer> ranges, CachedRangesReader<T> reader) throws IOException {
 
       Preconditions.checkNotNull(fileMetadataCache, "Metadata cache must not be null");
-      Map<Long, MemoryBufferOrBuffers> bloomFilters = new HashMap<>(ranges.size());
+      Map<Long, MemoryBufferOrBuffers> bloomFilters = HashMap.newHashMap(ranges.size());
       SortedMap<Long, Integer> missing = new TreeMap<>();
       try {
         for (Map.Entry<Long, Integer> range : ranges.entrySet()) {

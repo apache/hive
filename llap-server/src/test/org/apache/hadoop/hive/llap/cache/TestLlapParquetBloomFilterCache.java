@@ -82,7 +82,7 @@ public class TestLlapParquetBloomFilterCache extends AbstractTestParquetDirect {
   private JobConf conf;
 
   @BeforeClass
-  public static void startLlapIo() throws Exception {
+  public static void startLlapIo() {
     HiveConf daemonConf = new HiveConf();
     // a real cache, sized for a test rather than for a daemon
     HiveConf.setVar(daemonConf, HiveConf.ConfVars.LLAP_IO_MEMORY_MAX_SIZE, "64Mb");
@@ -137,13 +137,12 @@ public class TestLlapParquetBloomFilterCache extends AbstractTestParquetDirect {
         1, filteredBlocks(second, inspector, 5, new GenericUDFOPGreaterThan()).size());
 
     // the second file's footer is cached but its filters are not, so the filters cannot be had
-    try {
-      filteredBlocks(second, inspector, 51, new GenericUDFOPEqual());
-      Assert.fail("a filter that was never cached must not be read from the file under cache only");
-    } catch (RuntimeException e) {
-      Assert.assertTrue("expected the cache only refusal, got: " + rootCause(e),
-          rootCause(e).contains(HiveConf.ConfVars.LLAP_IO_CACHE_ONLY.varname));
-    }
+    GenericUDFOPEqual equal = new GenericUDFOPEqual();
+    RuntimeException e = Assert.assertThrows(
+        "a filter that was never cached must not be read from the file under cache only", RuntimeException.class,
+        () -> filteredBlocks(second, inspector, 51, equal));
+    Assert.assertTrue("expected the cache only refusal, got: " + rootCause(e),
+        rootCause(e).contains(HiveConf.ConfVars.LLAP_IO_CACHE_ONLY.varname));
   }
 
   /**
