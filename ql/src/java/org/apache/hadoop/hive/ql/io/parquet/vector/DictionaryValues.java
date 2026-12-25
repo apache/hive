@@ -63,7 +63,9 @@ abstract class DictionaryValues {
 
   private final Dictionary dictionary;
   private final PerValueReader entryReader;
-  private ColumnVector entries;
+  private boolean converted;
+  /** The converted entries, unless {@link #keepEntries} keeps them in another form. */
+  ColumnVector entries;
   /** The entries whose conversion throws, or null if there are none. */
   private BitSet failedEntries;
 
@@ -99,51 +101,57 @@ abstract class DictionaryValues {
    */
   final void decodeDictionaryIds(int total, int nonNull, int offset, ColumnVector column, int[] ids)
       throws IOException {
-    if (entries == null) {
+    if (!converted) {
       convertEntries();
+      converted = true;
     }
     if (failedEntries != null) {
       throwIfFailed(nonNull, ids);
     }
-    gather(entries, total, nonNull, offset, column, ids);
+    gather(total, nonNull, offset, column, ids);
   }
 
   private void convertEntries() throws IOException {
     int size = dictionary.getMaxId() + 1;
-    ColumnVector converted = newEntries(size);
+    ColumnVector all = newEntries(size);
     try {
-      convertEntries(size, 0, converted);
+      convertEntries(size, 0, all);
     } catch (RuntimeException e) {
       failedEntries = new BitSet(size);
       for (int id = 0; id < size; id++) {
         try {
-          convertEntries(1, id, converted);
+          convertEntries(1, id, all);
         } catch (RuntimeException entryError) {
           failedEntries.set(id);
         }
       }
     }
-    entries = converted;
+    keepEntries(all);
   }
 
-  private void convertEntries(int count, int from, ColumnVector converted) throws IOException {
+  private void convertEntries(int count, int from, ColumnVector target) throws IOException {
     entryReader.setValues(new DictionaryEntries(dictionary, from));
-    entryReader.readValues(count, from, converted);
+    entryReader.readValues(count, from, target);
   }
 
   /** Converts the first failed entry that a row reads once more, which throws its error. */
   private void throwIfFailed(int nonNull, int[] ids) throws IOException {
     for (int i = 0; i < nonNull; i++) {
       if (failedEntries.get(ids[i])) {
-        convertEntries(1, ids[i], entries);
+        convertEntries(1, ids[i], newEntries(ids[i] + 1));
       }
     }
   }
 
   abstract ColumnVector newEntries(int size);
 
-  /** Copies {@code entries} into the rows, as {@link #decodeDictionaryIds} describes. */
-  abstract void gather(ColumnVector entries, int total, int nonNull, int offset, ColumnVector column, int[] ids);
+  /** Keeps the converted entries for {@link #gather}. */
+  void keepEntries(ColumnVector converted) {
+    entries = converted;
+  }
+
+  /** Copies the entries into the rows, as {@link #decodeDictionaryIds} describes. */
+  abstract void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids);
 
   /** Whether the {@code total} rows of a batch, none of them NULL, hold a single value. */
   abstract boolean isRepeating(ColumnVector column, int total);
@@ -219,7 +227,7 @@ abstract class DictionaryValues {
     }
 
     @Override
-    void gather(ColumnVector entries, int total, int nonNull, int offset, ColumnVector column, int[] ids) {
+    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       long[] e = ((LongColumnVector) entries).vector;
       long[] v = ((LongColumnVector) column).vector;
       if (nonNull == total) {
@@ -301,7 +309,7 @@ abstract class DictionaryValues {
     }
 
     @Override
-    void gather(ColumnVector entries, int total, int nonNull, int offset, ColumnVector column, int[] ids) {
+    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       double[] e = ((DoubleColumnVector) entries).vector;
       double[] v = ((DoubleColumnVector) column).vector;
       if (nonNull == total) {
@@ -353,10 +361,23 @@ abstract class DictionaryValues {
     }
 
     @Override
-    void gather(ColumnVector entries, int total, int nonNull, int offset, ColumnVector column, int[] ids) {
-      if (values == null) {
-        copyEntries((BytesColumnVector) entries);
+    void keepEntries(ColumnVector converted) {
+      BytesColumnVector e = (BytesColumnVector) converted;
+      offsets = new int[e.vector.length + 1];
+      for (int id = 0; id < e.vector.length; id++) {
+        offsets[id + 1] = offsets[id] + e.length[id];
       }
+      values = new byte[offsets[e.vector.length]];
+      for (int id = 0; id < e.vector.length; id++) {
+        // a failed entry has no value
+        if (e.vector[id] != null) {
+          System.arraycopy(e.vector[id], e.start[id], values, offsets[id], e.length[id]);
+        }
+      }
+    }
+
+    @Override
+    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       BytesColumnVector c = (BytesColumnVector) column;
       boolean[] isNull = c.isNull;
       byte[][] vector = c.vector;
@@ -373,20 +394,6 @@ abstract class DictionaryValues {
           }
           start[i] = entryOffsets[id];
           length[i] = entryOffsets[id + 1] - entryOffsets[id];
-        }
-      }
-    }
-
-    private void copyEntries(BytesColumnVector e) {
-      offsets = new int[e.vector.length + 1];
-      for (int id = 0; id < e.vector.length; id++) {
-        offsets[id + 1] = offsets[id] + e.length[id];
-      }
-      values = new byte[offsets[e.vector.length]];
-      for (int id = 0; id < e.vector.length; id++) {
-        // a failed entry has no value
-        if (e.vector[id] != null) {
-          System.arraycopy(e.vector[id], e.start[id], values, offsets[id], e.length[id]);
         }
       }
     }
@@ -420,7 +427,7 @@ abstract class DictionaryValues {
     }
 
     @Override
-    void gather(ColumnVector entries, int total, int nonNull, int offset, ColumnVector column, int[] ids) {
+    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       DecimalColumnVector e = (DecimalColumnVector) entries;
       DecimalColumnVector c = (DecimalColumnVector) column;
       for (int i = offset, j = 0; i < offset + total; i++) {
@@ -460,7 +467,7 @@ abstract class DictionaryValues {
     }
 
     @Override
-    void gather(ColumnVector entries, int total, int nonNull, int offset, ColumnVector column, int[] ids) {
+    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       TimestampColumnVector e = (TimestampColumnVector) entries;
       TimestampColumnVector c = (TimestampColumnVector) column;
       for (int i = offset, j = 0; i < offset + total; i++) {
