@@ -182,11 +182,7 @@ public class TestParquetRowGroupFilter extends AbstractTestParquetDirect {
     columnTypes = "int,int";
     StructObjectInspector inspector = getObjectInspector(columnNames, columnTypes);
     MessageType fileSchema = MessageTypeParser.parseMessageType(
-        "message hive_schema {\n"
-            + "  optional int32 intCol;\n"
-            + "  optional int32 otherCol;\n"
-            + "}\n"
-    );
+        "message hive_schema { optional int32 intCol; optional int32 otherCol; }");
 
     conf.set(ColumnProjectionUtils.READ_COLUMN_NAMES_CONF_STR, "intCol,otherCol");
     conf.set("columns", "intCol,otherCol");
@@ -223,11 +219,7 @@ public class TestParquetRowGroupFilter extends AbstractTestParquetDirect {
     columnNames = "intCol";
     columnTypes = "int";
     StructObjectInspector inspector = getObjectInspector(columnNames, columnTypes);
-    MessageType fileSchema = MessageTypeParser.parseMessageType(
-        "message hive_schema {\n"
-            + "  optional int32 intCol;\n"
-            + "}\n"
-    );
+    MessageType fileSchema = MessageTypeParser.parseMessageType("message hive_schema { optional int32 intCol; }");
 
     conf.set(ColumnProjectionUtils.READ_COLUMN_NAMES_CONF_STR, "intCol");
     conf.set("columns", "intCol");
@@ -330,10 +322,7 @@ public class TestParquetRowGroupFilter extends AbstractTestParquetDirect {
     columnTypes = "char(10)";
     StructObjectInspector inspector = getObjectInspector(columnNames, columnTypes);
     MessageType fileSchema = MessageTypeParser.parseMessageType(
-        "message hive_schema {\n"
-            + "  optional binary charCol (UTF8);\n"
-            + "}\n"
-    );
+        "message hive_schema { optional binary charCol (UTF8); }");
 
     conf.set(ColumnProjectionUtils.READ_COLUMN_NAMES_CONF_STR, columnNames);
     conf.set("columns", columnNames);

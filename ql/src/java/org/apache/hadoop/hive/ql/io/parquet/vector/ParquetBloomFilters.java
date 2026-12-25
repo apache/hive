@@ -9,11 +9,12 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
  */
 package org.apache.hadoop.hive.ql.io.parquet.vector;
 
@@ -158,18 +159,13 @@ public final class ParquetBloomFilters {
       for (ColumnChunkMetaData column : block.getColumns()) {
         // The path is tested first because reading the offset of an encrypted chunk decrypts its metadata,
         // which throws when the query holds no key for that column.
-        if (!columns.contains(column.getPath())) {
-          continue;
+        if (columns.contains(column.getPath()) && column.getBloomFilterOffset() > 0) {
+          int length = column.getBloomFilterLength();
+          if (length <= 0) {
+            return null;
+          }
+          ranges.put(column.getBloomFilterOffset(), length);
         }
-        long offset = column.getBloomFilterOffset();
-        if (offset <= 0) {
-          continue;
-        }
-        int length = column.getBloomFilterLength();
-        if (length <= 0) {
-          return null;
-        }
-        ranges.put(offset, length);
       }
     }
     return ranges;

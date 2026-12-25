@@ -184,6 +184,8 @@ public abstract class ParquetRecordReaderBase {
   /**
    * Prunes the row groups of this split with the pushed down predicate, using the statistics that the footer
    * already holds.
+   *
+   * @throws IOException only from an override that reads the file to prune further
    */
   protected List<BlockMetaData> filterRowGroups(FilterCompat.Filter filter, List<BlockMetaData> splitGroup,
       FileMetaData fileMetaData) throws IOException {
