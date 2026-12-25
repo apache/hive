@@ -26,8 +26,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 
-import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BIT_MASK;
-import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BYTE_SHIFT;
+import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BIT_IN_BYTE_MASK;
+import static org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedRleValuesReader.BIT_TO_BYTE_SHIFT;
 
 /**
  * Reads PLAIN values straight from the page buffer: little-endian fixed-width values, LSB-first bit-packed booleans
@@ -37,65 +37,66 @@ final class VectorizedPlainValuesReader {
 
   private ByteBuffer buffer;
   private int position;
-  private int bit;
+  /** How many booleans, a bit each, were read since {@link #position}. */
+  private int booleansRead;
 
   void initFromPage(ByteBuffer page) {
     buffer = page.order(ByteOrder.LITTLE_ENDIAN);
     position = page.position();
-    bit = 0;
+    booleansRead = 0;
   }
 
   /** Through a view, whose byte order is fixed: {@code ByteBuffer.getInt} checks the order at every value. */
-  void readIntegers(int n, long[] values, int offset) {
+  void readIntegers(int n, long[] out, int offset) {
     int bytes = n * Integer.BYTES;
     IntBuffer integers = buffer.slice(position, bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
     for (int i = 0; i < n; i++) {
-      values[offset + i] = integers.get(i);
+      out[offset + i] = integers.get(i);
     }
     position += bytes;
   }
 
-  void readLongs(int n, long[] values, int offset) {
+  void readLongs(int n, long[] out, int offset) {
     int p = position;
     for (int i = offset; i < offset + n; i++, p += Long.BYTES) {
-      values[i] = buffer.getLong(p);
+      out[i] = buffer.getLong(p);
     }
     position = p;
   }
 
-  void readFloats(int n, double[] values, int offset) {
+  void readFloats(int n, double[] out, int offset) {
     int p = position;
     for (int i = offset; i < offset + n; i++, p += Float.BYTES) {
-      values[i] = buffer.getFloat(p);
+      out[i] = buffer.getFloat(p);
     }
     position = p;
   }
 
-  void readDoubles(int n, double[] values, int offset) {
+  void readDoubles(int n, double[] out, int offset) {
     int p = position;
     for (int i = offset; i < offset + n; i++, p += Double.BYTES) {
-      values[i] = buffer.getDouble(p);
+      out[i] = buffer.getDouble(p);
     }
     position = p;
   }
 
-  void readBooleans(int n, long[] values, int offset) {
-    int b = bit;
+  void readBooleans(int n, long[] out, int offset) {
+    int b = booleansRead;
     for (int i = offset; i < offset + n; i++, b++) {
-      values[i] = (buffer.get(position + (b >>> BYTE_SHIFT)) >>> (b & BIT_MASK)) & 1;
+      out[i] = (buffer.get(position + (b >>> BIT_TO_BYTE_SHIFT)) >>> (b & BIT_IN_BYTE_MASK)) & 1;
     }
-    bit = b;
+    booleansRead = b;
   }
 
-  /** Big-endian two's-complement values of {@code width} bytes, as their low 64 bits. */
-  void readBigEndianLongs(int n, int width, long[] values, int offset) {
+  /** Big-endian two's-complement values of {@code byteWidth} bytes, as their low 64 bits. */
+  void readBigEndianLongs(int n, int byteWidth, long[] out, int offset) {
     int p = position;
-    for (int i = offset; i < offset + n; i++, p += width) {
+    for (int i = offset; i < offset + n; i++, p += byteWidth) {
       long v = buffer.get(p) < 0 ? -1L : 0L;
-      for (int k = 0; k < width; k++) {
+      for (int k = 0; k < byteWidth; k++) {
         v = (v << Byte.SIZE) | Byte.toUnsignedInt(buffer.get(p + k));
       }
-      values[i] = v;
+      out[i] = v;
     }
     position = p;
   }
@@ -104,7 +105,7 @@ final class VectorizedPlainValuesReader {
    * Length-prefixed values copied into the vector's own buffer, truncated to {@code maxLength} characters when it is
    * positive: the page is a cache buffer the consumer releases after decode, so it is never referenced.
    */
-  void readBinary(int n, BytesColumnVector values, int offset, int maxLength) {
+  void readBinaries(int n, BytesColumnVector out, int offset, int maxLength) {
     int p = position;
     for (int i = offset; i < offset + n; i++) {
       int length = buffer.getInt(p);
@@ -112,18 +113,19 @@ final class VectorizedPlainValuesReader {
       if (length < 0 || length > buffer.limit() - p) {
         throw corruptLengthException(length, buffer.limit() - p);
       }
-      values.ensureValPreallocated(length);
-      byte[] target = values.getValPreallocatedBytes();
-      int start = values.getValPreallocatedStart();
+      out.ensureValPreallocated(length);
+      byte[] target = out.getValPreallocatedBytes();
+      int start = out.getValPreallocatedStart();
       buffer.get(p, target, start, length);
       p += length;
-      values.setValPreallocated(i, maxLength > 0 ? StringExpr.truncate(target, start, length, maxLength) : length);
+      out.setValPreallocated(i, maxLength > 0 ? StringExpr.truncate(target, start, length, maxLength) : length);
     }
     position = p;
   }
 
   /** Built out of line, so the length check stays small. */
   private static ParquetDecodingException corruptLengthException(int length, int bytesLeft) {
-    return new ParquetDecodingException("binary of " + length + " bytes in a page with " + bytesLeft + " left");
+    return new ParquetDecodingException(
+        "corrupt page: a binary value of " + length + " bytes, with " + bytesLeft + " bytes left in the page");
   }
 }

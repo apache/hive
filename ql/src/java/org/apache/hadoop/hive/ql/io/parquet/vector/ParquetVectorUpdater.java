@@ -27,9 +27,9 @@ import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
 interface ParquetVectorUpdater {
 
   /**
-   * Reads the {@code nonNull} values of rows {@code [offset, offset + total)} from {@code values}, positioned at the
-   * first of them. {@code column.isNull} tells which rows are NULL; their values are undefined. A row whose value the
-   * Hive type can't hold becomes NULL.
+   * Reads the {@code nonNull} values of rows {@code [offset, offset + total)} from {@code plainReader}, positioned at
+   * the first of them. {@code column.isNull} tells which rows are NULL; their values are undefined. A row whose value
+   * the Hive type can't hold becomes NULL.
    */
-  void readValues(int total, int nonNull, int offset, ColumnVector column, VectorizedPlainValuesReader values);
+  void readValues(int total, int nonNull, int offset, ColumnVector column, VectorizedPlainValuesReader plainReader);
 }

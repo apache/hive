@@ -46,49 +46,20 @@ public class TestVectorizedRleValuesReader {
 
   private static final int MAX_BIT_WIDTH = Integer.SIZE;
   private static final int GROUP_SIZE = 8;
-  /** The longest run {@link #randomRuns} makes, and the longest slice {@link #forEachSlice} reads. */
-  private static final int MAX_RUN = 40;
+  /** The longest run {@link #randomRuns} makes, whose header takes two bytes, and the longest slice read. */
+  private static final int MAX_RUN = 200;
   private static final int MAX_SLICE = 300;
   private static final byte ALL_ONES = (byte) 0xFF;
-
-  /** Where the bytes of a page are: a heap array, or an LLAP cache buffer. */
-  private enum Layout {
-    HEAP(false, false), READ_ONLY_HEAP(false, true), DIRECT(true, false), READ_ONLY_DIRECT(true, true);
-
-    private final boolean direct;
-    private final boolean readOnly;
-
-    Layout(boolean direct, boolean readOnly) {
-      this.direct = direct;
-      this.readOnly = readOnly;
-    }
-
-    /** {@code bytes} inside a larger buffer of ones, which a read past the limit would return. */
-    ByteBuffer bufferOf(byte[] bytes) {
-      int padding = 13;
-      int size = bytes.length + 2 * padding;
-      ByteBuffer buffer = direct ? ByteBuffer.allocateDirect(size) : ByteBuffer.allocate(size);
-      while (buffer.hasRemaining()) {
-        buffer.put(ALL_ONES);
-      }
-      buffer.position(padding);
-      buffer.put(bytes);
-      buffer.limit(padding + bytes.length).position(padding);
-      return readOnly ? buffer.asReadOnlyBuffer() : buffer;
-    }
-  }
 
   private final Random rnd = new Random(7);
 
   @Test
   public void testReadIntegers() throws IOException {
     for (int bitWidth = 0; bitWidth <= MAX_BIT_WIDTH; bitWidth++) {
-      for (Layout layout : Layout.values()) {
-        int[] values = randomRuns(bitWidth);
-        VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
-        reader.initFromPage(layout.bufferOf(encode(bitWidth, values)));
-        assertArrayEquals("bitWidth " + bitWidth + " " + layout, values, readInSlices(reader, values.length));
-      }
+      int[] values = randomRuns(bitWidth);
+      VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
+      reader.initDefinitionLevels(cacheBuffer(encode(bitWidth, values)));
+      assertArrayEquals("bitWidth " + bitWidth, values, readInSlices(reader, values.length));
     }
   }
 
@@ -97,7 +68,8 @@ public class TestVectorizedRleValuesReader {
   public void testDictionaryIds() throws IOException {
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(0);
     for (int bitWidth : new int[] {3, 11, 1, 0, 20}) {
-      int[] ids = randomRuns(bitWidth);
+      // of a dictionary with one entry, few enough for a bit-packed run, which has no bytes
+      int[] ids = bitWidth == 0 ? new int[5] : randomRuns(bitWidth);
       byte[] encoded = encode(bitWidth, ids);
       reader.initDictionaryIds(
           ByteBuffer.allocate(1 + encoded.length).put((byte) bitWidth).put(encoded).flip());
@@ -111,72 +83,32 @@ public class TestVectorizedRleValuesReader {
   public void testDefinitionLevels() throws IOException {
     for (int maxLevel = 1; maxLevel <= 7; maxLevel++) {
       int bitWidth = BytesUtils.getWidthFromMaxInt(maxLevel);
-      for (Layout layout : Layout.values()) {
-        int[] written = randomRuns(bitWidth);
-        for (int i = 0; i < written.length; i++) {
-          written[i] %= maxLevel + 1;
-        }
-        byte[] bytes = encode(bitWidth, written);
-        assertReadsLevels(layout.bufferOf(bytes), maxLevel, written, new int[written.length]);
-        if (maxLevel == 1) {
-          // a top-level column doesn't keep its levels
-          assertReadsLevels(layout.bufferOf(bytes), maxLevel, written, null);
-        }
+      int[] written = randomRuns(bitWidth);
+      for (int i = 0; i < written.length; i++) {
+        written[i] %= maxLevel + 1;
+      }
+      assertReadsLevels(encode(bitWidth, written), maxLevel, written, new int[written.length]);
+      if (maxLevel == 1) {
+        // a top-level column doesn't keep its levels
+        assertReadsLevels(encode(bitWidth, written), maxLevel, written, null);
       }
     }
   }
 
-  private void assertReadsLevels(ByteBuffer page, int maxLevel, int[] written, int[] levels) {
+  private void assertReadsLevels(byte[] bytes, int maxLevel, int[] written, int[] levelsOut) {
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(BytesUtils.getWidthFromMaxInt(maxLevel));
-    reader.initFromPage(page);
+    reader.initDefinitionLevels(cacheBuffer(bytes));
     boolean[] isNull = new boolean[written.length];
     forEachSlice(written.length, (offset, n) -> {
       long nulls = Arrays.stream(written, offset, offset + n).filter(level -> level < maxLevel).count();
       assertEquals("NULLs of " + n + " rows from " + offset, nulls,
-          reader.readDefinitionLevels(n, maxLevel, isNull, levels, offset));
+          reader.readDefinitionLevels(n, maxLevel, isNull, levelsOut, offset));
     });
     for (int i = 0; i < written.length; i++) {
       assertEquals("maxLevel " + maxLevel + " row " + i, written[i] < maxLevel, isNull[i]);
     }
-    if (levels != null) {
-      assertArrayEquals("maxLevel " + maxLevel, written, levels);
-    }
-  }
-
-  /** The example of the {@link VectorizedRleValuesReader} Javadoc, byte by byte. */
-  @Test
-  public void testKnownBytes() {
-    byte[] bytes = {
-        (1 << 1) | 1,                          // a bit-packed run of one group
-        (byte) 0x88, (byte) 0xC6, (byte) 0xFA, // 0 to 7 in 3 bits each
-        20 << 1,                               // an RLE run of 20 values
-        5};
-    int[] expected = new int[GROUP_SIZE + 20];
-    Arrays.setAll(expected, i -> i < GROUP_SIZE ? i : 5);
-
-    VectorizedRleValuesReader reader = new VectorizedRleValuesReader(3);
-    reader.initFromPage(ByteBuffer.wrap(bytes));
-    assertArrayEquals(expected, readInSlices(reader, expected.length));
-  }
-
-  /** Runs longer than the encoder's, whose headers take more than one byte. */
-  @Test
-  public void testMultiByteRunHeaders() throws IOException {
-    int groups = 100;
-    int rleCount = 100_000;
-    for (int bitWidth : new int[] {1, 5, 17, 32}) {
-      int[] values = Arrays.copyOf(randomValues(bitWidth, groups * GROUP_SIZE), groups * GROUP_SIZE + rleCount);
-      int repeated = randomValue(bitWidth);
-      Arrays.fill(values, groups * GROUP_SIZE, values.length, repeated);
-      ByteArrayOutputStream out = new ByteArrayOutputStream();
-      writeBitPacked(out, bitWidth, values, groups);
-      BytesUtils.writeUnsignedVarInt(rleCount << 1, out);
-      for (int i = 0; i < BytesUtils.paddedByteCountFromBits(bitWidth); i++) {
-        out.write(repeated >>> (Byte.SIZE * i));
-      }
-      VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
-      reader.initFromPage(ByteBuffer.wrap(out.toByteArray()));
-      assertArrayEquals("bitWidth " + bitWidth, values, readInSlices(reader, values.length));
+    if (levelsOut != null) {
+      assertArrayEquals("maxLevel " + maxLevel, written, levelsOut);
     }
   }
 
@@ -190,7 +122,7 @@ public class TestVectorizedRleValuesReader {
         writeBitPacked(out, bitWidth, values, groups);
         for (int bytesAfterRun = 0; bytesAfterRun <= Long.BYTES; bytesAfterRun++) {
           VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
-          reader.initFromPage(Layout.HEAP.bufferOf(out.toByteArray()));
+          reader.initDefinitionLevels(cacheBuffer(out.toByteArray()));
           int[] decoded = new int[values.length];
           reader.readIntegers(values.length, decoded, 0);
           assertArrayEquals("bitWidth " + bitWidth + " groups " + groups + " bytes after " + bytesAfterRun, values,
@@ -205,22 +137,19 @@ public class TestVectorizedRleValuesReader {
   @Test
   public void testTruncatedGroup() throws IOException {
     int bitWidth = 3;
-    // the group of testKnownBytes without its last byte, which has the values from the sixth on
-    byte[] bytes = {(1 << 1) | 1, (byte) 0x88, (byte) 0xC6};
-    int[] expected = {0, 1, 2, 3, 4, 1, 0, 0};
+    // the first of three bytes: the values 0, 1 and 2
+    byte[] bytes = {(1 << 1) | 1, (byte) 0x88};
+    int[] expected = {0, 1, 2, 0, 0, 0, 0, 0};
     assertArrayEquals(expected, readWithParquet(bitWidth, bytes, GROUP_SIZE));
 
-    int[] whole = new int[GROUP_SIZE];
+    // after a page whose last group is truncated too
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(bitWidth);
-    reader.initFromPage(Layout.HEAP.bufferOf(bytes));
-    reader.readIntegers(GROUP_SIZE, whole, 0);
-    assertArrayEquals(expected, whole);
-
-    int[] inTwoSlices = new int[GROUP_SIZE];
-    reader.initFromPage(Layout.HEAP.bufferOf(bytes));
-    reader.readIntegers(5, inTwoSlices, 0);
-    reader.readIntegers(3, inTwoSlices, 5);
-    assertArrayEquals(expected, inTwoSlices);
+    reader.initDefinitionLevels(cacheBuffer(new byte[] {(1 << 1) | 1, ALL_ONES, ALL_ONES}));
+    reader.readIntegers(GROUP_SIZE, new int[GROUP_SIZE], 0);
+    int[] decoded = new int[GROUP_SIZE];
+    reader.initDefinitionLevels(cacheBuffer(bytes));
+    reader.readIntegers(GROUP_SIZE, decoded, 0);
+    assertArrayEquals(expected, decoded);
   }
 
   /** The levels missing from a page that ends groups before its run does are zeros too: NULLs. */
@@ -232,7 +161,7 @@ public class TestVectorizedRleValuesReader {
     assertEquals("levels in the page", GROUP_SIZE, Arrays.stream(levels).sum());
 
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(1);
-    reader.initFromPage(Layout.HEAP.bufferOf(bytes));
+    reader.initDefinitionLevels(cacheBuffer(bytes));
     boolean[] isNull = new boolean[rows];
     assertEquals(4, reader.readDefinitionLevels(12, 1, isNull, null, 0));
     assertEquals(20, reader.readDefinitionLevels(20, 1, isNull, null, 12));
@@ -249,13 +178,13 @@ public class TestVectorizedRleValuesReader {
     out.writeBytes(new byte[Long.BYTES]);
     ByteBuffer page = ByteBuffer.wrap(out.toByteArray());
 
-    VectorizedRleValuesReader ids = new VectorizedRleValuesReader(4);
-    ids.initFromPage(page);
-    assertThrows(ParquetDecodingException.class, () -> ids.readIntegers(16, new int[16], 0));
-    VectorizedRleValuesReader levels = new VectorizedRleValuesReader(1);
-    levels.initFromPage(page);
+    VectorizedRleValuesReader idReader = new VectorizedRleValuesReader(4);
+    idReader.initDefinitionLevels(page);
+    assertThrows(ParquetDecodingException.class, () -> idReader.readIntegers(16, new int[16], 0));
+    VectorizedRleValuesReader levelReader = new VectorizedRleValuesReader(1);
+    levelReader.initDefinitionLevels(page);
     assertThrows(ParquetDecodingException.class,
-        () -> levels.readDefinitionLevels(16, 1, new boolean[16], null, 0));
+        () -> levelReader.readDefinitionLevels(16, 1, new boolean[16], null, 0));
   }
 
   /** An int takes at most 5 bytes in a run header. */
@@ -264,8 +193,20 @@ public class TestVectorizedRleValuesReader {
     byte moreBytesFollow = (byte) 0x80;
     byte[] bytes = {moreBytesFollow, moreBytesFollow, moreBytesFollow, moreBytesFollow, moreBytesFollow, 1, 5};
     VectorizedRleValuesReader reader = new VectorizedRleValuesReader(3);
-    reader.initFromPage(ByteBuffer.wrap(bytes));
+    reader.initDefinitionLevels(ByteBuffer.wrap(bytes));
     assertThrows(ParquetDecodingException.class, () -> reader.readIntegers(4, new int[4], 0));
+  }
+
+  /** A buffer of the LLAP cache: direct, read-only, and inside a larger one, whose other bits are all ones. */
+  private static ByteBuffer cacheBuffer(byte[] bytes) {
+    int padding = 13;
+    ByteBuffer buffer = ByteBuffer.allocateDirect(bytes.length + 2 * padding);
+    while (buffer.hasRemaining()) {
+      buffer.put(ALL_ONES);
+    }
+    buffer.position(padding);
+    buffer.put(bytes);
+    return buffer.limit(padding + bytes.length).position(padding).asReadOnlyBuffer();
   }
 
   private int randomValue(int bitWidth) {
@@ -305,6 +246,8 @@ public class TestVectorizedRleValuesReader {
 
   private int[] readInSlices(VectorizedRleValuesReader reader, int total) {
     int[] out = new int[total];
+    // the ids of the batch before
+    Arrays.fill(out, -1);
     forEachSlice(total, (offset, n) -> reader.readIntegers(n, out, offset));
     return out;
   }

@@ -448,7 +448,7 @@ public class VectorizedColumnReaderTestBase {
    * <p>
    * Runs with {@code dictionaryEncoding} both true and false so that BOTH reader paths are
    * exercised: with dictionary encoding on (few distinct values, huge dictionary page) Parquet
-   * dictionary-encodes the column and the read goes through {@code decodeDictionaryIds}; with it off
+   * dictionary-encodes the column and the read goes through {@code DictionaryValues}; with it off
    * every value is plain-encoded and the read goes through {@code readDecimal64}. Both populate the
    * {@link Decimal64ColumnVector} via {@link Decimal64ColumnVector#set(int, byte[], int)}.
    */

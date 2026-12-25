@@ -35,7 +35,7 @@ import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
  *   <li>{@link DoubleUpdater}: FLOAT and DOUBLE</li>
  *   <li>{@link RangeCheckedUpdater}: INT32 and INT64 into narrower integers, and decimals of at most 18 digits at the
  *       Hive scale into decimal64</li>
- *   <li>{@link BinaryUpdater}: BINARY into STRING, CHAR, VARCHAR and BINARY</li>
+ *   <li>{@link BytesUpdater}: BINARY into STRING, CHAR, VARCHAR and BINARY</li>
  * </ul>
  *
  * <h2>Where the NULLs are</h2>
@@ -79,7 +79,7 @@ import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
  * backwards lets the dense values and the final rows share one array. A row's value never comes from a later slot than
  * the row itself, so every slot a value is written to has already been read.
  *
- * <p>{@link BinaryUpdater} moves the {@code vector}, {@code start} and {@code length} entries together.
+ * <p>{@link BytesUpdater} moves the {@code vector}, {@code start} and {@code length} entries together.
  * {@link RangeCheckedUpdater} moves the values in its own loop, so it can check each one on the way and NULL those the
  * Hive type can't hold.
  */
@@ -90,22 +90,22 @@ final class ParquetVectorUpdaters {
 
   /** INT32 into INT, BIGINT or INTERVAL_YEAR_MONTH; INT64 into BIGINT or INTERVAL_YEAR_MONTH; BOOLEAN. */
   static final class LongUpdater implements ParquetVectorUpdater {
-    private final PrimitiveTypeName physical;
+    private final PrimitiveTypeName physicalType;
 
-    LongUpdater(PrimitiveTypeName physical) {
-      this.physical = physical;
+    LongUpdater(PrimitiveTypeName physicalType) {
+      this.physicalType = physicalType;
     }
 
     @Override
     public void readValues(int total, int nonNull, int offset, ColumnVector column,
-        VectorizedPlainValuesReader values) {
+        VectorizedPlainValuesReader plainReader) {
       long[] v = ((LongColumnVector) column).vector;
-      switch (physical) {
-        case INT32 -> values.readIntegers(nonNull, v, offset);
-        case INT64 -> values.readLongs(nonNull, v, offset);
-        default -> values.readBooleans(nonNull, v, offset);
+      switch (physicalType) {
+        case INT32 -> plainReader.readIntegers(nonNull, v, offset);
+        case INT64 -> plainReader.readLongs(nonNull, v, offset);
+        default -> plainReader.readBooleans(nonNull, v, offset);
       }
-      spread(v, column.isNull, total, nonNull, offset);
+      spreadToNonNullRows(v, column.isNull, total, nonNull, offset);
     }
   }
 
@@ -119,36 +119,36 @@ final class ParquetVectorUpdaters {
 
     @Override
     public void readValues(int total, int nonNull, int offset, ColumnVector column,
-        VectorizedPlainValuesReader values) {
+        VectorizedPlainValuesReader plainReader) {
       long[] v = ((LongColumnVector) column).vector;
-      values.readIntegers(nonNull, v, offset);
+      plainReader.readIntegers(nonNull, v, offset);
       if (!skipProlepticConversion) {
         for (int i = offset; i < offset + nonNull; i++) {
           v[i] = CalendarUtils.convertDateToProleptic((int) v[i]);
         }
       }
-      spread(v, column.isNull, total, nonNull, offset);
+      spreadToNonNullRows(v, column.isNull, total, nonNull, offset);
     }
   }
 
   /** FLOAT into FLOAT or DOUBLE, DOUBLE into DOUBLE. */
   static final class DoubleUpdater implements ParquetVectorUpdater {
-    private final PrimitiveTypeName physical;
+    private final PrimitiveTypeName physicalType;
 
-    DoubleUpdater(PrimitiveTypeName physical) {
-      this.physical = physical;
+    DoubleUpdater(PrimitiveTypeName physicalType) {
+      this.physicalType = physicalType;
     }
 
     @Override
     public void readValues(int total, int nonNull, int offset, ColumnVector column,
-        VectorizedPlainValuesReader values) {
+        VectorizedPlainValuesReader plainReader) {
       double[] v = ((DoubleColumnVector) column).vector;
-      if (physical == PrimitiveTypeName.FLOAT) {
-        values.readFloats(nonNull, v, offset);
+      if (physicalType == PrimitiveTypeName.FLOAT) {
+        plainReader.readFloats(nonNull, v, offset);
       } else {
-        values.readDoubles(nonNull, v, offset);
+        plainReader.readDoubles(nonNull, v, offset);
       }
-      spread(v, column.isNull, total, nonNull, offset);
+      spreadToNonNullRows(v, column.isNull, total, nonNull, offset);
     }
   }
 
@@ -157,26 +157,26 @@ final class ParquetVectorUpdaters {
    * {@code min} to {@code max}; any other is NULL with value 0.
    */
   static final class RangeCheckedUpdater implements ParquetVectorUpdater {
-    private final PrimitiveTypeName physical;
-    private final int width;
+    private final PrimitiveTypeName physicalType;
+    private final int byteWidth;
     private final long min;
     private final long max;
 
-    RangeCheckedUpdater(PrimitiveType type, long min, long max) {
-      this.physical = type.getPrimitiveTypeName();
-      this.width = type.getTypeLength();
+    RangeCheckedUpdater(PrimitiveType parquetType, long min, long max) {
+      this.physicalType = parquetType.getPrimitiveTypeName();
+      this.byteWidth = parquetType.getTypeLength();
       this.min = min;
       this.max = max;
     }
 
     @Override
     public void readValues(int total, int nonNull, int offset, ColumnVector column,
-        VectorizedPlainValuesReader values) {
+        VectorizedPlainValuesReader plainReader) {
       long[] v = ((LongColumnVector) column).vector;
-      switch (physical) {
-        case INT32 -> values.readIntegers(nonNull, v, offset);
-        case INT64 -> values.readLongs(nonNull, v, offset);
-        default -> values.readBigEndianLongs(nonNull, width, v, offset);
+      switch (physicalType) {
+        case INT32 -> plainReader.readIntegers(nonNull, v, offset);
+        case INT64 -> plainReader.readLongs(nonNull, v, offset);
+        default -> plainReader.readBigEndianLongs(nonNull, byteWidth, v, offset);
       }
       boolean outOfRange = false;
       if (nonNull == total) {
@@ -205,19 +205,19 @@ final class ParquetVectorUpdaters {
   }
 
   /** BINARY into STRING, CHAR, VARCHAR or BINARY; only a UTF8 column truncates to the CHAR or VARCHAR length. */
-  static final class BinaryUpdater implements ParquetVectorUpdater {
+  static final class BytesUpdater implements ParquetVectorUpdater {
     private final int maxLength;
 
     /** @param maxLength the characters a value is truncated to, or -1 */
-    BinaryUpdater(int maxLength) {
+    BytesUpdater(int maxLength) {
       this.maxLength = maxLength;
     }
 
     @Override
     public void readValues(int total, int nonNull, int offset, ColumnVector column,
-        VectorizedPlainValuesReader values) {
+        VectorizedPlainValuesReader plainReader) {
       BytesColumnVector c = (BytesColumnVector) column;
-      values.readBinary(nonNull, c, offset, maxLength);
+      plainReader.readBinaries(nonNull, c, offset, maxLength);
       if (nonNull == total) {
         return;
       }
@@ -232,7 +232,7 @@ final class ParquetVectorUpdaters {
   }
 
   /** Moves the dense values {@code v[offset .. offset + nonNull)} out to the non-NULL rows, from the last one. */
-  private static void spread(long[] v, boolean[] isNull, int total, int nonNull, int offset) {
+  private static void spreadToNonNullRows(long[] v, boolean[] isNull, int total, int nonNull, int offset) {
     if (nonNull == total) {
       return;
     }
@@ -243,7 +243,7 @@ final class ParquetVectorUpdaters {
     }
   }
 
-  private static void spread(double[] v, boolean[] isNull, int total, int nonNull, int offset) {
+  private static void spreadToNonNullRows(double[] v, boolean[] isNull, int total, int nonNull, int offset) {
     if (nonNull == total) {
       return;
     }

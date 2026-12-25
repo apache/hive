@@ -66,7 +66,7 @@ public class TestVectorizedPrimitiveColumnReaderPages {
       ColumnDescriptor descriptor = schema.getColumnDescription(path);
       int maxLevel = descriptor.getMaxDefinitionLevel();
       ByteBitPackingValuesWriter levels = new ByteBitPackingValuesWriter(maxLevel, Packer.BIG_ENDIAN);
-      ByteBuffer values = littleEndian(rows * Integer.BYTES);
+      ByteBuffer values = littleEndianBuffer(rows * Integer.BYTES);
       for (int row = 0; row < rows; row++) {
         levels.writeInteger(level(row, maxLevel));
         if (level(row, maxLevel) == maxLevel) {
@@ -74,7 +74,7 @@ public class TestVectorizedPrimitiveColumnReaderPages {
         }
       }
       BytesInput bytes = BytesInput.concat(levels.getBytes(), BytesInput.from(values.flip()));
-      VectorizedPrimitiveColumnReader reader = reader(schema, path, TypeInfoFactory.intTypeInfo, null,
+      VectorizedPrimitiveColumnReader reader = columnReader(schema, path, TypeInfoFactory.intTypeInfo, null,
           page(descriptor, bytes, rows, Encoding.PLAIN));
       for (int first = 0; first < rows; first += batchSize) {
         LongColumnVector vector = new LongColumnVector(batchSize);
@@ -103,18 +103,17 @@ public class TestVectorizedPrimitiveColumnReaderPages {
   /** PLAIN values in a buffer of the LLAP cache: direct, read-only, and inside a larger one. */
   @Test
   public void testPlainValuesInACacheBuffer() throws IOException {
-    ByteBuffer longs = littleEndian(2 * Long.BYTES).putLong(Long.MIN_VALUE).putLong(42).flip();
+    ByteBuffer ints = littleEndianBuffer(2 * Integer.BYTES).putInt(Integer.MIN_VALUE).putInt(42).flip();
     LongColumnVector vector = new LongColumnVector(2);
-    MessageType schema = parseMessageType("message m { required int64 c; }");
-    reader(schema, TypeInfoFactory.longTypeInfo, null, page(schema, cacheBuffer(longs), 2, Encoding.PLAIN))
-        .readBatch(2, vector, TypeInfoFactory.longTypeInfo);
-    assertEquals(Long.MIN_VALUE, vector.vector[0]);
+    columnReader(INT_COLUMN, TypeInfoFactory.intTypeInfo, null, page(INT_COLUMN, cacheBuffer(ints), 2, Encoding.PLAIN))
+        .readBatch(2, vector, TypeInfoFactory.intTypeInfo);
+    assertEquals(Integer.MIN_VALUE, vector.vector[0]);
     assertEquals(42, vector.vector[1]);
 
     BytesColumnVector strings = new BytesColumnVector(2);
     strings.initBuffer();
-    reader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo, null,
-        page(STRING_COLUMN, cacheBuffer(plain("first", "second")), 2, Encoding.PLAIN))
+    columnReader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo, null,
+        page(STRING_COLUMN, cacheBuffer(plainStrings("first", "second")), 2, Encoding.PLAIN))
         .readBatch(2, strings, TypeInfoFactory.stringTypeInfo);
     assertEquals("first", strings.toString(0));
     assertEquals("second", strings.toString(1));
@@ -123,11 +122,11 @@ public class TestVectorizedPrimitiveColumnReaderPages {
   /** Strings stay valid after the cache reuses the buffers of the pages they were read from. */
   @Test
   public void testStringsOutliveTheirPages() throws IOException {
-    ByteBuffer dictionary = plain("zero", "one");
+    ByteBuffer dictionary = plainStrings("zero", "one");
     // an RLE run of two ids 1 at bit width 1
     ByteBuffer ids = ByteBuffer.wrap(new byte[] {1, 2 << 1, 1});
-    ByteBuffer plain = plain("two");
-    VectorizedPrimitiveColumnReader reader = reader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo,
+    ByteBuffer plain = plainStrings("two");
+    VectorizedPrimitiveColumnReader reader = columnReader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo,
         new DictionaryPage(BytesInput.from(dictionary), 2, Encoding.PLAIN),
         page(STRING_COLUMN, ids, 2, Encoding.RLE_DICTIONARY), page(STRING_COLUMN, plain, 1, Encoding.PLAIN));
     BytesColumnVector vector = new BytesColumnVector(3);
@@ -147,15 +146,15 @@ public class TestVectorizedPrimitiveColumnReaderPages {
   public void testStringsOfRowGroupsInOneVector() throws IOException {
     BytesColumnVector vector = new BytesColumnVector(2);
     vector.initBuffer();
-    reader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo, null,
-        page(STRING_COLUMN, plain("plain", "plain"), 2, Encoding.PLAIN))
+    columnReader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo, null,
+        page(STRING_COLUMN, plainStrings("plain", "plain"), 2, Encoding.PLAIN))
         .readBatch(2, vector, TypeInfoFactory.stringTypeInfo);
     for (String value : new String[] {"first", "second"}) {
       // an RLE run of two ids 0 at bit width 1
       ByteBuffer ids = ByteBuffer.wrap(new byte[] {1, 2 << 1, 0});
       vector.reset();
-      reader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo,
-          new DictionaryPage(BytesInput.from(plain(value)), 1, Encoding.PLAIN),
+      columnReader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo,
+          new DictionaryPage(BytesInput.from(plainStrings(value)), 1, Encoding.PLAIN),
           page(STRING_COLUMN, ids, 2, Encoding.RLE_DICTIONARY)).readBatch(2, vector, TypeInfoFactory.stringTypeInfo);
       assertEquals(value, vector.toString(0));
       assertEquals(value, vector.toString(1));
@@ -166,11 +165,12 @@ public class TestVectorizedPrimitiveColumnReaderPages {
   @Test
   public void testCorruptStringLength() throws IOException {
     for (int length : new int[] {-1, 5, Integer.MAX_VALUE}) {
-      ByteBuffer page = littleEndian(2 * Integer.BYTES).putInt(length).putInt(0).flip();
+      ByteBuffer page = littleEndianBuffer(2 * Integer.BYTES).putInt(length).putInt(0).flip();
       BytesColumnVector vector = new BytesColumnVector(1);
       vector.initBuffer();
       VectorizedPrimitiveColumnReader reader =
-          reader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo, null, page(STRING_COLUMN, page, 1, Encoding.PLAIN));
+          columnReader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo, null,
+              page(STRING_COLUMN, page, 1, Encoding.PLAIN));
       assertThrows("length " + length, ParquetDecodingException.class,
           () -> reader.readBatch(1, vector, TypeInfoFactory.stringTypeInfo));
     }
@@ -178,9 +178,9 @@ public class TestVectorizedPrimitiveColumnReaderPages {
 
   @Test
   public void testMissingPage() throws IOException {
-    ByteBuffer values = littleEndian(Integer.BYTES).putInt(1).flip();
+    ByteBuffer values = littleEndianBuffer(Integer.BYTES).putInt(1).flip();
     VectorizedPrimitiveColumnReader reader =
-        reader(INT_COLUMN, TypeInfoFactory.intTypeInfo, null, page(INT_COLUMN, values, 1, Encoding.PLAIN));
+        columnReader(INT_COLUMN, TypeInfoFactory.intTypeInfo, null, page(INT_COLUMN, values, 1, Encoding.PLAIN));
     IOException e = assertThrows(IOException.class,
         () -> reader.readBatch(2, new LongColumnVector(2), TypeInfoFactory.intTypeInfo));
     assertTrue(e.getMessage(), e.getMessage().startsWith("no more pages in col [c]"));
@@ -188,9 +188,9 @@ public class TestVectorizedPrimitiveColumnReaderPages {
 
   @Test
   public void testDictionaryIdsTooWide() throws IOException {
-    ByteBuffer dictionary = littleEndian(Integer.BYTES).putInt(1).flip();
+    ByteBuffer dictionary = littleEndianBuffer(Integer.BYTES).putInt(1).flip();
     ByteBuffer ids = ByteBuffer.wrap(new byte[] {33, 2, 0});
-    VectorizedPrimitiveColumnReader reader = reader(INT_COLUMN, TypeInfoFactory.intTypeInfo,
+    VectorizedPrimitiveColumnReader reader = columnReader(INT_COLUMN, TypeInfoFactory.intTypeInfo,
         new DictionaryPage(BytesInput.from(dictionary), 1, Encoding.PLAIN),
         page(INT_COLUMN, ids, 1, Encoding.RLE_DICTIONARY));
     IOException e = assertThrows(IOException.class,
@@ -203,17 +203,17 @@ public class TestVectorizedPrimitiveColumnReaderPages {
   @Test
   public void testRepeatedColumn() {
     MessageType schema = parseMessageType("message m { repeated int32 c; }");
-    IOException e = assertThrows(IOException.class, () -> reader(schema, TypeInfoFactory.intTypeInfo, null));
+    IOException e = assertThrows(IOException.class, () -> columnReader(schema, TypeInfoFactory.intTypeInfo, null));
     assertTrue(e.getMessage(), e.getMessage().startsWith("repeated column"));
   }
 
-  private static ByteBuffer littleEndian(int size) {
+  private static ByteBuffer littleEndianBuffer(int size) {
     return ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
   }
 
   /** PLAIN strings: each after its length. */
-  private static ByteBuffer plain(String... values) {
-    ByteBuffer buffer = littleEndian(Arrays.stream(values).mapToInt(v -> Integer.BYTES + v.length()).sum());
+  private static ByteBuffer plainStrings(String... values) {
+    ByteBuffer buffer = littleEndianBuffer(Arrays.stream(values).mapToInt(v -> Integer.BYTES + v.length()).sum());
     for (String value : values) {
       buffer.putInt(value.length()).put(value.getBytes(StandardCharsets.US_ASCII));
     }
@@ -239,12 +239,12 @@ public class TestVectorizedPrimitiveColumnReaderPages {
         Encoding.BIT_PACKED, Encoding.BIT_PACKED, encoding);
   }
 
-  private static VectorizedPrimitiveColumnReader reader(MessageType schema, TypeInfo hiveType,
+  private static VectorizedPrimitiveColumnReader columnReader(MessageType schema, TypeInfo hiveType,
       DictionaryPage dictionary, DataPage... pages) throws IOException {
-    return reader(schema, new String[] {"c"}, hiveType, dictionary, pages);
+    return columnReader(schema, new String[] {"c"}, hiveType, dictionary, pages);
   }
 
-  private static VectorizedPrimitiveColumnReader reader(MessageType schema, String[] path, TypeInfo hiveType,
+  private static VectorizedPrimitiveColumnReader columnReader(MessageType schema, String[] path, TypeInfo hiveType,
       DictionaryPage dictionary, DataPage... pages) throws IOException {
     Iterator<DataPage> next = Arrays.asList(pages).iterator();
     PageReader pageReader = new PageReader() {

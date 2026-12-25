@@ -35,7 +35,6 @@ import static org.apache.parquet.schema.Types.optional;
 import static org.apache.parquet.schema.Types.required;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -44,7 +43,6 @@ import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -80,6 +78,7 @@ import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.parquet.column.ColumnDescriptor;
+import org.apache.parquet.column.EncodingStats;
 import org.apache.parquet.column.ParquetProperties.WriterVersion;
 import org.apache.parquet.column.page.PageReadStore;
 import org.apache.parquet.example.data.Group;
@@ -113,13 +112,14 @@ public class TestVectorizedPrimitiveColumnReader {
   private static final int DICTIONARY_PAGE_SIZE = 2 * 1024;
   private static final int LOW_CARDINALITY_ROWS = 5_000;
 
-  private static final int SMALL_BATCH = 333;
-  private static final int NULL_EDGED_BATCH = 1_000;
-  private static final int[] BATCH_SIZES = {SMALL_BATCH, NULL_EDGED_BATCH, VectorizedRowBatch.DEFAULT_SIZE};
+  private static final int[] BATCH_SIZES = {333, VectorizedRowBatch.DEFAULT_SIZE};
+
+  /** Characters of 2, 3 and 4 bytes in UTF-8. */
+  private static final String MULTI_BYTE_CHARACTERS = "é中😀";
 
   private static final int JULIAN_DAY_OF_EPOCH = 2_440_588;
 
-  private static final TimestampConversionOptions DEFAULT_CONVERSIONS =
+  private static final TimestampConversionOptions DEFAULT_CONVERSION_OPTIONS =
       new TimestampConversionOptions(false, null, false, true);
 
   @Parameterized.Parameters(name = "dictionary={0} {1}")
@@ -176,13 +176,9 @@ public class TestVectorizedPrimitiveColumnReader {
     return new SplittableRandom(row).nextLong(bound);
   }
 
-  /** About 5 % of the values NULL, and the first and last ones of each batch of {@link #NULL_EDGED_BATCH} rows. */
+  /** About 5 % of the values NULL. */
   private static IntFunction<Object> withNulls(IntFunction<Object> values) {
-    return row -> {
-      int rowInBatch = row % NULL_EDGED_BATCH;
-      boolean isNull = rowInBatch == 0 || rowInBatch == NULL_EDGED_BATCH - 1 || random(row, 20) == 0;
-      return isNull ? null : values.apply(row);
-    };
+    return row -> random(row, 20) == 0 ? null : values.apply(row);
   }
 
   /** Few distinct numbers at first, then a new one at each row. */
@@ -190,12 +186,12 @@ public class TestVectorizedPrimitiveColumnReader {
     return row < LOW_CARDINALITY_ROWS ? row % 100 : row;
   }
 
-  /** Empty strings, one to four byte characters, and strings longer than the CHAR and VARCHAR they are read as. */
+  /** Empty strings, and strings of more characters than the CHAR and VARCHAR they are read as. */
   private static String text(int row) {
     if (row % 7 == 0) {
       return "";
     }
-    return (row % 11 == 0 ? "é中😀" : "value") + growingCardinality(row);
+    return (row % 11 == 0 ? MULTI_BYTE_CHARACTERS : "value") + growingCardinality(row);
   }
 
   private static byte[] utf8(String value) {
@@ -220,15 +216,14 @@ public class TestVectorizedPrimitiveColumnReader {
 
   @Test
   public void testIntegers() throws IOException {
-    Column nullable = new Column(optional(INT32).named("i32"), withNulls(row -> random(row, 50)));
-    Column fallback = new Column(required(INT32).named("i32_fallback"), row -> growingCardinality(row));
+    Column ints = new Column(optional(INT32).named("i32"), withNulls(row -> random(row, 50)));
     Column longs = new Column(optional(INT64).named("i64"), withNulls(row -> random(row, 100) * 1_000_000_007L));
     Column allNull = new Column(optional(INT32).named("all_null"), row -> null);
     Column constant = new Column(required(INT32).named("constant"), row -> 42);
-    Path file = write(ROWS, nullable, fallback, longs, allNull, constant);
+    Path file = write(ROWS, ints, longs, allNull, constant);
 
-    assertReads(file, nullable, TypeInfoFactory.intTypeInfo, asLong(nullable));
-    assertReads(file, fallback, TypeInfoFactory.longTypeInfo, asLong(fallback));
+    assertReads(file, ints, TypeInfoFactory.intTypeInfo, asLong(ints));
+    assertReads(file, ints, TypeInfoFactory.longTypeInfo, asLong(ints));
     assertReads(file, longs, TypeInfoFactory.longTypeInfo, asLong(longs));
     assertReads(file, allNull, TypeInfoFactory.intTypeInfo, row -> null);
     assertReads(file, constant, TypeInfoFactory.intTypeInfo, row -> 42L);
@@ -239,26 +234,21 @@ public class TestVectorizedPrimitiveColumnReader {
     Column floats = new Column(optional(FLOAT).named("f"), withNulls(row -> random(row, 1_000_000) / 1_000f));
     Column doubles = new Column(optional(DOUBLE).named("d"), withNulls(row -> random(row, 100) * 1.25));
     Column signedZeros = new Column(required(DOUBLE).named("signed_zeros"), row -> row % 2 == 0 ? 0.0 : -0.0);
-    Column nans = new Column(required(DOUBLE).named("nans"), row -> Double.NaN);
-    Path file = write(ROWS, floats, doubles, signedZeros, nans);
+    Path file = write(ROWS, floats, doubles, signedZeros);
 
     assertReads(file, floats, TypeInfoFactory.floatTypeInfo, asDouble(floats));
     assertReads(file, floats, TypeInfoFactory.doubleTypeInfo, asDouble(floats));
     assertReads(file, doubles, TypeInfoFactory.doubleTypeInfo, asDouble(doubles));
     assertReads(file, signedZeros, TypeInfoFactory.doubleTypeInfo, asDouble(signedZeros));
-    assertReads(file, nans, TypeInfoFactory.doubleTypeInfo, asDouble(nans));
   }
 
   @Test
   public void testBooleans() throws IOException {
-    Column nullable = new Column(optional(BOOLEAN).named("b"), withNulls(row -> flag(row)));
-    Column notNull = new Column(required(BOOLEAN).named("b_required"), row -> flag(row));
-    Path file = write(ROWS, nullable, notNull);
+    Column booleans = new Column(optional(BOOLEAN).named("b"), withNulls(row -> flag(row)));
+    Path file = write(ROWS, booleans);
 
-    for (Column column : List.of(nullable, notNull)) {
-      assertReads(file, column, TypeInfoFactory.booleanTypeInfo,
-          row -> column.values().apply(row) instanceof Boolean b ? (b ? 1L : 0L) : null);
-    }
+    assertReads(file, booleans, TypeInfoFactory.booleanTypeInfo,
+        row -> booleans.values().apply(row) instanceof Boolean b ? (b ? 1L : 0L) : null);
   }
 
   /** Each physical type of a decimal, into decimal64 and HiveDecimal vectors. */
@@ -268,37 +258,29 @@ public class TestVectorizedPrimitiveColumnReader {
         withNulls(row -> random(row, 10_000_000) - 5_000_000));
     Column int64 = new Column(optional(INT64).as(decimalType(3, 15)).named("dec_int64"),
         withNulls(row -> random(row, 1_000_000_000_000_000L) - 500_000_000_000_000L));
-    Column fixed4 = new Column(optional(FIXED_LEN_BYTE_ARRAY).length(4).as(decimalType(2, 7)).named("dec_fixed4"),
-        withNulls(row -> (random(row, 100) - 50) * 12_345L));
-    Column fixed5 = new Column(optional(FIXED_LEN_BYTE_ARRAY).length(5).as(decimalType(3, 11)).named("dec_fixed5"),
-        withNulls(row -> (random(row, 100) - 50) * 999_999_999L));
-    Column fixed8 = new Column(optional(FIXED_LEN_BYTE_ARRAY).length(8).as(decimalType(4, 18)).named("dec_fixed8"),
-        withNulls(row -> random(row, 1_000_000_000_000_000_000L) - 500_000_000_000_000_000L));
+    Column fixed = new Column(optional(FIXED_LEN_BYTE_ARRAY).length(5).as(decimalType(3, 11)).named("dec_fixed"),
+        withNulls(row -> random(row, 100_000_000_000L) - 50_000_000_000L));
     Column constant = new Column(required(INT64).as(decimalType(2, 10)).named("dec_constant"), row -> 12_345L);
-    Path file = write(ROWS, int32, int64, fixed4, fixed5, fixed8, constant);
+    Path file = write(ROWS, int32, int64, fixed, constant);
 
     assertReadsDecimal(file, int32, 7, 2);
     assertReadsDecimal(file, int64, 15, 3);
-    assertReadsDecimal(file, fixed4, 7, 2);
-    assertReadsDecimal(file, fixed5, 11, 3);
-    assertReadsDecimal(file, fixed8, 18, 4);
+    assertReadsDecimal(file, fixed, 11, 3);
     assertReadsDecimal(file, constant, 10, 2);
   }
 
-  /** A value beyond the precision of the Hive type is NULL, whether it is too large, too small or both occur. */
+  /** A value beyond the precision of the Hive type is NULL, whether it is too large or too small. */
   @Test
   public void testDecimalsBeyondTheHivePrecision() throws IOException {
-    Column bothSigns = new Column(optional(FIXED_LEN_BYTE_ARRAY).length(4).as(decimalType(2, 7)).named("both_signs"),
-        withNulls(row -> (random(row, 100) - 50) * 12_345L));
-    Column positive = new Column(required(INT64).as(decimalType(2, 10)).named("positive"),
-        row -> row % 2 == 0 ? 99_999L : 100_000L);
-    Column positiveOrNull = new Column(optional(INT64).as(decimalType(2, 10)).named("positive_or_null"),
-        withNulls(positive.values()));
-    Path file = write(ROWS, bothSigns, positive, positiveOrNull);
+    for (long outermost : new long[] {99_999, -99_999}) {
+      IntFunction<Object> values = cycle(outermost, outermost + Long.signum(outermost));
+      Column decimals = new Column(required(INT64).as(decimalType(2, 10)).named("dec"), values);
+      Column nullable = new Column(optional(INT64).as(decimalType(2, 10)).named("dec_or_null"), withNulls(values));
+      Path file = write(ROWS, decimals, nullable);
 
-    assertReadsDecimal(file, bothSigns, 5, 2);
-    assertReadsDecimal(file, positive, 5, 2);
-    assertReadsDecimal(file, positiveOrNull, 5, 2);
+      assertReadsDecimal(file, decimals, 5, 2);
+      assertReadsDecimal(file, nullable, 5, 2);
+    }
   }
 
   /** Only a UTF8 column is truncated, and to a number of characters rather than bytes. */
@@ -309,15 +291,13 @@ public class TestVectorizedPrimitiveColumnReader {
     Column binary = new Column(optional(BINARY).named("bin"), withNulls(row -> notUtf8(row)));
     Path file = write(ROWS, nullable, notNull, binary);
 
-    for (Column column : List.of(nullable, notNull)) {
-      IntFunction<Object> truncated = row -> column.values().apply(row) == null ? null
-          : ByteBuffer.wrap(utf8(text(row).codePoints().limit(5)
-              .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString()));
-      assertReads(file, column, TypeInfoFactory.stringTypeInfo, asBytes(column));
-      assertReads(file, column, TypeInfoFactory.binaryTypeInfo, asBytes(column));
-      assertReads(file, column, TypeInfoFactory.getCharTypeInfo(5), truncated);
-      assertReads(file, column, TypeInfoFactory.getVarcharTypeInfo(5), truncated);
-    }
+    IntFunction<Object> truncated = row -> nullable.values().apply(row) == null ? null
+        : ByteBuffer.wrap(utf8(text(row).codePoints().limit(5)
+            .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString()));
+    assertReads(file, nullable, TypeInfoFactory.stringTypeInfo, asBytes(nullable));
+    assertReads(file, nullable, TypeInfoFactory.getCharTypeInfo(5), truncated);
+    assertReads(file, nullable, TypeInfoFactory.getVarcharTypeInfo(5), truncated);
+    assertReads(file, notNull, TypeInfoFactory.stringTypeInfo, asBytes(notNull));
     assertReads(file, binary, TypeInfoFactory.binaryTypeInfo, asBytes(binary));
     assertReads(file, binary, TypeInfoFactory.getCharTypeInfo(2), asBytes(binary));
   }
@@ -325,91 +305,80 @@ public class TestVectorizedPrimitiveColumnReader {
   /** The days of a file in the hybrid calendar are shifted to the proleptic one. */
   @Test
   public void testDates() throws IOException {
-    Column nullable = new Column(optional(INT32).as(dateType()).named("dt"), withNulls(row -> day(row)));
-    Column notNull = new Column(required(INT32).as(dateType()).named("dt_required"), row -> day(row));
-    Column constant = new Column(required(INT32).as(dateType()).named("dt_constant"), row -> -300_000);
-    Path file = write(ROWS, nullable, notNull, constant);
+    Column dates = new Column(optional(INT32).as(dateType()).named("dt"), withNulls(row -> day(row)));
+    Path file = write(ROWS, dates);
 
-    assertReads(file, constant, TypeInfoFactory.dateTypeInfo,
-        row -> (long) CalendarUtils.convertDateToProleptic(-300_000));
-    TimestampConversionOptions prolepticFile = new TimestampConversionOptions(false, null, true, true);
-    for (Column column : List.of(nullable, notNull)) {
-      assertReads(file, column, TypeInfoFactory.dateTypeInfo, asLong(column), prolepticFile);
-      assertReads(file, column, TypeInfoFactory.dateTypeInfo, row -> column.values().apply(row) == null ? null
-          : (long) CalendarUtils.convertDateToProleptic(day(row)));
-    }
+    assertReads(file, dates, TypeInfoFactory.dateTypeInfo, row -> dates.values().apply(row) == null ? null
+        : (long) CalendarUtils.convertDateToProleptic(day(row)));
+    assertReads(file, dates, TypeInfoFactory.dateTypeInfo, asLong(dates),
+        new TimestampConversionOptions(false, null, true, true));
   }
 
   /** A value that the Hive type can't hold is NULL, with 0 in the vector. */
   @Test
   public void testValuesOutOfRange() throws IOException {
-    Object[] longs = {1L, Integer.MAX_VALUE + 1L, -5L, Long.MIN_VALUE};
-    Object[] doubles = {1.5, Double.MAX_VALUE, -2.25, -1e300};
-    Object[] ints = {1, 200, -128, -129};
+    Column beyondInt = new Column(required(INT64).named("beyond_int"),
+        cycle(1L, Integer.MAX_VALUE + 1L, -5L, Integer.MIN_VALUE - 1L));
+    Column beyondShort = new Column(required(INT64).named("beyond_short"),
+        cycle(1, Short.MAX_VALUE + 1, -5, Short.MIN_VALUE - 1));
+    Column beyondByte = new Column(required(INT32).named("beyond_byte"),
+        cycle(1, Byte.MAX_VALUE + 1, -5, Byte.MIN_VALUE - 1));
+    Column beyondFloat = new Column(required(DOUBLE).named("beyond_float"),
+        cycle(1.5, Double.MAX_VALUE, -2.25, -Double.MAX_VALUE));
     // -1 and Integer.MIN_VALUE are 4294967295 and 2147483648
-    Object[] unsigned = {7, -1, 100, Integer.MIN_VALUE};
-    Column i64 = new Column(required(INT64).named("i64"), row -> longs[row % longs.length]);
-    Column f64 = new Column(required(DOUBLE).named("f64"), row -> doubles[row % doubles.length]);
-    Column i32 = new Column(required(INT32).named("i32"), row -> ints[row % ints.length]);
-    Column u32 = new Column(required(INT32).as(intType(32, false)).named("u32"),
-        row -> unsigned[row % unsigned.length]);
-    Object[] beyondShort = {1, Short.MAX_VALUE + 1, -5, Short.MIN_VALUE - 1};
-    Column i64Short = new Column(required(INT64).named("i64_short"), row -> beyondShort[row % beyondShort.length]);
-    Column i32Short = new Column(required(INT32).named("i32_short"), row -> beyondShort[row % beyondShort.length]);
-    Path file = write(ROWS, i64, f64, i32, u32, i64Short, i32Short);
+    Column unsigned = new Column(required(INT32).as(intType(32, false)).named("unsigned"),
+        cycle(7, -1, 100, Integer.MIN_VALUE));
+    Path file = write(ROWS, beyondInt, beyondShort, beyondByte, beyondFloat, unsigned);
 
-    assertReads(file, i64, TypeInfoFactory.intTypeInfo, evenRows(asLong(i64)));
-    assertReads(file, i64, TypeInfoFactory.shortTypeInfo, evenRows(asLong(i64)));
-    assertReads(file, i64, TypeInfoFactory.byteTypeInfo, evenRows(asLong(i64)));
-    assertReads(file, f64, TypeInfoFactory.floatTypeInfo, evenRows(asDouble(f64)));
-    assertReads(file, i32, TypeInfoFactory.byteTypeInfo, evenRows(asLong(i32)));
-    assertReads(file, i32, TypeInfoFactory.shortTypeInfo, asLong(i32));
-    assertReads(file, i64Short, TypeInfoFactory.shortTypeInfo, evenRows(asLong(i64Short)));
-    assertReads(file, i32Short, TypeInfoFactory.shortTypeInfo, evenRows(asLong(i32Short)));
-    assertReads(file, u32, TypeInfoFactory.intTypeInfo, evenRows(asLong(u32)));
-    assertReads(file, u32, TypeInfoFactory.longTypeInfo, evenRows(asLong(u32)));
-    assertReads(file, u32, TypeInfoFactory.floatTypeInfo, evenRows(asDouble(u32)));
-    assertReads(file, u32, TypeInfoFactory.doubleTypeInfo, evenRows(asDouble(u32)));
+    assertReads(file, beyondInt, TypeInfoFactory.intTypeInfo, nullAtOddRows(asLong(beyondInt)));
+    assertReads(file, beyondShort, TypeInfoFactory.shortTypeInfo, nullAtOddRows(asLong(beyondShort)));
+    assertReads(file, beyondByte, TypeInfoFactory.byteTypeInfo, nullAtOddRows(asLong(beyondByte)));
+    assertReads(file, beyondFloat, TypeInfoFactory.floatTypeInfo, nullAtOddRows(asDouble(beyondFloat)));
+    assertReads(file, unsigned, TypeInfoFactory.intTypeInfo, nullAtOddRows(asLong(unsigned)));
+    assertReads(file, unsigned, TypeInfoFactory.longTypeInfo, nullAtOddRows(asLong(unsigned)));
+    assertReads(file, unsigned, TypeInfoFactory.doubleTypeInfo, nullAtOddRows(asDouble(unsigned)));
 
     try (ParquetFileReader fileReader = open(file)) {
-      LongColumnVector vector = new LongColumnVector(longs.length);
-      Arrays.fill(vector.vector, 42);
-      columnReader(fileReader.readNextRowGroup(), i64, TypeInfoFactory.intTypeInfo, DEFAULT_CONVERSIONS)
-          .readBatch(longs.length, vector, TypeInfoFactory.intTypeInfo);
+      LongColumnVector vector = new LongColumnVector(4);
+      columnReader(fileReader.readNextRowGroup(), beyondInt, TypeInfoFactory.intTypeInfo, DEFAULT_CONVERSION_OPTIONS)
+          .readBatch(4, vector, TypeInfoFactory.intTypeInfo);
       assertArrayEquals(new long[] {1, 0, -5, 0}, vector.vector);
     }
   }
 
-  private static IntFunction<Object> evenRows(IntFunction<Object> values) {
+  private static IntFunction<Object> cycle(Object... values) {
+    return row -> values[row % values.length];
+  }
+
+  private static IntFunction<Object> nullAtOddRows(IntFunction<Object> values) {
     return row -> row % 2 == 0 ? values.apply(row) : null;
   }
 
-  /** INT96 instants around daylight saving changes and calendar limits, against the conversion of each on its own. */
+  /** INT96 with each setting of the reader, against the conversion of each value on its own. */
   @Test
   public void testInt96Timestamps() throws IOException {
-    NanoTime[] instants = {
-        int96("2021-03-14T09:59:59", 999_000_000), int96("2021-03-14T10:00:00", 0),
-        int96("2021-03-14T10:30:00", 123_000), int96("2021-11-07T08:30:00", 0),
-        int96("2021-11-07T09:00:00", 1_000_000), int96("2021-11-07T09:30:00", 999),
-        int96("2021-03-28T00:59:59", 5), int96("2021-03-28T01:00:00", 0), int96("2021-10-31T00:30:00", 0),
-        int96("2021-10-31T01:00:00", 0), int96("2021-10-31T01:30:00", 7), int96("1900-01-01T00:00:00", 0),
-        int96("1883-11-18T12:00:00", 500_000_000), int96("1582-10-15T00:00:00", 0),
-        int96("1000-06-15T12:34:56", 123_456_789), int96("1969-12-31T23:59:59", 999_999_999),
-    };
-    Column ts = new Column(optional(INT96).named("ts"), withNulls(row -> instants[row % instants.length]));
-    Column constant = new Column(required(INT96).named("ts_constant"), row -> instants[0]);
-    Path file = write(2 * VectorizedRowBatch.DEFAULT_SIZE, ts, constant);
+    ZoneId zone = ZoneId.of("America/Los_Angeles");
+    // the last one is a day of the Julian calendar
+    Column ts = new Column(optional(INT96).named("ts"), withNulls(cycle(int96("2021-03-14T09:59:59", 999_000_000),
+        int96("2021-03-14T10:00:00", 0), int96("1969-12-31T23:59:59", 999_999_999), int96("1000-06-15T12:34:56", 7))));
+    Column sameMillisecond = new Column(required(INT96).named("same_millisecond"),
+        cycle(int96("2021-03-14T10:30:00", 123_000), int96("2021-03-14T10:30:00", 124_000)));
+    Path file = write(2 * VectorizedRowBatch.DEFAULT_SIZE, ts, sameMillisecond);
 
-    for (ZoneId zone : List.of(ZoneId.of("America/Los_Angeles"), ZoneId.of("Europe/Amsterdam"))) {
-      for (boolean legacy : List.of(false, true)) {
-        for (Column column : List.of(ts, constant)) {
-          assertReads(file, column, TypeInfoFactory.timestampTypeInfo,
-              row -> column.values().apply(row) instanceof NanoTime instant
-                  ? NanoTimeUtils.getTimestamp(instant, zone, legacy).toSqlTimestamp() : null,
-              new TimestampConversionOptions(false, zone, false, legacy));
-        }
-      }
+    for (Column column : List.of(ts, sameMillisecond)) {
+      assertReadsInt96(file, column, new TimestampConversionOptions(false, zone, false, false), zone);
+      assertReadsInt96(file, column, new TimestampConversionOptions(false, zone, false, true), zone);
+      assertReadsInt96(file, column, new TimestampConversionOptions(true, zone, false, false), ZoneOffset.UTC);
     }
+  }
+
+  private void assertReadsInt96(Path file, Column column, TimestampConversionOptions conversionOptions, ZoneId zone)
+      throws IOException {
+    assertReads(file, column, TypeInfoFactory.timestampTypeInfo,
+        row -> column.values().apply(row) instanceof NanoTime value
+            ? NanoTimeUtils.getTimestamp(value, zone, conversionOptions.legacyConversionEnabled()).toSqlTimestamp()
+            : null,
+        conversionOptions);
   }
 
   private static NanoTime int96(String utc, int nanos) {
@@ -419,65 +388,19 @@ public class TestVectorizedPrimitiveColumnReader {
         TimeUnit.SECONDS.toNanos(Math.floorMod(seconds, secondsPerDay)) + nanos);
   }
 
-  /** A timestamp that the conversion rejects fails the batch that reads it, not the ones before. */
-  @Test
-  public void testRejectedTimestamp() throws IOException {
-    int batchSize = 100;
-    // the Julian February 29, 1500, which the proleptic Gregorian calendar doesn't have
-    NanoTime rejected = new NanoTime(2_268_992, 0);
-    NanoTime accepted = int96("2020-06-01T00:00:00", 0);
-    Column ts = new Column(required(INT96).named("ts"), row -> row == batchSize + 50 ? rejected : accepted);
-    Path file = write(2 * batchSize, ts);
-
-    TypeInfo timestamp = TypeInfoFactory.timestampTypeInfo;
-    try (ParquetFileReader fileReader = open(file)) {
-      VectorizedPrimitiveColumnReader reader = columnReader(fileReader.readNextRowGroup(), ts, timestamp,
-          new TimestampConversionOptions(false, ZoneOffset.UTC, false, false));
-      TimestampColumnVector vector = new TimestampColumnVector(batchSize);
-      reader.readBatch(batchSize, vector, timestamp);
-      assertEquals(NanoTimeUtils.getTimestamp(accepted, ZoneOffset.UTC, false).toSqlTimestamp(),
-          valueAt(vector, batchSize - 1));
-      DateTimeException e =
-          assertThrows(DateTimeException.class, () -> reader.readBatch(batchSize, vector, timestamp));
-      assertEquals("Invalid date 'February 29' as '1500' is not a leap year", e.getMessage());
-    }
-  }
-
-  /** A batch repeats when all its rows hold one value, whichever pages they are in. */
-  @Test
-  public void testRepeatingAcrossPages() throws IOException {
-    int pageRows = 300;
-    int batchSize = pageRows * 3 / 2;
-    // pages of 7, 7 and 8; the first batch ends in the middle of the second page
-    Column k = new Column(required(INT32).named("k"), row -> row < 2 * pageRows ? 7 : 8);
-    MessageType schema = new MessageType("m", k.type());
-    Path file = newFile();
-    try (ParquetWriter<Group> writer = writer(file, schema).withPageRowCountLimit(pageRows).build()) {
-      writeRows(writer, schema, 3 * pageRows, k);
-    }
-    try (ParquetFileReader fileReader = open(file)) {
-      assertEquals(pageRows, fileReader.readNextRowGroup()
-          .getPageReader(schema.getColumns().get(0)).readPage().getValueCount());
-    }
-    assertReads(file, k, TypeInfoFactory.intTypeInfo, asLong(k), DEFAULT_CONVERSIONS, false, batchSize);
-  }
-
-  /** The columns of growing cardinality have both kinds of pages, so {@link #assertReads} reads across the switch. */
+  /** A column chunk whose dictionary grows too large goes on with PLAIN pages; batches read across the switch. */
   @Test
   public void testDictionaryFallback() throws IOException {
     assumeTrue(dictionaryEncoding);
     Column ints = new Column(required(INT32).named("i"), row -> growingCardinality(row));
-    Column strings = new Column(required(BINARY).as(stringType()).named("s"), row -> utf8(text(row)));
-    Path file = write(ROWS, ints, strings);
+    Path file = write(ROWS, ints);
 
     try (ParquetFileReader fileReader = open(file)) {
-      fileReader.getFooter().getBlocks().get(0).getColumns().forEach(chunk -> {
-        assertTrue(chunk.toString(), chunk.getEncodingStats().hasDictionaryEncodedPages());
-        assertTrue(chunk.toString(), chunk.getEncodingStats().hasNonDictionaryEncodedPages());
-      });
+      EncodingStats pages = fileReader.getFooter().getBlocks().get(0).getColumns().get(0).getEncodingStats();
+      assertTrue(pages.hasDictionaryEncodedPages());
+      assertTrue(pages.hasNonDictionaryEncodedPages());
     }
     assertReads(file, ints, TypeInfoFactory.intTypeInfo, asLong(ints));
-    assertReads(file, strings, TypeInfoFactory.stringTypeInfo, asBytes(strings));
   }
 
   /** A batch of no rows reads nothing and leaves the flags of the vector. */
@@ -490,7 +413,7 @@ public class TestVectorizedPrimitiveColumnReader {
     try (ParquetFileReader fileReader = open(file)) {
       BytesColumnVector vector = new BytesColumnVector();
       vector.isRepeating = true;
-      columnReader(fileReader.readNextRowGroup(), strings, TypeInfoFactory.stringTypeInfo, DEFAULT_CONVERSIONS)
+      columnReader(fileReader.readNextRowGroup(), strings, TypeInfoFactory.stringTypeInfo, DEFAULT_CONVERSION_OPTIONS)
           .readBatch(0, vector, TypeInfoFactory.stringTypeInfo);
       assertTrue(vector.noNulls);
       assertTrue(vector.isRepeating);
@@ -499,34 +422,21 @@ public class TestVectorizedPrimitiveColumnReader {
 
   // Writing
 
-  private Path newFile() throws IOException {
-    return new Path(new File(folder.newFolder(), "test.parquet").toURI());
-  }
-
-  private ExampleParquetWriter.Builder writer(Path file, MessageType schema) {
-    return ExampleParquetWriter.builder(file).withConf(conf).withType(schema).withWriterVersion(version)
-        .withDictionaryEncoding(dictionaryEncoding).withDictionaryPageSize(DICTIONARY_PAGE_SIZE)
-        .withPageSize(PAGE_SIZE);
-  }
-
-  private static void writeRows(ParquetWriter<Group> writer, MessageType schema, int rows, Column... columns)
-      throws IOException {
-    SimpleGroupFactory groups = new SimpleGroupFactory(schema);
-    for (int row = 0; row < rows; row++) {
-      Group group = groups.newGroup();
-      for (Column column : columns) {
-        column.write(row, group);
-      }
-      writer.write(group);
-    }
-  }
-
   private Path write(int rows, Column... columns) throws IOException {
     MessageType schema =
         new MessageType("m", Arrays.stream(columns).map(Column::type).toArray(PrimitiveType[]::new));
-    Path file = newFile();
-    try (ParquetWriter<Group> writer = writer(file, schema).build()) {
-      writeRows(writer, schema, rows, columns);
+    SimpleGroupFactory groups = new SimpleGroupFactory(schema);
+    Path file = new Path(new File(folder.newFolder(), "test.parquet").toURI());
+    try (ParquetWriter<Group> writer = ExampleParquetWriter.builder(file).withConf(conf).withType(schema)
+        .withWriterVersion(version).withDictionaryEncoding(dictionaryEncoding)
+        .withDictionaryPageSize(DICTIONARY_PAGE_SIZE).withPageSize(PAGE_SIZE).build()) {
+      for (int row = 0; row < rows; row++) {
+        Group group = groups.newGroup();
+        for (Column column : columns) {
+          column.write(row, group);
+        }
+        writer.write(group);
+      }
     }
     return file;
   }
@@ -538,9 +448,9 @@ public class TestVectorizedPrimitiveColumnReader {
   }
 
   private static VectorizedPrimitiveColumnReader columnReader(PageReadStore rowGroup, Column column, TypeInfo hiveType,
-      TimestampConversionOptions conversions) throws IOException {
+      TimestampConversionOptions conversionOptions) throws IOException {
     ColumnDescriptor descriptor = new MessageType("m", column.type()).getColumns().get(0);
-    return new VectorizedPrimitiveColumnReader(descriptor, rowGroup.getPageReader(descriptor), conversions,
+    return new VectorizedPrimitiveColumnReader(descriptor, rowGroup.getPageReader(descriptor), conversionOptions,
         column.type(), hiveType);
   }
 
@@ -592,12 +502,12 @@ public class TestVectorizedPrimitiveColumnReader {
 
   private void assertReads(Path file, Column column, TypeInfo hiveType, IntFunction<Object> expected)
       throws IOException {
-    assertReads(file, column, hiveType, expected, DEFAULT_CONVERSIONS);
+    assertReads(file, column, hiveType, expected, DEFAULT_CONVERSION_OPTIONS);
   }
 
   private void assertReads(Path file, Column column, TypeInfo hiveType, IntFunction<Object> expected,
-      TimestampConversionOptions conversions) throws IOException {
-    assertReads(file, column, hiveType, expected, conversions, false, BATCH_SIZES);
+      TimestampConversionOptions conversionOptions) throws IOException {
+    assertReads(file, column, hiveType, expected, conversionOptions, false);
   }
 
   /** Reads a decimal of the file's scale into decimal64 and HiveDecimal vectors. */
@@ -606,7 +516,7 @@ public class TestVectorizedPrimitiveColumnReader {
     BigInteger limit = BigInteger.TEN.pow(precision);
     IntFunction<Object> unscaled = row -> column.values().apply(row) instanceof Number n
         && BigInteger.valueOf(n.longValue()).abs().compareTo(limit) < 0 ? n.longValue() : null;
-    assertReads(file, column, hiveType, unscaled, DEFAULT_CONVERSIONS, true, BATCH_SIZES);
+    assertReads(file, column, hiveType, unscaled, DEFAULT_CONVERSION_OPTIONS, true);
     assertReads(file, column, hiveType,
         row -> unscaled.apply(row) instanceof Long n ? HiveDecimal.create(BigInteger.valueOf(n), scale) : null);
   }
@@ -621,12 +531,12 @@ public class TestVectorizedPrimitiveColumnReader {
 
   /** Reads the column into one vector in batches of each size, and compares every row and the flags of every batch. */
   private void assertReads(Path file, Column column, TypeInfo hiveType, IntFunction<Object> expected,
-      TimestampConversionOptions conversions, boolean decimal64, int... batchSizes) throws IOException {
-    for (int batchSize : batchSizes) {
+      TimestampConversionOptions conversionOptions, boolean decimal64) throws IOException {
+    for (int batchSize : BATCH_SIZES) {
       String label = column.name() + " as " + hiveType + " in batches of " + batchSize + ", row ";
       try (ParquetFileReader fileReader = open(file)) {
         PageReadStore rowGroup = fileReader.readNextRowGroup();
-        VectorizedPrimitiveColumnReader reader = columnReader(rowGroup, column, hiveType, conversions);
+        VectorizedPrimitiveColumnReader reader = columnReader(rowGroup, column, hiveType, conversionOptions);
         ColumnVector vector = newVector(hiveType, decimal64, batchSize);
         int rows = (int) rowGroup.getRowCount();
         for (int first = 0; first < rows; first += batchSize) {

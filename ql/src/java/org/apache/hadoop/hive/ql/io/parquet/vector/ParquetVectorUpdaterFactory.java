@@ -46,7 +46,7 @@ import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
  *   BOOLEAN                                BOOLEAN                         bulk: LongUpdater
  *   FLOAT                                  FLOAT, DOUBLE                   bulk: DoubleUpdater (DOUBLE: widened)
  *   DOUBLE                                 DOUBLE                          bulk: DoubleUpdater
- *   BINARY, not a decimal                  STRING, CHAR, VARCHAR, BINARY   bulk: BinaryUpdater (UTF8 truncates)
+ *   BINARY, not a decimal                  STRING, CHAR, VARCHAR, BINARY   bulk: BytesUpdater (UTF8 truncates)
  *   INT32, signed, not a decimal           TINYINT, SMALLINT               bulk: RangeCheckedUpdater
  *   INT64, signed, not a decimal           TINYINT, SMALLINT, INT          bulk: RangeCheckedUpdater
  *   INT32 or INT64 decimal, or FIXED_LEN_  decimal64 vector                bulk: RangeCheckedUpdater
@@ -66,65 +66,67 @@ final class ParquetVectorUpdaterFactory {
   }
 
   /** The updater of the pairing, or null if its PLAIN pages are read per value. */
-  static ParquetVectorUpdater create(PrimitiveType type, TypeInfo hiveType, boolean skipProlepticConversion,
+  static ParquetVectorUpdater create(PrimitiveType parquetType, TypeInfo hiveType, boolean skipProlepticConversion,
       ColumnVector column) {
     if (column instanceof Decimal64ColumnVector) {
-      DecimalTypeInfo decimal = (DecimalTypeInfo) hiveType;
-      long absMax = HiveDecimalWritable.getDecimal64AbsMax(decimal.getPrecision());
-      return isDecimal64(type, decimal) ? new ParquetVectorUpdaters.RangeCheckedUpdater(type, -absMax, absMax) : null;
+      DecimalTypeInfo hiveDecimalType = (DecimalTypeInfo) hiveType;
+      long absMax = HiveDecimalWritable.getDecimal64AbsMax(hiveDecimalType.getPrecision());
+      return isStoredAsDecimal64(parquetType, hiveDecimalType)
+          ? new ParquetVectorUpdaters.RangeCheckedUpdater(parquetType, -absMax, absMax)
+          : null;
     }
     PrimitiveCategory category = ((PrimitiveTypeInfo) hiveType).getPrimitiveCategory();
-    PrimitiveTypeName physical = type.getPrimitiveTypeName();
+    PrimitiveTypeName physicalType = parquetType.getPrimitiveTypeName();
     return switch (category) {
-      case BYTE -> isSignedInteger(type)
-          ? new ParquetVectorUpdaters.RangeCheckedUpdater(type, Byte.MIN_VALUE, Byte.MAX_VALUE)
+      case BYTE -> isSignedInteger(parquetType)
+          ? new ParquetVectorUpdaters.RangeCheckedUpdater(parquetType, Byte.MIN_VALUE, Byte.MAX_VALUE)
           : null;
-      case SHORT -> isSignedInteger(type)
-          ? new ParquetVectorUpdaters.RangeCheckedUpdater(type, Short.MIN_VALUE, Short.MAX_VALUE)
+      case SHORT -> isSignedInteger(parquetType)
+          ? new ParquetVectorUpdaters.RangeCheckedUpdater(parquetType, Short.MIN_VALUE, Short.MAX_VALUE)
           : null;
-      case INT -> isSignedInteger(type) ? intUpdater(type) : null;
-      case LONG, INTERVAL_YEAR_MONTH -> isSignedInteger(type)
-          ? new ParquetVectorUpdaters.LongUpdater(physical)
+      case INT -> isSignedInteger(parquetType) ? intUpdater(parquetType) : null;
+      case LONG, INTERVAL_YEAR_MONTH -> isSignedInteger(parquetType)
+          ? new ParquetVectorUpdaters.LongUpdater(physicalType)
           : null;
-      case DATE -> isSignedInteger(type) && physical == PrimitiveTypeName.INT32
+      case DATE -> isSignedInteger(parquetType) && physicalType == PrimitiveTypeName.INT32
           ? new ParquetVectorUpdaters.DateUpdater(skipProlepticConversion)
           : null;
-      case BOOLEAN -> physical == PrimitiveTypeName.BOOLEAN
-          ? new ParquetVectorUpdaters.LongUpdater(physical)
+      case BOOLEAN -> physicalType == PrimitiveTypeName.BOOLEAN
+          ? new ParquetVectorUpdaters.LongUpdater(physicalType)
           : null;
-      case FLOAT -> physical == PrimitiveTypeName.FLOAT
-          ? new ParquetVectorUpdaters.DoubleUpdater(physical)
+      case FLOAT -> physicalType == PrimitiveTypeName.FLOAT
+          ? new ParquetVectorUpdaters.DoubleUpdater(physicalType)
           : null;
-      case DOUBLE -> physical == PrimitiveTypeName.FLOAT || physical == PrimitiveTypeName.DOUBLE
-          ? new ParquetVectorUpdaters.DoubleUpdater(physical)
+      case DOUBLE -> physicalType == PrimitiveTypeName.FLOAT || physicalType == PrimitiveTypeName.DOUBLE
+          ? new ParquetVectorUpdaters.DoubleUpdater(physicalType)
           : null;
-      case STRING, CHAR, VARCHAR, BINARY -> physical == PrimitiveTypeName.BINARY && !isDecimal(type)
-          ? new ParquetVectorUpdaters.BinaryUpdater(maxLength(type, hiveType))
+      case STRING, CHAR, VARCHAR, BINARY -> physicalType == PrimitiveTypeName.BINARY && !isDecimal(parquetType)
+          ? new ParquetVectorUpdaters.BytesUpdater(maxLength(parquetType, hiveType))
           : null;
       default -> null;
     };
   }
 
-  private static ParquetVectorUpdater intUpdater(PrimitiveType type) {
-    return type.getPrimitiveTypeName() == PrimitiveTypeName.INT32
+  private static ParquetVectorUpdater intUpdater(PrimitiveType parquetType) {
+    return parquetType.getPrimitiveTypeName() == PrimitiveTypeName.INT32
         ? new ParquetVectorUpdaters.LongUpdater(PrimitiveTypeName.INT32)
-        : new ParquetVectorUpdaters.RangeCheckedUpdater(type, Integer.MIN_VALUE, Integer.MAX_VALUE);
+        : new ParquetVectorUpdaters.RangeCheckedUpdater(parquetType, Integer.MIN_VALUE, Integer.MAX_VALUE);
   }
 
-  private static boolean isDecimal(PrimitiveType type) {
-    return type.getLogicalTypeAnnotation() instanceof DecimalLogicalTypeAnnotation;
+  private static boolean isDecimal(PrimitiveType parquetType) {
+    return parquetType.getLogicalTypeAnnotation() instanceof DecimalLogicalTypeAnnotation;
   }
 
   /** Whether the column is an INT32 or INT64 of signed integers, rather than unsigned ones or unscaled decimals. */
-  private static boolean isSignedInteger(PrimitiveType type) {
-    return (type.getPrimitiveTypeName() == PrimitiveTypeName.INT32
-        || type.getPrimitiveTypeName() == PrimitiveTypeName.INT64)
-        && !isDecimal(type) && !ETypeConverter.isUnsignedInteger(type);
+  private static boolean isSignedInteger(PrimitiveType parquetType) {
+    return (parquetType.getPrimitiveTypeName() == PrimitiveTypeName.INT32
+        || parquetType.getPrimitiveTypeName() == PrimitiveTypeName.INT64)
+        && !isDecimal(parquetType) && !ETypeConverter.isUnsignedInteger(parquetType);
   }
 
   /** The length of a CHAR or VARCHAR read from a UTF8 column; -1 for any other, which is never truncated. */
-  private static int maxLength(PrimitiveType type, TypeInfo hiveType) {
-    return type.getLogicalTypeAnnotation() instanceof StringLogicalTypeAnnotation
+  private static int maxLength(PrimitiveType parquetType, TypeInfo hiveType) {
+    return parquetType.getLogicalTypeAnnotation() instanceof StringLogicalTypeAnnotation
         && hiveType instanceof BaseCharTypeInfo charType ? charType.getLength() : -1;
   }
 
@@ -132,12 +134,12 @@ final class ParquetVectorUpdaterFactory {
    * A decimal stored at the Hive scale, as INT32, INT64 or a FIXED_LEN_BYTE_ARRAY of at most 18 digits, whose unscaled
    * value is the decimal64 value.
    */
-  private static boolean isDecimal64(PrimitiveType type, DecimalTypeInfo hiveType) {
-    if (!(type.getLogicalTypeAnnotation() instanceof DecimalLogicalTypeAnnotation decimal)
-        || decimal.getScale() != hiveType.getScale()) {
+  private static boolean isStoredAsDecimal64(PrimitiveType parquetType, DecimalTypeInfo hiveDecimalType) {
+    if (!(parquetType.getLogicalTypeAnnotation() instanceof DecimalLogicalTypeAnnotation decimal)
+        || decimal.getScale() != hiveDecimalType.getScale()) {
       return false;
     }
-    return switch (type.getPrimitiveTypeName()) {
+    return switch (parquetType.getPrimitiveTypeName()) {
       case INT32, INT64 -> true;
       case FIXED_LEN_BYTE_ARRAY -> HiveDecimalWritable.isPrecisionDecimal64(decimal.getPrecision());
       default -> false;

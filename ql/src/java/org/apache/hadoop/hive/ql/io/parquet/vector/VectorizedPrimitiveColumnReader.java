@@ -100,16 +100,16 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
 
   private final ColumnDescriptor descriptor;
   private final PageReader pageReader;
-  private final PrimitiveType type;
+  private final PrimitiveType parquetType;
   private final TypeInfo hiveType;
-  private final TimestampConversionOptions conversions;
-  private final int maxDefLevel;
-  private final boolean structField;
+  private final TimestampConversionOptions conversionOptions;
+  private final int maxDefinitionLevel;
+  private final boolean isStructField;
   /** The dictionary of the column chunk, or null. */
   private final Dictionary dictionary;
 
-  /** Definition levels, null when maxDefLevel is 0. */
-  private final VectorizedRleValuesReader levelReader;
+  /** The definition levels of a page in the RLE encoding; null when maxDefinitionLevel is 0. */
+  private final VectorizedRleValuesReader rleLevelReader;
   /** The definition levels of a page in the legacy BIT_PACKED encoding, or null. */
   private ValuesReader bitPackedLevelReader;
   private final VectorizedRleValuesReader dictionaryIdReader = new VectorizedRleValuesReader(0);
@@ -122,15 +122,15 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
   private ParquetVectorUpdater plainUpdater;
 
   private Encoding pageEncoding;
-  private int valuesLeftInPage;
-  private int[] ids = new int[0];
-  /** A struct field's definition levels, where the struct reader finds its own NULLs. */
+  private int rowsLeftInPage;
+  private int[] dictionaryIds = new int[0];
+  /** The definition levels of a struct field, where the struct reader finds its own NULLs; null for any other. */
   private int[] definitionLevels;
 
   public VectorizedPrimitiveColumnReader(
       ColumnDescriptor descriptor,
       PageReader pageReader,
-      TimestampConversionOptions conversions,
+      TimestampConversionOptions conversionOptions,
       Type type,
       TypeInfo hiveType)
       throws IOException {
@@ -139,16 +139,16 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
     }
     this.descriptor = descriptor;
     this.pageReader = pageReader;
-    this.maxDefLevel = descriptor.getMaxDefinitionLevel();
-    this.levelReader = maxDefLevel == 0
+    this.maxDefinitionLevel = descriptor.getMaxDefinitionLevel();
+    this.rleLevelReader = maxDefinitionLevel == 0
         ? null
-        : new VectorizedRleValuesReader(BytesUtils.getWidthFromMaxInt(maxDefLevel));
-    this.structField = descriptor.getPath().length > 1;
-    this.type = type.asPrimitiveType();
+        : new VectorizedRleValuesReader(BytesUtils.getWidthFromMaxInt(maxDefinitionLevel));
+    this.isStructField = descriptor.getPath().length > 1;
+    this.parquetType = type.asPrimitiveType();
     this.hiveType = hiveType;
-    this.conversions = conversions;
+    this.conversionOptions = conversionOptions;
     this.dictionary = BaseVectorizedColumnReader.readDictionary(pageReader, descriptor);
-    this.perValueReader = new PerValueReader(this.type, hiveType, conversions);
+    this.perValueReader = new PerValueReader(parquetType, hiveType, conversionOptions);
   }
 
   @Override
@@ -157,42 +157,44 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
       return;
     }
     beginBatch(total, column);
-    int rowId = 0;
-    while (rowId < total) {
-      if (valuesLeftInPage == 0) {
+    int offset = 0;
+    while (offset < total) {
+      if (rowsLeftInPage == 0) {
         readNextPage();
       }
-      int n = Math.min(total - rowId, valuesLeftInPage);
-      int nonNull = n - readLevels(n, column, rowId);
+      int n = Math.min(total - offset, rowsLeftInPage);
+      int nulls = readLevels(n, offset, column);
+      int nonNull = n - nulls;
       if (pageEncoding.usesDictionary()) {
-        dictionaryIdReader.readIntegers(nonNull, ids, 0);
-        dictionaryValues.decodeDictionaryIds(n, nonNull, rowId, column, ids);
-      } else if (isReadInBulk()) {
-        plainUpdater.readValues(n, nonNull, rowId, column, plainReader);
+        dictionaryIdReader.readIntegers(nonNull, dictionaryIds, 0);
+        dictionaryValues.readValues(n, nonNull, offset, column, dictionaryIds);
+      } else if (usesPlainUpdater()) {
+        plainUpdater.readValues(n, nonNull, offset, column, plainReader);
       } else {
-        perValueReader.readValues(n, rowId, column);
+        perValueReader.readValues(n, offset, column);
       }
-      valuesLeftInPage -= n;
-      rowId += n;
+      rowsLeftInPage -= n;
+      offset += n;
     }
     // A NULL makes a batch non-repeating, as does a caller that did not allow it (a struct field).
-    column.isRepeating = column.isRepeating && column.noNulls && dictionaryValues.isRepeating(column, total);
+    column.isRepeating = column.isRepeating && column.noNulls && dictionaryValues.isBatchRepeating(column, total);
   }
 
-  /** Whether the updater reads the current page, which is not dictionary-encoded. */
-  private boolean isReadInBulk() {
+  /** Whether {@link #plainUpdater} reads the current page. */
+  private boolean usesPlainUpdater() {
     return pageEncoding == Encoding.PLAIN && plainUpdater != null;
   }
 
   /** Sizes the arrays of a batch and sets up the vector; the first batch tells the class of the vector. */
   private void beginBatch(int total, ColumnVector column) throws IOException {
     if (dictionaryValues == null) {
-      dictionaryValues = DictionaryValues.create(dictionary, type, hiveType, conversions, column);
-      plainUpdater = ParquetVectorUpdaterFactory.create(type, hiveType, conversions.skipProlepticConversion(), column);
+      dictionaryValues = DictionaryValues.create(dictionary, parquetType, hiveType, conversionOptions, column);
+      plainUpdater = ParquetVectorUpdaterFactory.create(parquetType, hiveType,
+          conversionOptions.skipProlepticConversion(), column);
     }
-    if (ids.length < total) {
-      ids = new int[total];
-      definitionLevels = structField ? new int[total] : null;
+    if (dictionaryIds.length < total) {
+      dictionaryIds = new int[total];
+      definitionLevels = isStructField ? new int[total] : null;
     }
     dictionaryValues.beginBatch(column);
   }
@@ -201,24 +203,24 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
    * The definition levels of the next {@code n} rows into the NULL flags and, for a struct field, into
    * {@link #definitionLevels}; returns how many rows are NULL. A field with no definition level stays at level 0.
    */
-  private int readLevels(int n, ColumnVector column, int rowId) {
-    if (levelReader == null) {
-      Arrays.fill(column.isNull, rowId, rowId + n, false);
+  private int readLevels(int n, int offset, ColumnVector column) {
+    if (rleLevelReader == null) {
+      Arrays.fill(column.isNull, offset, offset + n, false);
       return 0;
     }
     int nulls = bitPackedLevelReader == null
-        ? levelReader.readDefinitionLevels(n, maxDefLevel, column.isNull, definitionLevels, rowId)
-        : readLevelsPerValue(n, column.isNull, rowId);
+        ? rleLevelReader.readDefinitionLevels(n, maxDefinitionLevel, column.isNull, definitionLevels, offset)
+        : readLevelsPerValue(n, offset, column.isNull);
     column.noNulls &= nulls == 0;
     return nulls;
   }
 
   /** Levels in an encoding other than RLE, BIT_PACKED from writers before parquet-mr 1.0, one at a time. */
-  private int readLevelsPerValue(int n, boolean[] isNull, int rowId) {
+  private int readLevelsPerValue(int n, int offset, boolean[] isNull) {
     int nulls = 0;
-    for (int i = rowId; i < rowId + n; i++) {
+    for (int i = offset; i < offset + n; i++) {
       int level = bitPackedLevelReader.readInteger();
-      isNull[i] = level < maxDefLevel;
+      isNull[i] = level < maxDefinitionLevel;
       nulls += isNull[i] ? 1 : 0;
       if (definitionLevels != null) {
         definitionLevels[i] = level;
@@ -232,24 +234,24 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
     if (page == null) {
       throw new IOException("no more pages in col " + descriptor);
     }
-    valuesLeftInPage = page.getValueCount();
+    rowsLeftInPage = page.getValueCount();
     try {
       bitPackedLevelReader = null;
       if (page instanceof DataPageV1 v1) {
         ByteBufferInputStream in = v1.getBytes().toInputStream();
-        if (levelReader != null && v1.getDlEncoding() == Encoding.RLE) {
-          levelReader.initFromPage(in.slice(BytesUtils.readIntLittleEndian(in)));
-        } else if (levelReader != null) {
+        if (rleLevelReader != null && v1.getDlEncoding() == Encoding.RLE) {
+          rleLevelReader.initDefinitionLevels(in.slice(BytesUtils.readIntLittleEndian(in)));
+        } else if (rleLevelReader != null) {
           bitPackedLevelReader = v1.getDlEncoding().getValuesReader(descriptor, DEFINITION_LEVEL);
-          bitPackedLevelReader.initFromPage(valuesLeftInPage, in);
+          bitPackedLevelReader.initFromPage(rowsLeftInPage, in);
         }
-        initValues(v1.getValueEncoding(), in);
+        initValuesReader(v1.getValueEncoding(), in);
       } else {
         DataPageV2 v2 = (DataPageV2) page;
-        if (levelReader != null) {
-          levelReader.initFromPage(v2.getDefinitionLevels().toByteBuffer());
+        if (rleLevelReader != null) {
+          rleLevelReader.initDefinitionLevels(v2.getDefinitionLevels().toByteBuffer());
         }
-        initValues(v2.getDataEncoding(), v2.getData().toInputStream());
+        initValuesReader(v2.getDataEncoding(), v2.getData().toInputStream());
       }
     } catch (IOException | RuntimeException e) {
       throw new IOException("could not read page " + page + " in col " + descriptor, e);
@@ -257,19 +259,19 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
   }
 
   /** Positions the reader of the page's encoding at the first value. */
-  private void initValues(Encoding encoding, ByteBufferInputStream in) throws IOException {
+  private void initValuesReader(Encoding encoding, ByteBufferInputStream in) throws IOException {
     pageEncoding = encoding;
     if (encoding.usesDictionary()) {
       if (dictionary == null) {
         throw new IOException("the dictionary was missing for encoding " + encoding);
       }
       dictionaryIdReader.initDictionaryIds(in.slice(in.available()));
-    } else if (isReadInBulk()) {
+    } else if (usesPlainUpdater()) {
       plainReader.initFromPage(in.slice(in.available()));
     } else {
-      ValuesReader values = encoding.getValuesReader(descriptor, VALUES);
-      values.initFromPage(valuesLeftInPage, in);
-      perValueReader.setValues(values);
+      ValuesReader valuesReader = encoding.getValuesReader(descriptor, VALUES);
+      valuesReader.initFromPage(rowsLeftInPage, in);
+      perValueReader.setSource(valuesReader);
     }
   }
 

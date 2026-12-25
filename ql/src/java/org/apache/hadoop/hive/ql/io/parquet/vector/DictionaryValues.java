@@ -57,17 +57,17 @@ import java.util.BitSet;
  * conversion throws fails the rows that read it; one that no row reads doesn't fail the query.
  *
  * <p>There is a subclass per kind of Hive vector. It also sets up the vector for a batch ({@link #beginBatch}) and
- * tells whether a batch repeats one value ({@link #isRepeating}), whatever encoding its rows came from.
+ * tells whether a batch repeats one value ({@link #isBatchRepeating}), whatever encoding its rows came from.
  */
 abstract class DictionaryValues {
 
   private final Dictionary dictionary;
   private final PerValueReader entryReader;
-  private boolean converted;
-  /** The converted entries, unless {@link #keepEntries} keeps them in another form. */
+  private boolean isConverted;
+  /** The converted entries, unless {@link #storeEntries} stores them in another form. */
   ColumnVector entries;
-  /** The entries whose conversion throws, or null if there are none. */
-  private BitSet failedEntries;
+  /** The ids of the entries whose conversion throws, or null if there are none. */
+  private BitSet failedEntryIds;
 
   /** @param dictionary null if the column chunk has none */
   DictionaryValues(Dictionary dictionary, PerValueReader entryReader) {
@@ -75,9 +75,9 @@ abstract class DictionaryValues {
     this.entryReader = entryReader;
   }
 
-  static DictionaryValues create(Dictionary dictionary, PrimitiveType type, TypeInfo hiveType,
-      TimestampConversionOptions conversions, ColumnVector column) throws IOException {
-    PerValueReader entryReader = new PerValueReader(type, hiveType, conversions);
+  static DictionaryValues create(Dictionary dictionary, PrimitiveType parquetType, TypeInfo hiveType,
+      TimestampConversionOptions conversionOptions, ColumnVector column) throws IOException {
+    PerValueReader entryReader = new PerValueReader(parquetType, hiveType, conversionOptions);
     return switch (((PrimitiveTypeInfo) hiveType).getPrimitiveCategory()) {
       case BOOLEAN, BYTE, SHORT, INT, LONG, INTERVAL_YEAR_MONTH -> new Longs(dictionary, entryReader);
       case DATE -> new Dates(dictionary, entryReader);
@@ -85,9 +85,9 @@ abstract class DictionaryValues {
       case STRING, CHAR, VARCHAR, BINARY -> new Bytes(dictionary, entryReader);
       case DECIMAL -> column instanceof Decimal64ColumnVector
           ? new Decimal64s(dictionary, entryReader, (DecimalTypeInfo) hiveType)
-          : new Decimals(dictionary, entryReader, PerValueReader.fileDecimalType(type, hiveType));
+          : new Decimals(dictionary, entryReader, PerValueReader.parquetDecimalType(parquetType, hiveType));
       case TIMESTAMP -> new Timestamps(dictionary, entryReader);
-      default -> throw new IOException("Unsupported type: " + type);
+      default -> throw new IOException("Unsupported type: " + parquetType);
     };
   }
 
@@ -99,65 +99,66 @@ abstract class DictionaryValues {
    * Fills the non-NULL rows of {@code [offset, offset + total)} from {@code ids[0 .. nonNull)}, one id per non-NULL row
    * in row order.
    */
-  final void decodeDictionaryIds(int total, int nonNull, int offset, ColumnVector column, int[] ids)
+  final void readValues(int total, int nonNull, int offset, ColumnVector column, int[] ids)
       throws IOException {
-    if (!converted) {
-      convertEntries();
-      converted = true;
+    if (!isConverted) {
+      convertAllEntries();
+      isConverted = true;
     }
-    if (failedEntries != null) {
+    if (failedEntryIds != null) {
       throwIfFailed(nonNull, ids);
     }
-    gather(total, nonNull, offset, column, ids);
+    copyEntriesToRows(total, nonNull, offset, column, ids);
   }
 
-  private void convertEntries() throws IOException {
+  private void convertAllEntries() throws IOException {
     int size = dictionary.getMaxId() + 1;
-    ColumnVector all = newEntries(size);
+    ColumnVector convertedEntries = newEntryVector(size);
     try {
-      convertEntries(size, 0, all);
+      convertEntries(size, 0, convertedEntries);
     } catch (RuntimeException e) {
-      failedEntries = new BitSet(size);
+      failedEntryIds = new BitSet(size);
       for (int id = 0; id < size; id++) {
         try {
-          convertEntries(1, id, all);
+          convertEntries(1, id, convertedEntries);
         } catch (RuntimeException entryError) {
-          failedEntries.set(id);
+          failedEntryIds.set(id);
         }
       }
     }
-    keepEntries(all);
+    storeEntries(convertedEntries);
   }
 
-  private void convertEntries(int count, int from, ColumnVector target) throws IOException {
-    entryReader.setValues(new DictionaryEntries(dictionary, from));
-    entryReader.readValues(count, from, target);
+  private void convertEntries(int count, int firstId, ColumnVector target) throws IOException {
+    entryReader.setSource(new DictionaryEntriesReader(dictionary, firstId));
+    entryReader.readValues(count, firstId, target);
   }
 
   /** Converts the first failed entry that a row reads once more, which throws its error. */
   private void throwIfFailed(int nonNull, int[] ids) throws IOException {
     for (int i = 0; i < nonNull; i++) {
-      if (failedEntries.get(ids[i])) {
-        convertEntries(1, ids[i], newEntries(ids[i] + 1));
+      if (failedEntryIds.get(ids[i])) {
+        convertEntries(1, ids[i], newEntryVector(ids[i] + 1));
       }
     }
   }
 
-  abstract ColumnVector newEntries(int size);
+  abstract ColumnVector newEntryVector(int size);
 
-  /** Keeps the converted entries for {@link #gather}. */
-  void keepEntries(ColumnVector converted) {
-    entries = converted;
+  /** Stores the converted entries for {@link #copyEntriesToRows}. */
+  void storeEntries(ColumnVector convertedEntries) {
+    entries = convertedEntries;
   }
 
-  /** Copies the entries into the rows, as {@link #decodeDictionaryIds} describes. */
-  abstract void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids);
+  /** Copies the entries into the rows, as {@link #readValues} describes. */
+  abstract void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids);
 
   /** Whether the {@code total} rows of a batch, none of them NULL, hold a single value. */
-  abstract boolean isRepeating(ColumnVector column, int total);
+  abstract boolean isBatchRepeating(ColumnVector column, int total);
 
   /** NULLs the rows of {@code [offset, offset + total)} whose entry is NULL. */
-  private static void nullInvalid(ColumnVector entries, int total, int offset, ColumnVector column, int[] ids) {
+  private static void clearRowsOfNullEntries(ColumnVector entries, int total, int offset, ColumnVector column,
+      int[] ids) {
     if (entries.noNulls) {
       return;
     }
@@ -169,11 +170,11 @@ abstract class DictionaryValues {
   }
 
   /** The entries of a dictionary in id order, read as the values of a page. */
-  private static final class DictionaryEntries extends ValuesReader {
+  private static final class DictionaryEntriesReader extends ValuesReader {
     private final Dictionary dictionary;
     private int id;
 
-    DictionaryEntries(Dictionary dictionary, int id) {
+    DictionaryEntriesReader(Dictionary dictionary, int id) {
       this.dictionary = dictionary;
       this.id = id;
     }
@@ -222,12 +223,12 @@ abstract class DictionaryValues {
     }
 
     @Override
-    ColumnVector newEntries(int size) {
+    ColumnVector newEntryVector(int size) {
       return new LongColumnVector(size);
     }
 
     @Override
-    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
+    void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       long[] e = ((LongColumnVector) entries).vector;
       long[] v = ((LongColumnVector) column).vector;
       if (nonNull == total) {
@@ -241,11 +242,11 @@ abstract class DictionaryValues {
           }
         }
       }
-      nullInvalid(entries, total, offset, column, ids);
+      clearRowsOfNullEntries(entries, total, offset, column, ids);
     }
 
     @Override
-    boolean isRepeating(ColumnVector column, int total) {
+    boolean isBatchRepeating(ColumnVector column, int total) {
       long[] v = ((LongColumnVector) column).vector;
       for (int i = 1; i < total; i++) {
         if (v[i] != v[0]) {
@@ -269,30 +270,30 @@ abstract class DictionaryValues {
     }
 
     @Override
-    ColumnVector newEntries(int size) {
+    ColumnVector newEntryVector(int size) {
       return new DateColumnVector(size);
     }
   }
 
   /** Decimal64 vectors, at the Hive precision and scale: the file's may not fit a long. */
   static final class Decimal64s extends Longs {
-    private final DecimalTypeInfo hiveType;
+    private final DecimalTypeInfo hiveDecimalType;
 
-    Decimal64s(Dictionary dictionary, PerValueReader entryReader, DecimalTypeInfo hiveType) {
+    Decimal64s(Dictionary dictionary, PerValueReader entryReader, DecimalTypeInfo hiveDecimalType) {
       super(dictionary, entryReader);
-      this.hiveType = hiveType;
+      this.hiveDecimalType = hiveDecimalType;
     }
 
     @Override
     void beginBatch(ColumnVector column) {
       Decimal64ColumnVector c = (Decimal64ColumnVector) column;
-      c.precision = (short) hiveType.getPrecision();
-      c.scale = (short) hiveType.getScale();
+      c.precision = (short) hiveDecimalType.getPrecision();
+      c.scale = (short) hiveDecimalType.getScale();
     }
 
     @Override
-    ColumnVector newEntries(int size) {
-      return new Decimal64ColumnVector(size, hiveType.getPrecision(), hiveType.getScale());
+    ColumnVector newEntryVector(int size) {
+      return new Decimal64ColumnVector(size, hiveDecimalType.getPrecision(), hiveDecimalType.getScale());
     }
   }
 
@@ -304,12 +305,12 @@ abstract class DictionaryValues {
     }
 
     @Override
-    ColumnVector newEntries(int size) {
+    ColumnVector newEntryVector(int size) {
       return new DoubleColumnVector(size);
     }
 
     @Override
-    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
+    void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       double[] e = ((DoubleColumnVector) entries).vector;
       double[] v = ((DoubleColumnVector) column).vector;
       if (nonNull == total) {
@@ -323,12 +324,12 @@ abstract class DictionaryValues {
           }
         }
       }
-      nullInvalid(entries, total, offset, column, ids);
+      clearRowsOfNullEntries(entries, total, offset, column, ids);
     }
 
     /** Compares the bits: 0.0 and -0.0 are equal doubles but different values. */
     @Override
-    boolean isRepeating(ColumnVector column, int total) {
+    boolean isBatchRepeating(ColumnVector column, int total) {
       double[] v = ((DoubleColumnVector) column).vector;
       long first = Double.doubleToLongBits(v[0]);
       for (int i = 1; i < total; i++) {
@@ -346,88 +347,89 @@ abstract class DictionaryValues {
    * The array outlives the dictionary page, which may be a cache buffer.
    */
   static final class Bytes extends DictionaryValues {
-    private byte[] values;
-    private int[] offsets;
+    private byte[] packedEntries;
+    /** Where each entry starts in {@link #packedEntries}, and where the last one ends. */
+    private int[] entryOffsets;
 
     Bytes(Dictionary dictionary, PerValueReader entryReader) {
       super(dictionary, entryReader);
     }
 
     @Override
-    ColumnVector newEntries(int size) {
-      BytesColumnVector entries = new BytesColumnVector(size);
-      entries.init();
-      return entries;
+    ColumnVector newEntryVector(int size) {
+      BytesColumnVector vector = new BytesColumnVector(size);
+      vector.init();
+      return vector;
     }
 
     @Override
-    void keepEntries(ColumnVector converted) {
-      BytesColumnVector e = (BytesColumnVector) converted;
-      offsets = new int[e.vector.length + 1];
+    void storeEntries(ColumnVector convertedEntries) {
+      BytesColumnVector e = (BytesColumnVector) convertedEntries;
+      entryOffsets = new int[e.vector.length + 1];
       for (int id = 0; id < e.vector.length; id++) {
-        offsets[id + 1] = offsets[id] + e.length[id];
+        entryOffsets[id + 1] = entryOffsets[id] + e.length[id];
       }
-      values = new byte[offsets[e.vector.length]];
+      packedEntries = new byte[entryOffsets[e.vector.length]];
       for (int id = 0; id < e.vector.length; id++) {
         // a failed entry has no value
         if (e.vector[id] != null) {
-          System.arraycopy(e.vector[id], e.start[id], values, offsets[id], e.length[id]);
+          System.arraycopy(e.vector[id], e.start[id], packedEntries, entryOffsets[id], e.length[id]);
         }
       }
     }
 
     @Override
-    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
+    void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       BytesColumnVector c = (BytesColumnVector) column;
       boolean[] isNull = c.isNull;
       byte[][] vector = c.vector;
       int[] start = c.start;
       int[] length = c.length;
-      byte[] bytes = values;
-      int[] entryOffsets = offsets;
+      byte[] packed = packedEntries;
+      int[] offsets = entryOffsets;
       for (int i = offset, j = 0; i < offset + total; i++) {
         if (!isNull[i]) {
           int id = ids[j++];
           // Storing a reference has a GC barrier, and the rows of a reused vector mostly hold this one already.
-          if (vector[i] != bytes) {
-            vector[i] = bytes;
+          if (vector[i] != packed) {
+            vector[i] = packed;
           }
-          start[i] = entryOffsets[id];
-          length[i] = entryOffsets[id + 1] - entryOffsets[id];
+          start[i] = offsets[id];
+          length[i] = offsets[id + 1] - offsets[id];
         }
       }
     }
 
     /** A string batch is never flagged repeating. */
     @Override
-    boolean isRepeating(ColumnVector column, int total) {
+    boolean isBatchRepeating(ColumnVector column, int total) {
       return false;
     }
   }
 
   /** HiveDecimal vectors, at the file precision and scale. */
   static final class Decimals extends DictionaryValues {
-    private final DecimalTypeInfo fileType;
+    private final DecimalTypeInfo parquetDecimalType;
 
-    Decimals(Dictionary dictionary, PerValueReader entryReader, DecimalTypeInfo fileType) {
+    Decimals(Dictionary dictionary, PerValueReader entryReader, DecimalTypeInfo parquetDecimalType) {
       super(dictionary, entryReader);
-      this.fileType = fileType;
+      this.parquetDecimalType = parquetDecimalType;
     }
 
     @Override
     void beginBatch(ColumnVector column) {
       DecimalColumnVector c = (DecimalColumnVector) column;
-      c.precision = (short) fileType.getPrecision();
-      c.scale = (short) fileType.getScale();
+      c.precision = (short) parquetDecimalType.getPrecision();
+      c.scale = (short) parquetDecimalType.getScale();
     }
 
     @Override
-    ColumnVector newEntries(int size) {
-      return new DecimalColumnVector(size, fileType.getPrecision(), fileType.getScale());
+    ColumnVector newEntryVector(int size) {
+      return new DecimalColumnVector(size, parquetDecimalType.getPrecision(), parquetDecimalType.getScale());
     }
 
     @Override
-    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
+    void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       DecimalColumnVector e = (DecimalColumnVector) entries;
       DecimalColumnVector c = (DecimalColumnVector) column;
       for (int i = offset, j = 0; i < offset + total; i++) {
@@ -444,7 +446,7 @@ abstract class DictionaryValues {
 
     /** A HiveDecimal batch is flagged repeating only when it has one row. */
     @Override
-    boolean isRepeating(ColumnVector column, int total) {
+    boolean isBatchRepeating(ColumnVector column, int total) {
       return total == 1;
     }
   }
@@ -462,12 +464,12 @@ abstract class DictionaryValues {
     }
 
     @Override
-    ColumnVector newEntries(int size) {
+    ColumnVector newEntryVector(int size) {
       return new TimestampColumnVector(size);
     }
 
     @Override
-    void gather(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
+    void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       TimestampColumnVector e = (TimestampColumnVector) entries;
       TimestampColumnVector c = (TimestampColumnVector) column;
       for (int i = offset, j = 0; i < offset + total; i++) {
@@ -480,7 +482,7 @@ abstract class DictionaryValues {
     }
 
     @Override
-    boolean isRepeating(ColumnVector column, int total) {
+    boolean isBatchRepeating(ColumnVector column, int total) {
       TimestampColumnVector c = (TimestampColumnVector) column;
       for (int i = 1; i < total; i++) {
         if (c.time[i] != c.time[0] || c.nanos[i] != c.nanos[0]) {
