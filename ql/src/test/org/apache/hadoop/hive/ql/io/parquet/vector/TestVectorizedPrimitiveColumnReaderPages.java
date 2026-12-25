@@ -19,6 +19,7 @@
 
 package org.apache.hadoop.hive.ql.io.parquet.vector;
 
+import static org.apache.hadoop.hive.ql.io.parquet.vector.TestVectorizedRleValuesReader.cacheBuffer;
 import static org.apache.parquet.schema.MessageTypeParser.parseMessageType;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -105,7 +106,8 @@ public class TestVectorizedPrimitiveColumnReaderPages {
   public void testPlainValuesInACacheBuffer() throws IOException {
     ByteBuffer ints = littleEndianBuffer(2 * Integer.BYTES).putInt(Integer.MIN_VALUE).putInt(42).flip();
     LongColumnVector vector = new LongColumnVector(2);
-    columnReader(INT_COLUMN, TypeInfoFactory.intTypeInfo, null, page(INT_COLUMN, cacheBuffer(ints), 2, Encoding.PLAIN))
+    columnReader(INT_COLUMN, TypeInfoFactory.intTypeInfo, null,
+        page(INT_COLUMN, cacheBuffer(ints.array()), 2, Encoding.PLAIN))
         .readBatch(2, vector, TypeInfoFactory.intTypeInfo);
     assertEquals(Integer.MIN_VALUE, vector.vector[0]);
     assertEquals(42, vector.vector[1]);
@@ -113,7 +115,7 @@ public class TestVectorizedPrimitiveColumnReaderPages {
     BytesColumnVector strings = new BytesColumnVector(2);
     strings.initBuffer();
     columnReader(STRING_COLUMN, TypeInfoFactory.stringTypeInfo, null,
-        page(STRING_COLUMN, cacheBuffer(plainStrings("first", "second")), 2, Encoding.PLAIN))
+        page(STRING_COLUMN, cacheBuffer(plainStrings("first", "second").array()), 2, Encoding.PLAIN))
         .readBatch(2, strings, TypeInfoFactory.stringTypeInfo);
     assertEquals("first", strings.toString(0));
     assertEquals("second", strings.toString(1));
@@ -218,15 +220,6 @@ public class TestVectorizedPrimitiveColumnReaderPages {
       buffer.putInt(value.length()).put(value.getBytes(StandardCharsets.US_ASCII));
     }
     return buffer.flip();
-  }
-
-  private static ByteBuffer cacheBuffer(ByteBuffer bytes) {
-    int padding = 13;
-    ByteBuffer buffer = ByteBuffer.allocateDirect(bytes.remaining() + 2 * padding);
-    int end = padding + bytes.remaining();
-    buffer.position(padding);
-    buffer.put(bytes.duplicate());
-    return buffer.limit(end).position(padding).asReadOnlyBuffer();
   }
 
   private static DataPage page(MessageType schema, ByteBuffer values, int rows, Encoding encoding) {

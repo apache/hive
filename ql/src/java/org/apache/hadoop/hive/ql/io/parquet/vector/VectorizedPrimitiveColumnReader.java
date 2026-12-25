@@ -86,8 +86,7 @@ import static org.apache.parquet.column.ValuesType.VALUES;
  * <h2>Repeating batches</h2>
  *
  * <p>After the last slice, the batch is marked repeating only if the caller allowed it, no row is NULL, and all rows
- * hold one value (doubles are compared by their bits). String batches are never repeating, and HiveDecimal batches only
- * when they have one row.
+ * hold one value (doubles are compared by their bits). String and HiveDecimal batches are never repeating.
  *
  * <h2>Caller contract</h2>
  *

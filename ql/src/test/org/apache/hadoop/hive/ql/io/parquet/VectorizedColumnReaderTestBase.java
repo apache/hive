@@ -1484,9 +1484,8 @@ public class VectorizedColumnReaderTestBase {
     Path path = new Path(System.getProperty("java.io.tmpdir"), "testStructNullsParquetFile");
     FileSystem fs = path.getFileSystem(conf);
     fs.delete(path, true);
-    GroupWriteSupport.setSchema(writeSchema, conf);
-    try (ParquetWriter<Group> writer = new ParquetWriter<>(path, new GroupWriteSupport(), GZIP, 1024 * 1024, 1024,
-        1024 * 1024, dictionaryEncoding, false, PARQUET_1_0, conf)) {
+    try (ParquetWriter<Group> writer = ExampleParquetWriter.builder(path).withConf(conf).withType(writeSchema)
+        .withDictionaryEncoding(dictionaryEncoding).withPageSize(1024).build()) {
       SimpleGroupFactory f = new SimpleGroupFactory(writeSchema);
       for (int i = 0; i < nElements; i++) {
         Group group = f.newGroup();

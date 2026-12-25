@@ -132,14 +132,16 @@ public class TestVectorizedPrimitiveColumnReader {
     return parameters;
   }
 
-  @Parameterized.Parameter(0)
-  public boolean dictionaryEncoding;
-  @Parameterized.Parameter(1)
-  public WriterVersion version;
-
   @Rule
   public TemporaryFolder folder = new TemporaryFolder();
   private final Configuration conf = new Configuration();
+  private final boolean dictionaryEncoding;
+  private final WriterVersion version;
+
+  public TestVectorizedPrimitiveColumnReader(boolean dictionaryEncoding, WriterVersion version) {
+    this.dictionaryEncoding = dictionaryEncoding;
+    this.version = version;
+  }
 
   /**
    * A column to write. {@code values} gives the value of a row, or null for a NULL: a Number (unscaled for a decimal),
@@ -164,6 +166,7 @@ public class TestVectorizedPrimitiveColumnReader {
           case FIXED_LEN_BYTE_ARRAY -> group.append(name(), Binary.fromConstantByteArray(
               VectorizedColumnReaderTestBase.toFixedLenBytes((Long) value, type.getTypeLength())));
           case INT96 -> group.append(name(), ((NanoTime) value).toBinary());
+          default -> throw new IllegalArgumentException(type.toString());
         }
       }
     }
@@ -522,10 +525,10 @@ public class TestVectorizedPrimitiveColumnReader {
   }
 
   private static void assertProlepticCalendar(String label, ColumnVector vector) {
-    switch (vector) {
-      case DateColumnVector dates -> assertTrue(label, dates.isUsingProlepticCalendar());
-      case TimestampColumnVector timestamps -> assertTrue(label, timestamps.usingProlepticCalendar());
-      default -> { }
+    if (vector instanceof DateColumnVector dates) {
+      assertTrue(label, dates.isUsingProlepticCalendar());
+    } else if (vector instanceof TimestampColumnVector timestamps) {
+      assertTrue(label, timestamps.usingProlepticCalendar());
     }
   }
 

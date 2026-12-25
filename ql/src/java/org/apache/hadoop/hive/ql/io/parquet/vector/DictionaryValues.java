@@ -153,16 +153,21 @@ abstract class DictionaryValues {
   /** Copies the entries into the rows, as {@link #decodeDictionaryIds} describes. */
   abstract void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids);
 
-  /** Whether the {@code total} rows of a batch, none of them NULL, hold a single value. */
-  abstract boolean isBatchRepeating(ColumnVector column, int total);
+  /**
+   * Whether the {@code total} rows of a batch, none of them NULL, hold a single value. Strings and HiveDecimals are not
+   * compared: their batches are never repeating.
+   */
+  boolean isBatchRepeating(ColumnVector column, int total) {
+    return false;
+  }
 
   /** NULLs the rows of {@code [offset, offset + total)} whose entry is NULL. */
-  private static void clearRowsOfNullEntries(ColumnVector entries, int total, int offset, ColumnVector column,
-      int[] ids) {
+  final void clearRowsOfNullEntries(int total, int offset, ColumnVector column, int[] ids) {
     if (entries.noNulls) {
       return;
     }
-    for (int i = offset, j = 0; i < offset + total; i++) {
+    int j = 0;
+    for (int i = offset; i < offset + total; i++) {
       if (!column.isNull[i] && entries.isNull[ids[j++]]) {
         column.clearValue(i);
       }
@@ -236,13 +241,14 @@ abstract class DictionaryValues {
           v[offset + i] = e[ids[i]];
         }
       } else {
-        for (int i = offset, j = 0; i < offset + total; i++) {
+        int j = 0;
+        for (int i = offset; i < offset + total; i++) {
           if (!column.isNull[i]) {
             v[i] = e[ids[j++]];
           }
         }
       }
-      clearRowsOfNullEntries(entries, total, offset, column, ids);
+      clearRowsOfNullEntries(total, offset, column, ids);
     }
 
     @Override
@@ -318,13 +324,14 @@ abstract class DictionaryValues {
           v[offset + i] = e[ids[i]];
         }
       } else {
-        for (int i = offset, j = 0; i < offset + total; i++) {
+        int j = 0;
+        for (int i = offset; i < offset + total; i++) {
           if (!column.isNull[i]) {
             v[i] = e[ids[j++]];
           }
         }
       }
-      clearRowsOfNullEntries(entries, total, offset, column, ids);
+      clearRowsOfNullEntries(total, offset, column, ids);
     }
 
     /** Compares the bits: 0.0 and -0.0 are equal doubles but different values. */
@@ -387,7 +394,8 @@ abstract class DictionaryValues {
       int[] length = c.length;
       byte[] packed = packedEntries;
       int[] offsets = entryOffsets;
-      for (int i = offset, j = 0; i < offset + total; i++) {
+      int j = 0;
+      for (int i = offset; i < offset + total; i++) {
         if (!isNull[i]) {
           int id = ids[j++];
           // Storing a reference has a GC barrier, and the rows of a reused vector mostly hold this one already.
@@ -398,12 +406,6 @@ abstract class DictionaryValues {
           length[i] = offsets[id + 1] - offsets[id];
         }
       }
-    }
-
-    /** A string batch is never flagged repeating. */
-    @Override
-    boolean isBatchRepeating(ColumnVector column, int total) {
-      return false;
     }
   }
 
@@ -432,7 +434,8 @@ abstract class DictionaryValues {
     void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       DecimalColumnVector e = (DecimalColumnVector) entries;
       DecimalColumnVector c = (DecimalColumnVector) column;
-      for (int i = offset, j = 0; i < offset + total; i++) {
+      int j = 0;
+      for (int i = offset; i < offset + total; i++) {
         if (!c.isNull[i]) {
           int id = ids[j++];
           if (e.isNull[id]) {
@@ -442,12 +445,6 @@ abstract class DictionaryValues {
           }
         }
       }
-    }
-
-    /** A HiveDecimal batch is flagged repeating only when it has one row. */
-    @Override
-    boolean isBatchRepeating(ColumnVector column, int total) {
-      return total == 1;
     }
   }
 
@@ -472,7 +469,8 @@ abstract class DictionaryValues {
     void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids) {
       TimestampColumnVector e = (TimestampColumnVector) entries;
       TimestampColumnVector c = (TimestampColumnVector) column;
-      for (int i = offset, j = 0; i < offset + total; i++) {
+      int j = 0;
+      for (int i = offset; i < offset + total; i++) {
         if (!c.isNull[i]) {
           int id = ids[j++];
           c.time[i] = e.time[id];

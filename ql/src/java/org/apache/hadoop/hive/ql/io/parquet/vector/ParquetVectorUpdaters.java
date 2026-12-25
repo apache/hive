@@ -27,16 +27,7 @@ import org.apache.parquet.schema.PrimitiveType;
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName;
 
 /**
- * The updaters that read PLAIN pages in bulk:
- *
- * <ul>
- *   <li>{@link LongUpdater}: INT32, INT64 and BOOLEAN into the long-backed vectors (INT, BIGINT, ...)</li>
- *   <li>{@link DateUpdater}: INT32 into DATE</li>
- *   <li>{@link DoubleUpdater}: FLOAT and DOUBLE</li>
- *   <li>{@link RangeCheckedUpdater}: INT32 and INT64 into narrower integers, and decimals of at most 18 digits at the
- *       Hive scale into decimal64</li>
- *   <li>{@link BinaryUpdater}: BINARY into STRING, CHAR, VARCHAR and BINARY</li>
- * </ul>
+ * The updaters that read PLAIN pages in bulk; {@link ParquetVectorUpdaterFactory} lists the types each one reads.
  *
  * <h2>Where the NULLs are</h2>
  *
@@ -150,6 +141,18 @@ final class ParquetVectorUpdaters {
       }
       expandNonNullValues(v, column.isNull, total, nonNull, offset);
     }
+
+    private static void expandNonNullValues(double[] v, boolean[] isNull, int total, int nonNull, int offset) {
+      if (nonNull == total) {
+        return;
+      }
+      int j = offset + nonNull - 1;
+      for (int i = offset + total - 1; i >= offset; i--) {
+        if (!isNull[i]) {
+          v[i] = v[j--];
+        }
+      }
+    }
   }
 
   /**
@@ -184,9 +187,10 @@ final class ParquetVectorUpdaters {
           outOfRange |= v[i] < min || v[i] > max;
         }
       } else {
-        // expands the values, checking each on the way
+        // expandNonNullValues, checking each value on the way: one loop is faster than two
         boolean[] isNull = column.isNull;
-        for (int i = offset + total - 1, j = offset + nonNull - 1; i >= offset; i--) {
+        int j = offset + nonNull - 1;
+        for (int i = offset + total - 1; i >= offset; i--) {
           if (!isNull[i]) {
             long x = v[j--];
             v[i] = x;
@@ -195,10 +199,14 @@ final class ParquetVectorUpdaters {
         }
       }
       if (outOfRange) {
-        for (int i = offset; i < offset + total; i++) {
-          if (!column.isNull[i] && (v[i] < min || v[i] > max)) {
-            column.clearValue(i);
-          }
+        clearRowsOutOfRange(total, offset, column, v);
+      }
+    }
+
+    private void clearRowsOutOfRange(int total, int offset, ColumnVector column, long[] v) {
+      for (int i = offset; i < offset + total; i++) {
+        if (!column.isNull[i] && (v[i] < min || v[i] > max)) {
+          column.clearValue(i);
         }
       }
     }
@@ -221,7 +229,8 @@ final class ParquetVectorUpdaters {
       if (nonNull == total) {
         return;
       }
-      for (int i = offset + total - 1, j = offset + nonNull - 1; i >= offset; i--) {
+      int j = offset + nonNull - 1;
+      for (int i = offset + total - 1; i >= offset; i--) {
         if (!c.isNull[i]) {
           c.vector[i] = c.vector[j];
           c.start[i] = c.start[j];
@@ -236,18 +245,8 @@ final class ParquetVectorUpdaters {
     if (nonNull == total) {
       return;
     }
-    for (int i = offset + total - 1, j = offset + nonNull - 1; i >= offset; i--) {
-      if (!isNull[i]) {
-        v[i] = v[j--];
-      }
-    }
-  }
-
-  private static void expandNonNullValues(double[] v, boolean[] isNull, int total, int nonNull, int offset) {
-    if (nonNull == total) {
-      return;
-    }
-    for (int i = offset + total - 1, j = offset + nonNull - 1; i >= offset; i--) {
+    int j = offset + nonNull - 1;
+    for (int i = offset + total - 1; i >= offset; i--) {
       if (!isNull[i]) {
         v[i] = v[j--];
       }

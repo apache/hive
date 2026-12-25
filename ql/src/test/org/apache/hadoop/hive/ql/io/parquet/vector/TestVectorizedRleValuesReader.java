@@ -198,7 +198,7 @@ public class TestVectorizedRleValuesReader {
   }
 
   /** A buffer of the LLAP cache: direct, read-only, and inside a larger one, whose other bits are all ones. */
-  private static ByteBuffer cacheBuffer(byte[] bytes) {
+  static ByteBuffer cacheBuffer(byte[] bytes) {
     int padding = 13;
     ByteBuffer buffer = ByteBuffer.allocateDirect(bytes.length + 2 * padding);
     while (buffer.hasRemaining()) {
