@@ -182,18 +182,6 @@ public interface ParquetDataColumnReader {
 
   /**
    * @param id in dictionary
-   * @return the Small Int from the dictionary by id
-   */
-  long readSmallInt(int id);
-
-  /**
-   * @param id in dictionary
-   * @return the tiny int from the dictionary by id
-   */
-  long readTinyInt(int id);
-
-  /**
-   * @param id in dictionary
    * @return the Boolean from the dictionary by id
    */
   boolean readBoolean(int id);
@@ -215,16 +203,4 @@ public interface ParquetDataColumnReader {
    * @return the String from the dictionary by id
    */
   byte[] readString(int id);
-
-  /**
-   * @param id in dictionary
-   * @return the Varchar from the dictionary by id
-   */
-  byte[] readVarchar(int id);
-
-  /**
-   * @param id in dictionary
-   * @return the Char from the dictionary by id
-   */
-  byte[] readChar(int id);
 }

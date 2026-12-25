@@ -149,18 +149,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      return dict.decodeToBinary(id).getBytesUnsafe();
-    }
-
-    @Override
     public byte[] readChar() {
       return valuesReader.readBytes().getBytesUnsafe();
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      return dict.decodeToBinary(id).getBytesUnsafe();
     }
 
     @Override
@@ -244,18 +234,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public long readSmallInt(int id) {
-      return validatedLong(dict.decodeToInt(id), serdeConstants.SMALLINT_TYPE_NAME);
-    }
-
-    @Override
     public long readTinyInt() {
       return validatedLong(valuesReader.readInteger(), serdeConstants.TINYINT_TYPE_NAME);
-    }
-
-    @Override
-    public long readTinyInt(int id) {
-      return validatedLong(dict.decodeToInt(id), serdeConstants.TINYINT_TYPE_NAME);
     }
 
     @Override
@@ -277,13 +257,6 @@ public final class ParquetDataColumnReaderFactory {
      */
     protected String enforceMaxLength(String value) {
       return HiveBaseChar.enforceMaxLength(value, length);
-    }
-
-    /**
-     * Enforce the char length.
-     */
-    protected String getPaddedString(String value) {
-      return HiveBaseChar.getPaddedValue(value, length);
     }
 
     /**
@@ -487,18 +460,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public long readSmallInt(int id) {
-      return super.validatedLong(dict.decodeToLong(id), serdeConstants.SMALLINT_TYPE_NAME);
-    }
-
-    @Override
     public long readTinyInt() {
       return super.validatedLong(valuesReader.readLong(), serdeConstants.TINYINT_TYPE_NAME);
-    }
-
-    @Override
-    public long readTinyInt(int id) {
-      return super.validatedLong(dict.decodeToLong(id), serdeConstants.TINYINT_TYPE_NAME);
     }
 
     @Override
@@ -549,23 +512,9 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToLong(id)));
-      return convertToBytes(value);
-    }
-
-    @Override
     public byte[] readChar() {
       String value = enforceMaxLength(
           convertToString(valuesReader.readLong()));
-      return convertToBytes(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToLong(id)));
       return convertToBytes(value);
     }
 
@@ -638,18 +587,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public long readSmallInt(int id) {
-      return super.validatedLong(dict.decodeToLong(id), serdeConstants.SMALLINT_TYPE_NAME, true);
-    }
-
-    @Override
     public long readTinyInt() {
       return super.validatedLong(valuesReader.readLong(), serdeConstants.TINYINT_TYPE_NAME, true);
-    }
-
-    @Override
-    public long readTinyInt(int id) {
-      return super.validatedLong(dict.decodeToLong(id), serdeConstants.TINYINT_TYPE_NAME, true);
     }
 
     @Override
@@ -765,23 +704,9 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToInt(id)));
-      return convertToBytes(value);
-    }
-
-    @Override
     public byte[] readChar() {
       String value = enforceMaxLength(
           convertToString(valuesReader.readInteger()));
-      return convertToBytes(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToInt(id)));
       return convertToBytes(value);
     }
 
@@ -849,18 +774,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public long readSmallInt(int id) {
-      return validatedLong(dict.decodeToInt(id), serdeConstants.SMALLINT_TYPE_NAME, true);
-    }
-
-    @Override
     public long readTinyInt() {
       return validatedLong(valuesReader.readInteger(), serdeConstants.TINYINT_TYPE_NAME, true);
-    }
-
-    @Override
-    public long readTinyInt(int id) {
-      return validatedLong(dict.decodeToInt(id), serdeConstants.TINYINT_TYPE_NAME, true);
     }
 
     @Override
@@ -955,23 +870,9 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToFloat(id)));
-      return convertToBytes(value);
-    }
-
-    @Override
     public byte[] readChar() {
       String value = enforceMaxLength(
           convertToString(valuesReader.readFloat()));
-      return convertToBytes(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToFloat(id)));
       return convertToBytes(value);
     }
 
@@ -1003,19 +904,9 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public long readSmallInt(int id) {
-      return (long)super.validatedDouble(dict.decodeToFloat(id), serdeConstants.SMALLINT_TYPE_NAME);
-    }
-
-    @Override
     public long readTinyInt() {
       return (long)super.validatedDouble(valuesReader.readFloat(),
                                          serdeConstants.TINYINT_TYPE_NAME);
-    }
-
-    @Override
-    public long readTinyInt(int id) {
-      return (long)super.validatedDouble(dict.decodeToFloat(id), serdeConstants.TINYINT_TYPE_NAME);
     }
 
     private static String convertToString(float value) {
@@ -1071,23 +962,9 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToDouble(id)));
-      return convertToBytes(value);
-    }
-
-    @Override
     public byte[] readChar() {
       String value = enforceMaxLength(
           convertToString(valuesReader.readDouble()));
-      return convertToBytes(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToDouble(id)));
       return convertToBytes(value);
     }
 
@@ -1120,18 +997,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public long readSmallInt(int id) {
-      return (long)super.validatedDouble(dict.decodeToDouble(id), serdeConstants.SMALLINT_TYPE_NAME);
-    }
-
-    @Override
     public long readTinyInt() {
       return (long)super.validatedDouble(valuesReader.readDouble(), serdeConstants.TINYINT_TYPE_NAME);
-    }
-
-    @Override
-    public long readTinyInt(int id) {
-      return (long)super.validatedDouble(dict.decodeToDouble(id), serdeConstants.TINYINT_TYPE_NAME);
     }
 
     @Override
@@ -1196,23 +1063,9 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToBoolean(id)));
-      return convertToBytes(value);
-    }
-
-    @Override
     public byte[] readChar() {
       String value = enforceMaxLength(
           convertToString(valuesReader.readBoolean()));
-      return convertToBytes(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToBoolean(id)));
       return convertToBytes(value);
     }
 
@@ -1282,23 +1135,9 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      String value = enforceMaxLength(
-          convertToString(readTimestamp(id)));
-      return convertToBytes(value);
-    }
-
-    @Override
     public byte[] readChar() {
       String value = enforceMaxLength(
           convertToString(readTimestamp()));
-      return convertToBytes(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      String value = enforceMaxLength(
-          convertToString(readTimestamp(id)));
       return convertToBytes(value);
     }
 
@@ -1354,23 +1193,9 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToBinary(id)));
-      return convertToBytes(value);
-    }
-
-    @Override
     public byte[] readChar() {
       String value = enforceMaxLength(
           convertToString(valuesReader.readBytes()));
-      return convertToBytes(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      String value = enforceMaxLength(
-          convertToString(dict.decodeToBinary(id)));
       return convertToBytes(value);
     }
 
@@ -1438,22 +1263,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public long readSmallInt(int id) {
-      hiveDecimalWritable.set(dict.decodeToBinary(id).getBytesUnsafe(), scale);
-      return (long)(super.validatedDouble(hiveDecimalWritable.doubleValue(),
-          serdeConstants.SMALLINT_TYPE_NAME));
-    }
-
-    @Override
     public long readTinyInt() {
       hiveDecimalWritable.set(valuesReader.readBytes().getBytesUnsafe(), scale);
-      return (long)(super.validatedDouble(hiveDecimalWritable.doubleValue(),
-          serdeConstants.TINYINT_TYPE_NAME));
-    }
-
-    @Override
-    public long readTinyInt(int id) {
-      hiveDecimalWritable.set(dict.decodeToBinary(id).getBytesUnsafe(), scale);
       return (long)(super.validatedDouble(hiveDecimalWritable.doubleValue(),
           serdeConstants.TINYINT_TYPE_NAME));
     }
@@ -1553,20 +1364,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      String value = enforceMaxLength(convertToString(dict.decodeToInt(id)));
-      return convertToBytes(value);
-    }
-
-    @Override
     public byte[] readChar() {
       String value = enforceMaxLength(convertToString(valuesReader.readInteger()));
-      return convertToBytes(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      String value = enforceMaxLength(convertToString(dict.decodeToInt(id)));
       return convertToBytes(value);
     }
 
@@ -1634,22 +1433,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public long readSmallInt(int id) {
-      HiveDecimal hiveDecimal = HiveDecimal.create(dict.decodeToInt(id), scale);
-      hiveDecimalWritable.set(hiveDecimal);
-      return (long) (super.validatedDouble(hiveDecimalWritable.doubleValue(), serdeConstants.SMALLINT_TYPE_NAME));
-    }
-
-    @Override
     public long readTinyInt() {
       HiveDecimal hiveDecimal = HiveDecimal.create(valuesReader.readInteger(), scale);
-      hiveDecimalWritable.set(hiveDecimal);
-      return (long) (super.validatedDouble(hiveDecimalWritable.doubleValue(), serdeConstants.TINYINT_TYPE_NAME));
-    }
-
-    @Override
-    public long readTinyInt(int id) {
-      HiveDecimal hiveDecimal = HiveDecimal.create(dict.decodeToInt(id), scale);
       hiveDecimalWritable.set(hiveDecimal);
       return (long) (super.validatedDouble(hiveDecimalWritable.doubleValue(), serdeConstants.TINYINT_TYPE_NAME));
     }
@@ -1727,20 +1512,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      String value = enforceMaxLength(convertToString(dict.decodeToLong(id)));
-      return convertToBytes(value);
-    }
-
-    @Override
     public byte[] readChar() {
       String value = enforceMaxLength(convertToString(valuesReader.readLong()));
-      return convertToBytes(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      String value = enforceMaxLength(convertToString(dict.decodeToLong(id)));
       return convertToBytes(value);
     }
 
@@ -1808,22 +1581,8 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public long readSmallInt(int id) {
-      HiveDecimal hiveDecimal = HiveDecimal.create(dict.decodeToLong(id), scale);
-      hiveDecimalWritable.set(hiveDecimal);
-      return (long) (super.validatedDouble(hiveDecimalWritable.doubleValue(), serdeConstants.SMALLINT_TYPE_NAME));
-    }
-
-    @Override
     public long readTinyInt() {
       HiveDecimal hiveDecimal = HiveDecimal.create(valuesReader.readLong(), scale);
-      hiveDecimalWritable.set(hiveDecimal);
-      return (long) (super.validatedDouble(hiveDecimalWritable.doubleValue(), serdeConstants.TINYINT_TYPE_NAME));
-    }
-
-    @Override
-    public long readTinyInt(int id) {
-      HiveDecimal hiveDecimal = HiveDecimal.create(dict.decodeToLong(id), scale);
       hiveDecimalWritable.set(hiveDecimal);
       return (long) (super.validatedDouble(hiveDecimalWritable.doubleValue(), serdeConstants.TINYINT_TYPE_NAME));
     }
@@ -1885,23 +1644,9 @@ public final class ParquetDataColumnReaderFactory {
     }
 
     @Override
-    public byte[] readVarchar(int id) {
-      // check the character numbers with the length
-      final byte[] value = dict.decodeToBinary(id).getBytesUnsafe();
-      return truncateIfNecesssary(value);
-    }
-
-    @Override
     public byte[] readChar() {
       // check the character numbers with the length
       final byte[] value = valuesReader.readBytes().getBytesUnsafe();
-      return truncateIfNecesssary(value);
-    }
-
-    @Override
-    public byte[] readChar(int id) {
-      // check the character numbers with the length
-      final byte[] value = dict.decodeToBinary(id).getBytesUnsafe();
       return truncateIfNecesssary(value);
     }
 
