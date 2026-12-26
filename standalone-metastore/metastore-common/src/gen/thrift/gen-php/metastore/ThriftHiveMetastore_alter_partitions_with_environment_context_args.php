@@ -119,14 +119,14 @@ class ThriftHiveMetastore_alter_partitions_with_environment_context_args
                     case 3:
                         if ($ftype == TType::LST) {
                             $this->new_parts = [];
-                            $_size1864 = 0;
-                            $_etype1867 = 0;
-                            $xfer += $input->readListBegin($_etype1867, $_size1864);
-                            for ($_i1868 = 0; $_i1868 < $_size1864; ++$_i1868) {
-                                $elem1869 = null;
-                                $elem1869 = new \metastore\Partition();
-                                $xfer += $elem1869->read($input);
-                                $this->new_parts[] = $elem1869;
+                            $_size1871 = 0;
+                            $_etype1874 = 0;
+                            $xfer += $input->readListBegin($_etype1874, $_size1871);
+                            for ($_i1875 = 0; $_i1875 < $_size1871; ++$_i1875) {
+                                $elem1876 = null;
+                                $elem1876 = new \metastore\Partition();
+                                $xfer += $elem1876->read($input);
+                                $this->new_parts[] = $elem1876;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -177,8 +177,8 @@ class ThriftHiveMetastore_alter_partitions_with_environment_context_args
                 }
                 $xfer += $output->writeFieldBegin('new_parts', TType::LST, 3);
                 $output->writeListBegin(TType::STRUCT, count($this->new_parts));
-                foreach ($this->new_parts as $iter1870) {
-                    $xfer += $iter1870->write($output);
+                foreach ($this->new_parts as $iter1877) {
+                    $xfer += $iter1877->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

@@ -81,7 +81,7 @@ public abstract class GetHelper<A, T> {
     boolean tryDirectSql = !allowJdo ||
         MetastoreConf.getBoolVar(baseStore.getConf(), MetastoreConf.ConfVars.TRY_DIRECT_SQL);
     if (tryDirectSql) {
-      directSql = new MetaStoreDirectSql(pm, baseStore.getConf(), "");
+      directSql = new MetaStoreDirectSql(pm, baseStore.getConf(), MetaStoreDirectSql.mappedSchema());
     }
 
     if (!allowJdo && !directSql.isCompatibleDatastore()) {

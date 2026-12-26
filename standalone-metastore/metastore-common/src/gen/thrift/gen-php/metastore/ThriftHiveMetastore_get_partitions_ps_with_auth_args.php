@@ -142,13 +142,13 @@ class ThriftHiveMetastore_get_partitions_ps_with_auth_args
                     case 3:
                         if ($ftype == TType::LST) {
                             $this->part_vals = [];
-                            $_size1780 = 0;
-                            $_etype1783 = 0;
-                            $xfer += $input->readListBegin($_etype1783, $_size1780);
-                            for ($_i1784 = 0; $_i1784 < $_size1780; ++$_i1784) {
-                                $elem1785 = null;
-                                $xfer += $input->readString($elem1785);
-                                $this->part_vals[] = $elem1785;
+                            $_size1787 = 0;
+                            $_etype1790 = 0;
+                            $xfer += $input->readListBegin($_etype1790, $_size1787);
+                            for ($_i1791 = 0; $_i1791 < $_size1787; ++$_i1791) {
+                                $elem1792 = null;
+                                $xfer += $input->readString($elem1792);
+                                $this->part_vals[] = $elem1792;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -172,13 +172,13 @@ class ThriftHiveMetastore_get_partitions_ps_with_auth_args
                     case 6:
                         if ($ftype == TType::LST) {
                             $this->group_names = [];
-                            $_size1786 = 0;
-                            $_etype1789 = 0;
-                            $xfer += $input->readListBegin($_etype1789, $_size1786);
-                            for ($_i1790 = 0; $_i1790 < $_size1786; ++$_i1790) {
-                                $elem1791 = null;
-                                $xfer += $input->readString($elem1791);
-                                $this->group_names[] = $elem1791;
+                            $_size1793 = 0;
+                            $_etype1796 = 0;
+                            $xfer += $input->readListBegin($_etype1796, $_size1793);
+                            for ($_i1797 = 0; $_i1797 < $_size1793; ++$_i1797) {
+                                $elem1798 = null;
+                                $xfer += $input->readString($elem1798);
+                                $this->group_names[] = $elem1798;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -221,8 +221,8 @@ class ThriftHiveMetastore_get_partitions_ps_with_auth_args
                 }
                 $xfer += $output->writeFieldBegin('part_vals', TType::LST, 3);
                 $output->writeListBegin(TType::STRING, count($this->part_vals));
-                foreach ($this->part_vals as $iter1792) {
-                    $xfer += $output->writeString($iter1792);
+                foreach ($this->part_vals as $iter1799) {
+                    $xfer += $output->writeString($iter1799);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();
@@ -243,8 +243,8 @@ class ThriftHiveMetastore_get_partitions_ps_with_auth_args
                 }
                 $xfer += $output->writeFieldBegin('group_names', TType::LST, 6);
                 $output->writeListBegin(TType::STRING, count($this->group_names));
-                foreach ($this->group_names as $iter1793) {
-                    $xfer += $output->writeString($iter1793);
+                foreach ($this->group_names as $iter1800) {
+                    $xfer += $output->writeString($iter1800);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

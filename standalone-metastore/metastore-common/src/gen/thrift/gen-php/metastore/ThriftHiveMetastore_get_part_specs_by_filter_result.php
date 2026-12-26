@@ -97,14 +97,14 @@ class ThriftHiveMetastore_get_part_specs_by_filter_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size1836 = 0;
-                            $_etype1839 = 0;
-                            $xfer += $input->readListBegin($_etype1839, $_size1836);
-                            for ($_i1840 = 0; $_i1840 < $_size1836; ++$_i1840) {
-                                $elem1841 = null;
-                                $elem1841 = new \metastore\PartitionSpec();
-                                $xfer += $elem1841->read($input);
-                                $this->success[] = $elem1841;
+                            $_size1843 = 0;
+                            $_etype1846 = 0;
+                            $xfer += $input->readListBegin($_etype1846, $_size1843);
+                            for ($_i1847 = 0; $_i1847 < $_size1843; ++$_i1847) {
+                                $elem1848 = null;
+                                $elem1848 = new \metastore\PartitionSpec();
+                                $xfer += $elem1848->read($input);
+                                $this->success[] = $elem1848;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -153,8 +153,8 @@ class ThriftHiveMetastore_get_part_specs_by_filter_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRUCT, count($this->success));
-                foreach ($this->success as $iter1842) {
-                    $xfer += $iter1842->write($output);
+                foreach ($this->success as $iter1849) {
+                    $xfer += $iter1849->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

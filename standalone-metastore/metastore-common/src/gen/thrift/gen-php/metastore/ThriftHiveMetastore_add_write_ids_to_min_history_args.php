@@ -96,16 +96,16 @@ class ThriftHiveMetastore_add_write_ids_to_min_history_args
                     case 2:
                         if ($ftype == TType::MAP) {
                             $this->writeIds = [];
-                            $_size1982 = 0;
-                            $_ktype1983 = 0;
-                            $_vtype1984 = 0;
-                            $xfer += $input->readMapBegin($_ktype1983, $_vtype1984, $_size1982);
-                            for ($_i1986 = 0; $_i1986 < $_size1982; ++$_i1986) {
-                                $key1987 = '';
-                                $val1988 = 0;
-                                $xfer += $input->readString($key1987);
-                                $xfer += $input->readI64($val1988);
-                                $this->writeIds[$key1987] = $val1988;
+                            $_size1989 = 0;
+                            $_ktype1990 = 0;
+                            $_vtype1991 = 0;
+                            $xfer += $input->readMapBegin($_ktype1990, $_vtype1991, $_size1989);
+                            for ($_i1993 = 0; $_i1993 < $_size1989; ++$_i1993) {
+                                $key1994 = '';
+                                $val1995 = 0;
+                                $xfer += $input->readString($key1994);
+                                $xfer += $input->readI64($val1995);
+                                $this->writeIds[$key1994] = $val1995;
                             }
                             $xfer += $input->readMapEnd();
                         } else {
@@ -143,10 +143,10 @@ class ThriftHiveMetastore_add_write_ids_to_min_history_args
                 }
                 $xfer += $output->writeFieldBegin('writeIds', TType::MAP, 2);
                 $output->writeMapBegin(TType::STRING, TType::I64, count($this->writeIds));
-                foreach ($this->writeIds as $kiter1989 => $viter1990) {
-                    $kiter1989 = (string)$kiter1989;
-                    $xfer += $output->writeString($kiter1989);
-                    $xfer += $output->writeI64($viter1990);
+                foreach ($this->writeIds as $kiter1996 => $viter1997) {
+                    $kiter1996 = (string)$kiter1996;
+                    $xfer += $output->writeString($kiter1996);
+                    $xfer += $output->writeI64($viter1997);
                 }
                 $output->writeMapEnd();
                 $xfer += $output->writeFieldEnd();

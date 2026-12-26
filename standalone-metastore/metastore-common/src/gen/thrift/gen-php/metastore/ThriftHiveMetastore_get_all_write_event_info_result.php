@@ -87,14 +87,14 @@ class ThriftHiveMetastore_get_all_write_event_info_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size2026 = 0;
-                            $_etype2029 = 0;
-                            $xfer += $input->readListBegin($_etype2029, $_size2026);
-                            for ($_i2030 = 0; $_i2030 < $_size2026; ++$_i2030) {
-                                $elem2031 = null;
-                                $elem2031 = new \metastore\WriteEventInfo();
-                                $xfer += $elem2031->read($input);
-                                $this->success[] = $elem2031;
+                            $_size2033 = 0;
+                            $_etype2036 = 0;
+                            $xfer += $input->readListBegin($_etype2036, $_size2033);
+                            for ($_i2037 = 0; $_i2037 < $_size2033; ++$_i2037) {
+                                $elem2038 = null;
+                                $elem2038 = new \metastore\WriteEventInfo();
+                                $xfer += $elem2038->read($input);
+                                $this->success[] = $elem2038;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -135,8 +135,8 @@ class ThriftHiveMetastore_get_all_write_event_info_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRUCT, count($this->success));
-                foreach ($this->success as $iter2032) {
-                    $xfer += $iter2032->write($output);
+                foreach ($this->success as $iter2039) {
+                    $xfer += $iter2039->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();
