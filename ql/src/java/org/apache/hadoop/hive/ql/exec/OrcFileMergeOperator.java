@@ -162,15 +162,23 @@ public class OrcFileMergeOperator extends
         return;
       }
 
-      // initialize buffer to read the entire stripe
-      byte[] buffer = new byte[(int) v.getStripeInformation().getLength()];
-      fdis = fs.open(k.getInputPath());
-      fdis.readFully(v.getStripeInformation().getOffset(), buffer, 0,
-          (int) v.getStripeInformation().getLength());
+      ByteBuffer stripeData = v.getStripeData();
+      if (stripeData != null) {
+        // The record reader already holds the whole file (blob-store whole-file read): append from memory
+        // instead of reopening the file, which on an object store is another HEAD plus GET per stripe.
+        outWriters.get(bucketId).appendStripe(stripeData.array(), stripeData.arrayOffset() + stripeData.position(),
+            stripeData.remaining(), v.getStripeInformation(), v.getStripeStatistics());
+      } else {
+        // initialize buffer to read the entire stripe
+        byte[] buffer = new byte[(int) v.getStripeInformation().getLength()];
+        fdis = fs.open(k.getInputPath());
+        fdis.readFully(v.getStripeInformation().getOffset(), buffer, 0,
+            (int) v.getStripeInformation().getLength());
 
-      // append the stripe buffer to the new ORC file
-      outWriters.get(bucketId).appendStripe(buffer, 0, buffer.length, v.getStripeInformation(),
-          v.getStripeStatistics());
+        // append the stripe buffer to the new ORC file
+        outWriters.get(bucketId).appendStripe(buffer, 0, buffer.length, v.getStripeInformation(),
+            v.getStripeStatistics());
+      }
 
       if (LOG.isInfoEnabled()) {
         LOG.info("Merged stripe from file " + k.getInputPath() + " [ offset : "
