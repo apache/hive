@@ -25,6 +25,8 @@ import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
 import org.apache.hadoop.hive.metastore.credential.StorageAccessRequest;
 import org.apache.hadoop.hive.metastore.credential.StorageOperation;
 import org.apache.hadoop.hive.metastore.credential.VendedStorageCredential;
+import org.apache.hadoop.hive.metastore.credential.VendingContext;
+import org.apache.hadoop.security.UserGroupInformation;
 import org.junit.Assert;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -45,6 +47,10 @@ import java.util.Map;
 @Category(MetastoreUnitTest.class)
 public class TestS3VendedCredentialProvider {
   private static final ObjectMapper MAPPER = new ObjectMapper();
+
+  private static VendingContext contextFor(String principal) {
+    return VendingContext.builder(UserGroupInformation.createUserForTesting(principal, new String[0])).build();
+  }
 
   @Test
   public void testSupportsWhenPrefixesAreEmpty() {
@@ -77,8 +83,9 @@ public class TestS3VendedCredentialProvider {
         new Path("s3a://bucket-b/warehouse/table"),
         EnumSet.of(StorageOperation.READ));
     Assert.assertFalse(provider.supports(unmatched));
+    var context = contextFor("test-user");
     var requests = Collections.singletonList(unmatched);
-    Assert.assertThrows(IllegalArgumentException.class, () -> provider.vend("test-user", requests));
+    Assert.assertThrows(IllegalArgumentException.class, () -> provider.vend(context, requests));
   }
 
   @Test
@@ -98,8 +105,9 @@ public class TestS3VendedCredentialProvider {
         new Path("s3a://bucket-b/warehouse/table"),
         EnumSet.of(StorageOperation.READ));
     Assert.assertFalse(provider.supports(unmatched));
+    var context = contextFor("test-user");
     var requests = Collections.singletonList(unmatched);
-    Assert.assertThrows(IllegalArgumentException.class, () -> provider.vend("test-user", requests));
+    Assert.assertThrows(IllegalArgumentException.class, () -> provider.vend(context, requests));
   }
 
   @Test
@@ -152,7 +160,7 @@ public class TestS3VendedCredentialProvider {
         1200,
         stsClient);
     var credentials = provider.vend(
-        "User Name+1@example.com",
+        contextFor("User Name+1@example.com"),
         List.of(
             new StorageAccessRequest(
                 new Path("s3://bucket-realtime/warehouse/table"),
@@ -192,7 +200,7 @@ public class TestS3VendedCredentialProvider {
     Assert.assertEquals("arn:aws-us-gov:iam::123456789012:role/test-role", request.roleArn());
     Assert.assertEquals("external-id", request.externalId());
     Assert.assertEquals(Integer.valueOf(1200), request.durationSeconds());
-    Assert.assertEquals("hms_User-Name-1@example.com", request.roleSessionName());
+    Assert.assertEquals("hms_User-Name-1", request.roleSessionName());
 
     Assert.assertEquals(
         MAPPER.readTree("""
@@ -281,7 +289,7 @@ public class TestS3VendedCredentialProvider {
         1200,
         stsClient);
     var credentials = provider.vend(
-        "User Name+1@example.com",
+        contextFor("User Name+1@example.com"),
         List.of(
             new StorageAccessRequest(
                 new Path("s3://bucket-realtime/warehouse*?$/table"),
@@ -321,7 +329,7 @@ public class TestS3VendedCredentialProvider {
     Assert.assertEquals("arn:aws-us-gov:iam::123456789012:role/test-role", request.roleArn());
     Assert.assertEquals("external-id", request.externalId());
     Assert.assertEquals(Integer.valueOf(1200), request.durationSeconds());
-    Assert.assertEquals("hms_User-Name-1@example.com", request.roleSessionName());
+    Assert.assertEquals("hms_User-Name-1", request.roleSessionName());
 
     Assert.assertEquals(
         MAPPER.readTree("""
@@ -408,7 +416,7 @@ public class TestS3VendedCredentialProvider {
         3600,
         stsClient);
     var credentials = provider.vend(
-        "user",
+        contextFor("user"),
         List.of(
             new StorageAccessRequest(
                 new Path("s3a://bucket-a/warehouse/table"),
