@@ -34,6 +34,7 @@ import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.Partition;
 import org.apache.hadoop.hive.metastore.api.PartitionEventType;
 import org.apache.hadoop.hive.metastore.api.Table;
+import org.apache.hadoop.hive.metastore.client.builder.CatalogBuilder;
 import org.apache.hadoop.hive.metastore.client.builder.DatabaseBuilder;
 import org.apache.hadoop.hive.metastore.client.builder.PartitionBuilder;
 import org.apache.hadoop.hive.metastore.client.builder.TableBuilder;
@@ -201,6 +202,32 @@ public class TestMetaStoreEventListener {
 
   private void validateDropDb(Database expectedDb, Database actualDb) {
     assertEquals(expectedDb, actualDb);
+  }
+
+  @Test
+  public void testPreCreateDatabaseInNonHiveCatalogRetainsLocation() throws Exception {
+    String catName = "non_hive_event_catalog";
+    String dbNameInCatalog = "db_in_non_hive_catalog";
+    try {
+      new CatalogBuilder()
+          .setName(catName)
+          .setLocation(MetaStoreTestUtils.getTestWarehouseDir(catName))
+          .create(msc);
+
+      new DatabaseBuilder()
+          .setName(dbNameInCatalog)
+          .setCatalogName(catName)
+          .create(msc, conf);
+
+      PreCreateDatabaseEvent preDbEvent =
+          (PreCreateDatabaseEvent) DummyPreListener.notifyList.get(DummyPreListener.notifyList.size() - 1);
+      Database createdDb = msc.getDatabase(catName, dbNameInCatalog);
+      assertEquals(createdDb.getLocationUri(), preDbEvent.getDatabase().getLocationUri());
+    } finally {
+      if (msc.getCatalogs().contains(catName)) {
+        MetaStoreTestUtils.dropCatalogCascade(msc, catName);
+      }
+    }
   }
 
   @Test

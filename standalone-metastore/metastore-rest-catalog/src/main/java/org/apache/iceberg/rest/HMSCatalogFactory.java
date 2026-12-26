@@ -108,6 +108,8 @@ public class HMSCatalogFactory {
     if (!StringUtils.isEmpty(configUri)) {
       properties.put(CatalogProperties.URI, configUri);
     }
+    // TODO catalog. Currently, `configWarehouse` is determined by the default catalog's warehouse path.
+    //  Non-default catalog support should determine it from the catalog's location instead (HIVE-28879).
     final String configWarehouse = MetastoreConf.getVar(configuration, MetastoreConf.ConfVars.WAREHOUSE);
     if (!StringUtils.isEmpty(configWarehouse)) {
       properties.put(CatalogProperties.WAREHOUSE_LOCATION, configWarehouse);

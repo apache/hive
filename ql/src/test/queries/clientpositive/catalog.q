@@ -15,6 +15,9 @@ DESC CATALOG test_cat;
 
 -- CREATE INE already exists
 CREATE CATALOG IF NOT EXISTS test_cat LOCATION 'hdfs:///tmp/test_cat';
+
+-- CREATE INE ignores an incompatible definition if the catalog already exists
+CREATE CATALOG IF NOT EXISTS test_cat LOCATION 'hdfs:///tmp/test_cat_other' PROPERTIES('type'='hive');
 SHOW CATALOGS;
 
 -- DROP
@@ -22,7 +25,7 @@ DROP CATALOG test_cat;
 SHOW CATALOGS;
 
 -- CREATE INE doesn't exist
-CREATE CATALOG IF NOT EXISTS test_cat LOCATION 'hdfs:///tmp/test_cat' COMMENT 'Hive test catalog' PROPERTIES('key1'='value1');;
+CREATE CATALOG IF NOT EXISTS test_cat LOCATION 'hdfs:///tmp/test_cat' COMMENT 'Hive test catalog' PROPERTIES('type'='native');
 SHOW CATALOGS;
 
 -- DROP IE exists
@@ -32,8 +35,18 @@ SHOW CATALOGS;
 -- DROP IE doesn't exist
 DROP CATALOG IF EXISTS test_cat;
 
+-- CREATE external catalogs without location
+CREATE CATALOG hive_cat PROPERTIES('type'='hive');
+CREATE CATALOG jdbc_cat PROPERTIES('type'='jdbc');
+SHOW CATALOGS;
+DESC CATALOG EXTENDED hive_cat;
+
+-- DROP external catalogs
+DROP CATALOG hive_cat;
+DROP CATALOG jdbc_cat;
+
 -- SHOW
-CREATE CATALOG test_cat LOCATION 'hdfs:///tmp/test_cat' COMMENT 'Hive test catalog';
+CREATE CATALOG test_cat LOCATION 'hdfs:///tmp/test_cat' COMMENT 'Hive test catalog' PROPERTIES('type'='native');
 SHOW CATALOGS;
 
 -- SHOW pattern
@@ -45,8 +58,6 @@ SHOW CATALOGS LIKE 'test_';
 -- SHOW pattern
 SHOW CATALOGS LIKE 'test__';
 
--- ALTER LOCATION
-ALTER CATALOG test_cat SET LOCATION 'hdfs:///tmp/test_cat_new';
 DESC CATALOG EXTENDED test_cat;
 
 -- ALTER PROPERTIES.

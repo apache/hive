@@ -19,6 +19,8 @@
 
 package org.apache.hadoop.hive.ql.ddl.catalog.alter.location;
 
+import org.apache.hadoop.hive.metastore.CatalogUtil;
+import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.ql.QueryState;
 import org.apache.hadoop.hive.ql.ddl.DDLSemanticAnalyzerFactory.DDLType;
 import org.apache.hadoop.hive.ql.ddl.catalog.alter.AbstractAlterCatalogAnalyzer;
@@ -39,10 +41,16 @@ public class AlterCatalogSetLocationAnalyzer extends AbstractAlterCatalogAnalyze
   @Override
   protected AbstractAlterCatalogDesc buildAlterCatalogDesc(ASTNode root) throws SemanticException {
     String catalogName = getUnescapedName((ASTNode) root.getChild(0));
-    String newLocation = unescapeSQLString(root.getChild(1).getText());
-
-    outputs.add(toWriteEntity(newLocation));
-
-    return new AlterCatalogSetLocationDesc(catalogName, newLocation);
+    Catalog catalog = getCatalog(catalogName);
+    CatalogUtil.CatalogType catalogType;
+    try {
+      catalogType = CatalogUtil.getCatalogType(catalog);
+    } catch (IllegalArgumentException e) {
+      throw new SemanticException("Invalid type for catalog " + catalogName + ": " + e.getMessage());
+    }
+    if (catalogType != CatalogUtil.CatalogType.NATIVE) {
+      throw new SemanticException("A " + catalogType.getValue() + " catalog does not support a location");
+    }
+    throw new SemanticException("Location of catalog " + catalogName + " can't be changed.");
   }
 }

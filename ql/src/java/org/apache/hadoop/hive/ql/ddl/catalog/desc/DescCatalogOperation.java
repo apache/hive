@@ -20,6 +20,7 @@
 package org.apache.hadoop.hive.ql.ddl.catalog.desc;
 
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.ql.ErrorMsg;
 import org.apache.hadoop.hive.ql.ddl.DDLOperation;
@@ -45,12 +46,14 @@ public class DescCatalogOperation extends DDLOperation<DescCatalogDesc> {
         throw new HiveException(ErrorMsg.CATALOG_NOT_EXISTS, desc.getCatName());
       }
       int createTime = 0;
+      String catalogType = null;
       if (desc.isExtended()) {
         createTime = catalog.getCreateTime();
+        catalogType = CatalogUtil.getCatalogType(catalog).getValue();
       }
       DescCatalogFormatter formatter = DescCatalogFormatter.getFormatter(context.getConf());
       formatter.showCatalogDescription(outStream, catalog.getName(), catalog.getDescription(),
-          catalog.getLocationUri(), createTime);
+          catalog.getLocationUri(), catalogType, createTime);
     } catch (Exception e) {
       throw new HiveException(e, ErrorMsg.GENERIC_ERROR);
     }

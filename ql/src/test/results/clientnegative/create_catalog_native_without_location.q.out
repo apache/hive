@@ -1,0 +1,1 @@
+FAILED: SemanticException Catalog type defaults to 'native', which requires a location; specify LOCATION or set type to 'hive' or 'jdbc'.

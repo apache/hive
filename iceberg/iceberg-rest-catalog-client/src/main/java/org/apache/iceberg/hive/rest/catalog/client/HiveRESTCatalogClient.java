@@ -58,7 +58,6 @@ import org.apache.iceberg.hive.IcebergTableProperties;
 import org.apache.iceberg.hive.IcebergViewSupport;
 import org.apache.iceberg.hive.MetastoreUtil;
 import org.apache.iceberg.hive.RuntimeMetaException;
-import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.rest.RESTCatalog;
@@ -292,11 +291,12 @@ public class HiveRESTCatalogClient extends BaseMetaStoreClient {
   @Override
   public void createDatabase(Database db) {
     validateCurrentCatalog(db.getCatalogName());
-    Map<String, String> props = ImmutableMap.of(
-        IcebergTableProperties.LOCATION, db.getLocationUri(),
-        DB_OWNER, db.getOwnerName(),
-        DB_OWNER_TYPE, db.getOwnerType().toString()
-    );
+    Map<String, String> props = Maps.newHashMap();
+    if (db.getLocationUri() != null && !db.getLocationUri().isEmpty()) {
+      props.put(IcebergTableProperties.LOCATION, db.getLocationUri());
+    }
+    props.put(DB_OWNER, db.getOwnerName());
+    props.put(DB_OWNER_TYPE, db.getOwnerType().toString());
     restCatalog.createNamespace(Namespace.of(db.getName()), props);
   }
 
