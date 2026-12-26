@@ -34,6 +34,13 @@ operator:
       memory: 256Mi
     limits:
       memory: 512Mi
+  # Namespaces watched for HiveCluster resources:
+  #   []                 -> only the release namespace
+  #   ["ns1", "ns2"]     -> custom namespaces
+  #   ["*"]              -> all namespaces in the cluster
+  # Ensure that HiveCluster CRs in watched namespaces do not contain fields unknown
+  # to this operator build, as informer deserialization failures stop the process.
+  watchNamespaces: []
 
 # -- HiveCluster Instance Configuration ---------------------------------------
 
