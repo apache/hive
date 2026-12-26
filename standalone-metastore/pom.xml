@@ -68,7 +68,7 @@
     <maven.versions.plugin.version>2.16.0</maven.versions.plugin.version>
     <maven.surefire.plugin.version>3.5.3</maven.surefire.plugin.version>
     <!-- Dependency versions -->
-    <antlr.version>4.9.3</antlr.version>
+    <antlr.version>4.13.1</antlr.version>
     <apache-directory-server.version>2.0.0-M24</apache-directory-server.version>
     <checkstyle.version>11.1.0</checkstyle.version>
     <commons-cli.version>1.5.0</commons-cli.version>
@@ -95,13 +95,12 @@
     <hikaricp.version>7.1.0</hikaricp.version>
     <iceberg.version>1.12.0</iceberg.version>
     <jexl.version>3.7.0</jexl.version>
-    <jackson.version>2.21.5</jackson.version>
+    <jackson.version>2.21.8</jackson.version>
     <javolution.version>5.5.1</javolution.version>
     <junit.version>4.13.2</junit.version>
     <junit.jupiter.version>5.13.3</junit.jupiter.version>
     <junit.vintage.version>5.13.3</junit.vintage.version>
     <junit.platform.version>1.13.3</junit.platform.version>
-    <libfb303.version>0.9.3</libfb303.version>
     <libthrift.version>0.24.0</libthrift.version>
     <log4j2.version>2.26.1</log4j2.version>
     <mockito-core.version>5.17.0</mockito-core.version>
@@ -374,11 +373,6 @@
         <groupId>org.apache.logging.log4j</groupId>
         <artifactId>log4j-1.2-api</artifactId>
         <version>${log4j2.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.apache.thrift</groupId>
-        <artifactId>libfb303</artifactId>
-        <version>${libfb303.version}</version>
       </dependency>
       <dependency>
         <groupId>org.apache.thrift</groupId>

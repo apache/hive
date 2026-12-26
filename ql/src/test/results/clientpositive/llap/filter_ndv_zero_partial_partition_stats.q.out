@@ -1,0 +1,282 @@
+PREHOOK: query: create table p (k string, v string, a string) partitioned by (ds string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@p
+POSTHOOK: query: create table p (k string, v string, a string) partitioned by (ds string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@p
+PREHOOK: query: load data local inpath '../../data/files/kv1.txt' into table p partition (ds='1')
+PREHOOK: type: LOAD
+#### A masked pattern was here ####
+PREHOOK: Output: default@p
+POSTHOOK: query: load data local inpath '../../data/files/kv1.txt' into table p partition (ds='1')
+POSTHOOK: type: LOAD
+#### A masked pattern was here ####
+POSTHOOK: Output: default@p
+POSTHOOK: Output: default@p@ds=1
+PREHOOK: query: load data local inpath '../../data/files/dynpart_test.txt' into table p partition (ds='2')
+PREHOOK: type: LOAD
+#### A masked pattern was here ####
+PREHOOK: Output: default@p
+POSTHOOK: query: load data local inpath '../../data/files/dynpart_test.txt' into table p partition (ds='2')
+POSTHOOK: type: LOAD
+#### A masked pattern was here ####
+POSTHOOK: Output: default@p
+POSTHOOK: Output: default@p@ds=2
+PREHOOK: query: analyze table p partition (ds) compute statistics
+PREHOOK: type: QUERY
+PREHOOK: Input: default@p
+PREHOOK: Input: default@p@ds=1
+PREHOOK: Input: default@p@ds=2
+PREHOOK: Output: default@p
+PREHOOK: Output: default@p@ds=1
+PREHOOK: Output: default@p@ds=2
+POSTHOOK: query: analyze table p partition (ds) compute statistics
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@p
+POSTHOOK: Input: default@p@ds=1
+POSTHOOK: Input: default@p@ds=2
+POSTHOOK: Output: default@p
+POSTHOOK: Output: default@p@ds=1
+POSTHOOK: Output: default@p@ds=2
+PREHOOK: query: alter table p partition (ds='1') update statistics for column a set ('numDVs'='0', 'numNulls'='500', 'avgColLen'='0', 'maxColLen'='0')
+PREHOOK: type: ALTERTABLE_UPDATEPARTSTATS
+PREHOOK: Input: default@p
+PREHOOK: Output: default@p@ds=1
+POSTHOOK: query: alter table p partition (ds='1') update statistics for column a set ('numDVs'='0', 'numNulls'='500', 'avgColLen'='0', 'maxColLen'='0')
+POSTHOOK: type: ALTERTABLE_UPDATEPARTSTATS
+POSTHOOK: Input: default@p
+POSTHOOK: Output: default@p@ds=1
+PREHOOK: query: explain select count(a) from p where a = '-11.32'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@p
+PREHOOK: Input: default@p@ds=1
+PREHOOK: Input: default@p@ds=2
+#### A masked pattern was here ####
+POSTHOOK: query: explain select count(a) from p where a = '-11.32'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@p
+POSTHOOK: Input: default@p@ds=1
+POSTHOOK: Input: default@p@ds=2
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: p
+                  filterExpr: (a = '-11.32') (type: boolean)
+                  Statistics: Num rows: 524 Data size: 2100 Basic stats: COMPLETE Column stats: PARTIAL
+                  Filter Operator
+                    predicate: (a = '-11.32') (type: boolean)
+                    Statistics: Num rows: 262 Data size: 1092 Basic stats: COMPLETE Column stats: PARTIAL
+                    Select Operator
+                      Statistics: Num rows: 262 Data size: 1092 Basic stats: COMPLETE Column stats: PARTIAL
+                      Group By Operator
+                        aggregations: count('-11.32')
+                        minReductionHashAggr: 0.99
+                        mode: hash
+                        outputColumnNames: _col0
+                        Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: PARTIAL
+                        Reduce Output Operator
+                          null sort order: 
+                          sort order: 
+                          Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: PARTIAL
+                          value expressions: _col0 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                mode: mergepartial
+                outputColumnNames: _col0
+                Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: PARTIAL
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: PARTIAL
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: explain select count(a) from p where a in ('-11.32', '3952.8')
+PREHOOK: type: QUERY
+PREHOOK: Input: default@p
+PREHOOK: Input: default@p@ds=1
+PREHOOK: Input: default@p@ds=2
+#### A masked pattern was here ####
+POSTHOOK: query: explain select count(a) from p where a in ('-11.32', '3952.8')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@p
+POSTHOOK: Input: default@p@ds=1
+POSTHOOK: Input: default@p@ds=2
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: p
+                  filterExpr: (a) IN ('-11.32', '3952.8') (type: boolean)
+                  Statistics: Num rows: 524 Data size: 2100 Basic stats: COMPLETE Column stats: PARTIAL
+                  Filter Operator
+                    predicate: (a) IN ('-11.32', '3952.8') (type: boolean)
+                    Statistics: Num rows: 262 Data size: 1092 Basic stats: COMPLETE Column stats: PARTIAL
+                    Group By Operator
+                      aggregations: count(a)
+                      minReductionHashAggr: 0.99
+                      mode: hash
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: PARTIAL
+                      Reduce Output Operator
+                        null sort order: 
+                        sort order: 
+                        Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: PARTIAL
+                        value expressions: _col0 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                mode: mergepartial
+                outputColumnNames: _col0
+                Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: PARTIAL
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: PARTIAL
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: explain select count(a) from p where ds = '1' and a = '-11.32'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@p
+PREHOOK: Input: default@p@ds=1
+#### A masked pattern was here ####
+POSTHOOK: query: explain select count(a) from p where ds = '1' and a = '-11.32'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@p
+POSTHOOK: Input: default@p@ds=1
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: p
+                  filterExpr: ((ds = '1') and (a = '-11.32')) (type: boolean)
+                  Statistics: Num rows: 500 Data size: 84 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: (a = '-11.32') (type: boolean)
+                    Statistics: Num rows: 1 Data size: 84 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      Statistics: Num rows: 1 Data size: 84 Basic stats: COMPLETE Column stats: COMPLETE
+                      Group By Operator
+                        aggregations: count('-11.32')
+                        minReductionHashAggr: 0.4
+                        mode: hash
+                        outputColumnNames: _col0
+                        Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                        Reduce Output Operator
+                          null sort order: 
+                          sort order: 
+                          Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                          value expressions: _col0 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                mode: mergepartial
+                outputColumnNames: _col0
+                Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select count(a) from p where a = '-11.32'
+PREHOOK: type: QUERY
+PREHOOK: Input: default@p
+PREHOOK: Input: default@p@ds=1
+PREHOOK: Input: default@p@ds=2
+#### A masked pattern was here ####
+POSTHOOK: query: select count(a) from p where a = '-11.32'
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@p
+POSTHOOK: Input: default@p@ds=1
+POSTHOOK: Input: default@p@ds=2
+#### A masked pattern was here ####
+1
+PREHOOK: query: select count(a) from p where a in ('-11.32', '3952.8')
+PREHOOK: type: QUERY
+PREHOOK: Input: default@p
+PREHOOK: Input: default@p@ds=1
+PREHOOK: Input: default@p@ds=2
+#### A masked pattern was here ####
+POSTHOOK: query: select count(a) from p where a in ('-11.32', '3952.8')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@p
+POSTHOOK: Input: default@p@ds=1
+POSTHOOK: Input: default@p@ds=2
+#### A masked pattern was here ####
+2

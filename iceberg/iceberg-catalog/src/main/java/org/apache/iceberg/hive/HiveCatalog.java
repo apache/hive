@@ -45,6 +45,7 @@ import org.apache.iceberg.ClientPool;
 import org.apache.iceberg.Schema;
 import org.apache.iceberg.TableMetadata;
 import org.apache.iceberg.TableOperations;
+import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.Transaction;
 import org.apache.iceberg.catalog.Namespace;
 import org.apache.iceberg.catalog.SupportsNamespaces;
@@ -52,6 +53,7 @@ import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.iceberg.encryption.EncryptionUtil;
 import org.apache.iceberg.encryption.KeyManagementClient;
 import org.apache.iceberg.exceptions.AlreadyExistsException;
+import org.apache.iceberg.exceptions.CommitFailedException;
 import org.apache.iceberg.exceptions.NamespaceNotEmptyException;
 import org.apache.iceberg.exceptions.NoSuchIcebergViewException;
 import org.apache.iceberg.exceptions.NoSuchNamespaceException;
@@ -71,6 +73,7 @@ import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.util.LocationUtil;
 import org.apache.iceberg.util.PropertyUtil;
+import org.apache.iceberg.util.Tasks;
 import org.apache.iceberg.view.BaseMetastoreViewCatalog;
 import org.apache.iceberg.view.View;
 import org.apache.iceberg.view.ViewBuilder;
@@ -93,6 +96,28 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
   public static final String EXTERNAL_WAREHOUSE_LOCATION = "external-warehouse";
 
   public static final String HMS_TABLE_OWNER = "hive.metastore.table.owner";
+
+  /**
+   * HMS view parameter that HiveMetaStoreAuthorizer sets to {@code false} on views created or altered by a
+   * non-superuser, making them deferred-authorization views: HiveServer2 checks the reader's privileges on the
+   * tables such a view references.
+   * <p>The marker is sticky through this catalog: an update keeps the parameters HMS recorded, and a superuser's
+   * update does not clear the marker. Once a non-superuser has written a view's SQL, readers keep being
+   * authorized on the underlying tables; only dropping and re-creating the view as a superuser lifts it.</p>
+   */
+  public static final String HMS_VIEW_AUTHORIZED = "Authorized";
+
+  /**
+   * Whether a view property names state HMS owns rather than the client: the recorded owner and the
+   * authorization marker. Such properties are never copied from view properties into HMS.
+   *
+   * @param key the view property name
+   * @return true for {@link #HMS_TABLE_OWNER} and {@link #HMS_VIEW_AUTHORIZED}
+   */
+  public static boolean isHmsOwnedViewProperty(String key) {
+    return HMS_TABLE_OWNER.equalsIgnoreCase(key) || HMS_VIEW_AUTHORIZED.equalsIgnoreCase(key);
+  }
+
   public static final String HMS_DB_OWNER = "hive.metastore.database.owner";
   public static final String HMS_DB_OWNER_TYPE = "hive.metastore.database.owner-type";
 
@@ -394,7 +419,6 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
         .collect(Collectors.toList());
   }
 
-  @SuppressWarnings("checkstyle:CyclomaticComplexity")
   private void renameTableOrView(
           TableIdentifier from,
           TableIdentifier originalTo,
@@ -416,6 +440,19 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
       throw new AlreadyExistsException("Cannot rename %s to %s. View already exists", from, to);
     }
 
+    Tasks.foreach(from)
+        .retry(TableProperties.COMMIT_NUM_RETRIES_DEFAULT)
+        .exponentialBackoff(
+            TableProperties.COMMIT_MIN_RETRY_WAIT_MS_DEFAULT,
+            TableProperties.COMMIT_MAX_RETRY_WAIT_MS_DEFAULT,
+            TableProperties.COMMIT_TOTAL_RETRY_TIME_MS_DEFAULT,
+            2.0 /* exponential */)
+        .onlyRetryOn(CommitFailedException.class)
+        .run(source -> doRename(source, to, contentType));
+  }
+
+  @SuppressWarnings("checkstyle:CyclomaticComplexity")
+  private void doRename(TableIdentifier from, TableIdentifier to, HiveOperationsBase.ContentType contentType) {
     String toDatabase = to.namespace().level(0);
     String fromDatabase = from.namespace().level(0);
     String fromName = from.name();
@@ -424,11 +461,14 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
       Table table = clients.run(client -> client.getTable(fromDatabase, fromName));
       validateTableIsIcebergTableOrView(contentType, table, CatalogUtil.fullTableName(name, from));
 
+      String metadataLocation = table.getParameters().get(BaseMetastoreTableOperations.METADATA_LOCATION_PROP);
       table.setDbName(toDatabase);
       table.setTableName(to.name());
-
+      // The alter sends the whole table back. A rename holds no HMS lock, so the metadata_location CAS keeps it
+      // from reverting a commit that landed since the read.
       clients.run(client -> {
-        MetastoreUtil.alterTable(client, fromDatabase, fromName, table);
+        MetastoreUtil.alterTable(client, fromDatabase, fromName, table,
+            HiveOperationsBase.hmsEnvContext(metadataLocation));
         return null;
       });
 
@@ -449,6 +489,9 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
       }
 
     } catch (TException e) {
+      if (HiveOperationsBase.isCasFailure(e)) {
+        throw new CommitFailedException(e, "Cannot rename %s to %s. It has been modified concurrently", from, to);
+      }
       throw new RuntimeException("Failed to rename " + from + " to " + to, e);
 
     } catch (InterruptedException e) {

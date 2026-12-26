@@ -25,6 +25,7 @@ import org.apache.hadoop.hive.common.classification.InterfaceAudience;
 import org.apache.hadoop.hive.common.classification.InterfaceStability;
 import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
+import org.apache.hadoop.hive.ql.plan.TableDesc;
 import org.apache.hadoop.hive.serde2.Deserializer;
 import org.apache.hadoop.mapred.JobConf;
 
@@ -64,6 +65,16 @@ public interface HiveStoragePredicateHandler {
     JobConf jobConf,
     Deserializer deserializer,
     ExprNodeDesc predicate);
+
+  /**
+   * Called for each scan of the table once predicate pushdown is done.
+   *
+   * @param tableDesc the scanned table
+   * @param pushedPredicate the predicate pushed down to the scan, or null if nothing is pushed and the scan reads the
+   * entire table
+   */
+  default void onScanPushdown(TableDesc tableDesc, ExprNodeGenericFuncDesc pushedPredicate) {
+  }
 
   /**
    * Struct class for returning multiple values from decomposePredicate.

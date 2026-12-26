@@ -24,10 +24,16 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.net.SocketTimeoutException;
+import java.net.URI;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,9 +57,12 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FileRange;
+import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.fs.RawLocalFileSystem;
 import org.apache.hadoop.fs.StreamCapabilities;
+import org.apache.hadoop.fs.impl.OpenFileParameters;
 import org.apache.hadoop.hive.common.io.Allocator;
 import org.apache.hadoop.hive.common.io.Allocator.BufferObjectFactory;
 import org.apache.hadoop.hive.common.io.CacheTag;
@@ -64,6 +73,7 @@ import org.apache.hadoop.hive.common.io.DiskRange;
 import org.apache.hadoop.hive.common.io.FileMetadataCache;
 import org.apache.hadoop.hive.common.io.DiskRangeList;
 import org.apache.hadoop.hive.common.io.encoded.MemoryBuffer;
+import org.apache.hadoop.hive.common.io.encoded.MemoryBufferOrBuffers;
 import org.apache.hadoop.hive.common.type.DataTypePhysicalVariation;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConf.ConfVars;
@@ -104,10 +114,12 @@ import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatchCtx;
 import org.apache.hadoop.hive.ql.io.IOConstants;
 import org.apache.hadoop.hive.ql.io.LlapCacheOnlyInputFormatInterface;
+import org.apache.hadoop.hive.ql.io.SyntheticFileId;
 import org.apache.hadoop.hive.ql.io.orc.encoded.CacheChunk;
 import org.apache.hadoop.hive.ql.io.orc.encoded.Consumer;
 import org.apache.hadoop.hive.ql.io.parquet.read.DataWritableReadSupport;
 import org.apache.hadoop.hive.ql.io.parquet.serde.ArrayWritableObjectInspector;
+import org.apache.hadoop.hive.ql.io.parquet.vector.ParquetFooterInputFromCache;
 import org.apache.hadoop.hive.ql.io.parquet.vector.VectorizedParquetRecordReader;
 import org.apache.hadoop.hive.ql.io.sarg.ConvertAstToSearchArg;
 import org.apache.hadoop.hive.ql.io.sarg.PredicateLeaf;
@@ -129,10 +141,12 @@ import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.RecordReader;
 import org.apache.hadoop.mapred.Reporter;
 import org.apache.orc.TypeDescription;
+import org.apache.parquet.bytes.BytesUtils;
 import org.apache.parquet.example.data.Group;
 import org.apache.parquet.example.data.simple.SimpleGroupFactory;
 import org.apache.parquet.format.converter.ParquetMetadataConverter;
 import org.apache.parquet.hadoop.ParquetFileReader;
+import org.apache.parquet.hadoop.ParquetFileWriter;
 import org.apache.parquet.hadoop.ParquetWriter;
 import org.apache.parquet.hadoop.example.ExampleParquetWriter;
 import org.apache.parquet.hadoop.metadata.BlockMetaData;
@@ -540,6 +554,124 @@ public class TestParquetEncodedDataReader {
     Run second = read(jobConf(COLUMNS, TYPES, 0), wholeFile());
     assertEquals(1, second.counter(LlapIOCounters.METADATA_CACHE_HIT));
     assertEquals(0, second.counter(LlapIOCounters.METADATA_CACHE_MISS));
+  }
+
+  /** A footer within the tail read is read with the tail, in one request. */
+  @Test
+  public void testFooterWithinTailReadIsOneRequest() throws Exception {
+    Path copy = new Path(tmpDir.toString(), "one-request.parquet");
+    FileSystem.getLocal(daemonConf).copyFromLocalFile(false, true, file, copy);
+    CountingFileSystem.reset();
+    LlapProxy.getIo().parquet().getFooterBuffersFromCache(copy, countingJob(), null, "one-request-footer", null);
+    assertEquals(1, CountingFileSystem.SEEKS.get());
+  }
+
+  /** A synthetic file key holds the file's length, so a footer read under it looks up no status for the length. */
+  @Test
+  public void testFooterUnderSyntheticKeySkipsStatusLookup() throws Exception {
+    Path copy = new Path(tmpDir.toString(), "synthetic-key.parquet");
+    FileSystem local = FileSystem.getLocal(daemonConf);
+    local.copyFromLocalFile(false, true, file, copy);
+    CountingFileSystem.reset();
+    LlapProxy.getIo().parquet().getFooterBuffersFromCache(copy, countingJob(), null, "status-footer", null);
+    int lookupsWithoutLength = CountingFileSystem.STATUS_LOOKUPS.get();
+
+    CountingFileSystem.reset();
+    MemoryBufferOrBuffers footerData = LlapProxy.getIo().parquet().getFooterBuffersFromCache(
+        copy, countingJob(), null, new SyntheticFileId(local.getFileStatus(copy)), null);
+    // RawLocalFileSystem.open() looks up the status itself; the synthetic key saves only the explicit lookup.
+    assertEquals(lookupsWithoutLength - 1, CountingFileSystem.STATUS_LOOKUPS.get());
+    assertEquals(1, CountingFileSystem.SEEKS.get());
+    assertCachedFooterMatchesFile(footerData, copy);
+  }
+
+  /** A footer larger than the tail read is read on its own and comes back whole. */
+  @Test
+  public void testFooterLargerThanTailRead() throws Exception {
+    int columns = 2000;
+    Types.MessageTypeBuilder builder = Types.buildMessage();
+    for (int i = 0; i < columns; i++) {
+      builder.optional(PrimitiveTypeName.INT64).named("wide_column_" + i);
+    }
+    MessageType schema = builder.named("wide");
+    Path wide = new Path(tmpDir.toString(), "wide.parquet");
+    try (ParquetWriter<Group> writer = ExampleParquetWriter.builder(wide).withConf(daemonConf).withType(schema)
+        .build()) {
+      Group row = new SimpleGroupFactory(schema).newGroup();
+      for (int i = 0; i < columns; i++) {
+        row.append("wide_column_" + i, (long) i);
+      }
+      writer.write(row);
+    }
+    FileSystem fs = wide.getFileSystem(daemonConf);
+    long length = fs.getFileStatus(wide).getLen();
+    byte[] trailer = new byte[4];
+    try (FSDataInputStream in = fs.open(wide)) {
+      in.readFully(length - 8, trailer);
+    }
+    assertTrue("footer fits in the tail read", BytesUtils.readIntLittleEndian(trailer, 0) > 64 * 1024);
+
+    CountingFileSystem.reset();
+    MemoryBufferOrBuffers footerData =
+        LlapProxy.getIo().parquet().getFooterBuffersFromCache(wide, countingJob(), null, "wide-footer", null);
+    assertEquals("the tail, then the footer", 2, CountingFileSystem.SEEKS.get());
+    assertCachedFooterMatchesFile(footerData, wide);
+  }
+
+  /** A file shorter than the Parquet trailer is refused as not Parquet, not read before its start. */
+  @Test
+  public void testFooterOfAFileTooShortForParquetIsRefused() throws Exception {
+    assertFooterRefused(tmpFile("tiny.parquet", new byte[] {1, 2, 3, 4, 5}), "not a Parquet file");
+  }
+
+  /**
+   * The footer of a file without the Parquet magic at its tail, or whose footer would start outside it, is refused,
+   * and nothing is cached for it.
+   */
+  @Test
+  public void testFooterOfANonParquetFileIsRefusedUncached() throws Exception {
+    byte[] noMagic = new byte[1000];
+    noMagic[999] = 'X';
+    assertFooterRefused(tmpFile("no-magic.parquet", noMagic), "Expected magic number");
+    byte[] footerOutside = new byte[1000];
+    // a footer length of 2000 bytes before "PAR1", in a 1000-byte file
+    footerOutside[992] = (byte) 0xD0;
+    footerOutside[993] = 0x07;
+    System.arraycopy(ParquetFileWriter.MAGIC, 0, footerOutside, 996, 4);
+    assertFooterRefused(tmpFile("footer-outside.parquet", footerOutside), "not within the file");
+    // the same with "PARE", the magic of an encrypted footer, which passes the magic check
+    System.arraycopy(ParquetFileWriter.EFMAGIC, 0, footerOutside, 996, 4);
+    assertFooterRefused(tmpFile("encrypted-footer-outside.parquet", footerOutside), "not within the file");
+  }
+
+  private static Path tmpFile(String name, byte[] bytes) throws IOException {
+    return new Path(Files.write(tmpDir.resolve(name), bytes).toUri());
+  }
+
+  /** The footer read refuses the file, twice: a refused footer is not cached. */
+  private static void assertFooterRefused(Path path, String reason) {
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      IOException e = assertThrows(IOException.class, () -> LlapProxy.getIo().parquet().getFooterBuffersFromCache(
+          path, new JobConf(daemonConf), null, path.getName(), null));
+      assertTrue(e.getMessage(), e.getMessage().contains(reason));
+    }
+  }
+
+  private static JobConf countingJob() {
+    JobConf job = new JobConf(daemonConf);
+    job.set("fs.file.impl", CountingFileSystem.class.getName());
+    job.setBoolean("fs.file.impl.disable.cache", true);
+    return job;
+  }
+
+  /** The cached footer parses to the same schema and row groups as the file's own footer. */
+  private static void assertCachedFooterMatchesFile(MemoryBufferOrBuffers footerData, Path path) throws IOException {
+    ParquetMetadata cached = ParquetFileReader.readFooter(
+        new ParquetFooterInputFromCache(footerData), ParquetMetadataConverter.NO_FILTER);
+    ParquetMetadata expected = ParquetFileReader.readFooter(
+        HadoopInputFile.fromPath(path, daemonConf), ParquetMetadataConverter.NO_FILTER);
+    assertEquals(expected.getFileMetaData().getSchema(), cached.getFileMetaData().getSchema());
+    assertEquals(expected.getBlocks().toString(), cached.getBlocks().toString());
   }
 
   /** A Parquet fragment fills in the same counters the LLAP IO summary already shows for an ORC one. */
@@ -1258,13 +1390,105 @@ public class TestParquetEncodedDataReader {
     assertNotNull(readPipelineFor(jobConf(COLUMNS, TYPES, 0, 3)));
   }
 
+  /**
+   * An interrupted footer read fails the split instead of falling back: the fragment is being
+   * killed, and the fallback would only restart the read on the stock reader. The caller gets the
+   * very exception that was thrown, with the interrupt flag set again for a wrapper that consumed
+   * it; once the limit is reached, HiveInputFormat recognizes it with the same JavaUtils.isInterrupt.
+   */
+  @Test
+  public void testInterruptedFooterReadIsNotAFallback() {
+    IOException[] interrupts = {
+        new InterruptedIOException("interrupted"),
+        new ClosedByInterruptException(),
+        new IOException("wrapped", new InterruptedException("interrupted"))};
+    for (IOException interrupt : interrupts) {
+      try {
+        IOException thrown = assertThrows("expected no fallback for " + interrupt, IOException.class,
+            () -> readPipelineWithFailedFooter(interrupt));
+        assertSame(interrupt, thrown);
+        assertTrue("interrupt flag not restored for " + interrupt, Thread.currentThread().isInterrupted());
+      } finally {
+        Thread.interrupted();
+      }
+    }
+  }
+
+  /** Whatever the footer read fails with, a thread that has been interrupted does not fall back. */
+  @Test
+  public void testFailedFooterReadOnAnInterruptedThreadIsNotAFallback() {
+    IOException failure = new IOException("failed");
+    Thread.currentThread().interrupt();
+    try {
+      assertSame(failure, assertThrows(IOException.class, () -> readPipelineWithFailedFooter(failure)));
+      assertTrue("interrupt flag not kept", Thread.currentThread().isInterrupted());
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  /**
+   * Control for the two above: a footer read that fails on its own still falls back, a socket
+   * timeout included, though it is an InterruptedIOException.
+   */
+  @Test
+  public void testFailedFooterReadFallsBack() throws Exception {
+    for (IOException failure : new IOException[] {
+        new IOException("failed"), new SocketTimeoutException("timed out")}) {
+      assertNull("expected a fallback for " + failure, readPipelineWithFailedFooter(failure));
+      assertFalse("interrupt flag set for " + failure, Thread.currentThread().isInterrupted());
+    }
+  }
+
+  /** Runs the producer on a split whose footer read throws {@code failure}. */
+  private ReadPipeline readPipelineWithFailedFooter(IOException failure) throws Exception {
+    JobConf job = jobConf(COLUMNS, TYPES, 0, 3);
+    job.setClass("fs." + FailingStatusFileSystem.SCHEME + ".impl", FailingStatusFileSystem.class,
+        FileSystem.class);
+    job.setBoolean("fs." + FailingStatusFileSystem.SCHEME + ".impl.disable.cache", true);
+    FailingStatusFileSystem.failure = failure;
+    try {
+      Path failing = new Path(FailingStatusFileSystem.SCHEME, null, file.toUri().getPath());
+      return readPipelineFor(job, new FileSplit(failing, 0, fileLength, (String[]) null));
+    } finally {
+      FailingStatusFileSystem.failure = null;
+    }
+  }
+
   /** Runs the producer's split-admission decision; null means the split was declined. */
-  private ReadPipeline readPipelineFor(JobConf job) {
+  private ReadPipeline readPipelineFor(JobConf job) throws IOException {
+    return readPipelineFor(job, wholeFile());
+  }
+
+  private ReadPipeline readPipelineFor(JobConf job, FileSplit split) throws IOException {
     ParquetColumnVectorProducer producer =
         new ParquetColumnVectorProducer(ledger, ledger, daemonConf, CACHE_METRICS, IO_METRICS);
-    return producer.createReadPipeline(new CapturingConsumer(), wholeFile(),
+    return producer.createReadPipeline(new CapturingConsumer(), split,
         includes(ColumnProjectionUtils.getReadColumnIDs(job)), null,
         new QueryFragmentCounters(job, new TezCounters()), null, null, null, null, job, null);
+  }
+
+  /**
+   * A local filesystem whose getFileStatus throws {@link #failure}. The footer read starts with it,
+   * for the file key and for the length alike, so this fails the footer read before any byte is read.
+   */
+  public static final class FailingStatusFileSystem extends RawLocalFileSystem {
+    static final String SCHEME = "failingstatus";
+    static volatile IOException failure;
+
+    @Override
+    public URI getUri() {
+      return URI.create(SCHEME + ":///");
+    }
+
+    @Override
+    public FileStatus getFileStatus(Path path) throws IOException {
+      IOException toThrow = failure;
+      if (toThrow != null) {
+        throw toThrow;
+      }
+      return super.getFileStatus(path);
+    }
   }
 
   /**
@@ -1344,6 +1568,38 @@ public class TestParquetEncodedDataReader {
       out[i] = row[cols[i]];
     }
     return out;
+  }
+
+  /**
+   * A local file system that counts the status lookups and the positions read from Parquet files, one request each on
+   * an object store.
+   */
+  public static class CountingFileSystem extends RawLocalFileSystem {
+    static final AtomicInteger STATUS_LOOKUPS = new AtomicInteger();
+    static final AtomicInteger SEEKS = new AtomicInteger();
+
+    static void reset() {
+      STATUS_LOOKUPS.set(0);
+      SEEKS.set(0);
+    }
+
+    @Override
+    public FileStatus getFileStatus(Path path) throws IOException {
+      STATUS_LOOKUPS.incrementAndGet();
+      return super.getFileStatus(path);
+    }
+
+    @Override
+    protected CompletableFuture<FSDataInputStream> openFileWithOptions(Path path, OpenFileParameters parameters)
+        throws IOException {
+      return super.openFileWithOptions(path, parameters).thenApply(stream -> new FSDataInputStream(stream) {
+        @Override
+        public void seek(long position) throws IOException {
+          SEEKS.incrementAndGet();
+          super.seek(position);
+        }
+      });
+    }
   }
 
   private static FileSplit wholeFile() {

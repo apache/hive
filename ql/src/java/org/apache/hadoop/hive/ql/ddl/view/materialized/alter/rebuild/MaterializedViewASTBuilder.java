@@ -26,16 +26,18 @@ import org.apache.hadoop.hive.ql.parse.ParseDriver;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static java.util.Collections.emptyList;
+
 abstract class MaterializedViewASTBuilder {
   public abstract List<ASTNode> createDeleteSelectNodes(String tableName);
 
-  public List<ASTNode> createAcidSortNodes(ASTNode inputNode) {
-    return createAcidSortNodesInternal(inputNode.getText());
+  public abstract List<ASTNode> createAcidSortNodes(String tableName);
+
+  public List<ASTNode> createAcidDistributeNodes(String tableName) {
+    return emptyList();
   }
 
   public abstract void appendDeleteSelectNodes(ASTNode selectNode, String tableName);
-
-  protected abstract List<ASTNode> createAcidSortNodesInternal(String tableName);
 
   // .
   //    TOK_TABLE_OR_COL
@@ -61,6 +63,15 @@ abstract class MaterializedViewASTBuilder {
     ASTNode selectExpr = (ASTNode) ParseDriver.adaptor.create(HiveParser.TOK_SELEXPR, "TOK_SELEXPR");
     ParseDriver.adaptor.addChild(selectExpr, expressionNode);
     return selectExpr;
+  }
+
+  //       TOK_DISTRIBUTEBY
+  //         <distributeKeyNode>
+  public ASTNode createDistributeNodes(List<ASTNode> distributeKeyNodes) {
+    ASTNode distributeExprNode = (ASTNode) ParseDriver.adaptor.create(
+            HiveParser.TOK_DISTRIBUTEBY, "TOK_DISTRIBUTEBY");
+    distributeKeyNodes.forEach(keyNode -> ParseDriver.adaptor.addChild(distributeExprNode, keyNode));
+    return distributeExprNode;
   }
 
   public ASTNode createSortNodes(List<ASTNode> sortKeyNodes) {

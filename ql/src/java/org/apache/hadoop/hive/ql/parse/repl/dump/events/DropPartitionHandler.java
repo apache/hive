@@ -23,6 +23,7 @@ import org.apache.hadoop.hive.metastore.api.NotificationEvent;
 
 import org.apache.hadoop.hive.metastore.messaging.DropPartitionMessage;
 import org.apache.hadoop.hive.ql.parse.repl.DumpType;
+import org.apache.hadoop.hive.ql.parse.repl.dump.Utils;
 
 import org.apache.hadoop.hive.ql.parse.repl.load.DumpMetaData;
 
@@ -45,6 +46,10 @@ class DropPartitionHandler extends AbstractEventHandler<DropPartitionMessage> {
     // .getPartitions(), for bootstrap dump we pass tableSpec with TABLE_ONLY set.). So don't
     // dump partition related events for metadata-only dump.
     if (withinContext.hiveConf.getBoolVar(HiveConf.ConfVars.REPL_DUMP_METADATA_ONLY)) {
+      return;
+    }
+
+    if (Utils.shouldSkipMaterializedView(eventMessage.getTableType(), withinContext.hiveConf)) {
       return;
     }
 

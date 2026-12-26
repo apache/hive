@@ -252,10 +252,12 @@ public class TestHiveIcebergStatistics extends HiveIcebergStorageHandlerWithEngi
     shell.executeStatement("INSERT INTO customers VALUES (0, 'Alice', 'Brown')");
 
     // the column statistics state update is the insert's second alter, after the basic statistics one
-    HiveIcebergStorageHandlerStub.setPreAlterTablePostAction(() -> {
-      HiveIcebergStorageHandlerStub.setPreAlterTablePostAction(
-          () -> executeInOtherSession("INSERT INTO customers VALUES (1, 'Bob', 'Green')"));
-      return null;
+    HiveIcebergStorageHandlerStub.interceptPreAlterTable((basicStats, basicContext, basicStatsAlter) -> {
+      HiveIcebergStorageHandlerStub.interceptPreAlterTable((colStats, colContext, colStatsAlter) -> {
+        colStatsAlter.call();
+        executeInOtherSession("INSERT INTO customers VALUES (1, 'Bob', 'Green')");
+      });
+      basicStatsAlter.call();
     });
     shell.executeStatement("INSERT INTO customers VALUES (2, 'Trudy', 'Pink')");
 

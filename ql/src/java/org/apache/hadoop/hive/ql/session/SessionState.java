@@ -103,6 +103,7 @@ import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.ql.metadata.HiveUtils;
 import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.metadata.TempTable;
+import org.apache.hadoop.hive.ql.metadata.client.HMSQueryCache;
 import org.apache.hadoop.hive.ql.parse.SemanticAnalyzer;
 import org.apache.hadoop.hive.ql.security.HiveAuthenticationProvider;
 import org.apache.hadoop.hive.ql.security.authorization.HiveAuthorizationProvider;
@@ -368,6 +369,23 @@ public class SessionState implements ISessionAuthState {
 
   public void removeQueryState(String queryId) {
     queryStateMap.remove(queryId);
+  }
+
+  /**
+   * Removes the registered {@link QueryState} when closed.
+   */
+  public interface QueryStateRegistration extends AutoCloseable {
+    @Override
+    void close();
+  }
+
+  /**
+   * Registers a query state for this session. Closing the registration removes only this
+   * registration's entry (same query id and {@link QueryState} instance).
+   */
+  public QueryStateRegistration registerQueryState(String queryId, QueryState queryState) {
+    queryStateMap.put(queryId, queryState);
+    return () -> queryStateMap.remove(queryId, queryState);
   }
 
   @Override
@@ -2303,7 +2321,7 @@ public class SessionState implements ISessionAuthState {
    * @param queryId the unique identifier of the query
    * @return the cache for the query
    */
-  public Map<Object, Object> getQueryCache(String queryId) {
+  public HMSQueryCache getQueryCache(String queryId) {
     QueryState qs = getQueryState(queryId);
     if (qs == null) {
       return null;

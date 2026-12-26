@@ -79,6 +79,7 @@ import org.apache.hadoop.hive.metastore.columnstats.ColStatsBuilder;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf.ConfVars;
 import org.apache.hadoop.hive.metastore.directsql.MetaStoreDirectSql;
+import org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils;
 import org.apache.hadoop.hive.metastore.messaging.EventMessage;
 import org.apache.hadoop.hive.metastore.metastore.GetHelper;
 import org.apache.hadoop.hive.metastore.metrics.Metrics;
@@ -1477,6 +1478,67 @@ public class TestObjectStore {
   public void testLockDbTableThrowsExceptionWhenTableIsNotAllowedToLock() throws Exception {
     MetaStoreDirectSql metaStoreDirectSql = new MetaStoreDirectSql(objectStore.getPersistenceManager(), conf, null);
     metaStoreDirectSql.lockDbTable("TBLS");
+  }
+
+  /**
+   * Derby, Oracle and Postgres may evaluate the pushed down partition filter before the join
+   * predicates between PARTITIONS, TBLS and DBS are applied. In that case the filter can be evaluated
+   * on a row that combines the TBLS row of the queried table with a PARTITIONS row of another table.
+   * The partition value of such a row must not be cast to the type of the partition column of the
+   * queried table (e.g. int, date, timestamp), since it might not be convertible to that type.
+   */
+  @Test
+  public void testPartitionFilterCastOnlyAppliedToPartitionsOfTheTable() throws Exception {
+    Database db1 = new DatabaseBuilder()
+        .setName(DB1)
+        .setLocation("locationurl")
+        .build(conf);
+    objectStore.createDatabase(db1);
+    Table intPartTbl = new TableBuilder()
+        .setDbName(DB1)
+        .setTableName(TABLE1)
+        .addCol("a", "string")
+        .addPartCol("c", "int")
+        .build(conf);
+    objectStore.createTable(intPartTbl);
+    objectStore.addPartition(new PartitionBuilder().inTable(intPartTbl).addValue("1").build(conf));
+    objectStore.addPartition(new PartitionBuilder().inTable(intPartTbl).addValue("2").build(conf));
+    Table strPartTbl = new TableBuilder()
+        .setDbName(DB1)
+        .setTableName("str" + TABLE1)
+        .addCol("a", "string")
+        .addPartCol("ds", "string")
+        .build(conf);
+    objectStore.createTable(strPartTbl);
+    objectStore.addPartition(new PartitionBuilder().inTable(strPartTbl).addValue("2008-04-08").build(conf));
+
+    MetaStoreDirectSql directSql = new MetaStoreDirectSql(objectStore.getPersistenceManager(), conf, null);
+    MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
+    // Not an equality filter, since that one also adds a predicate on PART_NAME, which filters out the
+    // partitions of the other table before the cast could be evaluated.
+    Assert.assertTrue(directSql.generateSqlFilterForPushdown(DEFAULT_CATALOG_NAME, DB1, TABLE1,
+        intPartTbl.getPartitionKeys(), PartFilterExprUtil.parseFilterTree("c < 2"), null, filter));
+
+    String partitions = MetastoreDirectSqlUtils.getFullyQualifiedName(null, "PARTITIONS");
+    String tbls = MetastoreDirectSqlUtils.getFullyQualifiedName(null, "TBLS");
+    String dbs = MetastoreDirectSqlUtils.getFullyQualifiedName(null, "DBS");
+    // Same as MetaStoreDirectSql.getPartitionFieldsViaSqlFilter, but without the TBL_ID and DB_ID join predicates.
+    // They are removed to force the evaluation order where the filter is evaluated before them.
+    String queryText = "select " + partitions + ".\"PART_NAME\" from " + partitions
+        + " inner join " + tbls + " on " + tbls + ".\"TBL_NAME\" = ?"
+        + " inner join " + dbs + " on " + dbs + ".\"NAME\" = ? "
+        + String.join(" ", filter.getJoins())
+        + " where " + dbs + ".\"CTLG_NAME\" = ? and " + filter.getFilter();
+    List<Object> params = new ArrayList<>(Arrays.asList(TABLE1, DB1, DEFAULT_CATALOG_NAME));
+    params.addAll(filter.getParams());
+
+    Query query = objectStore.getPersistenceManager().newQuery("javax.jdo.query.SQL", queryText);
+    try {
+      List<?> result = (List<?>) query.executeWithArray(params.toArray());
+      Assert.assertEquals(Collections.singletonList("c=1"), new ArrayList<>(result));
+    } finally {
+      query.closeAll();
+    }
   }
 
   @Test

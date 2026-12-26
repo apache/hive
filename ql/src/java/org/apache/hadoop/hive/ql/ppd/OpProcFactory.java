@@ -449,9 +449,22 @@ public final class OpProcFactory {
       ExprWalkerInfo pushDownPreds = owi.getPrunedPreds(tsOp);
       // nonFinalCandidates predicates should be empty
       assert pushDownPreds == null || !pushDownPreds.hasNonFinalCandidates();
-      return createFilter(tsOp, pushDownPreds, owi);
+      Object filter = createFilter(tsOp, pushDownPreds, owi);
+      notifyScanPushdown(tsOp);
+      return filter;
     }
 
+    /**
+     * Tells the storage handler of the scanned table, if it decomposes predicates, what the scan pushes down.
+     */
+    private static void notifyScanPushdown(TableScanOperator tableScanOp) {
+      TableScanDesc tableScanDesc = tableScanOp.getConf();
+      Table tbl = tableScanDesc.getTableMetadata();
+      if (tbl != null && tbl.isNonNative() &&
+          tbl.getStorageHandler() instanceof HiveStoragePredicateHandler predicateHandler) {
+        predicateHandler.onScanPushdown(Utilities.getTableDesc(tbl), tableScanDesc.getFilterExpr());
+      }
+    }
   }
 
   /**

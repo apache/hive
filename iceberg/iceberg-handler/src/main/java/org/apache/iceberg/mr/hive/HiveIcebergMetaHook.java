@@ -119,6 +119,7 @@ import org.apache.iceberg.expressions.ResidualEvaluator;
 import org.apache.iceberg.expressions.UnboundPredicate;
 import org.apache.iceberg.expressions.UnboundTerm;
 import org.apache.iceberg.hive.CachedClientPool;
+import org.apache.iceberg.hive.HMSTablePropertyHelper;
 import org.apache.iceberg.hive.HiveLock;
 import org.apache.iceberg.hive.HiveSchemaUtil;
 import org.apache.iceberg.hive.HiveTableOperations;
@@ -136,6 +137,7 @@ import org.apache.iceberg.mr.InputFormatConfig;
 import org.apache.iceberg.relocated.com.google.common.annotations.VisibleForTesting;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.relocated.com.google.common.base.Splitter;
+import org.apache.iceberg.relocated.com.google.common.base.Suppliers;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableList;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableSet;
@@ -443,6 +445,8 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
         // meanwhile. The base metadata locations differ, while we know that this wasn't an intentional, manual
         // metadata_location set by a user. To protect the interim commit we need to refresh the metadata file location.
         tblParams.put(BaseMetastoreTableOperations.METADATA_LOCATION_PROP, currentMetadata.metadataFileLocation());
+        // The hash must belong to the refreshed file: a stale one makes an encrypted table fail every later load.
+        HMSTablePropertyHelper.setMetadataHash(currentMetadata, tblParams);
         LOG.warn("Detected an alter table operation attempting to do alterations on an Iceberg table with a stale " +
             "metadata_location. Considered base metadata_location: {}, Actual metadata_location: {}. Will override " +
             "this request with the refreshed metadata_location in order to preserve the concurrent commit.",
@@ -842,11 +846,38 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
     Preconditions.checkArgument(hasWritableColumn(HiveSchemaUtil.convert(hmsCols)),
         "Cannot drop column '%s': the table would be left with only columns of type unknown",
         removedCols.getFirst().getName());
+    checkNoLiveSpecPartitionsOn(List.of(removedCols.getFirst()));
 
     transaction = icebergTable.newTransaction();
     transaction.updateSchema().deleteColumn(removedCols.getFirst().getName()).commit();
     LOG.info("handleDropColumn: Dropping the following column for Iceberg table {}, col: {}", hmsTable.getTableName(),
         removedCols);
+  }
+
+  /**
+   * Refuses to drop a column that the current partition spec holds a void field on, or that an older partition spec
+   * partitions on while files of that spec are live.
+   */
+  private void checkNoLiveSpecPartitionsOn(List<FieldSchema> droppedCols) {
+    PartitionSpec currentSpec = icebergTable.spec();
+    Schema schema = icebergTable.schema();
+    // read the manifests only once an older spec turns out to partition on a dropped column
+    Supplier<Set<Integer>> liveSpecs = Suppliers.memoize(() -> IcebergTableUtil.liveSpecIds(icebergTable));
+    for (FieldSchema col : droppedCols) {
+      int sourceId = schema.caseInsensitiveFindField(col.getName()).fieldId();
+      Preconditions.checkArgument(
+          currentSpec.fields().stream().noneMatch(f -> f.sourceId() == sourceId && f.transform().isVoid()),
+          "Cannot drop column '%s': the current partition spec still holds a void field on it, " +
+              "which a format version 1 table keeps for a removed partition field", col.getName());
+      for (PartitionSpec spec : icebergTable.specs().values()) {
+        if (spec.specId() != currentSpec.specId() &&
+            spec.fields().stream().anyMatch(f -> f.sourceId() == sourceId && !f.transform().isVoid())) {
+          Preconditions.checkArgument(!liveSpecs.get().contains(spec.specId()),
+              "Cannot drop column '%s': the table still holds files of partition spec %s, which partitions on it; " +
+                  "rewrite them first", col.getName(), spec.specId());
+        }
+      }
+    }
   }
 
   private void handleReplaceColumns(org.apache.hadoop.hive.metastore.api.Table hmsTable) throws MetaException {
@@ -887,6 +918,7 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
     Preconditions.checkArgument(hasWritableColumn(HiveSchemaUtil.convert(hmsCols)),
         "Cannot drop columns %s: the table would be left with only columns of type unknown",
         schemaDifference.getMissingFromFirst().stream().map(FieldSchema::getName).toList());
+    checkNoLiveSpecPartitionsOn(schemaDifference.getMissingFromFirst());
 
     transaction = icebergTable.newTransaction();
     updateSchema = transaction.updateSchema();

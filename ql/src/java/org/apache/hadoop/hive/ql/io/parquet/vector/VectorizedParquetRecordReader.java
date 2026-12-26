@@ -334,7 +334,10 @@ public class VectorizedParquetRecordReader extends ParquetRecordReaderBase
   }
 
   public static CacheTag cacheTagOfParquetFile(Path path, Configuration cacheConf, JobConf jobConf) {
-    MapWork mapWork = LlapHiveUtils.findMapWork(jobConf);
+    return cacheTagOfParquetFile(path, cacheConf, LlapHiveUtils.findMapWork(jobConf));
+  }
+
+  public static CacheTag cacheTagOfParquetFile(Path path, Configuration cacheConf, MapWork mapWork) {
     if (!HiveConf.getBoolVar(cacheConf, ConfVars.LLAP_TRACK_CACHE_USAGE) || mapWork == null) {
       return null;
     }

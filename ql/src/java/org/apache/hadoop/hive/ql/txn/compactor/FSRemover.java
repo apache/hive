@@ -121,6 +121,11 @@ public class FSRemover {
     FileSystem fs = new Path(cr.getLocation()).getFileSystem(conf);
     for (Path dead : cr.getObsoleteDirs()) {
       LOG.debug("Going to delete path: {}", dead);
+      if (!fs.exists(dead)) {
+        LOG.warn("Path to clean up no longer exists, treating as cleaned: {}", dead);
+        deleted.add(dead);
+        continue;
+      }
       if (needCmRecycle) {
         replChangeManager.recycle(dead, ReplChangeManager.RecycleType.MOVE, cr.isPurge());
       }

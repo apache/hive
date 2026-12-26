@@ -87,7 +87,8 @@ public class HiveAggregateSortLimitRule extends RelOptRule {
     }
 
     ImmutableList.Builder<RelFieldCollation> newSortKeyBuilder = ImmutableList.builder();
-    for (int i : aggregate.getGroupSet()) {
+    // The collation refers to the Aggregate output, where the group keys occupy the first positions
+    for (int i = 0; i < aggregate.getGroupCount(); i++) {
       RelFieldCollation fieldCollation =
               new RelFieldCollation(i, RelFieldCollation.Direction.ASCENDING, defaultAscNullDirection);
       newSortKeyBuilder.add(fieldCollation);

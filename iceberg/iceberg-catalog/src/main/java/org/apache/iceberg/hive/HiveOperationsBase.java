@@ -93,7 +93,7 @@ public interface HiveOperationsBase {
     }
   }
 
-  default Map<String, String> hmsEnvContext(String metadataLocation) {
+  static Map<String, String> hmsEnvContext(String metadataLocation) {
     return metadataLocation == null ? ImmutableMap.of() :
         ImmutableMap.of(
             NO_LOCK_EXPECTED_KEY,
@@ -246,5 +246,12 @@ public interface HiveOperationsBase {
     }
 
     return newTable;
+  }
+
+  static boolean isCasFailure(TException ex) {
+    return ex.getMessage() != null &&
+        ex.getMessage().contains("The table has been modified. The parameter value for key '" +
+            BaseMetastoreTableOperations.METADATA_LOCATION_PROP +
+            "' is");
   }
 }

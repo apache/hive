@@ -632,6 +632,12 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
     this.stateChangeListeners.add(listener);
   }
 
+  /** The time source for the cluster-ready timeout in {@link #ensureInstancesCache(long)}. */
+  @VisibleForTesting
+  protected long getNanoTime() {
+    return System.nanoTime();
+  }
+
   @SuppressWarnings("resource") // Bogus warnings despite closeQuietly.
   protected final synchronized PathChildrenCache ensureInstancesCache(
       long clusterReadyTimeoutMs) throws IOException {
@@ -642,7 +648,8 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
     if (instancesCache != null) return instancesCache;
     ExecutorService tp = Executors.newFixedThreadPool(1, new ThreadFactoryBuilder()
               .setDaemon(true).setNameFormat("StateChangeNotificationHandler").build());
-    long startTimeNs = System.nanoTime(), deltaNs = clusterReadyTimeoutMs * 1000000L;
+    long startTimeNs = getNanoTime();
+    long deltaNs = clusterReadyTimeoutMs * 1000000L;
     long sleepTimeMs = Math.min(16, clusterReadyTimeoutMs);
     while (true) {
       instancesCache = new PathChildrenCache(zooKeeperClient, workersPath, true);
@@ -654,7 +661,7 @@ public abstract class ZkRegistryBase<InstanceType extends ServiceInstance> {
       } catch (InvalidACLException e) {
         // PathChildrenCache tried to mkdir when the znode wasn't there, and failed.
         CloseableUtils.closeQuietly(instancesCache);
-        long elapsedNs = System.nanoTime() - startTimeNs;
+        long elapsedNs = getNanoTime() - startTimeNs;
         if (deltaNs == 0 || deltaNs <= elapsedNs) {
           LOG.error("Unable to start curator PathChildrenCache", e);
           throw new ClusterNotReadyException(e);

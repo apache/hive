@@ -36,13 +36,29 @@ import org.apache.iceberg.mr.hive.HiveIcebergStorageHandler;
 
 public class HiveIcebergStorageHandlerStub extends HiveIcebergStorageHandler {
 
-  private static final AtomicReference<Callable<?>> PRE_ALTER_TABLE_POST_ACTION = new AtomicReference<>();
+  private static final AtomicReference<PreAlterTableInterceptor> PRE_ALTER_TABLE = new AtomicReference<>();
 
   /**
-   * Runs the action once, in the next alter_table call, between the meta hook and the HMS call.
+   * Wraps the meta hook's preAlterTable: the interceptor runs after the caller read the table and decides when to
+   * invoke the hook via {@code preAlterTable}, so a test can commit a racing change before or after it.
    */
-  public static void setPreAlterTablePostAction(Callable<?> action) {
-    PRE_ALTER_TABLE_POST_ACTION.set(action);
+  @FunctionalInterface
+  public interface PreAlterTableInterceptor {
+    void intercept(Table hmsTable, EnvironmentContext context, Callable<Void> preAlterTable) throws Exception;
+  }
+
+  /**
+   * Intercepts the next alter_table call once.
+   */
+  public static void interceptPreAlterTable(PreAlterTableInterceptor interceptor) {
+    PRE_ALTER_TABLE.set(interceptor);
+  }
+
+  /**
+   * Drops an interceptor that no alter_table call consumed, so it cannot fire in a later test.
+   */
+  static void clearPreAlterTableInterceptor() {
+    PRE_ALTER_TABLE.set(null);
   }
 
   @Override
@@ -55,14 +71,20 @@ public class HiveIcebergStorageHandlerStub extends HiveIcebergStorageHandler {
 
       @Override
       public void preAlterTable(Table hmsTable, EnvironmentContext context) throws MetaException {
-        super.preAlterTable(hmsTable, context);
-        Callable<?> action = PRE_ALTER_TABLE_POST_ACTION.getAndSet(null);
-        if (action != null) {
-          try {
-            action.call();
-          } catch (Exception e) {
-            throw new RuntimeException(e);
-          }
+        PreAlterTableInterceptor interceptor = PRE_ALTER_TABLE.getAndSet(null);
+        if (interceptor == null) {
+          super.preAlterTable(hmsTable, context);
+          return;
+        }
+        try {
+          interceptor.intercept(hmsTable, context, () -> {
+            super.preAlterTable(hmsTable, context);
+            return null;
+          });
+        } catch (MetaException | RuntimeException e) {
+          throw e;
+        } catch (Exception e) {
+          throw new RuntimeException(e);
         }
       }
     };
