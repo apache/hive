@@ -37,12 +37,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import com.google.common.annotations.VisibleForTesting;
+import org.apache.hadoop.hive.common.BlobStorageUtils;
 import org.apache.hadoop.hive.common.StringInternUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.fs.BlockLocation;
+import org.apache.hadoop.fs.FileStatus;
+import org.apache.hadoop.fs.LocatedFileStatus;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.PathFilter;
+import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.ql.DriverState;
 import org.apache.hadoop.hive.ql.exec.Operator;
 import org.apache.hadoop.hive.ql.exec.Utilities;
@@ -348,6 +353,22 @@ public class CombineHiveInputFormat<K extends WritableComparable, V extends Writ
     List<Path> inpFiles = new ArrayList<>();
     Map<CombinePathInputFormat, CombineFilter> poolMap = new HashMap<>();
     Set<Path> poolSet = new HashSet<>();
+
+    // A merge planned by ConditionalResolverMergeFiles from a blob-store manifest names every input
+    // file and (since HIVE-30316) its length. Use that instead of stat-ing each file: on an object
+    // store every getFileStatus is an HTTP round trip, and listing 800 files one by one took 5 to 7 s.
+    // Scoped to blob-store inputs so that merges on HDFS behave exactly as before.
+    Map<Path, Long> knownFileLengths = null;
+    if (mrwork.isMergeFromResolver() && paths.length > 0 && BlobStorageUtils.isBlobStoragePath(job, paths[0])) {
+      if (mrwork.isUseInputPathsDirectly() && mrwork.getInputFileLengths() != null) {
+        knownFileLengths = mrwork.getInputFileLengths();
+      }
+      // Whatever still has to be listed on the blob store (plan without lengths, directories) is
+      // listed in parallel.
+      job.setInt(org.apache.hadoop.mapreduce.lib.input.FileInputFormat.LIST_STATUS_NUM_THREADS,
+          Math.max(1, HiveConf.getIntVar(job, HiveConf.ConfVars.HIVE_COMPUTE_SPLITS_NUM_THREADS)));
+    }
+
     DriverState driverState = DriverState.getDriverState();
 
     for (Path path : paths) {
@@ -412,7 +433,8 @@ public class CombineHiveInputFormat<K extends WritableComparable, V extends Writ
         // parent directory will be grouped into one pool but not files from different parent
         // directories. This guarantees that a split will combine all files in the same partition
         // but won't cross multiple partitions if the user has asked so.
-        if (!path.getFileSystem(job).getFileStatus(path).isDirectory()) { // path is not directory
+        boolean isKnownFile = knownFileLengths != null && knownFileLengths.containsKey(path);
+        if (isKnownFile || !path.getFileSystem(job).getFileStatus(path).isDirectory()) { // path is not directory
           filterPath = path.getParent();
           inpFiles.add(path);
           poolSet.add(filterPath);
@@ -439,7 +461,17 @@ public class CombineHiveInputFormat<K extends WritableComparable, V extends Writ
         for (Path filterPath : poolSet) {
           combine.createPool(job, new CombineFilter(filterPath));
         }
-        processPaths(job, combine, iss, inpFiles.toArray(new Path[0]));
+        List<FileStatus> knownStatuses = toKnownFileStatuses(inpFiles, knownFileLengths);
+        if (knownStatuses != null) {
+          LOG.info("Merge split generation: using {} input file lengths from the plan, no per-file"
+              + " file system calls", knownStatuses.size());
+        }
+        combine.setInputFileStatuses(knownStatuses);
+        try {
+          processPaths(job, combine, iss, inpFiles.toArray(new Path[0]));
+        } finally {
+          combine.setInputFileStatuses(null);
+        }
       }
     }
 
@@ -557,6 +589,34 @@ public class CombineHiveInputFormat<K extends WritableComparable, V extends Writ
     LOG.info("Number of all splits " + result.size());
     perfLogger.perfLogEnd(CLASS_NAME, PerfLogger.GET_SPLITS);
     return result.toArray(new InputSplit[0]);
+  }
+
+  /**
+   * Builds the {@link FileStatus} list Hadoop's CombineFileInputFormat would otherwise obtain by
+   * listing each input file, from lengths the planner put on the MapWork. Returns null when the
+   * lengths are unknown for any of the files, in which case the caller lets Hadoop list them.
+   * The statuses are {@link LocatedFileStatus} with the same synthetic "localhost" block an object
+   * store reports, so no getFileBlockLocations call is made either.
+   */
+  @VisibleForTesting
+  static List<FileStatus> toKnownFileStatuses(List<Path> files, Map<Path, Long> knownFileLengths) {
+    if (knownFileLengths == null) {
+      return null;
+    }
+    List<FileStatus> statuses = new ArrayList<>(files.size());
+    for (Path file : files) {
+      Long length = knownFileLengths.get(file);
+      if (length == null) {
+        LOG.info("No length known for merge input {}; split generation will list the input files", file);
+        return null;
+      }
+      BlockLocation[] locations = length > 0
+          ? new BlockLocation[] { new BlockLocation(new String[] { "localhost:9866" },
+              new String[] { "localhost" }, 0, length) }
+          : new BlockLocation[0];
+      statuses.add(new LocatedFileStatus(new FileStatus(length, false, 1, 0, 0, file), locations));
+    }
+    return statuses;
   }
 
   private void processPaths(JobConf job, CombineFileInputFormatShim combine,

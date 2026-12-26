@@ -245,6 +245,15 @@ public interface HadoopShims {
 
     CombineFileSplit[] getSplits(JobConf job, int numSplits) throws IOException;
 
+    /**
+     * Supplies the {@link FileStatus} of every input file for the next {@link #getSplits} call, so
+     * that split generation can skip listing the input paths on the file system. Used when the
+     * planner already knows the files and their lengths (blob-store merge from a manifest). Any
+     * input path without a supplied status makes split generation fall back to listing all of
+     * them. Pass {@code null} to return to normal listing.
+     */
+    void setInputFileStatuses(List<FileStatus> statuses);
+
     CombineFileSplit getInputSplitShim() throws IOException;
 
     RecordReader getRecordReader(JobConf job, CombineFileSplit split, Reporter reporter,
