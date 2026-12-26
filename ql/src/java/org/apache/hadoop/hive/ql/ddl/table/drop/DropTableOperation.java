@@ -90,7 +90,7 @@ public class DropTableOperation extends DDLOperation<DropTableDesc> {
        * drop the partitions inside it that are older than this event. To wit, DROP TABLE FOR REPL
        * acts like a recursive DROP TABLE IF OLDER.
        */
-      Map<String, String> dbParams = context.getDb().getDatabase(table.getDbName()).getParameters();
+      Map<String, String> dbParams = context.getDb().getDatabase(table.getCatName(), table.getDbName()).getParameters();
       if (!replicationSpec.allowEventReplacementInto(dbParams)) {
         // Drop occurred as part of replicating a drop, but the destination
         // table was newer than the event being replicated. Ignore, but drop
@@ -125,6 +125,11 @@ public class DropTableOperation extends DDLOperation<DropTableDesc> {
 
   private Table getTable() throws HiveException {
     try {
+      TableName tableName = desc.getTableNameObject();
+      if (tableName != null) {
+        return context.getDb().getTable(tableName.getCat(), tableName.getDb(), tableName.getTable(),
+            tableName.getTableMetaRef(), true);
+      }
       return context.getDb().getTable(desc.getTableName());
     } catch (InvalidTableException e) {
       return null;

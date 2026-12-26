@@ -38,7 +38,10 @@ public class CreateCatalogOperation extends DDLOperation<CreateCatalogDesc> {
 
   @Override
   public int execute() throws Exception {
-    Catalog catalog = new Catalog(desc.getName(), desc.getLocationUri());
+    // CTLGS.LOCATION_URI is NOT NULL. External catalogs do not have a location, so
+    // persist an empty string instead of null.
+    String locationUri = desc.getLocationUri() == null ? "" : desc.getLocationUri();
+    Catalog catalog = new Catalog(desc.getName(), locationUri);
     catalog.setDescription(desc.getComment());
     Optional.ofNullable(desc.getCatlogProperties())
             .ifPresent(catalog::setParameters);

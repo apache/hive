@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.hive.common.StatsSetupConst;
-import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.HiveMetaHook;
 import org.apache.hadoop.hive.metastore.api.EnvironmentContext;
@@ -56,15 +55,16 @@ public abstract class AbstractAlterTableOperation<T extends AbstractAlterTableDe
 
   @Override
   public int execute() throws HiveException {
-    if (!AlterTableUtils.allowOperationInReplicationScope(context.getDb(), desc.getDbTableName(), null,
-        desc.getReplicationSpec())) {
+    if (!AlterTableUtils.allowOperationInReplicationScope(context.getDb(), desc.getCatalogName(),
+        desc.getDatabaseName(), desc.getSimpleTableName(), null, desc.getReplicationSpec())) {
       // no alter, the table is missing either due to drop/rename which follows the alter.
       // or the existing table is newer than our update.
       LOG.debug("DDLTask: Alter Table is skipped as table {} is newer than update", desc.getDbTableName());
       return 0;
     }
 
-    Table oldTable = context.getDb().getTable(desc.getDbTableName());
+    Table oldTable = context.getDb().getTable(
+        desc.getCatalogName(), desc.getDatabaseName(), desc.getSimpleTableName(), null, true);
     List<Partition> partitions = getPartitions(oldTable, desc.getPartitionSpec(), context);
 
     // Don't change the table object returned by the metastore, as we'll mess with its caches.
@@ -161,7 +161,8 @@ public abstract class AbstractAlterTableOperation<T extends AbstractAlterTableDe
       if (partitions == null) {
         long writeId = desc.getWriteId() != null ? desc.getWriteId() : 0;
         try {
-          context.getDb().alterTable(desc.getDbTableName(), table, desc.isCascade(), environmentContext, true, writeId);
+          context.getDb().alterTable(desc.getCatalogName(), desc.getDatabaseName(), desc.getSimpleTableName(),
+              table, desc.isCascade(), environmentContext, true, writeId);
         } catch (HiveException ex) {
           if (Boolean.valueOf(environmentContext.getProperties()
               .getOrDefault(HiveMetaHook.INITIALIZE_ROLLBACK_MIGRATION, "false"))) {
@@ -177,7 +178,8 @@ public abstract class AbstractAlterTableOperation<T extends AbstractAlterTableDe
 
             table.getParameters().clear();
             table.getParameters().putAll(oldTable.getParameters());
-            context.getDb().alterTable(desc.getDbTableName(), table, desc.isCascade(), environmentContext, true, writeId);
+            context.getDb().alterTable(desc.getCatalogName(), desc.getDatabaseName(), desc.getSimpleTableName(),
+                table, desc.isCascade(), environmentContext, true, writeId);
             throw new HiveException("Error occurred during hive table migration to iceberg. Table properties "
                 + "and serde info was reverted to its original value. Partition info was lost during the migration "
                 + "process, but it can be reverted by running MSCK REPAIR on table/partition level.\n"
@@ -202,8 +204,8 @@ public abstract class AbstractAlterTableOperation<T extends AbstractAlterTableDe
             isTxn = true;
           }
         }
-        String qualifiedName = TableName.getDbTable(table.getTTable().getDbName(), table.getTTable().getTableName());
-        context.getDb().alterPartitions(qualifiedName, partitions, environmentContext, isTxn);
+        context.getDb().alterPartitions(desc.getCatalogName(), desc.getDatabaseName(),
+            desc.getSimpleTableName(), partitions, environmentContext, isTxn);
       }
       // Add constraints if necessary
       if (desc instanceof AbstractAlterTableWithConstraintsDesc) {

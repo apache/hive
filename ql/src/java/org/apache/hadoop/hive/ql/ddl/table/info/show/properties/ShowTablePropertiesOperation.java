@@ -19,16 +19,19 @@
 
 package org.apache.hadoop.hive.ql.ddl.table.info.show.properties;
 
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.ql.ddl.DDLOperationContext;
 import org.apache.hadoop.hive.ql.ddl.ShowUtils;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.Map.Entry;
 
 import org.apache.hadoop.hive.ql.ddl.DDLOperation;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
+import org.apache.hadoop.hive.ql.metadata.formatting.MetaDataFormatUtils;
 import org.apache.hadoop.hive.ql.metadata.Table;
 
 /**
@@ -42,9 +45,11 @@ public class ShowTablePropertiesOperation extends DDLOperation<ShowTableProperti
   @Override
   public int execute() throws HiveException {
     String tableName = desc.getTableName();
+    TableName tableNameObject = desc.getTableNameObject();
 
     // show table properties - populate the output stream
-    Table tbl = context.getDb().getTable(tableName, false);
+    Table tbl = context.getDb().getTable(tableNameObject.getCat(), tableNameObject.getDb(),
+        tableNameObject.getTable(), tableNameObject.getTableMetaRef(), false);
     try {
       if (tbl == null) {
         String errMsg = "Table " + tableName + " does not exist";
@@ -55,9 +60,13 @@ public class ShowTablePropertiesOperation extends DDLOperation<ShowTableProperti
       LOG.info("DDLTask: show properties for {}", tableName);
 
       StringBuilder builder = new StringBuilder();
+      // Connection credentials are never shown, whether all properties are listed or one is asked for.
+      Map<String, String> parameters = tbl.getParameters();
+      Map<String, String> properties = parameters == null ? Collections.emptyMap()
+          : MetaDataFormatUtils.withholdJdbcConnectionCredentialValues(parameters);
       String propertyName = desc.getPropertyName();
       if (propertyName != null) {
-        String propertyValue = tbl.getProperty(propertyName);
+        String propertyValue = properties.get(propertyName);
         if (propertyValue == null) {
           String errMsg = "Table " + tableName + " does not have property: " + propertyName;
           builder.append(errMsg);
@@ -66,8 +75,7 @@ public class ShowTablePropertiesOperation extends DDLOperation<ShowTableProperti
           ShowUtils.appendNonNull(builder, propertyValue);
         }
       } else {
-        Map<String, String> properties = new TreeMap<String, String>(tbl.getParameters());
-        for (Entry<String, String> entry : properties.entrySet()) {
+        for (Entry<String, String> entry : new TreeMap<>(properties).entrySet()) {
           ShowUtils.appendNonNull(builder, entry.getKey(), true);
           ShowUtils.appendNonNull(builder, entry.getValue());
         }

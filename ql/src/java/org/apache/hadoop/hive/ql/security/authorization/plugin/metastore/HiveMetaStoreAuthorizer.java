@@ -583,6 +583,9 @@ public class HiveMetaStoreAuthorizer extends MetaStorePreEventListener implement
         case CREATE_CATALOG:
         case ALTER_CATALOG:
         case DROP_CATALOG:
+        // The definition of a catalog can carry connection credentials, so reading it is as
+        // restricted as changing it.
+        case READ_CATALOG:
           if (!isSuperUser(getCurrentUser())) {
             throw new MetaException(getErrorMessage(preEventContext, getCurrentUser()));
           }

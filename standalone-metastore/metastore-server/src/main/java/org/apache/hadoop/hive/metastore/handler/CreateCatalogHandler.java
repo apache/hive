@@ -9,20 +9,24 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
  */
 
 package org.apache.hadoop.hive.metastore.handler;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
+import org.apache.hadoop.hive.metastore.CatalogUtil.CatalogType;
 import org.apache.hadoop.hive.metastore.HMSHandler;
 import org.apache.hadoop.hive.metastore.IHMSHandler;
 import org.apache.hadoop.hive.metastore.MetaStoreListenerNotifier;
@@ -48,6 +52,7 @@ public class CreateCatalogHandler
     extends AbstractRequestHandler<CreateCatalogRequest, CreateCatalogHandler.CreateCatalogResult> {
   private RawStore ms;
   private Catalog catalog;
+  private boolean isExternalCatalog;
 
   CreateCatalogHandler(IHMSHandler handler, CreateCatalogRequest request) {
     super(handler, false, request);
@@ -68,8 +73,31 @@ public class CreateCatalogHandler
       throw new InvalidObjectException(catalog.getName() + " is not a valid catalog name");
     }
 
+    Map<String, String> parameters = catalog.getParameters() == null
+        ? new HashMap<>() : new HashMap<>(catalog.getParameters());
+    String rawCatalogType = parameters.get(CatalogUtil.TYPE);
+    CatalogType catalogType;
+    try {
+      catalogType = CatalogUtil.getCatalogType(rawCatalogType);
+      parameters.put(CatalogUtil.TYPE, catalogType.getValue());
+      catalog.setParameters(parameters);
+    } catch (IllegalArgumentException e) {
+      throw new InvalidObjectException("Invalid catalog type: " + rawCatalogType);
+    }
+
     if (catalog.getLocationUri() == null) {
-      throw new InvalidObjectException("You must specify a path for the catalog");
+      throw new InvalidObjectException(
+          "Catalog location must not be null; use an empty string for an external catalog");
+    }
+    try {
+      CatalogUtil.validateCatalogLocation(catalogType.getValue(), catalog.getLocationUri());
+    } catch (IllegalArgumentException e) {
+      throw new InvalidObjectException(e.getMessage());
+    }
+    isExternalCatalog = CatalogUtil.isExternalCatalog(catalogType, catalog.getLocationUri());
+    if (isExternalCatalog) {
+      // CTLGS.LOCATION_URI is NOT NULL, so use an empty string for external catalogs.
+      catalog.setLocationUri("");
     }
   }
 
@@ -78,10 +106,10 @@ public class CreateCatalogHandler
     boolean success = false;
     boolean madeDir = false;
     Map<String, String> transactionalListenersResponses = Collections.emptyMap();
-    Path catPath = new Path(catalog.getLocationUri());
+    Path catPath = isExternalCatalog ? null : new Path(catalog.getLocationUri());
     try {
       ((HMSHandler) handler).firePreEvent(new PreCreateCatalogEvent(handler, catalog));
-      if (!handler.getWh().isDir(catPath)) {
+      if (!isExternalCatalog && !handler.getWh().isDir(catPath)) {
         if (!handler.getWh().mkdirs(catPath)) {
           throw new MetaException("Unable to create catalog path " + catPath +
               ", failed to create catalog " + catalog.getName());
@@ -94,13 +122,15 @@ public class CreateCatalogHandler
       ms.openTransaction();
       ms.createCatalog(catalog);
 
-      // Create a default database inside the catalog
-      CreateDatabaseRequest cdr = new CreateDatabaseRequest(DEFAULT_DATABASE_NAME);
-      cdr.setCatalogName(catalog.getName());
-      cdr.setLocationUri(catalog.getLocationUri());
-      cdr.setParameters(Collections.emptyMap());
-      cdr.setDescription("Default database for catalog " + catalog.getName());
-      AbstractRequestHandler.offer(handler, cdr).getResult();
+      if (!isExternalCatalog) {
+        // Local catalogs own a warehouse root and get a default database at that root.
+        CreateDatabaseRequest cdr = new CreateDatabaseRequest(DEFAULT_DATABASE_NAME);
+        cdr.setCatalogName(catalog.getName());
+        cdr.setLocationUri(catalog.getLocationUri());
+        cdr.setParameters(Collections.emptyMap());
+        cdr.setDescription("Default database for catalog " + catalog.getName());
+        AbstractRequestHandler.offer(handler, cdr).getResult();
+      }
 
       if (!handler.getTransactionalListeners().isEmpty()) {
         transactionalListenersResponses =
@@ -113,7 +143,7 @@ public class CreateCatalogHandler
     } finally {
       if (!success) {
         ms.rollbackTransaction();
-        if (madeDir) {
+        if (madeDir && catPath != null) {
           handler.getWh().deleteDir(catPath, false, false);
         }
       }

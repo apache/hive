@@ -34,12 +34,19 @@ public class ShowCreateTableDesc implements DDLDesc, Serializable {
 
   public static final String SCHEMA = "createtab_stmt#string";
 
+  private final String catalogName;
   private final String databaseName;
   private final String tableName;
   private final String resFile;
   private final boolean isRelative;
 
   public ShowCreateTableDesc(String databaseName, String tableName, String resFile, boolean isRelative) {
+    this(null, databaseName, tableName, resFile, isRelative);
+  }
+
+  public ShowCreateTableDesc(String catalogName, String databaseName, String tableName, String resFile,
+      boolean isRelative) {
+    this.catalogName = catalogName;
     this.databaseName = databaseName;
     this.tableName = tableName;
     this.resFile = resFile;
@@ -54,6 +61,10 @@ public class ShowCreateTableDesc implements DDLDesc, Serializable {
   @Explain(displayName = "table name", explainLevels = { Level.USER, Level.DEFAULT, Level.EXTENDED })
   public String getTableName() {
     return tableName;
+  }
+
+  public String getCatalogName() {
+    return catalogName;
   }
 
   @Explain(displayName = "database name", explainLevels = { Level.USER, Level.DEFAULT, Level.EXTENDED })

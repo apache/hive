@@ -1,0 +1,1 @@
+FAILED: SemanticException A catalog requires a location; use CREATE EXTERNAL CATALOG to create an external catalog

@@ -80,7 +80,7 @@ class TestDescTableOperation {
       when(mockDesc.getResFile()).thenReturn("/tmp/test-result.txt");
       when(mockContext.getConf()).thenReturn(mockConf);
       when(mockContext.getDb()).thenReturn(mockDb);
-      when(mockDb.getTable(eq("testdb"), eq("testtable"), any(), anyBoolean(), anyBoolean(), anyBoolean()))
+      when(mockDb.getTable(any(), eq("testdb"), eq("testtable"), any(), anyBoolean(), anyBoolean(), anyBoolean()))
           .thenReturn(mockTable);
       when(mockDesc.getColumnPath()).thenReturn("testdb.testtable.partition_col");
       when(mockDesc.isFormatted()).thenReturn(true);

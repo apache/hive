@@ -62,6 +62,18 @@ public abstract class AbstractAlterTableDesc implements DDLDescWithWriteId, Seri
     return type;
   }
 
+  public String getCatalogName() {
+    return tableName.getCat();
+  }
+
+  public String getDatabaseName() {
+    return tableName.getDb();
+  }
+
+  public String getSimpleTableName() {
+    return tableName.getTable();
+  }
+
   @Explain(displayName = "table name", explainLevels = { Level.USER, Level.DEFAULT, Level.EXTENDED })
   public String getDbTableName() {
     return tableName.getNotEmptyDbTable();

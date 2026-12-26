@@ -49,6 +49,7 @@ import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.common.type.Date;
 import org.apache.hadoop.hive.conf.Constants;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.ql.plan.HiveOperation;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.DataConnector;
 import org.apache.hadoop.hive.metastore.api.Database;
@@ -346,6 +347,12 @@ public abstract class BaseSemanticAnalyzer {
     //no-op
   }
 
+  private boolean catalogWriteTargetChecked;
+
+  protected void resetJdbcCatalogWriteCheck() {
+    catalogWriteTargetChecked = false;
+  }
+
   public void initCtx(Context ctx) {
     this.ctx = ctx;
   }
@@ -357,7 +364,79 @@ public abstract class BaseSemanticAnalyzer {
   public void analyze(ASTNode ast, Context ctx) throws SemanticException {
     initCtx(ctx);
     init(true);
+    resetJdbcCatalogWriteCheck();
     analyzeInternal(ast);
+    rejectWriteTargetsOnJdbcCatalog();
+  }
+
+  /** Statements that neither change data nor change metadata of the catalog they refer to. */
+  private static final Set<HiveOperation> NON_WRITING_OPERATIONS = Set.of(
+      HiveOperation.EXPLAIN, HiveOperation.SHOWCATALOGS, HiveOperation.SHOWDATABASES,
+      HiveOperation.SHOWDATACONNECTORS, HiveOperation.SHOWTABLES, HiveOperation.SHOWCOLUMNS,
+      HiveOperation.SHOW_TABLESTATUS, HiveOperation.SHOW_TBLPROPERTIES, HiveOperation.SHOW_CREATEDATABASE,
+      HiveOperation.SHOW_CREATETABLE, HiveOperation.SHOWFUNCTIONS, HiveOperation.SHOWPARTITIONS,
+      HiveOperation.SHOWLOCKS, HiveOperation.SHOWCONF, HiveOperation.SHOWVIEWS,
+      HiveOperation.SHOWMATERIALIZEDVIEWS, HiveOperation.SHOW_GRANT, HiveOperation.SHOW_COMPACTIONS,
+      HiveOperation.SHOW_TRANSACTIONS, HiveOperation.SHOW_RESOURCEPLAN,
+      HiveOperation.SHOW_ROLES, HiveOperation.SHOW_ROLE_GRANT, HiveOperation.SHOW_ROLE_PRINCIPALS,
+      HiveOperation.DESCCATALOG, HiveOperation.DESCDATABASE, HiveOperation.DESCTABLE,
+      HiveOperation.DESCFUNCTION, HiveOperation.DESCDATACONNECTOR,
+      // A query is also the shape of an insert, but its write targets are the write entities the
+      // analysis produces, which are checked after the analysis.
+      HiveOperation.QUERY,
+      HiveOperation.SWITCHCATALOG, HiveOperation.SWITCHDATABASE,
+      HiveOperation.CREATECATALOG, HiveOperation.DROPCATALOG, HiveOperation.ALTERCATALOG_LOCATION,
+      HiveOperation.ALTERCATALOG_PROPERTIES,
+      HiveOperation.START_TRANSACTION, HiveOperation.COMMIT, HiveOperation.ROLLBACK,
+      HiveOperation.SET_AUTOCOMMIT, HiveOperation.KILL_QUERY);
+
+  /**
+   * Reject a statement that changes data or metadata when no catalog-scoped write target was
+   * resolved and the current catalog is a JDBC catalog. Every statement is treated as a write
+   * unless it is known to only read, so that a statement type added later is rejected rather
+   * than allowed.
+   */
+  protected void rejectWritesToJdbcCatalog() throws SemanticException {
+    HiveOperation operation = queryState.getHiveOperation();
+    if (operation != null && NON_WRITING_OPERATIONS.contains(operation)) {
+      return;
+    }
+    checkCatalogWritable(null);
+  }
+
+  /**
+   * Reject a statement whose resolved write targets belong to a JDBC catalog, whichever catalog
+   * is current. This runs after the analysis, so source tables in a JDBC catalog are not
+   * rejected and an explicitly qualified target catalog is honored instead of the session one.
+   * If a write command neither validated a target catalog nor produced a catalog-scoped
+   * target, fall back to checking the current catalog so that unknown write commands remain
+   * fail-closed.
+   */
+  protected void rejectWriteTargetsOnJdbcCatalog() throws SemanticException {
+    boolean hasCatalogWriteTarget = catalogWriteTargetChecked;
+    for (WriteEntity output : outputs) {
+      switch (output.getTyp()) {
+        case TABLE:
+        case PARTITION:
+        case DUMMYPARTITION:
+          if (output.getT() != null) {
+            hasCatalogWriteTarget = true;
+            checkCatalogWritable(output.getT().getCatName());
+          }
+          break;
+        case DATABASE:
+          if (output.getDatabase() != null) {
+            hasCatalogWriteTarget = true;
+            checkCatalogWritable(output.getDatabase().getCatalogName());
+          }
+          break;
+        default:
+          break;
+      }
+    }
+    if (!hasCatalogWriteTarget) {
+      rejectWritesToJdbcCatalog();
+    }
   }
 
   public void validate() throws SemanticException {
@@ -426,7 +505,7 @@ public abstract class BaseSemanticAnalyzer {
   /**
    * Get dequoted name from a table/column node.
    * @param tableOrColumnNode the table or column node
-   * @return for table node, db.tab or tab. for column node column.
+   * @return for table node, [catalog.]db.table[.metaRef] or table; for column node, column.
    * @throws SemanticException
    */
   public static String getUnescapedName(ASTNode tableOrColumnNode) throws SemanticException {
@@ -464,20 +543,35 @@ public abstract class BaseSemanticAnalyzer {
   public static String getUnescapedName(ASTNode tableOrColumnNode, String currentDatabase) throws SemanticException {
     int tokenType = tableOrColumnNode.getToken().getType();
     if (tokenType == HiveParser.TOK_TABNAME) {
-      // table node
-      Map.Entry<String,String> dbTablePair = getDbTableNamePair(tableOrColumnNode);
-      String tableName = dbTablePair.getValue();
-      String tableMetaRef = null;
-      if (tableName.contains(".")) {
-        String[] tmpNames = tableName.split("\\.");
-        tableName = tmpNames[0];
-        tableMetaRef = tmpNames[1];
+      int childCount = tableOrColumnNode.getChildCount();
+      if (childCount < 1 || childCount > 4) {
+        throw new SemanticException(ASTErrorUtils.getMsg(
+            ErrorMsg.INVALID_TABLE_NAME.getMsg(), tableOrColumnNode));
       }
-      return TableName.fromString(tableName,
-          null,
-          dbTablePair.getKey() == null ? currentDatabase : dbTablePair.getKey(),
-          tableMetaRef)
-          .getNotEmptyDbTable();
+      if (childCount == 1) {
+        String tableName = unescapeIdentifier(tableOrColumnNode.getChild(0).getText());
+        if (tableName.contains(".")) {
+          throw new SemanticException(ASTErrorUtils.getMsg(
+              ErrorMsg.OBJECTNAME_CONTAINS_DOT.getMsg(), tableOrColumnNode));
+        }
+        if (currentDatabase == null || currentDatabase.trim().isEmpty()) {
+          return tableName;
+        }
+        return currentDatabase + "." + tableName;
+      }
+      StringBuilder builder = new StringBuilder();
+      for (int i = 0; i < childCount; i++) {
+        String part = unescapeIdentifier(tableOrColumnNode.getChild(i).getText());
+        if (part.contains(".")) {
+          throw new SemanticException(ASTErrorUtils.getMsg(
+              ErrorMsg.OBJECTNAME_CONTAINS_DOT.getMsg(), tableOrColumnNode));
+        }
+        if (i > 0) {
+          builder.append('.');
+        }
+        builder.append(part);
+      }
+      return builder.toString();
     } else if (tokenType == HiveParser.StringLiteral) {
       return unescapeSQLString(tableOrColumnNode.getText());
     }
@@ -488,7 +582,7 @@ public abstract class BaseSemanticAnalyzer {
   /**
    * Get the name reference of a DB table node.
    * @param tabNameNode
-   * @return a {@link TableName}, not null. The catalog will be missing from this.
+   * @return a {@link TableName}, not null.
    * @throws SemanticException
    */
   public static TableName getQualifiedTableName(ASTNode tabNameNode) throws SemanticException {
@@ -500,21 +594,35 @@ public abstract class BaseSemanticAnalyzer {
    * Get the name reference of a DB table node.
    * @param tabNameNode
    * @param catalogName the catalog of the DB/object
-   * @return a {@link TableName}, not null. The catalog will be missing from this.
+   * @return a {@link TableName}, not null.
    * @throws SemanticException
    */
   public static TableName getQualifiedTableName(ASTNode tabNameNode, String catalogName) throws SemanticException {
-    if (tabNameNode.getType() != HiveParser.TOK_TABNAME || (tabNameNode.getChildCount() != 1
-        && tabNameNode.getChildCount() != 2 && tabNameNode.getChildCount() != 3)) {
+    if (tabNameNode.getType() != HiveParser.TOK_TABNAME
+        || tabNameNode.getChildCount() < 1 || tabNameNode.getChildCount() > 4) {
       throw new SemanticException(ASTErrorUtils.getMsg(
           ErrorMsg.INVALID_TABLE_NAME.getMsg(), tabNameNode));
     }
 
+    if (tabNameNode.getChildCount() == 4) {
+      // Four components are always catalog.database.table.metaRef.
+      return new HiveTableName(
+          unescapeIdentifier(tabNameNode.getChild(0).getText()),
+          unescapeIdentifier(tabNameNode.getChild(1).getText()),
+          unescapeIdentifier(tabNameNode.getChild(2).getText()),
+          unescapeIdentifier(tabNameNode.getChild(3).getText()));
+    }
+
     if (tabNameNode.getChildCount() == 3) {
-      final String dbName = unescapeIdentifier(tabNameNode.getChild(0).getText());
-      final String tableName = unescapeIdentifier(tabNameNode.getChild(1).getText());
-      final String tableMetaRef = unescapeIdentifier(tabNameNode.getChild(2).getText());
-      return HiveTableName.fromString(tableName, catalogName, dbName, tableMetaRef);
+      // Three components are database.table.metaRef when the last component is a metadata
+      // reference, and catalog.database.table otherwise.
+      final String first = unescapeIdentifier(tabNameNode.getChild(0).getText());
+      final String second = unescapeIdentifier(tabNameNode.getChild(1).getText());
+      final String third = unescapeIdentifier(tabNameNode.getChild(2).getText());
+      if (TableName.isTableMetaRef(third)) {
+        return new HiveTableName(catalogName, first, second, third);
+      }
+      return new HiveTableName(first, second, third);
     }
 
     if (tabNameNode.getChildCount() == 2) {
@@ -543,23 +651,32 @@ public abstract class BaseSemanticAnalyzer {
    *
    * @param node the table node
    * @return the table name without schema qualification
-   *         (i.e., if name is "db.table" or "table", returns "table")
+   *         (i.e., if name is "db.table" or "table", returns "table"; metadata references
+   *         include the metadata suffix)
    * @throws SemanticException
    */
   public static String getUnescapedUnqualifiedTableName(ASTNode node) throws SemanticException {
-    assert node.getChildCount() <= 3;
+    assert node.getChildCount() <= 4;
     assert node.getType() == HiveParser.TOK_TABNAME;
 
-    if (node.getChildCount() == 2) {
-      node = (ASTNode) node.getChild(1);
-      return getUnescapedName(node);
+    switch (node.getChildCount()) {
+      case 1:
+        return getUnescapedName((ASTNode) node.getChild(0));
+      case 2:
+        return getUnescapedName((ASTNode) node.getChild(1));
+      case 3:
+        if (TableName.isTableMetaRef(unescapeIdentifier(node.getChild(2).getText()))) {
+          return getUnescapedName((ASTNode) node.getChild(1)) + "."
+              + getUnescapedName((ASTNode) node.getChild(2));
+        }
+        return getUnescapedName((ASTNode) node.getChild(2));
+      case 4:
+        return getUnescapedName((ASTNode) node.getChild(2)) + "."
+            + getUnescapedName((ASTNode) node.getChild(3));
+      default:
+        throw new SemanticException(ASTErrorUtils.getMsg(
+            ErrorMsg.INVALID_TABLE_NAME.getMsg(), node));
     }
-
-    String tableName = getUnescapedName(node);
-    if (node.getChildCount() == 3) {
-      tableName = getUnescapedName((ASTNode) node.getChild(1)) + "." + node.getChild(2);
-    }
-    return tableName;
   }
 
   public static String getTableAlias(ASTNode node) {
@@ -582,11 +699,22 @@ public abstract class BaseSemanticAnalyzer {
       }
       return getSimpleTableNameBase((ASTNode) n.getChild(0));
     case HiveParser.TOK_TABNAME:
-      if (n.getChildCount() == 2) {
-        //db.table -> return table
-        return n.getChild(1).getText();
+      switch (n.getChildCount()) {
+        case 1:
+          return n.getChild(0).getText();
+        case 2:
+          //db.table -> return table
+          return n.getChild(1).getText();
+        case 3:
+          if (TableName.isTableMetaRef(unescapeIdentifier(n.getChild(2).getText()))) {
+            return n.getChild(1).getText() + "." + n.getChild(2).getText();
+          }
+          return n.getChild(2).getText();
+        case 4:
+          return n.getChild(2).getText() + "." + n.getChild(3).getText();
+        default:
+          throw raiseWrongType("TOK_TABNAME", n);
       }
-      return n.getChild(0).getText();
     case HiveParser.TOK_SUBQUERY:
       return n.getChild(1).getText(); //the alias
     default:
@@ -1959,6 +2087,26 @@ public abstract class BaseSemanticAnalyzer {
     }
   }
 
+  /**
+   * Reject a statement that would change the data or the schema of a read-only catalog.
+   * @param catalogName the catalog the statement writes to, or null for the current catalog
+   */
+  protected void checkCatalogWritable(String catalogName) throws SemanticException {
+    catalogWriteTargetChecked = true;
+    if (catalogName == null) {
+      catalogName = HiveUtils.getCurrentCatalogOrDefault(conf);
+    }
+    boolean isJdbcCatalog;
+    try {
+      isJdbcCatalog = db.isJdbcCatalog(catalogName);
+    } catch (HiveException e) {
+      throw new SemanticException("Failed to retrieve catalog " + catalogName + ": " + e.getMessage(), e);
+    }
+    if (isJdbcCatalog) {
+      throw new SemanticException("Catalog " + catalogName + " is a jdbc catalog and is read-only");
+    }
+  }
+
   protected Database getDatabase(String dbName) throws SemanticException {
     return getDatabase(dbName, true);
   }
@@ -2009,7 +2157,7 @@ public abstract class BaseSemanticAnalyzer {
   }
 
   protected Table getTable(TableName tn, boolean throwException) throws SemanticException {
-    return getTable(tn.getDb(), tn.getTable(), tn.getTableMetaRef(), throwException);
+    return getTable(tn.getCat(), tn.getDb(), tn.getTable(), tn.getTableMetaRef(), throwException);
   }
 
   protected Table getTable(String tblName) throws SemanticException {
@@ -2026,11 +2174,16 @@ public abstract class BaseSemanticAnalyzer {
 
   protected Table getTable(String database, String tblName, String tableMetaRef, boolean throwException)
       throws SemanticException {
+    return getTable(null, database, tblName, tableMetaRef, throwException);
+  }
+
+  protected Table getTable(String catalog, String database, String tblName, String tableMetaRef,
+      boolean throwException) throws SemanticException {
     Table tab;
     try {
       String tableName = tableMetaRef == null ? tblName : tblName + "." + tableMetaRef;
       tab = database == null ? db.getTable(tableName, false)
-          : db.getTable(database, tblName, tableMetaRef, false);
+          : db.getTable(catalog, database, tblName, tableMetaRef, false);
     }
     catch (InvalidTableException e) {
       throw new SemanticException(ErrorMsg.INVALID_TABLE.getMsg(TableName.fromString(tblName, null, database).getNotEmptyDbTable()), e);
@@ -2198,14 +2351,44 @@ public abstract class BaseSemanticAnalyzer {
   }
 
   /**
-   * @return table name in db.table form with proper quoting/escaping to be used in a SQL statement
+   * Build a table name with proper quoting/escaping to be used in a SQL statement.
+   * @param tableName the parsed table name
+   * @param conf the configuration used to choose the identifier quotation
+   * @param includeCatalog whether to include the catalog when the name has a database
+   * @return the table name in SQL form
+   */
+  protected static String getFullTableNameForSQL(TableName tableName, Configuration conf,
+      boolean includeCatalog) {
+    StringBuilder builder = new StringBuilder();
+    if (includeCatalog && tableName.getCat() != null && tableName.getDb() != null
+        && !tableName.getDb().isEmpty()) {
+      builder.append(HiveUtils.unparseIdentifier(tableName.getCat(), conf)).append('.');
+    }
+    if (tableName.getDb() != null && !tableName.getDb().isEmpty()) {
+      builder.append(HiveUtils.unparseIdentifier(tableName.getDb(), conf)).append('.');
+    }
+    builder.append(HiveUtils.unparseIdentifier(tableName.getTable(), conf));
+    if (tableName.getTableMetaRef() != null) {
+      builder.append('.').append(HiveUtils.unparseIdentifier(tableName.getTableMetaRef(), conf));
+    }
+    return builder.toString();
+  }
+
+  /**
+   * @return table name in [catalog.]db.table form with proper quoting/escaping to be used in a SQL
+   *         statement. An explicitly specified catalog is preserved.
    */
   protected String getFullTableNameForSQL(ASTNode n) throws SemanticException {
     switch (n.getType()) {
       case HiveParser.TOK_TABNAME:
         TableName tableName = getQualifiedTableName(n);
-        return HiveTableName.ofNullable(HiveUtils.unparseIdentifier(tableName.getTable(), this.conf),
-                HiveUtils.unparseIdentifier(tableName.getDb(), this.conf), tableName.getTableMetaRef()).getNotEmptyDbTable();
+        // A four-part name can carry both catalog and metadata reference. A three-part
+        // catalog.db.table name also needs its catalog in rewritten SQL, while a three-part
+        // db.table.metaRef belongs to the current catalog.
+        boolean includeCatalog = tableName.getCat() != null
+            && (n.getChildCount() == 4
+                || (n.getChildCount() == 3 && tableName.getTableMetaRef() == null));
+        return getFullTableNameForSQL(tableName, conf, includeCatalog);
       case HiveParser.TOK_TABREF:
         return getFullTableNameForSQL((ASTNode) n.getChild(0));
       default:
