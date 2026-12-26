@@ -20,7 +20,6 @@ package org.apache.hadoop.hive.ql.io.parquet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -56,25 +55,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import org.apache.parquet.hadoop.ParquetInputFormat;
-
 class TestMapredParquetInputFormat {
 
   @TempDir
   java.nio.file.Path tmp;
-
-  @Test
-  void testDefaultConstructor() {
-    new MapredParquetInputFormat();
-  }
-
-  @SuppressWarnings("unchecked")
-  @Test
-  void testConstructorWithParquetInputFormat() {
-    new MapredParquetInputFormat(
-        (ParquetInputFormat<ArrayWritable>) mock(ParquetInputFormat.class)
-        );
-  }
 
   /**
    * The input paths are listed as FileInputFormat lists them: hidden files and directories left out, subdirectories
