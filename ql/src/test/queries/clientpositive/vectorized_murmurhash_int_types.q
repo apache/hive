@@ -36,76 +36,52 @@ select ps_partkey,
        cast(ps_partkey as string)             as pk_string
 from partsupp;
 
--- Part 1: murmur_hash of INT-family column pairs must be equal in vectorized and row mode
+-- Part 1: murmur_hash of INT-family column pairs must be equal in vectorized and row mode. The sums of all
+-- the pairs are computed in one query, the unit test (TestMurmurHashExpression) checks every type pair row by row.
+-- The pairs are: int/int, smallint/int, int/smallint, tinyint/smallint, boolean/int, int/boolean, bigint/bigint,
+-- bigint/smallint, string/int, string/smallint, string/boolean. The two results below must be identical.
 
 explain vectorization detail
-select sum(murmur_hash(ps_partkey, ps_suppkey)), sum(murmur_hash(pk_string, ps_suppkey)) from partsupp_orc;
+select sum(murmur_hash(ps_partkey, ps_suppkey)),
+       sum(murmur_hash(pk_smallint, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, sk_smallint)),
+       sum(murmur_hash(pk_tinyint, sk_smallint)),
+       sum(murmur_hash(avail_boolean, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, avail_boolean)),
+       sum(murmur_hash(pk_bigint, sk_bigint)),
+       sum(murmur_hash(pk_bigint, sk_smallint)),
+       sum(murmur_hash(pk_string, ps_suppkey)),
+       sum(murmur_hash(pk_string, sk_smallint)),
+       sum(murmur_hash(pk_string, avail_boolean))
+from partsupp_orc;
 
--- int, int
 set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(ps_partkey, ps_suppkey)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(ps_partkey, ps_suppkey)) from partsupp_orc;
+select sum(murmur_hash(ps_partkey, ps_suppkey)),
+       sum(murmur_hash(pk_smallint, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, sk_smallint)),
+       sum(murmur_hash(pk_tinyint, sk_smallint)),
+       sum(murmur_hash(avail_boolean, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, avail_boolean)),
+       sum(murmur_hash(pk_bigint, sk_bigint)),
+       sum(murmur_hash(pk_bigint, sk_smallint)),
+       sum(murmur_hash(pk_string, ps_suppkey)),
+       sum(murmur_hash(pk_string, sk_smallint)),
+       sum(murmur_hash(pk_string, avail_boolean))
+from partsupp_orc;
 
--- smallint, int
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(pk_smallint, ps_suppkey)) from partsupp_orc;
 set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(pk_smallint, ps_suppkey)) from partsupp_orc;
-
--- int, smallint
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(ps_partkey, sk_smallint)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(ps_partkey, sk_smallint)) from partsupp_orc;
-
--- tinyint, smallint
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(pk_tinyint, sk_smallint)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(pk_tinyint, sk_smallint)) from partsupp_orc;
-
--- boolean, int
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(avail_boolean, ps_suppkey)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(avail_boolean, ps_suppkey)) from partsupp_orc;
-
--- int, boolean
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(ps_partkey, avail_boolean)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(ps_partkey, avail_boolean)) from partsupp_orc;
-
--- bigint, bigint
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(pk_bigint, sk_bigint)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(pk_bigint, sk_bigint)) from partsupp_orc;
-
--- bigint, smallint
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(pk_bigint, sk_smallint)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(pk_bigint, sk_smallint)) from partsupp_orc;
-
--- string, int
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(pk_string, ps_suppkey)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(pk_string, ps_suppkey)) from partsupp_orc;
-
--- string, smallint
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(pk_string, sk_smallint)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(pk_string, sk_smallint)) from partsupp_orc;
-
--- string, boolean
-set hive.vectorized.execution.enabled=true;
-select sum(murmur_hash(pk_string, avail_boolean)) from partsupp_orc;
-set hive.vectorized.execution.enabled=false;
-select sum(murmur_hash(pk_string, avail_boolean)) from partsupp_orc;
+select sum(murmur_hash(ps_partkey, ps_suppkey)),
+       sum(murmur_hash(pk_smallint, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, sk_smallint)),
+       sum(murmur_hash(pk_tinyint, sk_smallint)),
+       sum(murmur_hash(avail_boolean, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, avail_boolean)),
+       sum(murmur_hash(pk_bigint, sk_bigint)),
+       sum(murmur_hash(pk_bigint, sk_smallint)),
+       sum(murmur_hash(pk_string, ps_suppkey)),
+       sum(murmur_hash(pk_string, sk_smallint)),
+       sum(murmur_hash(pk_string, avail_boolean))
+from partsupp_orc;
 
 set hive.vectorized.execution.enabled=true;
 

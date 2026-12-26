@@ -119,6 +119,7 @@ import org.apache.iceberg.expressions.ResidualEvaluator;
 import org.apache.iceberg.expressions.UnboundPredicate;
 import org.apache.iceberg.expressions.UnboundTerm;
 import org.apache.iceberg.hive.CachedClientPool;
+import org.apache.iceberg.hive.HMSTablePropertyHelper;
 import org.apache.iceberg.hive.HiveLock;
 import org.apache.iceberg.hive.HiveSchemaUtil;
 import org.apache.iceberg.hive.HiveTableOperations;
@@ -444,6 +445,8 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
         // meanwhile. The base metadata locations differ, while we know that this wasn't an intentional, manual
         // metadata_location set by a user. To protect the interim commit we need to refresh the metadata file location.
         tblParams.put(BaseMetastoreTableOperations.METADATA_LOCATION_PROP, currentMetadata.metadataFileLocation());
+        // The hash must belong to the refreshed file: a stale one makes an encrypted table fail every later load.
+        HMSTablePropertyHelper.setMetadataHash(currentMetadata, tblParams);
         LOG.warn("Detected an alter table operation attempting to do alterations on an Iceberg table with a stale " +
             "metadata_location. Considered base metadata_location: {}, Actual metadata_location: {}. Will override " +
             "this request with the refreshed metadata_location in order to preserve the concurrent commit.",

@@ -45,6 +45,8 @@ import org.apache.iceberg.encryption.UnitestKMS;
 import org.apache.iceberg.expressions.Expressions;
 import org.apache.iceberg.io.SeekableInputStream;
 import org.apache.iceberg.mr.hive.test.TestTables.TestTableType;
+import org.apache.iceberg.mr.hive.test.concurrent.HiveIcebergStorageHandlerStub;
+import org.apache.iceberg.mr.hive.test.concurrent.WithMockedStorageHandler;
 import org.apache.iceberg.mr.hive.test.utils.HiveIcebergStorageHandlerTestUtils;
 import org.apache.iceberg.parquet.Parquet;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
@@ -133,6 +135,66 @@ public class TestHiveCatalogEncryption extends HiveIcebergStorageHandlerWithEngi
 
     List<Object[]> rows = shell.executeStatement("SELECT * FROM " + identifier.name() + " ORDER BY id");
     Assert.assertEquals(2, rows.size());
+  }
+
+  @Test
+  @WithMockedStorageHandler
+  public void testAlterAfterConcurrentCommitKeepsTableReadable() {
+    assertAlterAfterConcurrentCommitKeepsTableReadable("encrypted_alter_table", false);
+  }
+
+  @Test
+  @WithMockedStorageHandler
+  public void testAlterAfterConcurrentCommitKeepsTableReadableWithLock() {
+    assertAlterAfterConcurrentCommitKeepsTableReadable("encrypted_alter_locked_table", true);
+  }
+
+  private void assertAlterAfterConcurrentCommitKeepsTableReadable(String tableName, boolean lockEnabled) {
+    TableIdentifier identifier = TableIdentifier.of("default", tableName);
+    shell.executeStatement(String.format(
+        "CREATE EXTERNAL TABLE %s (id bigint, data string) STORED BY '%s' " +
+            "TBLPROPERTIES ('%s'='%s', '%s'='3', '%s'='%s', '%s'='%s')",
+        identifier.name(), HiveIcebergStorageHandlerStub.class.getName(),
+        TableProperties.ENCRYPTION_TABLE_KEY, UnitestKMS.MASTER_KEY_NAME1,
+        TableProperties.FORMAT_VERSION,
+        TableProperties.DEFAULT_FILE_FORMAT, fileFormat,
+        TableProperties.HIVE_LOCK_ENABLED, lockEnabled));
+    shell.executeStatement(String.format("INSERT INTO %s VALUES (1, 'a')", identifier.name()));
+
+    // another writer commits after the ALTER read the table and before the meta hook loads it
+    HiveIcebergStorageHandlerStub.interceptPreAlterTable((hmsTable, context, preAlterTable) -> {
+      Table table = testTables.loadTable(identifier);
+      table.newAppend().appendFile(table.newScan().planFiles().iterator().next().file()).commit();
+      preAlterTable.call();
+    });
+    shell.executeStatement(String.format("ALTER TABLE %s SET TBLPROPERTIES ('custom_prop'='1')", identifier.name()));
+
+    Assert.assertEquals("1", testTables.loadTable(identifier).properties().get("custom_prop"));
+    List<Object[]> rows = shell.executeStatement("SELECT * FROM " + identifier.name() + " ORDER BY id");
+    Assert.assertEquals("The concurrent commit must survive the ALTER", 2, rows.size());
+  }
+
+  @Test
+  @WithMockedStorageHandler
+  public void testRenameAfterConcurrentCommit() {
+    TableIdentifier identifier = TableIdentifier.of("default", "rename_race");
+    shell.executeStatement(String.format(
+        "CREATE EXTERNAL TABLE %s (id bigint, data string) STORED BY '%s' TBLPROPERTIES ('%s'='3', '%s'='%s')",
+        identifier.name(), HiveIcebergStorageHandlerStub.class.getName(),
+        TableProperties.FORMAT_VERSION, TableProperties.DEFAULT_FILE_FORMAT, fileFormat));
+    shell.executeStatement(String.format("INSERT INTO %s VALUES (1, 'a')", identifier.name()));
+
+    // another writer commits after the RENAME read the table and before the meta hook loads it
+    HiveIcebergStorageHandlerStub.interceptPreAlterTable((hmsTable, context, preAlterTable) -> {
+      Table table = testTables.loadTable(identifier);
+      table.newAppend().appendFile(table.newScan().planFiles().iterator().next().file()).commit();
+      preAlterTable.call();
+    });
+    shell.executeStatement(String.format("ALTER TABLE %s RENAME TO %s_renamed", identifier.name(),
+        identifier.name()));
+
+    List<Object[]> rows = shell.executeStatement("SELECT * FROM " + identifier.name() + "_renamed");
+    Assert.assertEquals("The concurrent commit must survive the RENAME", 2, rows.size());
   }
 
   @Test

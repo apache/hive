@@ -314,8 +314,7 @@ public class HMSTablePropertyHelper {
     return maxHiveTablePropertySize > 0;
   }
 
-  @VisibleForTesting
-  static void setMetadataHash(TableMetadata metadata, Map<String, String> parameters) {
+  public static void setMetadataHash(TableMetadata metadata, Map<String, String> parameters) {
     if (parameters.containsKey(TableProperties.ENCRYPTION_TABLE_KEY)) {
       byte[] currentHashBytes = hashOf(metadata);
       parameters.put(

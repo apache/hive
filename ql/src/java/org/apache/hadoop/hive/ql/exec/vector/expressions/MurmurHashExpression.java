@@ -19,6 +19,7 @@
 package org.apache.hadoop.hive.ql.exec.vector.expressions;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.LongColumnVector;
@@ -27,8 +28,7 @@ import org.apache.hadoop.hive.ql.exec.vector.VectorExpressionDescriptor.Builder;
 import org.apache.hadoop.hive.ql.exec.vector.VectorExpressionDescriptor.Descriptor;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
-import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
-import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
+import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
 import org.apache.hive.common.util.Murmur3;
 
 /**
@@ -37,12 +37,6 @@ import org.apache.hive.common.util.Murmur3;
  */
 public abstract class MurmurHashExpression extends VectorExpression {
   private static final long serialVersionUID = 1L;
-
-  // Byte width used to hash each argument (see hashWidth); resolved once, on the first batch.
-  protected transient int hashWidth1;
-  protected transient int hashWidth2;
-  private transient boolean hashWidthsResolved;
-  private transient ByteBuffer buffer;
 
   public MurmurHashExpression() {
     super();
@@ -68,9 +62,6 @@ public abstract class MurmurHashExpression extends VectorExpression {
     LongColumnVector outputColVector = (LongColumnVector) batch.cols[outputColumnNum];
 
     int[] sel = batch.selected;
-    boolean[] inputIsNull1 = inputColVector1.isNull;
-    boolean[] inputIsNull2 = inputColVector2.isNull;
-
     boolean[] outputIsNull = outputColVector.isNull;
     int n = batch.size;
 
@@ -82,32 +73,26 @@ public abstract class MurmurHashExpression extends VectorExpression {
     // We do not need to do a column reset since we are carefully changing the output.
     outputColVector.isRepeating = false;
 
-    if (!hashWidthsResolved) {
-      hashWidth1 = hashWidth(inputTypeInfos[0]);
-      hashWidth2 = hashWidth(inputTypeInfos[1]);
-      buffer = ByteBuffer.allocate(8);
-      hashWidthsResolved = true;
-    }
+    ByteBuffer buffer = ByteBuffer.allocate(8);
 
     if (inputColVector1.isRepeating && inputColVector2.isRepeating) {
       outputIsNull[0] = false; // output of hash will never be null
-
-      // if any of the first element is not null, calculate hash
-      if ((inputColVector1.noNulls || !inputIsNull1[0])
-          || (inputColVector2.noNulls || !inputIsNull2[0])) {
-        hash(inputColVector1, inputColVector2, outputColVector, 0, buffer);
-      } else { // otherwise, hash is 0
-        outputColVector.vector[0] = 0;
-      }
+      hash(inputColVector1, inputColVector2, outputColVector, 0, buffer);
       outputColVector.isRepeating = true;
       return;
     }
 
+    // The output may be a scratch column that an earlier expression left with nulls: a hash is never null.
     if (batch.selectedInUse) {
       for (int j = 0; j != n; j++) {
+        outputIsNull[sel[j]] = false;
         hash(inputColVector1, inputColVector2, outputColVector, sel[j], buffer);
       }
     } else {
+      if (!outputColVector.noNulls) {
+        Arrays.fill(outputIsNull, false);
+        outputColVector.noNulls = true;
+      }
       for (int i = 0; i != n; i++) {
         hash(inputColVector1, inputColVector2, outputColVector, i, buffer);
       }
@@ -115,41 +100,21 @@ public abstract class MurmurHashExpression extends VectorExpression {
   }
 
   /**
-   * Returns the number of bytes ObjectInspectorUtils.hashCodeMurmur hashes for the given type:
-   * 1 means the value itself is used unhashed (boolean, tinyint), 0 means not an int-family type.
+   * Hashes a value of an int-family column the way ObjectInspectorUtils.hashCodeMurmur does for its type.
    */
-  private static int hashWidth(TypeInfo typeInfo) {
-    switch (((PrimitiveTypeInfo) typeInfo).getPrimitiveCategory()) {
+  protected static int hashIntFamily(long value, PrimitiveCategory category, ByteBuffer buf) {
+    switch (category) {
       case BOOLEAN, BYTE:
-        return 1;
+        return (int) value; // not hashed in row mode
       case SHORT:
-        return 2;
-      case INT:
-        return 4;
-      case LONG:
-        return 8;
-      default:
-        return 0;
-    }
-  }
-
-  /**
-   * Hashes a value of an int-family column the same way as ObjectInspectorUtils.hashCodeMurmur
-   * does for its type; width is the hashWidth of the column.
-   */
-  protected static int hashIntFamily(long value, int width, ByteBuffer buf) {
-    switch (width) {
-      case 1:
-        return (int) value; // boolean and tinyint are not hashed in row mode
-      case 2:
         buf.clear();
         buf.putShort((short) value);
         return Murmur3.hash32(buf.array(), 2);
-      case 4:
+      case INT:
         buf.clear();
         buf.putInt((int) value);
         return Murmur3.hash32(buf.array(), 4);
-      default:
+      default: // LONG
         return Murmur3.hash32(value);
     }
   }

@@ -246,7 +246,10 @@ public class BytesColumnVector extends ColumnVector {
    * @param length
    */
   public void setValPreallocated(int elementNum, int length) {
-    vector[elementNum] = currentValue;
+    // Storing a reference has a GC barrier, and the rows of a reused vector mostly hold the shared buffer already.
+    if (vector[elementNum] != currentValue) {
+      vector[elementNum] = currentValue;
+    }
     this.start[elementNum] = currentOffset;
     this.length[elementNum] = length;
     // If the current value is the shared buffer, move the next offset forward.

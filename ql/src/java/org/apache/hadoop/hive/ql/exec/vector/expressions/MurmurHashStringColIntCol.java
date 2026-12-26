@@ -20,12 +20,16 @@ package org.apache.hadoop.hive.ql.exec.vector.expressions;
 
 import java.nio.ByteBuffer;
 
+import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.ql.exec.vector.BytesColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.LongColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.VectorExpressionDescriptor;
 import org.apache.hadoop.hive.ql.exec.vector.VectorExpressionDescriptor.Builder;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.MurmurHashExpression;
+import org.apache.hadoop.hive.ql.metadata.HiveException;
+import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
+import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hive.common.util.Murmur3;
 
 /**
@@ -34,12 +38,20 @@ import org.apache.hive.common.util.Murmur3;
 public class MurmurHashStringColIntCol extends MurmurHashExpression {
   private static final long serialVersionUID = 1L;
 
+  private transient PrimitiveCategory category2;
+
   public MurmurHashStringColIntCol() {
     super();
   }
 
   public MurmurHashStringColIntCol(int colNumFirst, int colNumSecond, int outputColumnNum) {
     super(colNumFirst, colNumSecond, outputColumnNum);
+  }
+
+  @Override
+  public void transientInit(Configuration conf) throws HiveException {
+    super.transientInit(conf);
+    category2 = ((PrimitiveTypeInfo) inputTypeInfos[1]).getPrimitiveCategory();
   }
 
   @Override
@@ -52,13 +64,13 @@ public class MurmurHashStringColIntCol extends MurmurHashExpression {
     int idx2 = inputColVector2.isRepeating ? 0 : i;
 
     // hash of value from 1. column
-    int hash = inV1.isNull[idx1] ? 0
+    int hash = !inV1.noNulls && inV1.isNull[idx1] ? 0
       : Murmur3.hash32(inV1.vector[idx1], inV1.start[idx1], inV1.length[idx1], Murmur3.DEFAULT_SEED);
 
     // hash of value from 2. column
     int hash2 = 0;
-    if (!inV2.isNull[idx2]) {
-      hash2 = hashIntFamily(inV2.vector[idx2], hashWidth2, byteBuffer);
+    if (inV2.noNulls || !inV2.isNull[idx2]) {
+      hash2 = hashIntFamily(inV2.vector[idx2], category2, byteBuffer);
     }
 
     outputColVector.vector[i] = 31 * hash + hash2;

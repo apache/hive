@@ -109,8 +109,7 @@ public interface ParquetDataColumnReader {
    * True when this reader can supply DECIMAL_64 values as raw unscaled longs at the column's scale,
    * with no per-row HiveDecimal/byte[] conversion -- i.e. an INT32/INT64- or byte-array-backed decimal
    * whose file scale equals the requested Hive scale and whose value fits a long. When true, the
-   * long-backed reader may call {@link #readDecimal64()} / {@link #readDecimal64(int)} instead of
-   * {@link #readDecimal()} / {@link #readDecimal(int)}.
+   * long-backed reader may call {@link #readDecimal64()} instead of {@link #readDecimal()}.
    */
   default boolean isFastDecimal64() {
     return false;
@@ -121,13 +120,6 @@ public interface ParquetDataColumnReader {
    * {@link #isValid()} is set false when the value does not fit the Hive precision (caller -> NULL).
    */
   default long readDecimal64() {
-    throw new UnsupportedOperationException();
-  }
-
-  /**
-   * @return the dictionary value at {@code id} as a raw unscaled decimal64 long. See {@link #readDecimal64()}.
-   */
-  default long readDecimal64(int id) {
     throw new UnsupportedOperationException();
   }
 
@@ -190,18 +182,6 @@ public interface ParquetDataColumnReader {
 
   /**
    * @param id in dictionary
-   * @return the Small Int from the dictionary by id
-   */
-  long readSmallInt(int id);
-
-  /**
-   * @param id in dictionary
-   * @return the tiny int from the dictionary by id
-   */
-  long readTinyInt(int id);
-
-  /**
-   * @param id in dictionary
    * @return the Boolean from the dictionary by id
    */
   boolean readBoolean(int id);
@@ -223,16 +203,4 @@ public interface ParquetDataColumnReader {
    * @return the String from the dictionary by id
    */
   byte[] readString(int id);
-
-  /**
-   * @param id in dictionary
-   * @return the Varchar from the dictionary by id
-   */
-  byte[] readVarchar(int id);
-
-  /**
-   * @param id in dictionary
-   * @return the Char from the dictionary by id
-   */
-  byte[] readChar(int id);
 }
