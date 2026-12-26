@@ -18,25 +18,244 @@
  */
 package org.apache.hadoop.hive.ql.io.parquet;
 
-import static org.mockito.Mockito.mock;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.apache.hadoop.fs.CommonPathCapabilities;
+import org.apache.hadoop.fs.FileStatus;
+import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.LocalFileSystem;
+import org.apache.hadoop.fs.LocatedFileStatus;
+import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.fs.PathFilter;
+import org.apache.hadoop.fs.RemoteIterator;
 import org.apache.hadoop.io.ArrayWritable;
-import org.junit.Test;
+import org.apache.hadoop.io.NullWritable;
+import org.apache.hadoop.mapred.FileInputFormat;
+import org.apache.hadoop.mapred.InputSplit;
+import org.apache.hadoop.mapred.JobConf;
+import org.apache.hadoop.mapred.RecordReader;
+import org.apache.hadoop.mapred.Reporter;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import org.apache.parquet.hadoop.ParquetInputFormat;
+class TestMapredParquetInputFormat {
 
-public class TestMapredParquetInputFormat {
-  @Test
-  public void testDefaultConstructor() {
-    new MapredParquetInputFormat();
+  @TempDir
+  java.nio.file.Path tmp;
+
+  /**
+   * The input paths are listed as FileInputFormat lists them: hidden files and directories left out, subdirectories
+   * walked when recursive and kept as entries when not, a subdirectory the job filter rejects left out with its files,
+   * an input file listed as itself.
+   */
+  @ParameterizedTest(name = "recursive={0}, filtered={1}")
+  @CsvSource({"true,false", "true,true", "false,false", "false,true"})
+  void testListsTheFilesFileInputFormatLists(boolean recursive, boolean filtered) throws Exception {
+    JobConf job = job(LocalFileSystem.class, recursive, inputs(tmp));
+    if (filtered) {
+      FileInputFormat.setInputPathFilter(job, NoUnionSubdirectories.class);
+    }
+    List<String> expected = listed(new PlainFileInputFormat().list(job));
+
+    assertEquals(recursive && filtered ? 3 : 4, expected.size());
+    assertEquals(expected, listed(new MapredParquetInputFormat().listStatus(job)));
   }
 
-  @SuppressWarnings("unchecked")
+  /**
+   * Each directory is one listing, with no status call before it, as a glob makes. The hidden directories, such as the
+   * staging directory of a running or failed insert, are not listed.
+   */
   @Test
-  public void testConstructorWithParquetInputFormat() {
-    new MapredParquetInputFormat(
-        (ParquetInputFormat<ArrayWritable>) mock(ParquetInputFormat.class)
-        );
+  void testListsEachDirectoryOnce() throws Exception {
+    JobConf job = job(CountingLocalFileSystem.class, true, inputs(tmp));
+    CountingLocalFileSystem.LISTED.clear();
+    CountingLocalFileSystem.STATUSES.set(0);
+
+    new MapredParquetInputFormat().listStatus(job);
+    assertEquals(List.of("HIVE_UNION_SUBDIR_1", "f.parquet", "nested", "p=1", "p=a+(b"),
+        CountingLocalFileSystem.LISTED.stream().sorted().toList());
+    assertEquals(0, CountingLocalFileSystem.STATUSES.get());
   }
 
+  /** The subdirectories of a walked input path are listed at once: each listing waits for the other to start. */
+  @Test
+  void testWalksSubdirectoriesInParallel() throws Exception {
+    java.nio.file.Path table = tmp.resolve("t");
+    for (String subdirectory : List.of("sub1", "sub2")) {
+      Files.createDirectories(table.resolve(subdirectory));
+      Files.write(table.resolve(subdirectory).resolve("a.parquet"), new byte[1]);
+    }
+    JobConf job = job(ConcurrentListingFileSystem.class, true, new Path(table.toUri()));
+    assertEquals(2, new MapredParquetInputFormat().listStatus(job).length);
+  }
+
+  /** A subdirectory that fails to list fails the listing with its exception. */
+  @Test
+  void testFailedSubdirectoryListingIsRethrown() throws Exception {
+    java.nio.file.Path table = tmp.resolve("t");
+    Files.createDirectories(table.resolve("broken"));
+    JobConf job = job(ConcurrentListingFileSystem.class, true, new Path(table.toUri()));
+    IOException e = assertThrows(IOException.class, () -> new MapredParquetInputFormat().listStatus(job));
+    assertEquals("Can't list broken", e.getMessage());
+  }
+
+  /**
+   * A missing input path fails with FileNotFoundException, which FetchOperator reads as an empty input, even where a
+   * missing subdirectory is skipped.
+   */
+  @Test
+  void testMissingInputPathIsNotFound() {
+    JobConf job = job(InconsistentListingFileSystem.class, true, new Path(tmp.resolve("p=1").toUri()));
+    assertThrows(FileNotFoundException.class, () -> new MapredParquetInputFormat().listStatus(job));
+  }
+
+  /** S3 Express lists a directory that only holds an unfinished upload, and then doesn't find it. */
+  @Test
+  void testMissingSubdirectoryOfInconsistentListingIsSkipped() throws Exception {
+    java.nio.file.Path table = tmp.resolve("t");
+    Files.createDirectories(table.resolve("missing"));
+    Files.write(table.resolve("a.parquet"), new byte[1]);
+    JobConf job = job(InconsistentListingFileSystem.class, true, new Path(table.toUri()));
+    assertEquals(1, new MapredParquetInputFormat().listStatus(job).length);
+  }
+
+  private static JobConf job(Class<? extends FileSystem> fsClass, boolean recursive, Path... inputs) {
+    JobConf job = new JobConf();
+    FileInputFormat.setInputPaths(job, inputs);
+    job.setBoolean(FileInputFormat.INPUT_DIR_RECURSIVE, recursive);
+    job.setClass("fs.file.impl", fsClass, FileSystem.class);
+    job.setBoolean("fs.file.impl.disable.cache", true);
+    return job;
+  }
+
+  /**
+   * Two partition directories under a hidden ancestor, with hidden files, a hidden and a nested subdirectory, and a
+   * file. The second partition's name holds regex characters, and its path has no scheme.
+   */
+  private static Path[] inputs(java.nio.file.Path root) throws IOException {
+    java.nio.file.Path table = root.resolve("_tmp_space.db").resolve("t");
+    java.nio.file.Path p1 = table.resolve("p=1");
+    java.nio.file.Path union = p1.resolve("nested").resolve("HIVE_UNION_SUBDIR_1");
+    java.nio.file.Path p2 = table.resolve("p=a+(b");
+    for (java.nio.file.Path dir : Arrays.asList(p1.resolve(".hive-staging"), union.resolve("_tmp"), p2)) {
+      Files.createDirectories(dir);
+    }
+    Files.write(p1.resolve("a.parquet"), new byte[10]);
+    Files.write(p1.resolve("_SUCCESS"), new byte[0]);
+    Files.write(p1.resolve(".a.parquet.swp"), new byte[1]);
+    Files.write(p1.resolve(".hive-staging").resolve("b.parquet"), new byte[2]);
+    Files.write(union.resolve("c.parquet"), new byte[3]);
+    Files.write(union.resolve("_tmp").resolve("d.parquet"), new byte[4]);
+    Files.write(p2.resolve("e.parquet"), new byte[5]);
+    Files.write(table.resolve("f.parquet"), new byte[6]);
+    return new Path[] {new Path(p1.toUri()), new Path(p2.toString()), new Path(table.resolve("f.parquet").toUri())};
+  }
+
+  private static List<String> listed(FileStatus[] statuses) {
+    return Arrays.stream(statuses)
+        .map(status -> status.getPath().toUri().getPath() + (status.isDirectory() ? "/" : " " + status.getLen()))
+        .sorted()
+        .toList();
+  }
+
+  private static final class PlainFileInputFormat extends FileInputFormat<NullWritable, ArrayWritable> {
+    FileStatus[] list(JobConf job) throws IOException {
+      return listStatus(job);
+    }
+
+    @Override
+    public RecordReader<NullWritable, ArrayWritable> getRecordReader(InputSplit split, JobConf conf,
+        Reporter reporter) {
+      throw new UnsupportedOperationException();
+    }
+  }
+
+  /** A job filter that rejects the union subdirectories. */
+  public static final class NoUnionSubdirectories implements PathFilter {
+    @Override
+    public boolean accept(Path path) {
+      return !path.getName().startsWith("HIVE_UNION_SUBDIR");
+    }
+  }
+
+  /** Records the directories listed on it and counts the status calls. */
+  public static final class CountingLocalFileSystem extends LocalFileSystem {
+    static final Queue<String> LISTED = new ConcurrentLinkedQueue<>();
+    static final AtomicInteger STATUSES = new AtomicInteger();
+
+    @Override
+    public RemoteIterator<LocatedFileStatus> listLocatedStatus(Path f) throws IOException {
+      LISTED.add(f.getName());
+      return super.listLocatedStatus(f);
+    }
+
+    @Override
+    public FileStatus getFileStatus(Path f) throws IOException {
+      STATUSES.incrementAndGet();
+      return super.getFileStatus(f);
+    }
+
+    @Override
+    public FileStatus[] globStatus(Path pathPattern, PathFilter filter) throws IOException {
+      STATUSES.incrementAndGet();
+      return super.globStatus(pathPattern, filter);
+    }
+  }
+
+  /** Lists a "missing" directory that it then doesn't find. */
+  public static final class InconsistentListingFileSystem extends LocalFileSystem {
+    @Override
+    public RemoteIterator<LocatedFileStatus> listLocatedStatus(Path f) throws IOException {
+      if (f.getName().equals("missing")) {
+        throw new FileNotFoundException(f.toString());
+      }
+      return super.listLocatedStatus(f);
+    }
+
+    @Override
+    public boolean hasPathCapability(Path path, String capability) throws IOException {
+      return capability.equals(CommonPathCapabilities.DIRECTORY_LISTING_INCONSISTENT)
+          || super.hasPathCapability(path, capability);
+    }
+  }
+
+  /** Lists a "sub" directory only once another is being listed too, and fails to list a "broken" one. */
+  public static final class ConcurrentListingFileSystem extends LocalFileSystem {
+    private static final CyclicBarrier SUBDIRECTORIES = new CyclicBarrier(2);
+
+    @Override
+    public RemoteIterator<LocatedFileStatus> listLocatedStatus(Path f) throws IOException {
+      if (f.getName().equals("broken")) {
+        throw new FileNotFoundException("Can't list broken");
+      }
+      if (f.getName().startsWith("sub")) {
+        try {
+          SUBDIRECTORIES.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new InterruptedIOException();
+        } catch (BrokenBarrierException | TimeoutException e) {
+          throw new IOException("The subdirectories are listed one at a time", e);
+        }
+      }
+      return super.listLocatedStatus(f);
+    }
+  }
 }
