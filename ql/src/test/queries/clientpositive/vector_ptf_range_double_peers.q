@@ -9,8 +9,9 @@ INSERT INTO vector_ptf_range_double_peers
 SELECT 1, 1, cast(1.0 as double), cast(1.0 as float), 10 UNION ALL
 SELECT 2, 1, cast(1.0 as double), cast(1.0 as float), 20 UNION ALL
 SELECT 3, 1, cast(1.0 as double), cast(9.0 as float), 40 UNION ALL
-SELECT 4, 1, cast('0.0' as double), cast('0.0' as float), 1 UNION ALL
-SELECT 5, 1, cast('-0.0' as double), cast('-0.0' as float), 2 UNION ALL
+SELECT 4, 1, cast('0.0' as double), cast('0.0' as float), 1;
+INSERT INTO vector_ptf_range_double_peers VALUES (5, 1, '-0.0', '-0.0', 2);
+INSERT INTO vector_ptf_range_double_peers
 SELECT 6, 1, cast('NaN' as double), cast('NaN' as float), 4 UNION ALL
 SELECT 7, 1, cast('NaN' as double), cast('NaN' as float), 8 UNION ALL
 SELECT 8, 1, cast(null as double), cast(null as float), 16 UNION ALL
