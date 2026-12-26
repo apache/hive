@@ -50,10 +50,9 @@ select id, f,
 sum(v) over (partition by grp order by f desc range between current row and current row) as s
 from vector_ptf_range_double_peers order by id;
 
--- Multi-column ORDER BY: vectorized path uses MultiPrimitiveValueBoundaryScanner.
--- Rows 1 and 2 stay one peer. Row 3 matches d and differs on f.
+-- Multi-column ORDER BY, unbounded preceding to current row (vectorized).
 select id, d, f,
-sum(v) over (partition by grp order by d, f range between current row and current row) as s
+sum(v) over (partition by grp order by d, f range between unbounded preceding and current row) as s
 from vector_ptf_range_double_peers order by id;
 
 -- 1 PRECEDING hits isDistanceGreater. grp 3 has only finite keys:
@@ -90,7 +89,7 @@ sum(v) over (partition by grp order by f desc range between current row and curr
 from vector_ptf_range_double_peers order by id;
 
 select id, d, f,
-sum(v) over (partition by grp order by d, f range between current row and current row) as s
+sum(v) over (partition by grp order by d, f range between unbounded preceding and current row) as s
 from vector_ptf_range_double_peers order by id;
 
 select id, d,

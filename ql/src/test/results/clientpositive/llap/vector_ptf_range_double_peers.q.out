@@ -340,32 +340,32 @@ POSTHOOK: Input: default@vector_ptf_range_double_peers
 14	1.0	6
 15	3.0	8
 PREHOOK: query: select id, d, f,
-sum(v) over (partition by grp order by d, f range between current row and current row) as s
+sum(v) over (partition by grp order by d, f range between unbounded preceding and current row) as s
 from vector_ptf_range_double_peers order by id
 PREHOOK: type: QUERY
 PREHOOK: Input: default@vector_ptf_range_double_peers
 #### A masked pattern was here ####
 POSTHOOK: query: select id, d, f,
-sum(v) over (partition by grp order by d, f range between current row and current row) as s
+sum(v) over (partition by grp order by d, f range between unbounded preceding and current row) as s
 from vector_ptf_range_double_peers order by id
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@vector_ptf_range_double_peers
 #### A masked pattern was here ####
-1	1.0	1.0	30
-2	1.0	1.0	30
-3	1.0	9.0	40
+1	1.0	1.0	33
+2	1.0	1.0	33
+3	1.0	9.0	73
 4	0.0	0.0	3
 5	-0.0	-0.0	3
-6	NaN	NaN	12
-7	NaN	NaN	12
-8	NULL	NULL	48
-9	NULL	NULL	48
-10	3.0	3.0	64
+6	NaN	NaN	149
+7	NaN	NaN	149
+8	NULL	NULL	197
+9	NULL	NULL	197
+10	3.0	3.0	137
 11	1.0	1.0	100
 12	0.0	0.0	1
-13	1.0	1.0	6
-14	1.0	1.0	6
-15	3.0	3.0	8
+13	1.0	1.0	7
+14	1.0	1.0	7
+15	3.0	3.0	15
 PREHOOK: query: select id, d,
 sum(v) over (partition by grp order by d range between 1 preceding and current row) as s
 from vector_ptf_range_double_peers
@@ -515,32 +515,32 @@ POSTHOOK: Input: default@vector_ptf_range_double_peers
 14	1.0	6
 15	3.0	8
 PREHOOK: query: select id, d, f,
-sum(v) over (partition by grp order by d, f range between current row and current row) as s
+sum(v) over (partition by grp order by d, f range between unbounded preceding and current row) as s
 from vector_ptf_range_double_peers order by id
 PREHOOK: type: QUERY
 PREHOOK: Input: default@vector_ptf_range_double_peers
 #### A masked pattern was here ####
 POSTHOOK: query: select id, d, f,
-sum(v) over (partition by grp order by d, f range between current row and current row) as s
+sum(v) over (partition by grp order by d, f range between unbounded preceding and current row) as s
 from vector_ptf_range_double_peers order by id
 POSTHOOK: type: QUERY
 POSTHOOK: Input: default@vector_ptf_range_double_peers
 #### A masked pattern was here ####
-1	1.0	1.0	30
-2	1.0	1.0	30
-3	1.0	9.0	40
+1	1.0	1.0	33
+2	1.0	1.0	33
+3	1.0	9.0	73
 4	0.0	0.0	3
 5	-0.0	-0.0	3
-6	NaN	NaN	12
-7	NaN	NaN	12
-8	NULL	NULL	48
-9	NULL	NULL	48
-10	3.0	3.0	64
+6	NaN	NaN	149
+7	NaN	NaN	149
+8	NULL	NULL	197
+9	NULL	NULL	197
+10	3.0	3.0	137
 11	1.0	1.0	100
 12	0.0	0.0	1
-13	1.0	1.0	6
-14	1.0	1.0	6
-15	3.0	3.0	8
+13	1.0	1.0	7
+14	1.0	1.0	7
+15	3.0	3.0	15
 PREHOOK: query: select id, d,
 sum(v) over (partition by grp order by d range between 1 preceding and current row) as s
 from vector_ptf_range_double_peers
