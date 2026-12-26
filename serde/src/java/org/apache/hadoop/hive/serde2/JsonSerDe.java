@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.serde2;
 
 import java.io.ByteArrayInputStream;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Properties;
 
 import org.apache.hadoop.conf.Configuration;
@@ -134,7 +135,7 @@ public class JsonSerDe extends AbstractSerDe {
 
     final String binaryEncodingStr = tbl.getProperty(BINARY_FORMAT, "base64");
     this.binaryEncoding =
-        BinaryEncoding.valueOf(binaryEncodingStr.toUpperCase());
+        BinaryEncoding.valueOf(binaryEncodingStr.toUpperCase(Locale.ROOT));
 
     this.jsonReader = new HiveJsonReader(this.soi, tsParser);
     this.jsonWriter = new HiveJsonWriter(this.binaryEncoding, getColumnNames());
