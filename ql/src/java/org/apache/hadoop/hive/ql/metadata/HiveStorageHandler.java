@@ -1048,6 +1048,17 @@ public interface HiveStorageHandler extends Configurable {
   }
 
   /**
+   * Whether {@link #getPartitionsByExpr} can evaluate the filter. A filter it cannot evaluate prunes nothing, while
+   * that method answers it with no partitions, so a scan has to be given every partition instead.
+   * @param table {@link org.apache.hadoop.hive.ql.metadata.Table} table metadata stored in Hive Metastore
+   * @param filter partition filter
+   * @return true if the filter can prune the partitions of the table
+   */
+  default boolean canPrunePartitionsByExpr(org.apache.hadoop.hive.ql.metadata.Table table, ExprNodeDesc filter) {
+    return true;
+  }
+
+  /**
    * Returns partition based on table and partition specification.
    * @param table {@link org.apache.hadoop.hive.ql.metadata.Table} table metadata stored in Hive Metastore
    * @param partitionSpec Map of Strings {@link java.util.Map} partition specification

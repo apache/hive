@@ -220,6 +220,12 @@ public class PartitionPruner extends Transform {
     }
 
     String compactExprString = compactExpr.getExprString(true);
+    if (tab.hasNonNativePartitionSupport() && !tab.getStorageHandler().canPrunePartitionsByExpr(tab, compactExpr)) {
+      // a filter the storage handler cannot evaluate prunes nothing: the scan reads every partition (listed once
+      // under the table's own key, as a predicate-free scan lists them), and whether each of them matches is unknown
+      Set<Partition> allParts = getAllPartsFromCacheOrServer(tab, key, false, prunedPartitionsMap).getPartitions();
+      return new PrunedPartitionList(tab, key + compactExprString, allParts, Collections.emptyList(), true);
+    }
     LOG.debug("Filter w/ compacting: {}; filter w/o compacting: {}", compactExprString, oldFilter);
     key = key + compactExprString;
     PrunedPartitionList ppList = prunedPartitionsMap.get(key);
