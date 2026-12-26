@@ -19,6 +19,7 @@
 package org.apache.hadoop.hive.ql.exec.vector.expressions;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.LongColumnVector;
@@ -59,9 +60,6 @@ public abstract class MurmurHashExpression extends VectorExpression {
     LongColumnVector outputColVector = (LongColumnVector) batch.cols[outputColumnNum];
 
     int[] sel = batch.selected;
-    boolean[] inputIsNull1 = inputColVector1.isNull;
-    boolean[] inputIsNull2 = inputColVector2.isNull;
-
     boolean[] outputIsNull = outputColVector.isNull;
     int n = batch.size;
 
@@ -77,23 +75,22 @@ public abstract class MurmurHashExpression extends VectorExpression {
 
     if (inputColVector1.isRepeating && inputColVector2.isRepeating) {
       outputIsNull[0] = false; // output of hash will never be null
-
-      // if any of the first element is not null, calculate hash
-      if ((inputColVector1.noNulls || !inputIsNull1[0])
-          || (inputColVector2.noNulls || !inputIsNull2[0])) {
-        hash(inputColVector1, inputColVector2, outputColVector, 0, buffer);
-      } else { // otherwise, hash is 0
-        outputColVector.vector[0] = 0;
-      }
+      hash(inputColVector1, inputColVector2, outputColVector, 0, buffer);
       outputColVector.isRepeating = true;
       return;
     }
 
+    // The output may be a scratch column that an earlier expression left with nulls: a hash is never null.
     if (batch.selectedInUse) {
       for (int j = 0; j != n; j++) {
+        outputIsNull[sel[j]] = false;
         hash(inputColVector1, inputColVector2, outputColVector, sel[j], buffer);
       }
     } else {
+      if (!outputColVector.noNulls) {
+        Arrays.fill(outputIsNull, false);
+        outputColVector.noNulls = true;
+      }
       for (int i = 0; i != n; i++) {
         hash(inputColVector1, inputColVector2, outputColVector, i, buffer);
       }
