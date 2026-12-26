@@ -120,17 +120,16 @@ public abstract class MurmurHashExpression extends VectorExpression {
    */
   private static int hashWidth(TypeInfo typeInfo) {
     switch (((PrimitiveTypeInfo) typeInfo).getPrimitiveCategory()) {
-    case BOOLEAN:
-    case BYTE:
-      return 1;
-    case SHORT:
-      return 2;
-    case INT:
-      return 4;
-    case LONG:
-      return 8;
-    default:
-      return 0;
+      case BOOLEAN, BYTE:
+        return 1;
+      case SHORT:
+        return 2;
+      case INT:
+        return 4;
+      case LONG:
+        return 8;
+      default:
+        return 0;
     }
   }
 
@@ -140,18 +139,18 @@ public abstract class MurmurHashExpression extends VectorExpression {
    */
   protected static int hashIntFamily(long value, int width, ByteBuffer buf) {
     switch (width) {
-    case 1:
-      return (int) value; // boolean and tinyint are not hashed in row mode
-    case 2:
-      buf.clear();
-      buf.putShort((short) value);
-      return Murmur3.hash32(buf.array(), 2);
-    case 4:
-      buf.clear();
-      buf.putInt((int) value);
-      return Murmur3.hash32(buf.array(), 4);
-    default:
-      return Murmur3.hash32(value);
+      case 1:
+        return (int) value; // boolean and tinyint are not hashed in row mode
+      case 2:
+        buf.clear();
+        buf.putShort((short) value);
+        return Murmur3.hash32(buf.array(), 2);
+      case 4:
+        buf.clear();
+        buf.putInt((int) value);
+        return Murmur3.hash32(buf.array(), 4);
+      default:
+        return Murmur3.hash32(value);
     }
   }
 

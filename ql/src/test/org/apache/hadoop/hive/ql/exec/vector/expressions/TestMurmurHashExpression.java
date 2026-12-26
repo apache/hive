@@ -373,9 +373,9 @@ public class TestMurmurHashExpression {
     }
   }
 
-  private static final TypeInfo[] INT_FAMILY_TYPES = { TypeInfoFactory.booleanTypeInfo,
+  private static final TypeInfo[] INT_FAMILY_TYPES = {TypeInfoFactory.booleanTypeInfo,
       TypeInfoFactory.byteTypeInfo, TypeInfoFactory.shortTypeInfo, TypeInfoFactory.intTypeInfo,
-      TypeInfoFactory.longTypeInfo };
+      TypeInfoFactory.longTypeInfo};
 
   @Test
   public void testMurmurHashIntColIntColAllTypesMatchRowMode() throws HiveException {
@@ -449,7 +449,7 @@ public class TestMurmurHashExpression {
    */
   @Test
   public void testMurmurHashNestedIntColIntColMatchesRowMode() throws HiveException {
-    for (boolean nulls : new boolean[] { false, true }) {
+    for (boolean nulls : new boolean[] {false, true}) {
       Column a = intFamilyColumn(TypeInfoFactory.longTypeInfo, nulls);
       Column b = intFamilyColumn(TypeInfoFactory.longTypeInfo, nulls);
       Column c = intFamilyColumn(TypeInfoFactory.longTypeInfo, nulls);
@@ -465,15 +465,15 @@ public class TestMurmurHashExpression {
       inner.setInputTypeInfos(a.typeInfo, b.typeInfo);
       MurmurHashIntColIntCol outer = new MurmurHashIntColIntCol(2, 3, 4);
       outer.setInputTypeInfos(TypeInfoFactory.intTypeInfo, c.typeInfo);
-      outer.setChildExpressions(new VectorExpression[] { inner });
+      outer.setChildExpressions(new VectorExpression[] {inner});
       outer.evaluate(vrb);
 
       for (int i = 0; i < SIZE; i++) {
-        int innerHash = ObjectInspectorUtils.getBucketHashCode(new Object[] { a.rowValues[i], b.rowValues[i] },
-            new ObjectInspector[] { a.inspector, b.inspector });
+        int innerHash = ObjectInspectorUtils.getBucketHashCode(new Object[] {a.rowValues[i], b.rowValues[i]},
+            new ObjectInspector[] {a.inspector, b.inspector});
         int expected = ObjectInspectorUtils.getBucketHashCode(
-            new Object[] { new IntWritable(innerHash), c.rowValues[i] },
-            new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableIntObjectInspector, c.inspector });
+            new Object[] {new IntWritable(innerHash), c.rowValues[i]},
+            new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableIntObjectInspector, c.inspector});
         Assert.assertEquals("row " + i + " (nulls: " + nulls + ")", expected,
             ((LongColumnVector) vrb.cols[4]).vector[i]);
       }
@@ -530,8 +530,8 @@ public class TestMurmurHashExpression {
     boolean bothRepeating = col1.vector.isRepeating && col2.vector.isRepeating;
     Assert.assertEquals(bothRepeating, output.isRepeating);
     for (int i = 0; i < (bothRepeating ? 1 : SIZE); i++) {
-      int expected = ObjectInspectorUtils.getBucketHashCode(new Object[] { col1.rowValues[i], col2.rowValues[i] },
-          new ObjectInspector[] { col1.inspector, col2.inspector });
+      int expected = ObjectInspectorUtils.getBucketHashCode(new Object[] {col1.rowValues[i], col2.rowValues[i]},
+          new ObjectInspector[] {col1.inspector, col2.inspector});
       Assert.assertEquals(expr.getClass().getSimpleName() + "(" + col1.typeInfo + ", " + col2.typeInfo
           + "), row " + i + ", values " + col1.rowValues[i] + ", " + col2.rowValues[i], expected,
           output.vector[i]);
@@ -587,46 +587,46 @@ public class TestMurmurHashExpression {
 
   private static long[] edgeValues(TypeInfo type) {
     switch (((PrimitiveTypeInfo) type).getPrimitiveCategory()) {
-    case BOOLEAN:
-      return new long[] { 0, 1 };
-    case BYTE:
-      return new long[] { Byte.MIN_VALUE, Byte.MAX_VALUE, -1, 0, 1 };
-    case SHORT:
-      return new long[] { Short.MIN_VALUE, Short.MAX_VALUE, -1, 0, 1 };
-    case INT:
-      return new long[] { Integer.MIN_VALUE, Integer.MAX_VALUE, -1, 0, 1 };
-    default:
-      return new long[] { Long.MIN_VALUE, Long.MAX_VALUE, -1, 0, 1 };
+      case BOOLEAN:
+        return new long[] {0, 1};
+      case BYTE:
+        return new long[] {Byte.MIN_VALUE, Byte.MAX_VALUE, -1, 0, 1};
+      case SHORT:
+        return new long[] {Short.MIN_VALUE, Short.MAX_VALUE, -1, 0, 1};
+      case INT:
+        return new long[] {Integer.MIN_VALUE, Integer.MAX_VALUE, -1, 0, 1};
+      default:
+        return new long[] {Long.MIN_VALUE, Long.MAX_VALUE, -1, 0, 1};
     }
   }
 
   private long randomValue(TypeInfo type) {
     switch (((PrimitiveTypeInfo) type).getPrimitiveCategory()) {
-    case BOOLEAN:
-      return rand.nextInt(2);
-    case BYTE:
-      return (byte) rand.nextInt();
-    case SHORT:
-      return (short) rand.nextInt();
-    case INT:
-      return rand.nextInt();
-    default:
-      return rand.nextLong();
+      case BOOLEAN:
+        return rand.nextInt(2);
+      case BYTE:
+        return (byte) rand.nextInt();
+      case SHORT:
+        return (short) rand.nextInt();
+      case INT:
+        return rand.nextInt();
+      default:
+        return rand.nextLong();
     }
   }
 
   private static Object toWritable(TypeInfo type, long value) {
     switch (((PrimitiveTypeInfo) type).getPrimitiveCategory()) {
-    case BOOLEAN:
-      return new BooleanWritable(value != 0);
-    case BYTE:
-      return new ByteWritable((byte) value);
-    case SHORT:
-      return new ShortWritable((short) value);
-    case INT:
-      return new IntWritable((int) value);
-    default:
-      return new LongWritable(value);
+      case BOOLEAN:
+        return new BooleanWritable(value != 0);
+      case BYTE:
+        return new ByteWritable((byte) value);
+      case SHORT:
+        return new ShortWritable((short) value);
+      case INT:
+        return new IntWritable((int) value);
+      default:
+        return new LongWritable(value);
     }
   }
 }
