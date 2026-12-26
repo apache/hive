@@ -153,13 +153,8 @@ abstract class DictionaryValues {
   /** Copies the entries into the rows, as {@link #decodeDictionaryIds} describes. */
   abstract void copyEntriesToRows(int total, int nonNull, int offset, ColumnVector column, int[] ids);
 
-  /**
-   * Whether the {@code total} rows of a batch, none of them NULL, hold a single value. Strings and HiveDecimals are not
-   * compared: their batches are never repeating.
-   */
-  boolean isBatchRepeating(ColumnVector column, int total) {
-    return false;
-  }
+  /** Whether the {@code total} rows of a batch, none of them NULL, hold a single value. */
+  abstract boolean isBatchRepeating(ColumnVector column, int total);
 
   /** NULLs the rows of {@code [offset, offset + total)} whose entry is NULL. */
   final void clearRowsOfNullEntries(int total, int offset, ColumnVector column, int[] ids) {
@@ -407,6 +402,12 @@ abstract class DictionaryValues {
         }
       }
     }
+
+    /** Strings are not compared. */
+    @Override
+    boolean isBatchRepeating(ColumnVector column, int total) {
+      return false;
+    }
   }
 
   /** HiveDecimal vectors, at the file precision and scale. */
@@ -445,6 +446,12 @@ abstract class DictionaryValues {
           }
         }
       }
+    }
+
+    /** HiveDecimals are not compared. */
+    @Override
+    boolean isBatchRepeating(ColumnVector column, int total) {
+      return false;
     }
   }
 

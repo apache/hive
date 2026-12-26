@@ -250,7 +250,8 @@ final class VectorizedRleValuesReader {
       } else {
         // A run cut short by the end of the stream decodes its missing bytes as zeros, as parquet-mr's decoder does.
         int groups = Math.clamp(limit - position, 0, Math.min(left, valuesLeftInRun) / GROUP_SIZE);
-        for (int j = offset, stop = position + groups; position < stop; position++) {
+        int j = offset;
+        for (int stop = position + groups; position < stop; position++) {
           int levels = Byte.toUnsignedInt(buffer.get(position));
           for (int bit = 0; bit < GROUP_SIZE; bit++, j++) {
             isNull[j] = (levels & (1 << bit)) == 0;
