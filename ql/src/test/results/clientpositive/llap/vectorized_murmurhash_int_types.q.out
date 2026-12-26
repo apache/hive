@@ -1,0 +1,949 @@
+PREHOOK: query: create database murmurhash_int_types
+PREHOOK: type: CREATEDATABASE
+PREHOOK: Output: database:murmurhash_int_types
+POSTHOOK: query: create database murmurhash_int_types
+POSTHOOK: type: CREATEDATABASE
+POSTHOOK: Output: database:murmurhash_int_types
+PREHOOK: query: use murmurhash_int_types
+PREHOOK: type: SWITCHDATABASE
+PREHOOK: Input: database:murmurhash_int_types
+POSTHOOK: query: use murmurhash_int_types
+POSTHOOK: type: SWITCHDATABASE
+POSTHOOK: Input: database:murmurhash_int_types
+PREHOOK: query: create table lineitem (l_orderkey int, l_partkey int, l_suppkey int, l_linenumber int, l_quantity double,
+    l_extendedprice double, l_discount double, l_tax double, l_returnflag string, l_linestatus string,
+    l_shipdate string, l_commitdate string, l_receiptdate string, l_shipinstruct string, l_shipmode string,
+    l_comment string)
+row format delimited fields terminated by '|'
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:murmurhash_int_types
+PREHOOK: Output: murmurhash_int_types@lineitem
+POSTHOOK: query: create table lineitem (l_orderkey int, l_partkey int, l_suppkey int, l_linenumber int, l_quantity double,
+    l_extendedprice double, l_discount double, l_tax double, l_returnflag string, l_linestatus string,
+    l_shipdate string, l_commitdate string, l_receiptdate string, l_shipinstruct string, l_shipmode string,
+    l_comment string)
+row format delimited fields terminated by '|'
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:murmurhash_int_types
+POSTHOOK: Output: murmurhash_int_types@lineitem
+PREHOOK: query: load data local inpath '../../data/files/tpch/sf0_001/lineitem.tbl.bz2' overwrite into table lineitem
+PREHOOK: type: LOAD
+#### A masked pattern was here ####
+PREHOOK: Output: murmurhash_int_types@lineitem
+POSTHOOK: query: load data local inpath '../../data/files/tpch/sf0_001/lineitem.tbl.bz2' overwrite into table lineitem
+POSTHOOK: type: LOAD
+#### A masked pattern was here ####
+POSTHOOK: Output: murmurhash_int_types@lineitem
+PREHOOK: query: create table partsupp (ps_partkey int, ps_suppkey int, ps_availqty int, ps_supplycost decimal, ps_comment varchar(199))
+row format delimited fields terminated by '|'
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:murmurhash_int_types
+PREHOOK: Output: murmurhash_int_types@partsupp
+POSTHOOK: query: create table partsupp (ps_partkey int, ps_suppkey int, ps_availqty int, ps_supplycost decimal, ps_comment varchar(199))
+row format delimited fields terminated by '|'
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:murmurhash_int_types
+POSTHOOK: Output: murmurhash_int_types@partsupp
+PREHOOK: query: load data local inpath '../../data/files/tpch/sf0_001/partsupp.tbl.bz2' overwrite into table partsupp
+PREHOOK: type: LOAD
+#### A masked pattern was here ####
+PREHOOK: Output: murmurhash_int_types@partsupp
+POSTHOOK: query: load data local inpath '../../data/files/tpch/sf0_001/partsupp.tbl.bz2' overwrite into table partsupp
+POSTHOOK: type: LOAD
+#### A masked pattern was here ####
+POSTHOOK: Output: murmurhash_int_types@partsupp
+PREHOOK: query: create table partsupp_orc stored as orc as
+select ps_partkey,
+       ps_suppkey,
+       ps_availqty,
+       cast(ps_partkey % 100 - 50 as tinyint) as pk_tinyint,
+       cast(ps_partkey - 100 as smallint)     as pk_smallint,
+       cast(ps_suppkey - 5 as smallint)       as sk_smallint,
+       cast(ps_availqty % 2 as boolean)       as avail_boolean,
+       cast(ps_partkey as bigint)             as pk_bigint,
+       cast(ps_suppkey as bigint)             as sk_bigint,
+       cast(ps_partkey as string)             as pk_string
+from partsupp
+PREHOOK: type: CREATETABLE_AS_SELECT
+PREHOOK: Input: murmurhash_int_types@partsupp
+PREHOOK: Output: database:murmurhash_int_types
+PREHOOK: Output: murmurhash_int_types@partsupp_orc
+POSTHOOK: query: create table partsupp_orc stored as orc as
+select ps_partkey,
+       ps_suppkey,
+       ps_availqty,
+       cast(ps_partkey % 100 - 50 as tinyint) as pk_tinyint,
+       cast(ps_partkey - 100 as smallint)     as pk_smallint,
+       cast(ps_suppkey - 5 as smallint)       as sk_smallint,
+       cast(ps_availqty % 2 as boolean)       as avail_boolean,
+       cast(ps_partkey as bigint)             as pk_bigint,
+       cast(ps_suppkey as bigint)             as sk_bigint,
+       cast(ps_partkey as string)             as pk_string
+from partsupp
+POSTHOOK: type: CREATETABLE_AS_SELECT
+POSTHOOK: Input: murmurhash_int_types@partsupp
+POSTHOOK: Output: database:murmurhash_int_types
+POSTHOOK: Output: murmurhash_int_types@partsupp_orc
+POSTHOOK: Lineage: partsupp_orc.avail_boolean EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_availqty, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_orc.pk_bigint EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_partkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_orc.pk_smallint EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_partkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_orc.pk_string EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_partkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_orc.pk_tinyint EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_partkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_orc.ps_availqty SIMPLE [(partsupp)partsupp.FieldSchema(name:ps_availqty, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_orc.ps_partkey SIMPLE [(partsupp)partsupp.FieldSchema(name:ps_partkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_orc.ps_suppkey SIMPLE [(partsupp)partsupp.FieldSchema(name:ps_suppkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_orc.sk_bigint EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_suppkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_orc.sk_smallint EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_suppkey, type:int, comment:null), ]
+PREHOOK: query: explain vectorization detail
+select sum(murmur_hash(ps_partkey, ps_suppkey)),
+       sum(murmur_hash(pk_smallint, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, sk_smallint)),
+       sum(murmur_hash(pk_tinyint, sk_smallint)),
+       sum(murmur_hash(avail_boolean, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, avail_boolean)),
+       sum(murmur_hash(pk_bigint, sk_bigint)),
+       sum(murmur_hash(pk_bigint, sk_smallint)),
+       sum(murmur_hash(pk_string, ps_suppkey)),
+       sum(murmur_hash(pk_string, sk_smallint)),
+       sum(murmur_hash(pk_string, avail_boolean))
+from partsupp_orc
+PREHOOK: type: QUERY
+PREHOOK: Input: murmurhash_int_types@partsupp_orc
+#### A masked pattern was here ####
+POSTHOOK: query: explain vectorization detail
+select sum(murmur_hash(ps_partkey, ps_suppkey)),
+       sum(murmur_hash(pk_smallint, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, sk_smallint)),
+       sum(murmur_hash(pk_tinyint, sk_smallint)),
+       sum(murmur_hash(avail_boolean, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, avail_boolean)),
+       sum(murmur_hash(pk_bigint, sk_bigint)),
+       sum(murmur_hash(pk_bigint, sk_smallint)),
+       sum(murmur_hash(pk_string, ps_suppkey)),
+       sum(murmur_hash(pk_string, sk_smallint)),
+       sum(murmur_hash(pk_string, avail_boolean))
+from partsupp_orc
+POSTHOOK: type: QUERY
+POSTHOOK: Input: murmurhash_int_types@partsupp_orc
+#### A masked pattern was here ####
+PLAN VECTORIZATION:
+  enabled: true
+  enabledConditionsMet: [hive.vectorized.execution.enabled IS true]
+
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: partsupp_orc
+                  Statistics: Num rows: 800 Data size: 100800 Basic stats: COMPLETE Column stats: COMPLETE
+                  TableScan Vectorization:
+                      native: true
+                      vectorizationSchemaColumns: [0:ps_partkey:int, 1:ps_suppkey:int, 2:ps_availqty:int, 3:pk_tinyint:tinyint, 4:pk_smallint:smallint, 5:sk_smallint:smallint, 6:avail_boolean:boolean, 7:pk_bigint:bigint, 8:sk_bigint:bigint, 9:pk_string:string, 10:ROW__ID:struct<writeid:bigint,bucketid:int,rowid:bigint>, 11:ROW__IS__DELETED:boolean]
+                  Select Operator
+                    expressions: hash(ps_partkey,ps_suppkey) (type: int), hash(pk_smallint,ps_suppkey) (type: int), hash(ps_partkey,sk_smallint) (type: int), hash(pk_tinyint,sk_smallint) (type: int), hash(avail_boolean,ps_suppkey) (type: int), hash(ps_partkey,avail_boolean) (type: int), hash(pk_bigint,sk_bigint) (type: int), hash(pk_bigint,sk_smallint) (type: int), hash(pk_string,ps_suppkey) (type: int), hash(pk_string,sk_smallint) (type: int), hash(pk_string,avail_boolean) (type: int)
+                    outputColumnNames: _col0, _col1, _col2, _col3, _col4, _col5, _col6, _col7, _col8, _col9, _col10
+                    Select Vectorization:
+                        className: VectorSelectOperator
+                        native: true
+                        projectedOutputColumnNums: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+                        selectExpressions: MurmurHashIntColIntCol(col 0:int, col 1:int) -> 12:int, MurmurHashIntColIntCol(col 4:smallint, col 1:int) -> 13:int, MurmurHashIntColIntCol(col 0:int, col 5:smallint) -> 14:int, MurmurHashIntColIntCol(col 3:tinyint, col 5:smallint) -> 15:int, MurmurHashIntColIntCol(col 6:boolean, col 1:int) -> 16:int, MurmurHashIntColIntCol(col 0:int, col 6:boolean) -> 17:int, MurmurHashIntColIntCol(col 7:bigint, col 8:bigint) -> 18:int, MurmurHashIntColIntCol(col 7:bigint, col 5:smallint) -> 19:int, MurmurHashStringColIntCol(col 9:string, col 1:int) -> 20:int, MurmurHashStringColIntCol(col 9:string, col 5:smallint) -> 21:int, MurmurHashStringColIntCol(col 9:string, col 6:boolean) -> 22:int
+                    Statistics: Num rows: 800 Data size: 100800 Basic stats: COMPLETE Column stats: COMPLETE
+                    Group By Operator
+                      aggregations: sum(_col0), sum(_col1), sum(_col2), sum(_col3), sum(_col4), sum(_col5), sum(_col6), sum(_col7), sum(_col8), sum(_col9), sum(_col10)
+                      Group By Vectorization:
+                          aggregators: VectorUDAFSumLong(col 12:int) -> bigint, VectorUDAFSumLong(col 13:int) -> bigint, VectorUDAFSumLong(col 14:int) -> bigint, VectorUDAFSumLong(col 15:int) -> bigint, VectorUDAFSumLong(col 16:int) -> bigint, VectorUDAFSumLong(col 17:int) -> bigint, VectorUDAFSumLong(col 18:int) -> bigint, VectorUDAFSumLong(col 19:int) -> bigint, VectorUDAFSumLong(col 20:int) -> bigint, VectorUDAFSumLong(col 21:int) -> bigint, VectorUDAFSumLong(col 22:int) -> bigint
+                          className: VectorGroupByOperator
+                          groupByMode: HASH
+                          native: false
+                          vectorProcessingMode: HASH
+                          projectedOutputColumnNums: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                      minReductionHashAggr: 0.99
+                      mode: hash
+                      outputColumnNames: _col0, _col1, _col2, _col3, _col4, _col5, _col6, _col7, _col8, _col9, _col10
+                      Statistics: Num rows: 1 Data size: 88 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        null sort order: 
+                        sort order: 
+                        Reduce Sink Vectorization:
+                            className: VectorReduceSinkEmptyKeyOperator
+                            native: true
+                            nativeConditionsMet: hive.vectorized.execution.reducesink.new.enabled IS true, hive.execution.engine tez IN [tez] IS true, No PTF TopN IS true, No DISTINCT columns IS true, BinarySortableSerDe for keys IS true, LazyBinarySerDe for values IS true
+                            valueColumns: 0:bigint, 1:bigint, 2:bigint, 3:bigint, 4:bigint, 5:bigint, 6:bigint, 7:bigint, 8:bigint, 9:bigint, 10:bigint
+                        Statistics: Num rows: 1 Data size: 88 Basic stats: COMPLETE Column stats: COMPLETE
+                        value expressions: _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint), _col3 (type: bigint), _col4 (type: bigint), _col5 (type: bigint), _col6 (type: bigint), _col7 (type: bigint), _col8 (type: bigint), _col9 (type: bigint), _col10 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+            Map Vectorization:
+                enabled: true
+                enabledConditionsMet: hive.vectorized.use.vectorized.input.format IS true
+                inputFormatFeatureSupport: [DECIMAL_64]
+                featureSupportInUse: [DECIMAL_64]
+                inputFileFormats: org.apache.hadoop.hive.ql.io.orc.OrcInputFormat
+                allNative: false
+                usesVectorUDFAdaptor: false
+                vectorized: true
+                rowBatchContext:
+                    dataColumnCount: 10
+                    includeColumns: [0, 1, 3, 4, 5, 6, 7, 8, 9]
+                    dataColumns: ps_partkey:int, ps_suppkey:int, ps_availqty:int, pk_tinyint:tinyint, pk_smallint:smallint, sk_smallint:smallint, avail_boolean:boolean, pk_bigint:bigint, sk_bigint:bigint, pk_string:string
+                    partitionColumnCount: 0
+                    scratchColumnTypeNames: [bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint]
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Vectorization:
+                enabled: true
+                enableConditionsMet: hive.vectorized.execution.reduce.enabled IS true, hive.execution.engine tez IN [tez] IS true
+                reduceColumnNullOrder: 
+                reduceColumnSortOrder: 
+                allNative: false
+                usesVectorUDFAdaptor: false
+                vectorized: true
+                rowBatchContext:
+                    dataColumnCount: 11
+                    dataColumns: VALUE._col0:bigint, VALUE._col1:bigint, VALUE._col2:bigint, VALUE._col3:bigint, VALUE._col4:bigint, VALUE._col5:bigint, VALUE._col6:bigint, VALUE._col7:bigint, VALUE._col8:bigint, VALUE._col9:bigint, VALUE._col10:bigint
+                    partitionColumnCount: 0
+                    scratchColumnTypeNames: []
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: sum(VALUE._col0), sum(VALUE._col1), sum(VALUE._col2), sum(VALUE._col3), sum(VALUE._col4), sum(VALUE._col5), sum(VALUE._col6), sum(VALUE._col7), sum(VALUE._col8), sum(VALUE._col9), sum(VALUE._col10)
+                Group By Vectorization:
+                    aggregators: VectorUDAFSumLong(col 0:bigint) -> bigint, VectorUDAFSumLong(col 1:bigint) -> bigint, VectorUDAFSumLong(col 2:bigint) -> bigint, VectorUDAFSumLong(col 3:bigint) -> bigint, VectorUDAFSumLong(col 4:bigint) -> bigint, VectorUDAFSumLong(col 5:bigint) -> bigint, VectorUDAFSumLong(col 6:bigint) -> bigint, VectorUDAFSumLong(col 7:bigint) -> bigint, VectorUDAFSumLong(col 8:bigint) -> bigint, VectorUDAFSumLong(col 9:bigint) -> bigint, VectorUDAFSumLong(col 10:bigint) -> bigint
+                    className: VectorGroupByOperator
+                    groupByMode: MERGEPARTIAL
+                    native: false
+                    vectorProcessingMode: GLOBAL
+                    projectedOutputColumnNums: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                mode: mergepartial
+                outputColumnNames: _col0, _col1, _col2, _col3, _col4, _col5, _col6, _col7, _col8, _col9, _col10
+                Statistics: Num rows: 1 Data size: 88 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  File Sink Vectorization:
+                      className: VectorFileSinkOperator
+                      native: false
+                  Statistics: Num rows: 1 Data size: 88 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select sum(murmur_hash(ps_partkey, ps_suppkey)),
+       sum(murmur_hash(pk_smallint, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, sk_smallint)),
+       sum(murmur_hash(pk_tinyint, sk_smallint)),
+       sum(murmur_hash(avail_boolean, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, avail_boolean)),
+       sum(murmur_hash(pk_bigint, sk_bigint)),
+       sum(murmur_hash(pk_bigint, sk_smallint)),
+       sum(murmur_hash(pk_string, ps_suppkey)),
+       sum(murmur_hash(pk_string, sk_smallint)),
+       sum(murmur_hash(pk_string, avail_boolean))
+from partsupp_orc
+PREHOOK: type: QUERY
+PREHOOK: Input: murmurhash_int_types@partsupp_orc
+#### A masked pattern was here ####
+POSTHOOK: query: select sum(murmur_hash(ps_partkey, ps_suppkey)),
+       sum(murmur_hash(pk_smallint, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, sk_smallint)),
+       sum(murmur_hash(pk_tinyint, sk_smallint)),
+       sum(murmur_hash(avail_boolean, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, avail_boolean)),
+       sum(murmur_hash(pk_bigint, sk_bigint)),
+       sum(murmur_hash(pk_bigint, sk_smallint)),
+       sum(murmur_hash(pk_string, ps_suppkey)),
+       sum(murmur_hash(pk_string, sk_smallint)),
+       sum(murmur_hash(pk_string, avail_boolean))
+from partsupp_orc
+POSTHOOK: type: QUERY
+POSTHOOK: Input: murmurhash_int_types@partsupp_orc
+#### A masked pattern was here ####
+2598679612	-65606102168	28066680956	481673454560	194212473146	-92829532734	50511608276	19279999892	18612048508	65554886332	-81111131134
+PREHOOK: query: select sum(murmur_hash(ps_partkey, ps_suppkey)),
+       sum(murmur_hash(pk_smallint, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, sk_smallint)),
+       sum(murmur_hash(pk_tinyint, sk_smallint)),
+       sum(murmur_hash(avail_boolean, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, avail_boolean)),
+       sum(murmur_hash(pk_bigint, sk_bigint)),
+       sum(murmur_hash(pk_bigint, sk_smallint)),
+       sum(murmur_hash(pk_string, ps_suppkey)),
+       sum(murmur_hash(pk_string, sk_smallint)),
+       sum(murmur_hash(pk_string, avail_boolean))
+from partsupp_orc
+PREHOOK: type: QUERY
+PREHOOK: Input: murmurhash_int_types@partsupp_orc
+#### A masked pattern was here ####
+POSTHOOK: query: select sum(murmur_hash(ps_partkey, ps_suppkey)),
+       sum(murmur_hash(pk_smallint, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, sk_smallint)),
+       sum(murmur_hash(pk_tinyint, sk_smallint)),
+       sum(murmur_hash(avail_boolean, ps_suppkey)),
+       sum(murmur_hash(ps_partkey, avail_boolean)),
+       sum(murmur_hash(pk_bigint, sk_bigint)),
+       sum(murmur_hash(pk_bigint, sk_smallint)),
+       sum(murmur_hash(pk_string, ps_suppkey)),
+       sum(murmur_hash(pk_string, sk_smallint)),
+       sum(murmur_hash(pk_string, avail_boolean))
+from partsupp_orc
+POSTHOOK: type: QUERY
+POSTHOOK: Input: murmurhash_int_types@partsupp_orc
+#### A masked pattern was here ####
+2598679612	-65606102168	28066680956	481673454560	194212473146	-92829532734	50511608276	19279999892	18612048508	65554886332	-81111131134
+PREHOOK: query: create table lineitem_orc stored as orc as
+select l_orderkey, l_partkey, l_suppkey from lineitem
+PREHOOK: type: CREATETABLE_AS_SELECT
+PREHOOK: Input: murmurhash_int_types@lineitem
+PREHOOK: Output: database:murmurhash_int_types
+PREHOOK: Output: murmurhash_int_types@lineitem_orc
+POSTHOOK: query: create table lineitem_orc stored as orc as
+select l_orderkey, l_partkey, l_suppkey from lineitem
+POSTHOOK: type: CREATETABLE_AS_SELECT
+POSTHOOK: Input: murmurhash_int_types@lineitem
+POSTHOOK: Output: database:murmurhash_int_types
+POSTHOOK: Output: murmurhash_int_types@lineitem_orc
+POSTHOOK: Lineage: lineitem_orc.l_orderkey SIMPLE [(lineitem)lineitem.FieldSchema(name:l_orderkey, type:int, comment:null), ]
+POSTHOOK: Lineage: lineitem_orc.l_partkey SIMPLE [(lineitem)lineitem.FieldSchema(name:l_partkey, type:int, comment:null), ]
+POSTHOOK: Lineage: lineitem_orc.l_suppkey SIMPLE [(lineitem)lineitem.FieldSchema(name:l_suppkey, type:int, comment:null), ]
+PREHOOK: query: create table partsupp_parquet stored as parquet as
+select ps_partkey, ps_suppkey, ps_availqty from partsupp
+PREHOOK: type: CREATETABLE_AS_SELECT
+PREHOOK: Input: murmurhash_int_types@partsupp
+PREHOOK: Output: database:murmurhash_int_types
+PREHOOK: Output: murmurhash_int_types@partsupp_parquet
+POSTHOOK: query: create table partsupp_parquet stored as parquet as
+select ps_partkey, ps_suppkey, ps_availqty from partsupp
+POSTHOOK: type: CREATETABLE_AS_SELECT
+POSTHOOK: Input: murmurhash_int_types@partsupp
+POSTHOOK: Output: database:murmurhash_int_types
+POSTHOOK: Output: murmurhash_int_types@partsupp_parquet
+POSTHOOK: Lineage: partsupp_parquet.ps_availqty SIMPLE [(partsupp)partsupp.FieldSchema(name:ps_availqty, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_parquet.ps_partkey SIMPLE [(partsupp)partsupp.FieldSchema(name:ps_partkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_parquet.ps_suppkey SIMPLE [(partsupp)partsupp.FieldSchema(name:ps_suppkey, type:int, comment:null), ]
+PREHOOK: query: analyze table lineitem_orc compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: murmurhash_int_types@lineitem_orc
+#### A masked pattern was here ####
+PREHOOK: Output: murmurhash_int_types@lineitem_orc
+POSTHOOK: query: analyze table lineitem_orc compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: murmurhash_int_types@lineitem_orc
+#### A masked pattern was here ####
+POSTHOOK: Output: murmurhash_int_types@lineitem_orc
+PREHOOK: query: analyze table partsupp_parquet compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: murmurhash_int_types@partsupp_parquet
+#### A masked pattern was here ####
+PREHOOK: Output: murmurhash_int_types@partsupp_parquet
+POSTHOOK: query: analyze table partsupp_parquet compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: murmurhash_int_types@partsupp_parquet
+#### A masked pattern was here ####
+POSTHOOK: Output: murmurhash_int_types@partsupp_parquet
+PREHOOK: query: select count(*)
+from lineitem_orc li
+         inner join partsupp_parquet ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+where ps.ps_availqty < 15
+PREHOOK: type: QUERY
+PREHOOK: Input: murmurhash_int_types@lineitem_orc
+PREHOOK: Input: murmurhash_int_types@partsupp_parquet
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*)
+from lineitem_orc li
+         inner join partsupp_parquet ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+where ps.ps_availqty < 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: murmurhash_int_types@lineitem_orc
+POSTHOOK: Input: murmurhash_int_types@partsupp_parquet
+#### A masked pattern was here ####
+14
+PREHOOK: query: explain vectorization detail
+select /*+ semi(ps, ps_partkey, li, 1000), semi(ps, ps_suppkey, li, 2000)*/ count(*)
+from lineitem_orc li
+         inner join partsupp_parquet ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+where ps.ps_availqty < 15
+PREHOOK: type: QUERY
+PREHOOK: Input: murmurhash_int_types@lineitem_orc
+PREHOOK: Input: murmurhash_int_types@partsupp_parquet
+#### A masked pattern was here ####
+POSTHOOK: query: explain vectorization detail
+select /*+ semi(ps, ps_partkey, li, 1000), semi(ps, ps_suppkey, li, 2000)*/ count(*)
+from lineitem_orc li
+         inner join partsupp_parquet ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+where ps.ps_availqty < 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: murmurhash_int_types@lineitem_orc
+POSTHOOK: Input: murmurhash_int_types@partsupp_parquet
+#### A masked pattern was here ####
+PLAN VECTORIZATION:
+  enabled: true
+  enabledConditionsMet: [hive.vectorized.execution.enabled IS true]
+
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Map 1 <- Reducer 5 (BROADCAST_EDGE)
+        Reducer 2 <- Map 1 (SIMPLE_EDGE), Map 4 (SIMPLE_EDGE)
+        Reducer 3 <- Reducer 2 (CUSTOM_SIMPLE_EDGE)
+        Reducer 5 <- Map 4 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: li
+                  filterExpr: (l_partkey is not null and l_suppkey is not null and l_partkey BETWEEN DynamicValue(RS[33]_col0) AND DynamicValue(RS[33]_col1) and l_suppkey BETWEEN DynamicValue(RS[33]_col2) AND DynamicValue(RS[33]_col3) and in_bloom_filter(hash(l_partkey,l_suppkey), DynamicValue(RS[33]_col4))) (type: boolean)
+                  Statistics: Num rows: 6005 Data size: 48040 Basic stats: COMPLETE Column stats: COMPLETE
+                  TableScan Vectorization:
+                      native: true
+                      vectorizationSchemaColumns: [0:l_orderkey:int, 1:l_partkey:int, 2:l_suppkey:int, 3:ROW__ID:struct<writeid:bigint,bucketid:int,rowid:bigint>, 4:ROW__IS__DELETED:boolean]
+                  Filter Operator
+                    Filter Vectorization:
+                        className: VectorFilterOperator
+                        native: true
+                        predicateExpression: FilterExprAndExpr(children: SelectColumnIsNotNull(col 1:int), SelectColumnIsNotNull(col 2:int), FilterLongColumnBetweenDynamicValue(col 1:int, left 0, right 0), FilterLongColumnBetweenDynamicValue(col 2:int, left 0, right 0), VectorInBloomFilterColDynamicValue(children: MurmurHashIntColIntCol(col 1:int, col 2:int) -> 5:int))
+                    predicate: (l_partkey is not null and l_suppkey is not null and l_partkey BETWEEN DynamicValue(RS[33]_col0) AND DynamicValue(RS[33]_col1) and l_suppkey BETWEEN DynamicValue(RS[33]_col2) AND DynamicValue(RS[33]_col3) and in_bloom_filter(hash(l_partkey,l_suppkey), DynamicValue(RS[33]_col4))) (type: boolean)
+                    Statistics: Num rows: 6005 Data size: 48040 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: l_partkey (type: int), l_suppkey (type: int)
+                      outputColumnNames: _col0, _col1
+                      Select Vectorization:
+                          className: VectorSelectOperator
+                          native: true
+                          projectedOutputColumnNums: [1, 2]
+                      Statistics: Num rows: 6005 Data size: 48040 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        key expressions: _col0 (type: int), _col1 (type: int)
+                        null sort order: zz
+                        sort order: ++
+                        Map-reduce partition columns: _col0 (type: int), _col1 (type: int)
+                        Reduce Sink Vectorization:
+                            className: VectorReduceSinkMultiKeyOperator
+                            keyColumns: 1:int, 2:int
+                            native: true
+                            nativeConditionsMet: hive.vectorized.execution.reducesink.new.enabled IS true, hive.execution.engine tez IN [tez] IS true, No PTF TopN IS true, No DISTINCT columns IS true, BinarySortableSerDe for keys IS true, LazyBinarySerDe for values IS true
+                        Statistics: Num rows: 6005 Data size: 48040 Basic stats: COMPLETE Column stats: COMPLETE
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+            Map Vectorization:
+                enabled: true
+                enabledConditionsMet: hive.vectorized.use.vectorized.input.format IS true
+                inputFormatFeatureSupport: [DECIMAL_64]
+                featureSupportInUse: [DECIMAL_64]
+                inputFileFormats: org.apache.hadoop.hive.ql.io.orc.OrcInputFormat
+                allNative: true
+                usesVectorUDFAdaptor: false
+                vectorized: true
+                rowBatchContext:
+                    dataColumnCount: 3
+                    includeColumns: [1, 2]
+                    dataColumns: l_orderkey:int, l_partkey:int, l_suppkey:int
+                    partitionColumnCount: 0
+                    scratchColumnTypeNames: [bigint]
+        Map 4 
+            Map Operator Tree:
+                TableScan
+                  alias: ps
+                  filterExpr: ((ps_availqty < 15) and ps_partkey is not null and ps_suppkey is not null) (type: boolean)
+                  Statistics: Num rows: 800 Data size: 9600 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: ((ps_availqty < 15) and ps_partkey is not null and ps_suppkey is not null) (type: boolean)
+                    Statistics: Num rows: 1 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: ps_partkey (type: int), ps_suppkey (type: int)
+                      outputColumnNames: _col0, _col1
+                      Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        key expressions: _col0 (type: int), _col1 (type: int)
+                        null sort order: zz
+                        sort order: ++
+                        Map-reduce partition columns: _col0 (type: int), _col1 (type: int)
+                        Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                      Select Operator
+                        expressions: _col0 (type: int), _col1 (type: int), hash(_col0,_col1) (type: int)
+                        outputColumnNames: _col0, _col1, _col3
+                        Statistics: Num rows: 1 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                        Group By Operator
+                          aggregations: min(_col0), max(_col0), min(_col1), max(_col1), bloom_filter(_col3, expectedEntries=2000)
+                          minReductionHashAggr: 0.4
+                          mode: hash
+                          outputColumnNames: _col0, _col1, _col2, _col3, _col4
+                          Statistics: Num rows: 1 Data size: 160 Basic stats: COMPLETE Column stats: COMPLETE
+                          Reduce Output Operator
+                            null sort order: 
+                            sort order: 
+                            Statistics: Num rows: 1 Data size: 160 Basic stats: COMPLETE Column stats: COMPLETE
+                            value expressions: _col0 (type: int), _col1 (type: int), _col2 (type: int), _col3 (type: int), _col4 (type: binary)
+            Execution mode: llap
+            LLAP IO: all inputs (cache only)
+            Map Vectorization:
+                enabled: false
+                enabledConditionsNotMet: Row deserialization of vectorized input format not supported IS false, hive.vectorized.use.vectorized.input.format IS true AND hive.vectorized.input.format.excludes NOT CONTAINS org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat IS false
+                inputFileFormats: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+        Reducer 2 
+            Execution mode: llap
+            Reduce Operator Tree:
+              Merge Join Operator
+                condition map:
+                     Inner Join 0 to 1
+                keys:
+                  0 _col0 (type: int), _col1 (type: int)
+                  1 _col0 (type: int), _col1 (type: int)
+                Statistics: Num rows: 30 Data size: 240 Basic stats: COMPLETE Column stats: COMPLETE
+                Group By Operator
+                  aggregations: count()
+                  minReductionHashAggr: 0.96666664
+                  mode: hash
+                  outputColumnNames: _col0
+                  Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                  Reduce Output Operator
+                    null sort order: 
+                    sort order: 
+                    Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                    value expressions: _col0 (type: bigint)
+            MergeJoin Vectorization:
+                enabled: false
+                enableConditionsNotMet: Vectorizing MergeJoin Supported IS false
+        Reducer 3 
+            Execution mode: vectorized, llap
+            Reduce Vectorization:
+                enabled: true
+                enableConditionsMet: hive.vectorized.execution.reduce.enabled IS true, hive.execution.engine tez IN [tez] IS true
+                reduceColumnNullOrder: 
+                reduceColumnSortOrder: 
+                allNative: false
+                usesVectorUDFAdaptor: false
+                vectorized: true
+                rowBatchContext:
+                    dataColumnCount: 1
+                    dataColumns: VALUE._col0:bigint
+                    partitionColumnCount: 0
+                    scratchColumnTypeNames: []
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                Group By Vectorization:
+                    aggregators: VectorUDAFCountMerge(col 0:bigint) -> bigint
+                    className: VectorGroupByOperator
+                    groupByMode: MERGEPARTIAL
+                    native: false
+                    vectorProcessingMode: GLOBAL
+                    projectedOutputColumnNums: [0]
+                mode: mergepartial
+                outputColumnNames: _col0
+                Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  File Sink Vectorization:
+                      className: VectorFileSinkOperator
+                      native: false
+                  Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+        Reducer 5 
+            Execution mode: vectorized, llap
+            Reduce Vectorization:
+                enabled: true
+                enableConditionsMet: hive.vectorized.execution.reduce.enabled IS true, hive.execution.engine tez IN [tez] IS true
+                reduceColumnNullOrder: 
+                reduceColumnSortOrder: 
+                allNative: false
+                usesVectorUDFAdaptor: false
+                vectorized: true
+                rowBatchContext:
+                    dataColumnCount: 5
+                    dataColumns: VALUE._col0:int, VALUE._col1:int, VALUE._col2:int, VALUE._col3:int, VALUE._col4:binary
+                    partitionColumnCount: 0
+                    scratchColumnTypeNames: [bigint]
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: min(VALUE._col0), max(VALUE._col1), min(VALUE._col2), max(VALUE._col3), bloom_filter(VALUE._col4, 1, expectedEntries=2000)
+                Group By Vectorization:
+                    aggregators: VectorUDAFMinLong(col 0:int) -> int, VectorUDAFMaxLong(col 1:int) -> int, VectorUDAFMinLong(col 2:int) -> int, VectorUDAFMaxLong(col 3:int) -> int, VectorUDAFBloomFilterMerge(col 4:binary) -> binary
+                    className: VectorGroupByOperator
+                    groupByMode: FINAL
+                    native: false
+                    vectorProcessingMode: STREAMING
+                    projectedOutputColumnNums: [0, 1, 2, 3, 4]
+                mode: final
+                outputColumnNames: _col0, _col1, _col2, _col3, _col4
+                Statistics: Num rows: 1 Data size: 160 Basic stats: COMPLETE Column stats: COMPLETE
+                Reduce Output Operator
+                  null sort order: 
+                  sort order: 
+                  Reduce Sink Vectorization:
+                      className: VectorReduceSinkEmptyKeyOperator
+                      native: true
+                      nativeConditionsMet: hive.vectorized.execution.reducesink.new.enabled IS true, hive.execution.engine tez IN [tez] IS true, No PTF TopN IS true, No DISTINCT columns IS true, BinarySortableSerDe for keys IS true, LazyBinarySerDe for values IS true
+                      valueColumns: 0:int, 1:int, 2:int, 3:int, 4:binary
+                  Statistics: Num rows: 1 Data size: 160 Basic stats: COMPLETE Column stats: COMPLETE
+                  value expressions: _col0 (type: int), _col1 (type: int), _col2 (type: int), _col3 (type: int), _col4 (type: binary)
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select /*+ semi(ps, ps_partkey, li, 1000), semi(ps, ps_suppkey, li, 2000)*/ count(*)
+from lineitem_orc li
+         inner join partsupp_parquet ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+where ps.ps_availqty < 15
+PREHOOK: type: QUERY
+PREHOOK: Input: murmurhash_int_types@lineitem_orc
+PREHOOK: Input: murmurhash_int_types@partsupp_parquet
+#### A masked pattern was here ####
+POSTHOOK: query: select /*+ semi(ps, ps_partkey, li, 1000), semi(ps, ps_suppkey, li, 2000)*/ count(*)
+from lineitem_orc li
+         inner join partsupp_parquet ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+where ps.ps_availqty < 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: murmurhash_int_types@lineitem_orc
+POSTHOOK: Input: murmurhash_int_types@partsupp_parquet
+#### A masked pattern was here ####
+14
+PREHOOK: query: create table lineitem_orc_bigint stored as orc as
+select l_orderkey,
+       cast(l_partkey as bigint)                                  as l_partkey,
+       cast(l_suppkey as bigint)                                  as l_suppkey,
+       cast(l_partkey as bigint) * 10000 + cast(l_suppkey as bigint) as l_partsuppkey
+from lineitem
+PREHOOK: type: CREATETABLE_AS_SELECT
+PREHOOK: Input: murmurhash_int_types@lineitem
+PREHOOK: Output: database:murmurhash_int_types
+PREHOOK: Output: murmurhash_int_types@lineitem_orc_bigint
+POSTHOOK: query: create table lineitem_orc_bigint stored as orc as
+select l_orderkey,
+       cast(l_partkey as bigint)                                  as l_partkey,
+       cast(l_suppkey as bigint)                                  as l_suppkey,
+       cast(l_partkey as bigint) * 10000 + cast(l_suppkey as bigint) as l_partsuppkey
+from lineitem
+POSTHOOK: type: CREATETABLE_AS_SELECT
+POSTHOOK: Input: murmurhash_int_types@lineitem
+POSTHOOK: Output: database:murmurhash_int_types
+POSTHOOK: Output: murmurhash_int_types@lineitem_orc_bigint
+POSTHOOK: Lineage: lineitem_orc_bigint.l_orderkey SIMPLE [(lineitem)lineitem.FieldSchema(name:l_orderkey, type:int, comment:null), ]
+POSTHOOK: Lineage: lineitem_orc_bigint.l_partkey EXPRESSION [(lineitem)lineitem.FieldSchema(name:l_partkey, type:int, comment:null), ]
+POSTHOOK: Lineage: lineitem_orc_bigint.l_partsuppkey EXPRESSION [(lineitem)lineitem.FieldSchema(name:l_partkey, type:int, comment:null), (lineitem)lineitem.FieldSchema(name:l_suppkey, type:int, comment:null), ]
+POSTHOOK: Lineage: lineitem_orc_bigint.l_suppkey EXPRESSION [(lineitem)lineitem.FieldSchema(name:l_suppkey, type:int, comment:null), ]
+PREHOOK: query: create table partsupp_parquet_bigint stored as parquet as
+select cast(ps_partkey as bigint)                                    as ps_partkey,
+       cast(ps_suppkey as bigint)                                    as ps_suppkey,
+       cast(ps_partkey as bigint) * 10000 + cast(ps_suppkey as bigint) as ps_partsuppkey,
+       ps_availqty
+from partsupp
+PREHOOK: type: CREATETABLE_AS_SELECT
+PREHOOK: Input: murmurhash_int_types@partsupp
+PREHOOK: Output: database:murmurhash_int_types
+PREHOOK: Output: murmurhash_int_types@partsupp_parquet_bigint
+POSTHOOK: query: create table partsupp_parquet_bigint stored as parquet as
+select cast(ps_partkey as bigint)                                    as ps_partkey,
+       cast(ps_suppkey as bigint)                                    as ps_suppkey,
+       cast(ps_partkey as bigint) * 10000 + cast(ps_suppkey as bigint) as ps_partsuppkey,
+       ps_availqty
+from partsupp
+POSTHOOK: type: CREATETABLE_AS_SELECT
+POSTHOOK: Input: murmurhash_int_types@partsupp
+POSTHOOK: Output: database:murmurhash_int_types
+POSTHOOK: Output: murmurhash_int_types@partsupp_parquet_bigint
+POSTHOOK: Lineage: partsupp_parquet_bigint.ps_availqty SIMPLE [(partsupp)partsupp.FieldSchema(name:ps_availqty, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_parquet_bigint.ps_partkey EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_partkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_parquet_bigint.ps_partsuppkey EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_partkey, type:int, comment:null), (partsupp)partsupp.FieldSchema(name:ps_suppkey, type:int, comment:null), ]
+POSTHOOK: Lineage: partsupp_parquet_bigint.ps_suppkey EXPRESSION [(partsupp)partsupp.FieldSchema(name:ps_suppkey, type:int, comment:null), ]
+PREHOOK: query: analyze table lineitem_orc_bigint compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: murmurhash_int_types@lineitem_orc_bigint
+#### A masked pattern was here ####
+PREHOOK: Output: murmurhash_int_types@lineitem_orc_bigint
+POSTHOOK: query: analyze table lineitem_orc_bigint compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: murmurhash_int_types@lineitem_orc_bigint
+#### A masked pattern was here ####
+POSTHOOK: Output: murmurhash_int_types@lineitem_orc_bigint
+PREHOOK: query: analyze table partsupp_parquet_bigint compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: murmurhash_int_types@partsupp_parquet_bigint
+#### A masked pattern was here ####
+PREHOOK: Output: murmurhash_int_types@partsupp_parquet_bigint
+POSTHOOK: query: analyze table partsupp_parquet_bigint compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: murmurhash_int_types@partsupp_parquet_bigint
+#### A masked pattern was here ####
+POSTHOOK: Output: murmurhash_int_types@partsupp_parquet_bigint
+PREHOOK: query: select count(*)
+from lineitem_orc_bigint li
+         inner join partsupp_parquet_bigint ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+    and li.l_partsuppkey = ps.ps_partsuppkey
+where ps.ps_availqty < 15
+PREHOOK: type: QUERY
+PREHOOK: Input: murmurhash_int_types@lineitem_orc_bigint
+PREHOOK: Input: murmurhash_int_types@partsupp_parquet_bigint
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*)
+from lineitem_orc_bigint li
+         inner join partsupp_parquet_bigint ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+    and li.l_partsuppkey = ps.ps_partsuppkey
+where ps.ps_availqty < 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: murmurhash_int_types@lineitem_orc_bigint
+POSTHOOK: Input: murmurhash_int_types@partsupp_parquet_bigint
+#### A masked pattern was here ####
+14
+PREHOOK: query: explain vectorization expression
+select /*+ semi(ps, ps_partkey, li, 1000), semi(ps, ps_suppkey, li, 1000), semi(ps, ps_partsuppkey, li, 1000)*/ count(*)
+from lineitem_orc_bigint li
+         inner join partsupp_parquet_bigint ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+    and li.l_partsuppkey = ps.ps_partsuppkey
+where ps.ps_availqty < 15
+PREHOOK: type: QUERY
+PREHOOK: Input: murmurhash_int_types@lineitem_orc_bigint
+PREHOOK: Input: murmurhash_int_types@partsupp_parquet_bigint
+#### A masked pattern was here ####
+POSTHOOK: query: explain vectorization expression
+select /*+ semi(ps, ps_partkey, li, 1000), semi(ps, ps_suppkey, li, 1000), semi(ps, ps_partsuppkey, li, 1000)*/ count(*)
+from lineitem_orc_bigint li
+         inner join partsupp_parquet_bigint ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+    and li.l_partsuppkey = ps.ps_partsuppkey
+where ps.ps_availqty < 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: murmurhash_int_types@lineitem_orc_bigint
+POSTHOOK: Input: murmurhash_int_types@partsupp_parquet_bigint
+#### A masked pattern was here ####
+PLAN VECTORIZATION:
+  enabled: true
+  enabledConditionsMet: [hive.vectorized.execution.enabled IS true]
+
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Map 1 <- Reducer 5 (BROADCAST_EDGE)
+        Reducer 2 <- Map 1 (SIMPLE_EDGE), Map 4 (SIMPLE_EDGE)
+        Reducer 3 <- Reducer 2 (CUSTOM_SIMPLE_EDGE)
+        Reducer 5 <- Map 4 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: li
+                  filterExpr: (l_partkey is not null and l_suppkey is not null and l_partsuppkey is not null and l_partkey BETWEEN DynamicValue(RS[38]_col0) AND DynamicValue(RS[38]_col1) and l_suppkey BETWEEN DynamicValue(RS[38]_col2) AND DynamicValue(RS[38]_col3) and l_partsuppkey BETWEEN DynamicValue(RS[38]_col4) AND DynamicValue(RS[38]_col5) and in_bloom_filter(hash(hash(l_partkey,l_suppkey),l_partsuppkey), DynamicValue(RS[38]_col6))) (type: boolean)
+                  Statistics: Num rows: 6005 Data size: 144120 Basic stats: COMPLETE Column stats: COMPLETE
+                  TableScan Vectorization:
+                      native: true
+                  Filter Operator
+                    Filter Vectorization:
+                        className: VectorFilterOperator
+                        native: true
+                        predicateExpression: FilterExprAndExpr(children: SelectColumnIsNotNull(col 1:bigint), SelectColumnIsNotNull(col 2:bigint), SelectColumnIsNotNull(col 3:bigint), FilterLongColumnBetweenDynamicValue(col 1:bigint, left 0, right 0), FilterLongColumnBetweenDynamicValue(col 2:bigint, left 0, right 0), FilterLongColumnBetweenDynamicValue(col 3:bigint, left 0, right 0), VectorInBloomFilterColDynamicValue(children: MurmurHashIntColIntCol(col 6:int, col 3:bigint)(children: MurmurHashIntColIntCol(col 1:bigint, col 2:bigint) -> 6:int) -> 7:int))
+                    predicate: (l_partkey is not null and l_suppkey is not null and l_partsuppkey is not null and l_partkey BETWEEN DynamicValue(RS[38]_col0) AND DynamicValue(RS[38]_col1) and l_suppkey BETWEEN DynamicValue(RS[38]_col2) AND DynamicValue(RS[38]_col3) and l_partsuppkey BETWEEN DynamicValue(RS[38]_col4) AND DynamicValue(RS[38]_col5) and in_bloom_filter(hash(hash(l_partkey,l_suppkey),l_partsuppkey), DynamicValue(RS[38]_col6))) (type: boolean)
+                    Statistics: Num rows: 6005 Data size: 144120 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: l_partkey (type: bigint), l_suppkey (type: bigint), l_partsuppkey (type: bigint)
+                      outputColumnNames: _col0, _col1, _col2
+                      Select Vectorization:
+                          className: VectorSelectOperator
+                          native: true
+                          projectedOutputColumnNums: [1, 2, 3]
+                      Statistics: Num rows: 6005 Data size: 144120 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        key expressions: _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint)
+                        null sort order: zzz
+                        sort order: +++
+                        Map-reduce partition columns: _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint)
+                        Reduce Sink Vectorization:
+                            className: VectorReduceSinkMultiKeyOperator
+                            native: true
+                            nativeConditionsMet: hive.vectorized.execution.reducesink.new.enabled IS true, hive.execution.engine tez IN [tez] IS true, No PTF TopN IS true, No DISTINCT columns IS true, BinarySortableSerDe for keys IS true, LazyBinarySerDe for values IS true
+                        Statistics: Num rows: 6005 Data size: 144120 Basic stats: COMPLETE Column stats: COMPLETE
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+            Map Vectorization:
+                enabled: true
+                enabledConditionsMet: hive.vectorized.use.vectorized.input.format IS true
+                inputFormatFeatureSupport: [DECIMAL_64]
+                featureSupportInUse: [DECIMAL_64]
+                inputFileFormats: org.apache.hadoop.hive.ql.io.orc.OrcInputFormat
+                allNative: true
+                usesVectorUDFAdaptor: false
+                vectorized: true
+        Map 4 
+            Map Operator Tree:
+                TableScan
+                  alias: ps
+                  filterExpr: ((ps_availqty < 15) and ps_partkey is not null and ps_suppkey is not null and ps_partsuppkey is not null) (type: boolean)
+                  Statistics: Num rows: 800 Data size: 22400 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: ((ps_availqty < 15) and ps_partkey is not null and ps_suppkey is not null and ps_partsuppkey is not null) (type: boolean)
+                    Statistics: Num rows: 1 Data size: 28 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: ps_partkey (type: bigint), ps_suppkey (type: bigint), ps_partsuppkey (type: bigint)
+                      outputColumnNames: _col0, _col1, _col2
+                      Statistics: Num rows: 1 Data size: 24 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        key expressions: _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint)
+                        null sort order: zzz
+                        sort order: +++
+                        Map-reduce partition columns: _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint)
+                        Statistics: Num rows: 1 Data size: 24 Basic stats: COMPLETE Column stats: COMPLETE
+                      Select Operator
+                        expressions: _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint), hash(hash(_col0,_col1),_col2) (type: int)
+                        outputColumnNames: _col0, _col1, _col2, _col4
+                        Statistics: Num rows: 1 Data size: 28 Basic stats: COMPLETE Column stats: COMPLETE
+                        Group By Operator
+                          aggregations: min(_col0), max(_col0), min(_col1), max(_col1), min(_col2), max(_col2), bloom_filter(_col4, expectedEntries=1000)
+                          minReductionHashAggr: 0.4
+                          mode: hash
+                          outputColumnNames: _col0, _col1, _col2, _col3, _col4, _col5, _col6
+                          Statistics: Num rows: 1 Data size: 192 Basic stats: COMPLETE Column stats: COMPLETE
+                          Reduce Output Operator
+                            null sort order: 
+                            sort order: 
+                            Statistics: Num rows: 1 Data size: 192 Basic stats: COMPLETE Column stats: COMPLETE
+                            value expressions: _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint), _col3 (type: bigint), _col4 (type: bigint), _col5 (type: bigint), _col6 (type: binary)
+            Execution mode: llap
+            LLAP IO: all inputs (cache only)
+            Map Vectorization:
+                enabled: false
+                enabledConditionsNotMet: Row deserialization of vectorized input format not supported IS false, hive.vectorized.use.vectorized.input.format IS true AND hive.vectorized.input.format.excludes NOT CONTAINS org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat IS false
+                inputFileFormats: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+        Reducer 2 
+            Execution mode: llap
+            Reduce Operator Tree:
+              Merge Join Operator
+                condition map:
+                     Inner Join 0 to 1
+                keys:
+                  0 _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint)
+                  1 _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint)
+                Statistics: Num rows: 8 Data size: 64 Basic stats: COMPLETE Column stats: COMPLETE
+                Group By Operator
+                  aggregations: count()
+                  minReductionHashAggr: 0.875
+                  mode: hash
+                  outputColumnNames: _col0
+                  Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                  Reduce Output Operator
+                    null sort order: 
+                    sort order: 
+                    Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                    value expressions: _col0 (type: bigint)
+            MergeJoin Vectorization:
+                enabled: false
+                enableConditionsNotMet: Vectorizing MergeJoin Supported IS false
+        Reducer 3 
+            Execution mode: vectorized, llap
+            Reduce Vectorization:
+                enabled: true
+                enableConditionsMet: hive.vectorized.execution.reduce.enabled IS true, hive.execution.engine tez IN [tez] IS true
+                allNative: false
+                usesVectorUDFAdaptor: false
+                vectorized: true
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                Group By Vectorization:
+                    aggregators: VectorUDAFCountMerge(col 0:bigint) -> bigint
+                    className: VectorGroupByOperator
+                    groupByMode: MERGEPARTIAL
+                    native: false
+                    vectorProcessingMode: GLOBAL
+                    projectedOutputColumnNums: [0]
+                mode: mergepartial
+                outputColumnNames: _col0
+                Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  File Sink Vectorization:
+                      className: VectorFileSinkOperator
+                      native: false
+                  Statistics: Num rows: 1 Data size: 8 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+        Reducer 5 
+            Execution mode: vectorized, llap
+            Reduce Vectorization:
+                enabled: true
+                enableConditionsMet: hive.vectorized.execution.reduce.enabled IS true, hive.execution.engine tez IN [tez] IS true
+                allNative: false
+                usesVectorUDFAdaptor: false
+                vectorized: true
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: min(VALUE._col0), max(VALUE._col1), min(VALUE._col2), max(VALUE._col3), min(VALUE._col4), max(VALUE._col5), bloom_filter(VALUE._col6, 1, expectedEntries=1000)
+                Group By Vectorization:
+                    aggregators: VectorUDAFMinLong(col 0:bigint) -> bigint, VectorUDAFMaxLong(col 1:bigint) -> bigint, VectorUDAFMinLong(col 2:bigint) -> bigint, VectorUDAFMaxLong(col 3:bigint) -> bigint, VectorUDAFMinLong(col 4:bigint) -> bigint, VectorUDAFMaxLong(col 5:bigint) -> bigint, VectorUDAFBloomFilterMerge(col 6:binary) -> binary
+                    className: VectorGroupByOperator
+                    groupByMode: FINAL
+                    native: false
+                    vectorProcessingMode: STREAMING
+                    projectedOutputColumnNums: [0, 1, 2, 3, 4, 5, 6]
+                mode: final
+                outputColumnNames: _col0, _col1, _col2, _col3, _col4, _col5, _col6
+                Statistics: Num rows: 1 Data size: 192 Basic stats: COMPLETE Column stats: COMPLETE
+                Reduce Output Operator
+                  null sort order: 
+                  sort order: 
+                  Reduce Sink Vectorization:
+                      className: VectorReduceSinkEmptyKeyOperator
+                      native: true
+                      nativeConditionsMet: hive.vectorized.execution.reducesink.new.enabled IS true, hive.execution.engine tez IN [tez] IS true, No PTF TopN IS true, No DISTINCT columns IS true, BinarySortableSerDe for keys IS true, LazyBinarySerDe for values IS true
+                  Statistics: Num rows: 1 Data size: 192 Basic stats: COMPLETE Column stats: COMPLETE
+                  value expressions: _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint), _col3 (type: bigint), _col4 (type: bigint), _col5 (type: bigint), _col6 (type: binary)
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select /*+ semi(ps, ps_partkey, li, 1000), semi(ps, ps_suppkey, li, 1000), semi(ps, ps_partsuppkey, li, 1000)*/ count(*)
+from lineitem_orc_bigint li
+         inner join partsupp_parquet_bigint ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+    and li.l_partsuppkey = ps.ps_partsuppkey
+where ps.ps_availqty < 15
+PREHOOK: type: QUERY
+PREHOOK: Input: murmurhash_int_types@lineitem_orc_bigint
+PREHOOK: Input: murmurhash_int_types@partsupp_parquet_bigint
+#### A masked pattern was here ####
+POSTHOOK: query: select /*+ semi(ps, ps_partkey, li, 1000), semi(ps, ps_suppkey, li, 1000), semi(ps, ps_partsuppkey, li, 1000)*/ count(*)
+from lineitem_orc_bigint li
+         inner join partsupp_parquet_bigint ps on li.l_partkey = ps.ps_partkey and li.l_suppkey = ps.ps_suppkey
+    and li.l_partsuppkey = ps.ps_partsuppkey
+where ps.ps_availqty < 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: murmurhash_int_types@lineitem_orc_bigint
+POSTHOOK: Input: murmurhash_int_types@partsupp_parquet_bigint
+#### A masked pattern was here ####
+14

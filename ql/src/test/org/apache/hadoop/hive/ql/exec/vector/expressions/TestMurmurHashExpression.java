@@ -26,10 +26,16 @@ import org.apache.hadoop.hive.ql.exec.vector.ColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.LongColumnVector;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
+import org.apache.hadoop.hive.serde2.io.ByteWritable;
+import org.apache.hadoop.hive.serde2.io.ShortWritable;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspectorUtils;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorFactory;
+import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
+import org.apache.hadoop.io.BooleanWritable;
+import org.apache.hadoop.io.IntWritable;
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hive.benchmark.vectorization.ColumnVectorGenUtil;
@@ -46,14 +52,14 @@ public class TestMurmurHashExpression {
     BytesColumnVector cvString = (BytesColumnVector) ColumnVectorGenUtil.generateColumnVector(
         TypeInfoFactory.getPrimitiveTypeInfo("string"), false, false, SIZE, rand);
     LongColumnVector cvInt = (LongColumnVector) ColumnVectorGenUtil.generateColumnVector(
-        TypeInfoFactory.getPrimitiveTypeInfo("int"), false, false, SIZE, rand);
+        TypeInfoFactory.getPrimitiveTypeInfo("bigint"), false, false, SIZE, rand);
 
     VectorizedRowBatch vrb = new VectorizedRowBatch(3, SIZE);
     vrb.cols[0] = cvString;
     vrb.cols[1] = cvInt;
     vrb.cols[2] = new LongColumnVector(SIZE);
 
-    new MurmurHashStringColIntCol(0, 1, 2).evaluate(vrb);
+    evaluateStringColIntCol(vrb, TypeInfoFactory.longTypeInfo);
 
     for (int i = 0; i < SIZE; i++) {
       Text t = new Text();
@@ -100,9 +106,9 @@ public class TestMurmurHashExpression {
   @Test
   public void testMurmurHashIntColIntCol() throws HiveException {
     LongColumnVector cvInt1 = (LongColumnVector) ColumnVectorGenUtil.generateColumnVector(
-        TypeInfoFactory.getPrimitiveTypeInfo("int"), false, false, SIZE, rand);
+        TypeInfoFactory.getPrimitiveTypeInfo("bigint"), false, false, SIZE, rand);
     LongColumnVector cvInt2 = (LongColumnVector) ColumnVectorGenUtil.generateColumnVector(
-        TypeInfoFactory.getPrimitiveTypeInfo("int"), false, false, SIZE, rand);
+        TypeInfoFactory.getPrimitiveTypeInfo("bigint"), false, false, SIZE, rand);
 
     VectorizedRowBatch vrb = new VectorizedRowBatch(3, SIZE);
     vrb.cols[0] = cvInt1;
@@ -110,7 +116,7 @@ public class TestMurmurHashExpression {
 
     vrb.cols[2] = new LongColumnVector(SIZE);
 
-    new MurmurHashIntColIntCol(0, 1, 2).evaluate(vrb);
+    evaluateIntColIntCol(vrb, TypeInfoFactory.longTypeInfo, TypeInfoFactory.longTypeInfo);
 
     Assert.assertEquals(false, vrb.cols[2].isRepeating); // non-repeating
 
@@ -223,16 +229,16 @@ public class TestMurmurHashExpression {
   @Test
   public void testMurmurHashWithNullsInt() throws HiveException {
     LongColumnVector cvInt1 = (LongColumnVector) ColumnVectorGenUtil
-        .generateColumnVector(TypeInfoFactory.getPrimitiveTypeInfo("int"), true, false, SIZE, rand);
+        .generateColumnVector(TypeInfoFactory.getPrimitiveTypeInfo("bigint"), true, false, SIZE, rand);
     LongColumnVector cvInt2 = (LongColumnVector) ColumnVectorGenUtil
-        .generateColumnVector(TypeInfoFactory.getPrimitiveTypeInfo("int"), true, false, SIZE, rand);
+        .generateColumnVector(TypeInfoFactory.getPrimitiveTypeInfo("bigint"), true, false, SIZE, rand);
 
     VectorizedRowBatch vrb = new VectorizedRowBatch(3, SIZE);
     vrb.cols[0] = cvInt1;
     vrb.cols[1] = cvInt2;
     vrb.cols[2] = new LongColumnVector(SIZE);
 
-    new MurmurHashIntColIntCol(0, 1, 2).evaluate(vrb);
+    evaluateIntColIntCol(vrb, TypeInfoFactory.longTypeInfo, TypeInfoFactory.longTypeInfo);
 
     Assert.assertEquals(false, vrb.cols[2].isRepeating); // non-repeating
 
@@ -316,7 +322,7 @@ public class TestMurmurHashExpression {
     vrb.cols[1] = cvLong2;
     vrb.cols[2] = new LongColumnVector(SIZE);
 
-    new MurmurHashIntColIntCol(0, 1, 2).evaluate(vrb);
+    evaluateIntColIntCol(vrb, TypeInfoFactory.longTypeInfo, TypeInfoFactory.longTypeInfo);
 
     Assert.assertFalse(vrb.cols[2].isRepeating);
 
@@ -338,7 +344,7 @@ public class TestMurmurHashExpression {
     vrb.cols[1] = cvLong;
     vrb.cols[2] = new LongColumnVector(SIZE);
 
-    new MurmurHashStringColIntCol(0, 1, 2).evaluate(vrb);
+    evaluateStringColIntCol(vrb, TypeInfoFactory.longTypeInfo);
 
     Assert.assertFalse(vrb.cols[2].isRepeating);
 
@@ -360,7 +366,7 @@ public class TestMurmurHashExpression {
     vrb.cols[1] = cvLong;
     vrb.cols[2] = new LongColumnVector(SIZE);
 
-    new MurmurHashStringColIntCol(0, 1, 2).evaluate(vrb);
+    evaluateStringColIntCol(vrb, TypeInfoFactory.longTypeInfo);
 
     Assert.assertFalse(vrb.cols[2].isRepeating);
 
@@ -398,7 +404,7 @@ public class TestMurmurHashExpression {
       selectOddRows(vrb);
     }
 
-    new MurmurHashIntColIntCol(0, 1, 2).evaluate(vrb);
+    evaluateIntColIntCol(vrb, TypeInfoFactory.intTypeInfo, TypeInfoFactory.intTypeInfo);
 
     for (int j = 0; j < vrb.size; j++) {
       int i = selectedInUse ? vrb.selected[j] : j;
@@ -442,8 +448,12 @@ public class TestMurmurHashExpression {
     }
 
     for (VectorizedRowBatch vrb : new VectorizedRowBatch[] {clean, dirty}) {
+      MurmurHashIntColIntCol inner = new MurmurHashIntColIntCol(0, 1, 3);
+      inner.setInputTypeInfos(TypeInfoFactory.longTypeInfo, TypeInfoFactory.longTypeInfo);
       MurmurHashIntColIntCol outer = new MurmurHashIntColIntCol(3, 2, 4);
-      outer.setChildExpressions(new VectorExpression[] {new MurmurHashIntColIntCol(0, 1, 3)});
+      outer.setInputTypeInfos(TypeInfoFactory.intTypeInfo, TypeInfoFactory.longTypeInfo);
+      outer.setChildExpressions(new VectorExpression[] {inner});
+      VectorExpression.doTransientInit(outer, null);
       outer.evaluate(vrb);
     }
 
@@ -484,7 +494,7 @@ public class TestMurmurHashExpression {
     vrb.cols[1] = cvLong2;
     vrb.cols[2] = output;
 
-    new MurmurHashIntColIntCol(0, 1, 2).evaluate(vrb);
+    evaluateIntColIntCol(vrb, TypeInfoFactory.longTypeInfo, TypeInfoFactory.longTypeInfo);
 
     Assert.assertTrue(output.isRepeating);
     Assert.assertFalse(output.isNull[0]);
@@ -501,9 +511,9 @@ public class TestMurmurHashExpression {
   @Test
   public void testMurmurHashReadsIsNullOnlyWithNulls() throws HiveException {
     LongColumnVector cvInt1 = (LongColumnVector) ColumnVectorGenUtil.generateColumnVector(
-        TypeInfoFactory.getPrimitiveTypeInfo("int"), false, false, SIZE, rand);
+        TypeInfoFactory.getPrimitiveTypeInfo("bigint"), false, false, SIZE, rand);
     LongColumnVector cvInt2 = (LongColumnVector) ColumnVectorGenUtil.generateColumnVector(
-        TypeInfoFactory.getPrimitiveTypeInfo("int"), false, false, SIZE, rand);
+        TypeInfoFactory.getPrimitiveTypeInfo("bigint"), false, false, SIZE, rand);
     BytesColumnVector cvString1 = (BytesColumnVector) ColumnVectorGenUtil.generateColumnVector(
         TypeInfoFactory.getPrimitiveTypeInfo("string"), false, false, SIZE, rand);
     BytesColumnVector cvString2 = (BytesColumnVector) ColumnVectorGenUtil.generateColumnVector(
@@ -522,8 +532,10 @@ public class TestMurmurHashExpression {
     vrb.cols[5] = new LongColumnVector(SIZE);
     vrb.cols[6] = new LongColumnVector(SIZE);
 
-    new MurmurHashIntColIntCol(0, 1, 4).evaluate(vrb);
-    new MurmurHashStringColIntCol(2, 0, 5).evaluate(vrb);
+    init(new MurmurHashIntColIntCol(0, 1, 4), TypeInfoFactory.longTypeInfo, TypeInfoFactory.longTypeInfo)
+        .evaluate(vrb);
+    init(new MurmurHashStringColIntCol(2, 0, 5), TypeInfoFactory.stringTypeInfo, TypeInfoFactory.longTypeInfo)
+        .evaluate(vrb);
     new MurmurHashStringColStringCol(2, 3, 6).evaluate(vrb);
 
     ObjectInspector longOI = PrimitiveObjectInspectorFactory.writableLongObjectInspector;
@@ -543,6 +555,261 @@ public class TestMurmurHashExpression {
       Assert.assertEquals(ObjectInspectorUtils.getBucketHashCode(
           new Object[] {text1, text2}, new ObjectInspector[] {stringOI, stringOI}),
           ((LongColumnVector) vrb.cols[6]).vector[i]);
+    }
+  }
+
+  private static final TypeInfo[] INT_FAMILY_TYPES = {TypeInfoFactory.booleanTypeInfo,
+      TypeInfoFactory.byteTypeInfo, TypeInfoFactory.shortTypeInfo, TypeInfoFactory.intTypeInfo,
+      TypeInfoFactory.longTypeInfo};
+
+  @Test
+  public void testMurmurHashIntColIntColAllTypesMatchRowMode() throws HiveException {
+    for (TypeInfo type1 : INT_FAMILY_TYPES) {
+      for (TypeInfo type2 : INT_FAMILY_TYPES) {
+        assertMatchesRowMode(new MurmurHashIntColIntCol(0, 1, 2), intFamilyColumn(type1, false),
+            intFamilyColumn(type2, false));
+      }
+    }
+  }
+
+  @Test
+  public void testMurmurHashIntColIntColAllTypesWithNullsMatchRowMode() throws HiveException {
+    for (TypeInfo type1 : INT_FAMILY_TYPES) {
+      for (TypeInfo type2 : INT_FAMILY_TYPES) {
+        assertMatchesRowMode(new MurmurHashIntColIntCol(0, 1, 2), intFamilyColumn(type1, true),
+            intFamilyColumn(type2, true));
+      }
+    }
+  }
+
+  @Test
+  public void testMurmurHashIntColIntColAllTypesRepeatingMatchRowMode() throws HiveException {
+    for (TypeInfo type1 : INT_FAMILY_TYPES) {
+      for (TypeInfo type2 : INT_FAMILY_TYPES) {
+        long[] edges1 = edgeValues(type1);
+        long[] edges2 = edgeValues(type2);
+        for (int k = 0; k < edges1.length; k++) {
+          Column repeating1 = repeatingIntFamilyColumn(type1, edges1[k]);
+          Column repeating2 = repeatingIntFamilyColumn(type2, edges2[k % edges2.length]);
+          assertMatchesRowMode(new MurmurHashIntColIntCol(0, 1, 2), repeating1, repeating2);
+          assertMatchesRowMode(new MurmurHashIntColIntCol(0, 1, 2), repeating1, intFamilyColumn(type2, false));
+          assertMatchesRowMode(new MurmurHashIntColIntCol(0, 1, 2), intFamilyColumn(type1, false), repeating2);
+        }
+      }
+    }
+  }
+
+  @Test
+  public void testMurmurHashStringColIntColAllTypesMatchRowMode() throws HiveException {
+    for (TypeInfo type : INT_FAMILY_TYPES) {
+      assertMatchesRowMode(new MurmurHashStringColIntCol(0, 1, 2), stringColumn(false, false),
+          intFamilyColumn(type, false));
+    }
+  }
+
+  @Test
+  public void testMurmurHashStringColIntColAllTypesWithNullsMatchRowMode() throws HiveException {
+    for (TypeInfo type : INT_FAMILY_TYPES) {
+      assertMatchesRowMode(new MurmurHashStringColIntCol(0, 1, 2), stringColumn(true, false),
+          intFamilyColumn(type, true));
+    }
+  }
+
+  @Test
+  public void testMurmurHashStringColIntColAllTypesRepeatingMatchRowMode() throws HiveException {
+    for (TypeInfo type : INT_FAMILY_TYPES) {
+      for (long value : edgeValues(type)) {
+        Column repeatingInt = repeatingIntFamilyColumn(type, value);
+        assertMatchesRowMode(new MurmurHashStringColIntCol(0, 1, 2), stringColumn(false, true), repeatingInt);
+        assertMatchesRowMode(new MurmurHashStringColIntCol(0, 1, 2), stringColumn(false, true),
+            intFamilyColumn(type, false));
+        assertMatchesRowMode(new MurmurHashStringColIntCol(0, 1, 2), stringColumn(false, false), repeatingInt);
+      }
+    }
+  }
+
+  /**
+   * hash(hash(bigint, bigint), bigint): the inner expression's output is an int that feeds the
+   * outer expression, as it happens for murmur_hash with three or more arguments.
+   */
+  @Test
+  public void testMurmurHashNestedIntColIntColMatchesRowMode() throws HiveException {
+    for (boolean nulls : new boolean[] {false, true}) {
+      Column a = intFamilyColumn(TypeInfoFactory.longTypeInfo, nulls);
+      Column b = intFamilyColumn(TypeInfoFactory.longTypeInfo, nulls);
+      Column c = intFamilyColumn(TypeInfoFactory.longTypeInfo, nulls);
+
+      VectorizedRowBatch vrb = new VectorizedRowBatch(5, SIZE);
+      vrb.cols[0] = a.vector;
+      vrb.cols[1] = b.vector;
+      vrb.cols[2] = new LongColumnVector(SIZE);
+      vrb.cols[3] = c.vector;
+      vrb.cols[4] = new LongColumnVector(SIZE);
+
+      MurmurHashIntColIntCol inner = new MurmurHashIntColIntCol(0, 1, 2);
+      inner.setInputTypeInfos(a.typeInfo, b.typeInfo);
+      MurmurHashIntColIntCol outer = new MurmurHashIntColIntCol(2, 3, 4);
+      outer.setInputTypeInfos(TypeInfoFactory.intTypeInfo, c.typeInfo);
+      outer.setChildExpressions(new VectorExpression[] {inner});
+      VectorExpression.doTransientInit(outer, null);
+      outer.evaluate(vrb);
+
+      for (int i = 0; i < SIZE; i++) {
+        int innerHash = ObjectInspectorUtils.getBucketHashCode(new Object[] {a.rowValues[i], b.rowValues[i]},
+            new ObjectInspector[] {a.inspector, b.inspector});
+        int expected = ObjectInspectorUtils.getBucketHashCode(
+            new Object[] {new IntWritable(innerHash), c.rowValues[i]},
+            new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableIntObjectInspector, c.inspector});
+        Assert.assertEquals("row " + i + " (nulls: " + nulls + ")", expected,
+            ((LongColumnVector) vrb.cols[4]).vector[i]);
+      }
+    }
+  }
+
+  /** Sets the input types and runs transientInit, as the vectorized operator does before the first batch. */
+  private static <T extends MurmurHashExpression> T init(T expr, TypeInfo... types) throws HiveException {
+    expr.setInputTypeInfos(types);
+    expr.transientInit(null);
+    return expr;
+  }
+
+  private void evaluateStringColIntCol(VectorizedRowBatch vrb, TypeInfo intType) throws HiveException {
+    init(new MurmurHashStringColIntCol(0, 1, 2), TypeInfoFactory.stringTypeInfo, intType).evaluate(vrb);
+  }
+
+  private void evaluateIntColIntCol(VectorizedRowBatch vrb, TypeInfo type1, TypeInfo type2)
+      throws HiveException {
+    init(new MurmurHashIntColIntCol(0, 1, 2), type1, type2).evaluate(vrb);
+  }
+
+  /** A column vector together with what row mode sees for each of its rows (null for NULL). */
+  private static final class Column {
+    final TypeInfo typeInfo;
+    final ColumnVector vector;
+    final ObjectInspector inspector;
+    final Object[] rowValues;
+
+    Column(TypeInfo typeInfo, ColumnVector vector, Object[] rowValues) {
+      this.typeInfo = typeInfo;
+      this.vector = vector;
+      this.inspector = PrimitiveObjectInspectorFactory
+          .getPrimitiveWritableObjectInspector((PrimitiveTypeInfo) typeInfo);
+      this.rowValues = rowValues;
+    }
+  }
+
+  /** Evaluates the expression on the two columns and compares each row with the row mode hash. */
+  private void assertMatchesRowMode(MurmurHashExpression expr, Column col1, Column col2)
+      throws HiveException {
+    init(expr, col1.typeInfo, col2.typeInfo);
+
+    VectorizedRowBatch vrb = new VectorizedRowBatch(3, SIZE);
+    vrb.cols[0] = col1.vector;
+    vrb.cols[1] = col2.vector;
+    LongColumnVector output = new LongColumnVector(SIZE);
+    vrb.cols[2] = output;
+    expr.evaluate(vrb);
+
+    boolean bothRepeating = col1.vector.isRepeating && col2.vector.isRepeating;
+    Assert.assertEquals(bothRepeating, output.isRepeating);
+    for (int i = 0; i < (bothRepeating ? 1 : SIZE); i++) {
+      int expected = ObjectInspectorUtils.getBucketHashCode(new Object[] {col1.rowValues[i], col2.rowValues[i]},
+          new ObjectInspector[] {col1.inspector, col2.inspector});
+      Assert.assertEquals(expr.getClass().getSimpleName() + "(" + col1.typeInfo + ", " + col2.typeInfo
+          + "), row " + i + ", values " + col1.rowValues[i] + ", " + col2.rowValues[i], expected,
+          output.vector[i]);
+    }
+  }
+
+  /** Edge values first, then random values of the type's range; optionally with some nulls. */
+  private Column intFamilyColumn(TypeInfo type, boolean withNulls) {
+    long[] edges = edgeValues(type);
+    LongColumnVector lcv = new LongColumnVector(SIZE);
+    lcv.noNulls = !withNulls;
+    Object[] rowValues = new Object[SIZE];
+    for (int i = 0; i < SIZE; i++) {
+      long value = i < edges.length ? edges[i] : randomValue(type);
+      if (withNulls && rand.nextInt(4) == 0) {
+        lcv.isNull[i] = true;
+        lcv.vector[i] = value; // row mode never sees it
+      } else {
+        lcv.vector[i] = value;
+        rowValues[i] = toWritable(type, value);
+      }
+    }
+    return new Column(type, lcv, rowValues);
+  }
+
+  private Column repeatingIntFamilyColumn(TypeInfo type, long value) {
+    LongColumnVector lcv = createLongColumnVector(value, true);
+    Object[] rowValues = new Object[SIZE];
+    Arrays.fill(rowValues, toWritable(type, value));
+    return new Column(type, lcv, rowValues);
+  }
+
+  private Column stringColumn(boolean withNulls, boolean repeating) {
+    BytesColumnVector bcv = new BytesColumnVector(SIZE);
+    bcv.initBuffer(16);
+    bcv.noNulls = !withNulls;
+    bcv.isRepeating = repeating;
+    Object[] rowValues = new Object[SIZE];
+    for (int i = 0; i < (repeating ? 1 : SIZE); i++) {
+      if (withNulls && rand.nextInt(4) == 0) {
+        bcv.isNull[i] = true;
+      } else {
+        Text text = new Text("value_" + rand.nextInt());
+        bcv.setVal(i, text.getBytes(), 0, text.getLength());
+        rowValues[i] = text;
+      }
+    }
+    if (repeating) {
+      Arrays.fill(rowValues, rowValues[0]);
+    }
+    return new Column(TypeInfoFactory.stringTypeInfo, bcv, rowValues);
+  }
+
+  private static long[] edgeValues(TypeInfo type) {
+    switch (((PrimitiveTypeInfo) type).getPrimitiveCategory()) {
+      case BOOLEAN:
+        return new long[] {0, 1};
+      case BYTE:
+        return new long[] {Byte.MIN_VALUE, Byte.MAX_VALUE, -1, 0, 1};
+      case SHORT:
+        return new long[] {Short.MIN_VALUE, Short.MAX_VALUE, -1, 0, 1};
+      case INT:
+        return new long[] {Integer.MIN_VALUE, Integer.MAX_VALUE, -1, 0, 1};
+      default:
+        return new long[] {Long.MIN_VALUE, Long.MAX_VALUE, -1, 0, 1};
+    }
+  }
+
+  private long randomValue(TypeInfo type) {
+    switch (((PrimitiveTypeInfo) type).getPrimitiveCategory()) {
+      case BOOLEAN:
+        return rand.nextInt(2);
+      case BYTE:
+        return (byte) rand.nextInt();
+      case SHORT:
+        return (short) rand.nextInt();
+      case INT:
+        return rand.nextInt();
+      default:
+        return rand.nextLong();
+    }
+  }
+
+  private static Object toWritable(TypeInfo type, long value) {
+    switch (((PrimitiveTypeInfo) type).getPrimitiveCategory()) {
+      case BOOLEAN:
+        return new BooleanWritable(value != 0);
+      case BYTE:
+        return new ByteWritable((byte) value);
+      case SHORT:
+        return new ShortWritable((short) value);
+      case INT:
+        return new IntWritable((int) value);
+      default:
+        return new LongWritable(value);
     }
   }
 }
