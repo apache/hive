@@ -22,8 +22,13 @@ package org.apache.hadoop.hive.llap.tez;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
+import com.google.protobuf.ByteString;
+import com.google.protobuf.CodedInputStream;
+import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.UnsafeByteOperations;
+import com.google.protobuf.WireFormat;
 import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.EntityDescriptorProto;
 import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.GroupInputSpecProto;
 import org.apache.hadoop.hive.llap.daemon.rpc.LlapDaemonProtocolProtos.IOSpecProto;
@@ -52,6 +57,14 @@ import org.apache.tez.runtime.api.impl.TaskSpec;
 
 public class Converters {
 
+  /** The inputs whose payload is a Tez MRInputUserPayloadProto: the vertex configuration plus split settings. */
+  private static final Set<String> MR_INPUTS = Set.of("org.apache.tez.mapreduce.input.MRInput",
+      "org.apache.tez.mapreduce.input.MRInputLegacy", "org.apache.tez.mapreduce.input.MultiMRInput");
+  /** MRInputUserPayloadProto.configuration_bytes (field 1), the first field protobuf writes. */
+  private static final int CONF_TAG = 1 << 3 | WireFormat.WIRETYPE_LENGTH_DELIMITED;
+  /** The configuration field, empty: the processor's configuration stands for it. Tez never writes it empty. */
+  private static final ByteString CONF_OF_PROCESSOR = ByteString.copyFrom(new byte[] {(byte) CONF_TAG, 0});
+
   public static TaskSpec getTaskSpecfromProto(SignableVertexSpec vectorProto,
       int fragmentNum, int attemptNum, TezTaskAttemptID attemptId) {
     TezTaskAttemptID taskAttemptID = attemptId != null ? attemptId
@@ -64,10 +77,11 @@ public class Converters {
           vectorProto.getProcessorDescriptor());
     }
 
+    ByteString processorConf = processorConf(vectorProto.getProcessorDescriptor());
     List<InputSpec> inputSpecList = new ArrayList<InputSpec>(vectorProto.getInputSpecsCount());
     if (vectorProto.getInputSpecsCount() > 0) {
       for (IOSpecProto inputSpecProto : vectorProto.getInputSpecsList()) {
-        inputSpecList.add(getInputSpecFromProto(inputSpecProto));
+        inputSpecList.add(getInputSpecFromProto(withProcessorConf(inputSpecProto, processorConf)));
       }
     }
 
@@ -163,6 +177,69 @@ public class Converters {
       }
     }
     return builder;
+  }
+
+  /**
+   * Sends the MR input of a map fragment without the configuration it repeats from the processor (DagUtils builds both
+   * payloads from one configuration, so the bytes are the same); {@link #getTaskSpecfromProto} puts it back on the
+   * daemon. An input whose configuration differs from the processor's is sent as it is.
+   */
+  public static void shareProcessorConf(SignableVertexSpec.Builder vertex) {
+    ByteString conf = processorConf(vertex.getProcessorDescriptor());
+    if (conf == null) {
+      return;
+    }
+    for (int i = 0; i < vertex.getInputSpecsCount(); ++i) {
+      EntityDescriptorProto input = vertex.getInputSpecs(i).getIoDescriptor();
+      if (!MR_INPUTS.contains(input.getClassName()) || !input.getUserPayload().hasUserPayload()) {
+        continue;
+      }
+      ByteString shared = withoutConf(input.getUserPayload().getUserPayload(), conf);
+      if (shared != null) {
+        vertex.setInputSpecs(i, vertex.getInputSpecs(i).toBuilder().setIoDescriptor(input.toBuilder()
+            .setUserPayload(input.getUserPayload().toBuilder().setUserPayload(shared))));
+      }
+    }
+  }
+
+  private static ByteString processorConf(EntityDescriptorProto processor) {
+    return processor.getUserPayload().hasUserPayload() ? processor.getUserPayload().getUserPayload() : null;
+  }
+
+  /** The payload with an empty configuration field when its configuration is {@code conf}, else null. */
+  private static ByteString withoutConf(ByteString payload, ByteString conf) {
+    try {
+      CodedInputStream in = payload.newCodedInput();
+      if (in.readTag() != CONF_TAG || in.readRawVarint32() != conf.size()) {
+        return null;
+      }
+      int start = in.getTotalBytesRead();
+      return payload.substring(start, start + conf.size()).equals(conf) ?
+          CONF_OF_PROCESSOR.concat(payload.substring(start + conf.size())) : null;
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
+  private static IOSpecProto withProcessorConf(IOSpecProto inputSpec, ByteString processorConf) {
+    EntityDescriptorProto input = inputSpec.getIoDescriptor();
+    if (processorConf == null || !MR_INPUTS.contains(input.getClassName()) ||
+        !input.getUserPayload().getUserPayload().startsWith(CONF_OF_PROCESSOR)) {
+      return inputSpec;
+    }
+    try {
+      ByteString.Output header = ByteString.newOutput();
+      CodedOutputStream out = CodedOutputStream.newInstance(header);
+      out.writeUInt32NoTag(CONF_TAG);
+      out.writeUInt32NoTag(processorConf.size());
+      out.flush();
+      ByteString payload = header.toByteString().concat(processorConf)
+          .concat(input.getUserPayload().getUserPayload().substring(CONF_OF_PROCESSOR.size()));
+      return inputSpec.toBuilder().setIoDescriptor(input.toBuilder()
+          .setUserPayload(input.getUserPayload().toBuilder().setUserPayload(payload))).build();
+    } catch (IOException e) {
+      throw new TezUncheckedException(e);
+    }
   }
 
   private static ProcessorDescriptor convertProcessorDescriptorFromProto(
