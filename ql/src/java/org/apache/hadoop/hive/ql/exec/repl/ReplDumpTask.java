@@ -279,6 +279,8 @@ public class ReplDumpTask extends Task<ReplDumpWork> implements Serializable {
                 }
                 database.setParameters(params);
                 getHive().alterDatabase(work.dbNameOrPattern, database);
+                // Enable ChangeManager from the first reverse dump (covers unplanned failover before second dump).
+                setReplSourceFor(getHive(), work.dbNameOrPattern, database);
               } else {
                 LOG.debug("Database {} does not exist. Cannot set replication failover failback metrics", work.dbNameOrPattern);
               }
