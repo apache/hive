@@ -34,10 +34,14 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +54,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.LocatedFileStatus;
@@ -901,5 +906,85 @@ public class TestUtilities {
       resultPathes.add(path.toString());
     }
     return resultPathes;
+  }
+
+  @Test
+  public void testBlobManifestRoundTripCarriesLengths() throws IOException {
+    HiveConf conf = new HiveConf();
+    FileSystem fs = FileSystem.getLocal(conf);
+    Path dir = new Path(temporaryFolder.newFolder("blobManifest").toURI());
+    Path src = new Path(dir, "_tmp.-ext-10002");
+    Set<FileStatus> kept = new LinkedHashSet<>();
+    kept.add(new FileStatus(123L, false, 1, 0, 0, new Path(src, "000000_0")));
+    kept.add(new FileStatus(0L, false, 1, 0, 0, new Path(src, "000001_0")));
+    kept.add(new FileStatus(5_000_000_000L, false, 1, 0, 0, new Path(src, "000002_0")));
+
+    Utilities.createFileList(conf, kept, src, dir, fs);
+    Utilities.BlobManifest manifest = Utilities.readBlobManifest(fs, dir);
+
+    assertEquals(src, manifest.getSourcePath());
+    assertEquals(3, manifest.getEntries().size());
+    assertEquals(new Path(src, "000000_0"), manifest.getEntries().get(0).getPath());
+    assertEquals(123L, manifest.getEntries().get(0).getLength());
+    assertTrue(manifest.getEntries().get(0).hasLength());
+    assertEquals(0L, manifest.getEntries().get(1).getLength());
+    assertTrue(manifest.getEntries().get(1).hasLength());
+    assertEquals(5_000_000_000L, manifest.getEntries().get(2).getLength());
+    assertEquals(3, manifest.getPaths().size());
+  }
+
+  @Test
+  public void testBlobManifestKillSwitchWritesLegacyFormat() throws IOException {
+    HiveConf conf = new HiveConf();
+    conf.setBoolVar(HiveConf.ConfVars.HIVE_BLOBSTORE_MANIFEST_LENGTHS_ENABLED, false);
+    FileSystem fs = FileSystem.getLocal(conf);
+    Path dir = new Path(temporaryFolder.newFolder("blobManifestOff").toURI());
+    Path src = new Path(dir, "_tmp.-ext-10002");
+    Set<FileStatus> kept = new LinkedHashSet<>();
+    kept.add(new FileStatus(123L, false, 1, 0, 0, new Path(src, "000000_0")));
+    kept.add(new FileStatus(456L, false, 1, 0, 0, new Path(src, "000001_0")));
+
+    Utilities.createFileList(conf, kept, src, dir, fs);
+
+    // raw content is the pre-change format: no separator anywhere
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+        fs.open(new Path(dir, Utilities.BLOB_MANIFEST_FILE)), StandardCharsets.UTF_8))) {
+      String line;
+      while ((line = reader.readLine()) != null) {
+        assertFalse(line, line.contains(Utilities.BLOB_MANIFEST_FIELD_SEPARATOR));
+      }
+    }
+    Utilities.BlobManifest manifest = Utilities.readBlobManifest(fs, dir);
+    assertEquals(src, manifest.getSourcePath());
+    assertEquals(2, manifest.getEntries().size());
+    for (Utilities.BlobManifestEntry entry : manifest.getEntries()) {
+      assertFalse(entry.hasLength());
+    }
+  }
+
+  @Test
+  public void testBlobManifestLegacyFormatWithoutLengths() throws IOException {
+    HiveConf conf = new HiveConf();
+    FileSystem fs = FileSystem.getLocal(conf);
+    Path dir = new Path(temporaryFolder.newFolder("legacyManifest").toURI());
+    Path src = new Path(dir, "_tmp.-ext-10002");
+    try (FSDataOutputStream out = fs.create(new Path(dir, Utilities.BLOB_MANIFEST_FILE))) {
+      out.writeBytes(src + System.lineSeparator());
+      out.writeBytes(new Path(src, "000000_0") + System.lineSeparator());
+      out.writeBytes(new Path(src, "000001_0") + System.lineSeparator());
+      out.writeBytes(new Path(src, "000002_0") + Utilities.BLOB_MANIFEST_FIELD_SEPARATOR + "notANumber"
+          + System.lineSeparator());
+    }
+
+    Utilities.BlobManifest manifest = Utilities.readBlobManifest(fs, dir);
+
+    assertEquals(src, manifest.getSourcePath());
+    assertEquals(3, manifest.getEntries().size());
+    for (Utilities.BlobManifestEntry entry : manifest.getEntries()) {
+      assertFalse(entry.hasLength());
+      assertEquals(-1L, entry.getLength());
+    }
+    assertEquals(new Path(src, "000000_0"), manifest.getEntries().get(0).getPath());
+    assertEquals(new Path(src, "000001_0"), manifest.getEntries().get(1).getPath());
   }
 }
