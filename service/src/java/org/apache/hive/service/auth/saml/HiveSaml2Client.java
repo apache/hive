@@ -33,13 +33,15 @@ import javax.servlet.http.HttpServletResponse;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConf.ConfVars;
 import org.opensaml.saml.common.xml.SAMLConstants;
-import org.pac4j.core.context.JEEContext;
+import org.pac4j.core.context.CallContext;
+import org.pac4j.core.credentials.Credentials;
 import org.pac4j.core.exception.http.RedirectionAction;
 import org.pac4j.core.exception.http.WithLocationAction;
+import org.pac4j.jee.context.JEEContext;
+import org.pac4j.jee.context.session.JEESessionStore;
 import org.pac4j.saml.client.SAML2Client;
 import org.pac4j.saml.config.SAML2Configuration;
-import org.pac4j.saml.credentials.SAML2Credentials;
-import org.pac4j.saml.credentials.extractor.SAML2CredentialsExtractor;
+import org.pac4j.saml.credentials.SAML2AuthenticationCredentials;
 import org.pac4j.saml.replay.ReplayCacheProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -151,7 +153,7 @@ public class HiveSaml2Client extends SAML2Client {
     int responsePort = HiveSamlUtils.validateSamlResponsePort(request);
     LOG.debug("Request has response port set as {}", responsePort);
     Optional<RedirectionAction> redirect = getRedirectionAction(
-        new JEEContext(request, response));
+        newCallContext(request, response));
     if (!redirect.isPresent()) {
       throw new HttpSamlAuthenticationException("Could not get the redirect response");
     }
@@ -179,25 +181,44 @@ public class HiveSaml2Client extends SAML2Client {
    */
   public String validate(HttpServletRequest request, HttpServletResponse response)
       throws HttpSamlAuthenticationException {
-    Optional<SAML2Credentials> credentials;
+    SAML2AuthenticationCredentials credentials;
     try {
-      SAML2CredentialsExtractor credentialsExtractor = new SAML2CredentialsExtractor(
-          this);
-      credentials = credentialsExtractor
-          .extract(new JEEContext(request, response));
+      CallContext callContext = newCallContext(request, response);
+      // Since pac4j 5.x, extraction and validation are two distinct steps. The
+      // extractor only decodes the SAML message; the assertion signature, conditions,
+      // audience and replay checks all happen in the authenticator. Both must run.
+      Optional<Credentials> extracted = getCredentialsExtractor().extract(callContext);
+      if (!extracted.isPresent()) {
+        throw new HttpSamlAuthenticationException("Credentials could not be extracted");
+      }
+      Optional<Credentials> validated = getAuthenticator()
+          .validate(callContext, extracted.get());
+      if (!validated.isPresent()) {
+        throw new HttpSamlAuthenticationException(
+            "SAML response could not be validated");
+      }
+      credentials = (SAML2AuthenticationCredentials) validated.get();
+    } catch (HttpSamlAuthenticationException ex) {
+      throw ex;
     } catch (Exception ex) {
       throw new HttpSamlAuthenticationException("Could not validate the SAML response",
           ex);
     }
-    if (!credentials.isPresent()) {
-      throw new HttpSamlAuthenticationException("Credentials could not be extracted");
-    }
-    String nameId = credentials.get().getNameId().getValue();
-    if (!groupNameFilter.apply(credentials.get().getAttributes())) {
+    String nameId = credentials.getNameId().getValue();
+    if (!groupNameFilter.apply(credentials.getAttributes())) {
       LOG.warn("Could not match any groups for the nameid {}", nameId);
       throw new HttpSamlNoGroupsMatchedException(
           "None of the configured groups match for the user");
     }
     return nameId;
+  }
+
+  /**
+   * Wraps the servlet request and response into the {@link CallContext} that all the
+   * pac4j entry points take since pac4j 6.x.
+   */
+  private static CallContext newCallContext(HttpServletRequest request,
+      HttpServletResponse response) {
+    return new CallContext(new JEEContext(request, response), new JEESessionStore());
   }
 }
