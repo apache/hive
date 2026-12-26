@@ -435,9 +435,141 @@ public class TestSharedWorkOptimizer {
     Operator<?> rsB1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
     Operator<?> rsB2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
 
-    // case 3. MapJoin1: (big, A, B), MapJoin2: (A, big, B)
+    // case 3. MapJoin1: (big, A, B), MapJoin2: (A, big, B): the same small tables in the same order
     setupJoinOperatorsAndTest(ts1, rsA2, rsA1, ts2, rsB1, rsB2, 0, 1,
+            JoinType.INNER.ordinal(), JoinType.INNER.ordinal(), true);
+  }
+
+  @Test
+  public void testMapJoinCacheReuseSwappedSmallTables() {
+    // Big tables
+    TableScanOperator ts1 = getTsOp();
+    TableScanOperator ts2 = getTsOp();
+    // Small tables
+    Operator<?> smallTableA = getFilterOp(0);
+    Operator<?> smallTableB = getFilterOp(0);
+
+    Operator<?> rsA1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+    Operator<?> rsA2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+
+    Operator<?> rsB1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+    Operator<?> rsB2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+
+    // MapJoin1: (big, A, B), MapJoin2: (B, big, A)
+    setupJoinOperatorsAndTest(ts1, rsB2, rsA1, ts2, rsB1, rsA2, 0, 1,
             JoinType.INNER.ordinal(), JoinType.INNER.ordinal(), false);
+  }
+
+  @Test
+  public void testMapJoinCacheReuseDifferentOrderingOuter() {
+    // Big tables
+    TableScanOperator ts1 = getTsOp();
+    TableScanOperator ts2 = getTsOp();
+    // Small tables
+    Operator<?> smallTableA = getFilterOp(0);
+    Operator<?> smallTableB = getFilterOp(0);
+
+    Operator<?> rsA1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+    Operator<?> rsA2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+
+    Operator<?> rsB1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+    Operator<?> rsB2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+
+    // same as case 3 with left outer joins: the big table position matters
+    setupJoinOperatorsAndTest(ts1, rsA2, rsA1, ts2, rsB1, rsB2, 0, 1,
+            JoinType.LEFTOUTER.ordinal(), JoinType.LEFTOUTER.ordinal(), false);
+  }
+
+  @Test
+  public void testMapJoinCacheReuseDifferentOrderingInnerLeftSemi() {
+    // Big tables
+    TableScanOperator ts1 = getTsOp();
+    TableScanOperator ts2 = getTsOp();
+    // Small tables
+    Operator<?> smallTableA = getFilterOp(0);
+    Operator<?> smallTableB = getFilterOp(0);
+
+    Operator<?> rsA1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+    Operator<?> rsA2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+
+    Operator<?> rsB1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+    Operator<?> rsB2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+
+    setupJoinOperatorsAndTest(ts1, rsA2, rsA1, ts2, rsB1, rsB2, 0, 1,
+            JoinType.LEFTSEMI.ordinal(), JoinType.INNER.ordinal(), false);
+  }
+
+  @Test
+  public void testMapJoinCacheReuseDifferentOrderingInnerAnti() {
+    // Big tables
+    TableScanOperator ts1 = getTsOp();
+    TableScanOperator ts2 = getTsOp();
+    // Small tables
+    Operator<?> smallTableA = getFilterOp(0);
+    Operator<?> smallTableB = getFilterOp(0);
+
+    Operator<?> rsA1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+    Operator<?> rsA2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+
+    Operator<?> rsB1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+    Operator<?> rsB2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+
+    setupJoinOperatorsAndTest(ts1, rsA2, rsA1, ts2, rsB1, rsB2, 0, 1,
+            JoinType.ANTI.ordinal(), JoinType.INNER.ordinal(), false);
+  }
+
+  @Test
+  public void testMapJoinCacheReuseDifferentOrderingMultiWayInner() {
+    // Big tables
+    TableScanOperator ts1 = getTsOp();
+    TableScanOperator ts2 = getTsOp();
+    // Small tables
+    Operator<?> smallTableA = getFilterOp(0);
+    Operator<?> smallTableB = getFilterOp(0);
+
+    Operator<?> rsA1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+    Operator<?> rsA2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+
+    Operator<?> rsB1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+    Operator<?> rsB2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+
+    // MapJoin1: (big, A, B), MapJoin2: (A, big, B), each a 3-way inner join with two conditions
+    MapJoinOperator mapJoin1 = setupMapJoin(Arrays.asList(ts1, rsA1, rsB1), JoinType.INNER.ordinal(), 0);
+    MapJoinOperator mapJoin2 = setupMapJoin(Arrays.asList(rsA2, ts2, rsB2), JoinType.INNER.ordinal(), 1);
+    mapJoin1.getConf().setConds(new JoinCondDesc[] {
+        new JoinCondDesc(0, 1, JoinType.INNER.ordinal()), new JoinCondDesc(1, 2, JoinType.INNER.ordinal())});
+    mapJoin2.getConf().setConds(new JoinCondDesc[] {
+        new JoinCondDesc(0, 1, JoinType.INNER.ordinal()), new JoinCondDesc(1, 2, JoinType.INNER.ordinal())});
+
+    runMapJoinCacheReuseOptimization(mapJoin1, mapJoin2);
+    assertEquals(mapJoin1.getConf().getCacheKey(), mapJoin2.getConf().getCacheKey());
+  }
+
+  @Test
+  public void testMapJoinCacheReuseDifferentOrderingMultiWayOuter() {
+    // Big tables
+    TableScanOperator ts1 = getTsOp();
+    TableScanOperator ts2 = getTsOp();
+    // Small tables
+    Operator<?> smallTableA = getFilterOp(0);
+    Operator<?> smallTableB = getFilterOp(0);
+
+    Operator<?> rsA1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+    Operator<?> rsA2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableA);
+
+    Operator<?> rsB1 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+    Operator<?> rsB2 = OperatorFactory.getAndMakeChild(getReduceSinkDesc(), smallTableB);
+
+    // same as the multi-way inner case, but the second condition is a left outer join: the big table position matters
+    MapJoinOperator mapJoin1 = setupMapJoin(Arrays.asList(ts1, rsA1, rsB1), JoinType.LEFTOUTER.ordinal(), 0);
+    MapJoinOperator mapJoin2 = setupMapJoin(Arrays.asList(rsA2, ts2, rsB2), JoinType.LEFTOUTER.ordinal(), 1);
+    mapJoin1.getConf().setConds(new JoinCondDesc[] {
+        new JoinCondDesc(0, 1, JoinType.INNER.ordinal()), new JoinCondDesc(1, 2, JoinType.LEFTOUTER.ordinal())});
+    mapJoin2.getConf().setConds(new JoinCondDesc[] {
+        new JoinCondDesc(0, 1, JoinType.INNER.ordinal()), new JoinCondDesc(1, 2, JoinType.LEFTOUTER.ordinal())});
+
+    runMapJoinCacheReuseOptimization(mapJoin1, mapJoin2);
+    assertNotEquals(mapJoin1.getConf().getCacheKey(), mapJoin2.getConf().getCacheKey());
   }
 
   @Test
@@ -602,6 +734,12 @@ public class TestSharedWorkOptimizer {
   MapJoinOperator setupMapJoin(List<Operator<?>> joinSource, int joinType, int joinPosBigTable) {
     MapJoinOperator mapJoin = (MapJoinOperator) OperatorFactory.getAndMakeChild(
             cCtx, getMapJoinDesc(joinPosBigTable), joinSource);
+    // as in a real plan, a small table input is tagged with its join position
+    for (int pos = 0; pos < joinSource.size(); pos++) {
+      if (joinSource.get(pos) instanceof ReduceSinkOperator rs) {
+        rs.getConf().setTag(pos);
+      }
+    }
     JoinCondDesc cond = new JoinCondDesc(0,0, joinType);
     mapJoin.getConf().setConds(new JoinCondDesc[]{cond});
     boolean isNoOuterJoin = !(joinType == JoinType.RIGHTOUTER.ordinal() || joinType == JoinType.LEFTOUTER.ordinal()
