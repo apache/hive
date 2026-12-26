@@ -646,7 +646,7 @@ STAGE PLANS:
                       outputColumns: [20, 21, 22, 23, 24, 25, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 16, 17, 18, 19]
                       outputTypes: [int, int, int, double, double, double, bigint, bigint, bigint, bigint, bigint, double, double, double, double, double, double, double, double, int, int, string, string, date, double, int]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: [20, 21, 22, 23]
+                      streamingColumns: [20, 21, 22, 23, 24, 25]
                   Statistics: Num rows: 40 Data size: 15104 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: row_number_window_13 (type: int), rank_window_14 (type: int), dense_rank_window_15 (type: int), first_value_window_18 (type: double), lead_window_20 (type: double), lag_window_21 (type: double), _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint), _col3 (type: bigint), _col4 (type: bigint), _col5 (type: double), _col6 (type: double), _col7 (type: double), _col8 (type: double), _col9 (type: double), _col10 (type: double), _col11 (type: double), _col12 (type: double), _col13 (type: int), _col14 (type: int), _col15 (type: string), _col16 (type: string), _col17 (type: date), _col20 (type: double), _col25 (type: int)
@@ -1933,7 +1933,7 @@ STAGE PLANS:
                       outputColumns: [20, 21, 22, 23, 24, 25, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 16, 17, 18, 19]
                       outputTypes: [int, int, int, double, double, double, bigint, bigint, bigint, bigint, bigint, double, double, double, double, double, double, double, double, int, int, string, string, date, double, int]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: [20, 21, 22, 23]
+                      streamingColumns: [20, 21, 22, 23, 24, 25]
                   Statistics: Num rows: 40 Data size: 15104 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: row_number_window_13 (type: int), rank_window_14 (type: int), dense_rank_window_15 (type: int), first_value_window_18 (type: double), lead_window_20 (type: double), lag_window_21 (type: double), _col0 (type: bigint), _col1 (type: bigint), _col2 (type: bigint), _col3 (type: bigint), _col4 (type: bigint), _col5 (type: double), _col6 (type: double), _col7 (type: double), _col8 (type: double), _col9 (type: double), _col10 (type: double), _col11 (type: double), _col12 (type: double), _col13 (type: int), _col14 (type: int), _col15 (type: string), _col16 (type: string), _col17 (type: date), _col20 (type: double), _col25 (type: int)

@@ -418,7 +418,7 @@ STAGE PLANS:
                               window frame: ROWS PRECEDING(MAX)~FOLLOWING(MAX)
                               isPivotResult: true
                   PTF Vectorization:
-                      allEvaluatorsAreStreaming: false
+                      allEvaluatorsAreStreaming: true
                       className: VectorPTFOperator
                       evaluatorClasses: [VectorPTFEvaluatorRank, VectorPTFEvaluatorDenseRank, VectorPTFEvaluatorLag]
                       functionInputExpressions: [col 1:string, col 1:string, col 2:int]
@@ -430,7 +430,7 @@ STAGE PLANS:
                       outputColumns: [4, 5, 6, 1, 0, 2, 3]
                       outputTypes: [int, int, int, string, string, int, double]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: [4, 5]
+                      streamingColumns: [4, 5, 6]
                   Statistics: Num rows: 25 Data size: 5775 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: _col1 (type: string), _col0 (type: string), _col2 (type: int), _col3 (type: double), rank_window_0 (type: int), dense_rank_window_1 (type: int), _col2 (type: int), (_col2 - lag_window_2) (type: int)
@@ -709,7 +709,7 @@ STAGE PLANS:
                               window frame: ROWS PRECEDING(MAX)~FOLLOWING(MAX)
                               isPivotResult: true
                   PTF Vectorization:
-                      allEvaluatorsAreStreaming: false
+                      allEvaluatorsAreStreaming: true
                       className: VectorPTFOperator
                       evaluatorClasses: [VectorPTFEvaluatorRank, VectorPTFEvaluatorDenseRank, VectorPTFEvaluatorLag]
                       functionInputExpressions: [col 1:string, col 1:string, col 2:int]
@@ -721,7 +721,7 @@ STAGE PLANS:
                       outputColumns: [4, 5, 6, 1, 0, 2, 3]
                       outputTypes: [int, int, int, string, string, int, double]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: [4, 5]
+                      streamingColumns: [4, 5, 6]
                   Statistics: Num rows: 25 Data size: 5775 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: _col1 (type: string), _col0 (type: string), _col2 (type: int), _col3 (type: double), rank_window_0 (type: int), dense_rank_window_1 (type: int), _col2 (type: int), (_col2 - lag_window_2) (type: int)
@@ -1148,7 +1148,7 @@ STAGE PLANS:
                       outputColumns: [4, 5, 6, 7, 8, 1, 0, 2, 3]
                       outputTypes: [int, int, bigint, double, int, string, string, int, double]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: [4, 5, 7]
+                      streamingColumns: [4, 5, 7, 8]
                   Statistics: Num rows: 26 Data size: 6006 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: _col2 (type: string), _col1 (type: string), rank_window_0 (type: int), dense_rank_window_1 (type: int), count_window_2 (type: bigint), _col7 (type: double), round(sum_window_3, 2) (type: double), _col5 (type: int), (_col5 - lag_window_4) (type: int)
@@ -1388,7 +1388,7 @@ STAGE PLANS:
                       outputColumns: [4, 5, 6, 7, 8, 1, 0, 2, 3]
                       outputTypes: [int, int, bigint, double, int, string, string, int, double]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: [4, 5, 7]
+                      streamingColumns: [4, 5, 7, 8]
                   Statistics: Num rows: 26 Data size: 6006 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: rank_window_0 (type: int), dense_rank_window_1 (type: int), count_window_2 (type: bigint), round(sum_window_3, 2) (type: double), (_col5 - lag_window_4) (type: int)
@@ -1692,7 +1692,7 @@ STAGE PLANS:
                               window frame: ROWS PRECEDING(MAX)~FOLLOWING(MAX)
                               isPivotResult: true
                   PTF Vectorization:
-                      allEvaluatorsAreStreaming: false
+                      allEvaluatorsAreStreaming: true
                       className: VectorPTFOperator
                       evaluatorClasses: [VectorPTFEvaluatorRank, VectorPTFEvaluatorDenseRank, VectorPTFEvaluatorStreamingDoubleSum, VectorPTFEvaluatorLag]
                       functionInputExpressions: [col 1:string, col 1:string, col 3:double, col 2:int]
@@ -1704,7 +1704,7 @@ STAGE PLANS:
                       outputColumns: [4, 5, 6, 7, 1, 0, 2, 3]
                       outputTypes: [int, int, double, int, string, string, int, double]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: [4, 5, 6]
+                      streamingColumns: [4, 5, 6, 7]
                   Statistics: Num rows: 27 Data size: 6237 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: _col2 (type: string), _col1 (type: string), rank_window_0 (type: int), dense_rank_window_1 (type: int), _col7 (type: double), round(sum_window_2, 2) (type: double), _col5 (type: int), (_col5 - lag_window_3) (type: int)
@@ -7104,7 +7104,7 @@ STAGE PLANS:
                               window frame: ROWS PRECEDING(MAX)~FOLLOWING(MAX)
                               isPivotResult: true
                   PTF Vectorization:
-                      allEvaluatorsAreStreaming: false
+                      allEvaluatorsAreStreaming: true
                       className: VectorPTFOperator
                       evaluatorClasses: [VectorPTFEvaluatorRank, VectorPTFEvaluatorDenseRank, VectorPTFEvaluatorLag]
                       functionInputExpressions: [col 1:string, col 1:string, col 2:int]
@@ -7116,7 +7116,7 @@ STAGE PLANS:
                       outputColumns: [4, 5, 6, 1, 0, 2, 3]
                       outputTypes: [int, int, int, string, string, int, double]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: [4, 5]
+                      streamingColumns: [4, 5, 6]
                   Statistics: Num rows: 25 Data size: 5775 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: _col1 (type: string), _col0 (type: string), _col2 (type: int), _col3 (type: double), rank_window_0 (type: int), dense_rank_window_1 (type: int), _col2 (type: int), (_col2 - lag_window_2) (type: int)
