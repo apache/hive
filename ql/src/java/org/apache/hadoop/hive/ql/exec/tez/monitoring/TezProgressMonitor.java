@@ -38,17 +38,18 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static org.apache.tez.dag.api.client.DAGStatus.State.KILLED;
-
 public class TezProgressMonitor implements ProgressMonitor {
   private static final int COLUMN_1_WIDTH = 16;
   private static final String QUEUE_UNAVAILABLE_MSG = "QUEUE: unavailable";
+  private static final Set<DAGStatus.State> TERMINAL_FAILURE_STATES =
+      EnumSet.of(DAGStatus.State.KILLED, DAGStatus.State.FAILED, DAGStatus.State.ERROR);
   private final List<BaseWork> topSortedWork;
   private final SessionState.LogHelper console;
   private final long executionStartTime;
@@ -74,10 +75,12 @@ public class TezProgressMonitor implements ProgressMonitor {
     for (Map.Entry<String, Progress> entry : progressMap.entrySet()) {
       String vertexName = entry.getKey();
       progressCountsMap.put(vertexName, new VertexProgress(entry.getValue(), status.getState()));
-      try {
-        vertexStatusMap.put(vertexName, dagClient.getVertexStatus(vertexName, null));
-      } catch (IOException e) {
-        // best attempt, shouldn't really kill DAG for this
+      if (shouldFetchVertexStatus(status.getState())) {
+        try {
+          vertexStatusMap.put(vertexName, dagClient.getVertexStatus(vertexName, null));
+        } catch (IOException e) {
+          // best attempt, shouldn't really kill DAG for this
+        }
       }
     }
   }
@@ -254,7 +257,7 @@ public class TezProgressMonitor implements ProgressMonitor {
     String vertexStatus(VertexStatus vertexStatus) {
       // To get vertex status we can use DAGClient.getVertexStatus(), but it will be expensive to
       // get status from AM for every refresh of the UI. Lets infer the state from task counts.
-      // Only if DAG is FAILED or KILLED the vertex status is fetched from AM.
+      // Only if DAG is FAILED, KILLED, or ERROR the vertex status is fetched from AM.
       VertexStatus.State vertexState = VertexStatus.State.INITIALIZING;
       if (totalTaskCount > 0) {
         vertexState = VertexStatus.State.INITED;
@@ -271,8 +274,8 @@ public class TezProgressMonitor implements ProgressMonitor {
       }
 
       // DAG might have been killed, lets try to get vertex state from AM before dying
-      // KILLED or FAILED state
-      if (dagState == KILLED) {
+      // KILLED, FAILED, or ERROR state
+      if (shouldFetchVertexStatus(dagState)) {
         if (vertexStatus != null) {
           vertexState = vertexStatus.getState();
         }
@@ -397,6 +400,10 @@ public class TezProgressMonitor implements ProgressMonitor {
       console.printInfo("Error formatting queue metrics: " + e.getMessage());
       return QUEUE_UNAVAILABLE_MSG;
     }
+  }
+
+  private static boolean shouldFetchVertexStatus(DAGStatus.State dagState) {
+    return TERMINAL_FAILURE_STATES.contains(dagState);
   }
 
   public DAGStatus getStatus() {

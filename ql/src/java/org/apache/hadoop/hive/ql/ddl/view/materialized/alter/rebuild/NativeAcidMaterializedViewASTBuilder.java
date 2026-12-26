@@ -35,12 +35,12 @@ public class NativeAcidMaterializedViewASTBuilder extends MaterializedViewASTBui
 
   @Override
   public void appendDeleteSelectNodes(ASTNode selectNode, String tableName) {
-    wrapIntoSelExpr(createAcidSortNodesInternal(tableName))
+    wrapIntoSelExpr(createAcidSortNodes(tableName))
         .forEach(astNode -> ParseDriver.adaptor.addChild(selectNode, astNode));
   }
 
   @Override
-  protected List<ASTNode> createAcidSortNodesInternal(String tableName) {
+  public List<ASTNode> createAcidSortNodes(String tableName) {
     return singletonList(createQualifiedColumnNode(tableName, VirtualColumn.ROWID.getName()));
   }
 }

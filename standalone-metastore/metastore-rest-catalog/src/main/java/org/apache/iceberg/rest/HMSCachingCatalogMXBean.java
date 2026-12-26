@@ -57,9 +57,10 @@ public interface HMSCachingCatalogMXBean {
   long getCacheInvalidateCount();
 
   /**
-   * Returns the total number of times a metadata (virtual) table was loaded and cached.
+   * Returns the total number of metadata (virtual) table instances built on top of a base table.
+   * Metadata tables are not cached; their base table is.
    *
-   * @return cache metadata-table load count
+   * @return metadata-table load count
    */
   long getCacheMetaLoadCount();
 

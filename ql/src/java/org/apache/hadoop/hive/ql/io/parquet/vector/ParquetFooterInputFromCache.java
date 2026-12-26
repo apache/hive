@@ -38,7 +38,8 @@ import org.apache.parquet.io.SeekableInputStream;
 public final class ParquetFooterInputFromCache
     extends SeekableInputStream implements InputFile {
   public final static int FOOTER_LENGTH_SIZE = 4; // For the file size check.
-  private static final int TAIL_LENGTH = ParquetFileWriter.MAGIC.length + FOOTER_LENGTH_SIZE;
+  /** The footer length and the magic at the end of a Parquet file. */
+  public static final int TAIL_LENGTH = ParquetFileWriter.MAGIC.length + FOOTER_LENGTH_SIZE;
   private static final int FAKE_PREFIX_LENGTH = ParquetFileWriter.MAGIC.length;
   private final int length, footerLength;
   private int position = 0, bufferIx = 0, bufferPos = 0;

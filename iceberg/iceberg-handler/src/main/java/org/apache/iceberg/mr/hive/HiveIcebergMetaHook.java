@@ -28,9 +28,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.collections4.CollectionUtils;
@@ -79,9 +81,11 @@ import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
 import org.apache.hadoop.util.StringUtils;
 import org.apache.iceberg.BaseMetastoreTableOperations;
 import org.apache.iceberg.BaseTable;
+import org.apache.iceberg.BaseTransaction;
 import org.apache.iceberg.CatalogUtil;
 import org.apache.iceberg.DeleteFiles;
 import org.apache.iceberg.FileScanTask;
+import org.apache.iceberg.HasTableOperations;
 import org.apache.iceberg.MetadataTableType;
 import org.apache.iceberg.MetadataTableUtils;
 import org.apache.iceberg.NullOrder;
@@ -98,6 +102,7 @@ import org.apache.iceberg.SortOrderParser;
 import org.apache.iceberg.Table;
 import org.apache.iceberg.TableMetadata;
 import org.apache.iceberg.TableMetadataParser;
+import org.apache.iceberg.TableOperations;
 import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.TableUtil;
 import org.apache.iceberg.Transaction;
@@ -105,6 +110,7 @@ import org.apache.iceberg.UpdatePartitionSpec;
 import org.apache.iceberg.UpdateProperties;
 import org.apache.iceberg.UpdateSchema;
 import org.apache.iceberg.catalog.TableIdentifier;
+import org.apache.iceberg.exceptions.CommitFailedException;
 import org.apache.iceberg.exceptions.NoSuchTableException;
 import org.apache.iceberg.expressions.Expression;
 import org.apache.iceberg.expressions.Expressions;
@@ -113,6 +119,7 @@ import org.apache.iceberg.expressions.ResidualEvaluator;
 import org.apache.iceberg.expressions.UnboundPredicate;
 import org.apache.iceberg.expressions.UnboundTerm;
 import org.apache.iceberg.hive.CachedClientPool;
+import org.apache.iceberg.hive.HMSTablePropertyHelper;
 import org.apache.iceberg.hive.HiveLock;
 import org.apache.iceberg.hive.HiveSchemaUtil;
 import org.apache.iceberg.hive.HiveTableOperations;
@@ -127,8 +134,10 @@ import org.apache.iceberg.mapping.NameMapping;
 import org.apache.iceberg.mapping.NameMappingParser;
 import org.apache.iceberg.mr.Catalogs;
 import org.apache.iceberg.mr.InputFormatConfig;
+import org.apache.iceberg.relocated.com.google.common.annotations.VisibleForTesting;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.relocated.com.google.common.base.Splitter;
+import org.apache.iceberg.relocated.com.google.common.base.Suppliers;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableList;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableSet;
@@ -139,6 +148,7 @@ import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.Pair;
 import org.apache.iceberg.util.StructProjection;
+import org.apache.iceberg.util.Tasks;
 import org.apache.thrift.TException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -170,6 +180,7 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
   private PreAlterTableProperties preAlterTableProperties;
   private UpdateSchema updateSchema;
   private Transaction transaction;
+  private Pair<Integer, Type.PrimitiveType> unknownTypePromotion;
   private AlterTableType currentAlterTableOp;
   private HiveLock commitLock;
   private List<SQLDefaultConstraint> sqlDefaultConstraints;
@@ -434,6 +445,8 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
         // meanwhile. The base metadata locations differ, while we know that this wasn't an intentional, manual
         // metadata_location set by a user. To protect the interim commit we need to refresh the metadata file location.
         tblParams.put(BaseMetastoreTableOperations.METADATA_LOCATION_PROP, currentMetadata.metadataFileLocation());
+        // The hash must belong to the refreshed file: a stale one makes an encrypted table fail every later load.
+        HMSTablePropertyHelper.setMetadataHash(currentMetadata, tblParams);
         LOG.warn("Detected an alter table operation attempting to do alterations on an Iceberg table with a stale " +
             "metadata_location. Considered base metadata_location: {}, Actual metadata_location: {}. Will override " +
             "this request with the refreshed metadata_location in order to preserve the concurrent commit.",
@@ -583,7 +596,9 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
         case REPLACE_COLUMNS:
         case RENAME_COLUMN:
         case ADDCOLS:
-          if (transaction != null) {
+          if (unknownTypePromotion != null) {
+            commitUnknownTypePromotion(hmsTable);
+          } else if (transaction != null) {
             transaction.commitTransaction();
           }
           setSqlDefaultConstraints();
@@ -806,6 +821,7 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
       String defaultValue = defaultValues.get(addedCol.getName());
       Type type = HiveSchemaUtil.convert(TypeInfoUtils.getTypeInfoFromTypeString(addedCol.getType()), defaultValue,
           !isOrc);
+      validateUnknownType(addedCol.getName(), type);
       Literal<Object> defaultVal = Optional.ofNullable(defaultValue).filter(v -> !type.isStructType())
           .map(v -> Expressions.lit(HiveSchemaUtil.getDefaultValue(v, type))).orElse(null);
       // ORC doesn't have support for initialDefault from iceberg layer, we only need to set default for writeDefault.
@@ -827,10 +843,41 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
       return;
     }
 
+    Preconditions.checkArgument(hasWritableColumn(HiveSchemaUtil.convert(hmsCols)),
+        "Cannot drop column '%s': the table would be left with only columns of type unknown",
+        removedCols.getFirst().getName());
+    checkNoLiveSpecPartitionsOn(List.of(removedCols.getFirst()));
+
     transaction = icebergTable.newTransaction();
     transaction.updateSchema().deleteColumn(removedCols.getFirst().getName()).commit();
     LOG.info("handleDropColumn: Dropping the following column for Iceberg table {}, col: {}", hmsTable.getTableName(),
         removedCols);
+  }
+
+  /**
+   * Refuses to drop a column that the current partition spec holds a void field on, or that an older partition spec
+   * partitions on while files of that spec are live.
+   */
+  private void checkNoLiveSpecPartitionsOn(List<FieldSchema> droppedCols) {
+    PartitionSpec currentSpec = icebergTable.spec();
+    Schema schema = icebergTable.schema();
+    // read the manifests only once an older spec turns out to partition on a dropped column
+    Supplier<Set<Integer>> liveSpecs = Suppliers.memoize(() -> IcebergTableUtil.liveSpecIds(icebergTable));
+    for (FieldSchema col : droppedCols) {
+      int sourceId = schema.caseInsensitiveFindField(col.getName()).fieldId();
+      Preconditions.checkArgument(
+          currentSpec.fields().stream().noneMatch(f -> f.sourceId() == sourceId && f.transform().isVoid()),
+          "Cannot drop column '%s': the current partition spec still holds a void field on it, " +
+              "which a format version 1 table keeps for a removed partition field", col.getName());
+      for (PartitionSpec spec : icebergTable.specs().values()) {
+        if (spec.specId() != currentSpec.specId() &&
+            spec.fields().stream().anyMatch(f -> f.sourceId() == sourceId && !f.transform().isVoid())) {
+          Preconditions.checkArgument(!liveSpecs.get().contains(spec.specId()),
+              "Cannot drop column '%s': the table still holds files of partition spec %s, which partitions on it; " +
+                  "rewrite them first", col.getName(), spec.specId());
+        }
+      }
+    }
   }
 
   private void handleReplaceColumns(org.apache.hadoop.hive.metastore.api.Table hmsTable) throws MetaException {
@@ -868,6 +915,11 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
           "mismatches between HMS and Iceberg, please consider the UPDATE COLUMNS command.");
     }
 
+    Preconditions.checkArgument(hasWritableColumn(HiveSchemaUtil.convert(hmsCols)),
+        "Cannot drop columns %s: the table would be left with only columns of type unknown",
+        schemaDifference.getMissingFromFirst().stream().map(FieldSchema::getName).toList());
+    checkNoLiveSpecPartitionsOn(schemaDifference.getMissingFromFirst());
+
     transaction = icebergTable.newTransaction();
     updateSchema = transaction.updateSchema();
     LOG.info("handleReplaceColumns: Dropping the following columns for Iceberg table {}, cols: {}",
@@ -879,6 +931,7 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
   }
 
   private void handleChangeColumn(org.apache.hadoop.hive.metastore.api.Table hmsTable) throws MetaException {
+    unknownTypePromotion = null;
     List<FieldSchema> hmsCols = hmsTable.getSd().getCols();
     List<FieldSchema> icebergCols = HiveSchemaUtil.convert(icebergTable.schema());
     // compute schema difference for renames, type/comment changes
@@ -916,7 +969,7 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
 
       // check if type/comment changed too
       if (!Objects.equals(oldField.getType(), updatedField.getType())) {
-        updateSchema.updateColumn(oldField.getName(), getPrimitiveTypeOrThrow(updatedField), updatedField.getComment());
+        updateColumnType(oldField.getName(), updatedField);
       } else if (!Objects.equals(oldField.getComment(), updatedField.getComment())) {
         updateSchema.updateColumnDoc(oldField.getName(), updatedField.getComment());
       }
@@ -924,8 +977,7 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
     // case 2: only column type and/or comment changed
     } else if (!schemaDifference.getTypeChanged().isEmpty()) {
       FieldSchema updatedField = schemaDifference.getTypeChanged().getFirst();
-      updateSchema.updateColumn(updatedField.getName(), getPrimitiveTypeOrThrow(updatedField),
-          updatedField.getComment());
+      updateColumnType(updatedField.getName(), updatedField);
 
     // case 3: only comment changed
     } else if (!schemaDifference.getCommentChanged().isEmpty()) {
@@ -990,6 +1042,108 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
         updatePartitionSpec.commit();
       }
     }
+  }
+
+  private void updateColumnType(String columnName, FieldSchema updatedField) throws MetaException {
+    Type.PrimitiveType newType = getPrimitiveTypeOrThrow(updatedField);
+    Types.NestedField field = icebergTable.schema().findField(columnName);
+    if (field != null && field.type().typeId() == Type.TypeID.UNKNOWN) {
+      // UpdateSchema rejects unknown -> any type, see commitUnknownTypePromotion
+      unknownTypePromotion = Pair.of(field.fieldId(), newType);
+      if (!Objects.equals(field.doc(), updatedField.getComment())) {
+        updateSchema.updateColumnDoc(columnName, updatedField.getComment());
+      }
+    } else {
+      updateSchema.updateColumn(columnName, newType, updatedField.getComment());
+    }
+  }
+
+  /**
+   * Promotes an UNKNOWN column to the primitive type requested by ALTER TABLE CHANGE COLUMN.
+   * <p>
+   * The Iceberg v3 spec allows promoting unknown to any type, but Iceberg Java does not implement it yet:
+   * TypeUtil.isPromotionAllowed, which UpdateSchema.updateColumn calls, rejects it
+   * (https://github.com/apache/iceberg/issues/18305). Until Hive uses an Iceberg release with that fix, the new
+   * schema is committed directly through the table operations, bypassing only that check. The column keeps its
+   * field ID, and because UNKNOWN values are never written to data files, existing files read it as NULL. The
+   * resulting metadata is the same as a native promotion would produce, so tables changed this way stay readable
+   * by any engine, and this method can be replaced by UpdateSchema.updateColumn once Iceberg supports it.
+   * <p>
+   * The rest of the CHANGE COLUMN changes (rename, comment, reorder, defaults) are staged in a transaction that is
+   * never committed itself: the promotion is applied on top of its staged metadata, and the result is committed
+   * once, so the statement either applies all of its changes or none of them. On commit conflicts the changes are
+   * staged again against the refreshed table, like an Iceberg transaction commit. As with any transaction that
+   * changes the schema more than once, the schema staged before the promotion is also kept in the table metadata,
+   * but it never becomes the current schema.
+   */
+  private void commitUnknownTypePromotion(org.apache.hadoop.hive.metastore.api.Table hmsTable) {
+    StagedChangeColumn firstAttempt = new StagedChangeColumn(transaction, unknownTypePromotion);
+    AtomicBoolean restage = new AtomicBoolean();
+    try {
+      commitChangeColumn(((HasTableOperations) icebergTable).operations(), () -> {
+        if (!restage.getAndSet(true)) {
+          return firstAttempt;
+        }
+        icebergTable.refresh();
+        transaction = null;
+        try {
+          handleChangeColumn(hmsTable);
+        } catch (MetaException e) {
+          throw new RuntimeException(e);
+        }
+        return new StagedChangeColumn(transaction, unknownTypePromotion);
+      });
+    } finally {
+      unknownTypePromotion = null;
+    }
+  }
+
+  /**
+   * A staged CHANGE COLUMN transaction, and the promotion of an UNKNOWN column (field ID and new type) to apply on
+   * top of it, if any. The transaction is null if there is nothing to change.
+   */
+  record StagedChangeColumn(Transaction transaction, Pair<Integer, Type.PrimitiveType> unknownTypePromotion) {
+  }
+
+  @VisibleForTesting
+  static void commitChangeColumn(TableOperations ops, Supplier<StagedChangeColumn> stage) {
+    TableMetadata current = ops.current();
+    Tasks.foreach(ops)
+        .retry(current.propertyAsInt(TableProperties.COMMIT_NUM_RETRIES,
+            TableProperties.COMMIT_NUM_RETRIES_DEFAULT))
+        .exponentialBackoff(
+            current.propertyAsInt(TableProperties.COMMIT_MIN_RETRY_WAIT_MS,
+                TableProperties.COMMIT_MIN_RETRY_WAIT_MS_DEFAULT),
+            current.propertyAsInt(TableProperties.COMMIT_MAX_RETRY_WAIT_MS,
+                TableProperties.COMMIT_MAX_RETRY_WAIT_MS_DEFAULT),
+            current.propertyAsInt(TableProperties.COMMIT_TOTAL_RETRY_TIME_MS,
+                TableProperties.COMMIT_TOTAL_RETRY_TIME_MS_DEFAULT),
+            2.0)
+        .onlyRetryOn(CommitFailedException.class)
+        .run(tableOps -> {
+          StagedChangeColumn staged = stage.get();
+          if (staged.transaction() == null) {
+            return;
+          }
+          BaseTransaction txn = (BaseTransaction) staged.transaction();
+          TableMetadata metadata = txn.currentMetadata();
+          if (staged.unknownTypePromotion() != null) {
+            int fieldId = staged.unknownTypePromotion().first();
+            Type.PrimitiveType newType = staged.unknownTypePromotion().second();
+            Schema schema = metadata.schema();
+            Types.NestedField field = schema.findField(fieldId);
+            Preconditions.checkArgument(field != null && field.type().typeId() == Type.TypeID.UNKNOWN,
+                "Cannot promote column with field id %s to %s: it is no longer of type unknown", fieldId, newType);
+            List<Types.NestedField> columns = schema.columns().stream()
+                .map(column -> column.fieldId() == fieldId ?
+                    Types.NestedField.from(column).ofType(newType).build() : column)
+                .toList();
+            metadata = metadata.updateSchema(new Schema(columns, schema.identifierFieldIds()));
+          }
+          if (metadata != txn.startMetadata()) {
+            tableOps.commit(txn.startMetadata(), metadata);
+          }
+        });
   }
 
   private Type.PrimitiveType getPrimitiveTypeOrThrow(FieldSchema field) throws MetaException {

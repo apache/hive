@@ -956,7 +956,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     if (oldSD != null) {
       oldCD = oldSD.getCD();
     }
-    copyMSD(newt.getSd(), oldt.getSd());
+    copyMSD(newt.getSd(), oldt.getSd(), true);
     removeUnusedColumnDescriptor(oldCD);
     oldt.setRetention(newt.getRetention());
     oldt.setPartitionKeys(newt.getPartitionKeys());
@@ -987,7 +987,53 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
   }
 
 
-  private void copyMSD(MStorageDescriptor newSd, MStorageDescriptor oldSd) {
+  /**
+   * Moves the constraints that refer to oldCd to newCd, for every column kept in newCols. Columns
+   * that are dropped keep their constraints on oldCd, for removeUnusedColumnDescriptor to delete.
+   */
+  private void moveConstraints(MColumnDescriptor oldCd, MColumnDescriptor newCd, List<FieldSchema> oldCols,
+      List<FieldSchema> newCols) {
+    // Create mapping from old col indexes to new col indexes
+    Map<Integer, Integer> mapping = new HashMap<>();
+    for (int i = 0; i < oldCols.size(); i++) {
+      int j = newCols.indexOf(oldCols.get(i));
+      if (j >= 0) {
+        mapping.put(i, j);
+      }
+    }
+    // If we find it, we will change the reference for the CD.
+    // If we do not find it, i.e., the column will be deleted, we do not change it
+    // and we let the logic in removeUnusedColumnDescriptor take care of it
+    try (QueryWrapper query = new QueryWrapper(pm.newQuery(MConstraint.class,
+        "parentColumn == inCD || childColumn == inCD"))) {
+      query.declareParameters("MColumnDescriptor inCD");
+      List<MConstraint> mConstraintsList = (List<MConstraint>) query.execute(oldCd);
+      pm.retrieveAll(mConstraintsList);
+      for (MConstraint mConstraint : mConstraintsList) {
+        if (oldCd.equals(mConstraint.getParentColumn())) {
+          Integer newIdx = mapping.get(mConstraint.getParentIntegerIndex());
+          if (newIdx != null) {
+            mConstraint.setParentColumn(newCd);
+            mConstraint.setParentIntegerIndex(newIdx);
+          }
+        }
+        if (oldCd.equals(mConstraint.getChildColumn())) {
+          Integer newIdx = mapping.get(mConstraint.getChildIntegerIndex());
+          if (newIdx != null) {
+            mConstraint.setChildColumn(newCd);
+            mConstraint.setChildIntegerIndex(newIdx);
+          }
+        }
+      }
+      pm.makePersistentAll(mConstraintsList);
+    }
+  }
+
+  /**
+   * Copies newSd into oldSd. moveConstraints is true only for a table's SD: constraints are defined
+   * on the table, so when a partition moves to another CD they stay where they are.
+   */
+  private void copyMSD(MStorageDescriptor newSd, MStorageDescriptor oldSd, boolean moveConstraints) {
     oldSd.setLocation(newSd.getLocation());
     // If the columns of the old column descriptor != the columns of the new one,
     // then change the old storage descriptor's column descriptor.
@@ -999,46 +1045,9 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     List<FieldSchema> newCols = newSd.getCD() != null && newSd.getCD().getCols() != null ?
         convertToFieldSchemas(newSd.getCD().getCols()) : null;
     if (oldCols == null || !oldCols.equals(newCols)) {
-      // First replace any constraints that may be associated with this CD
-      // Create mapping from old col indexes to new col indexes
       if (oldCols != null && newCols != null) {
-        Map<Integer, Integer> mapping = new HashMap<>();
-        for (int i = 0; i < oldCols.size(); i++) {
-          FieldSchema oldCol = oldCols.get(i);
-          //TODO: replace for loop with list.indexOf()
-          for (int j = 0; j < newCols.size(); j++) {
-            FieldSchema newCol = newCols.get(j);
-            if (oldCol.equals(newCol)) {
-              mapping.put(i, j);
-              break;
-            }
-          }
-        }
-        // If we find it, we will change the reference for the CD.
-        // If we do not find it, i.e., the column will be deleted, we do not change it
-        // and we let the logic in removeUnusedColumnDescriptor take care of it
-        try (QueryWrapper query = new QueryWrapper(pm.newQuery(MConstraint.class,
-            "parentColumn == inCD || childColumn == inCD"))) {
-          query.declareParameters("MColumnDescriptor inCD");
-          List<MConstraint> mConstraintsList = (List<MConstraint>) query.execute(oldSd.getCD());
-          pm.retrieveAll(mConstraintsList);
-          for (MConstraint mConstraint : mConstraintsList) {
-            if (oldSd.getCD().equals(mConstraint.getParentColumn())) {
-              Integer newIdx = mapping.get(mConstraint.getParentIntegerIndex());
-              if (newIdx != null) {
-                mConstraint.setParentColumn(newSd.getCD());
-                mConstraint.setParentIntegerIndex(newIdx);
-              }
-            }
-            if (oldSd.getCD().equals(mConstraint.getChildColumn())) {
-              Integer newIdx = mapping.get(mConstraint.getChildIntegerIndex());
-              if (newIdx != null) {
-                mConstraint.setChildColumn(newSd.getCD());
-                mConstraint.setChildIntegerIndex(newIdx);
-              }
-            }
-          }
-          pm.makePersistentAll(mConstraintsList);
+        if (moveConstraints) {
+          moveConstraints(oldSd.getCD(), newSd.getCD(), oldCols, newCols);
         }
         // Finally replace CD
         oldSd.setCD(newSd.getCD());
@@ -1205,7 +1214,8 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     // If a projection specification has been set, validate it and translate it to JDO columns.
     if (projectionSpec != null) {
       //Validate the projection fields for multi-valued fields.
-      projectionFields = TableFields.getMFieldNames(projectionSpec.getFieldList());
+      projectionFields = TableFields.getMFieldNames(projectionSpec.getFieldList(),
+          MetastoreConf.getBoolVar(conf, MetastoreConf.ConfVars.ORM_RETRIEVE_MAPNULLS_AS_EMPTY_STRINGS));
     }
 
     // If the JDO translation resulted in valid JDO columns names, use it to create a projection for the JDO query.
@@ -1228,7 +1238,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
           MTable mtable = new MTable();
           int i = 0;
           for (Object val : row) {
-            MetaStoreServerUtils.setNestedProperty(mtable, projectionFields.get(i), val, true);
+            TableFields.setProjectedField(mtable, projectionFields.get(i), val);
             i++;
           }
           mtables.add(mtable);
@@ -1241,7 +1251,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
         mtables = new ArrayList<>(results.size());
         for (Object row : results) {
           MTable mtable = new MTable();
-          MetaStoreServerUtils.setNestedProperty(mtable, projectionFields.get(0), row, true);
+          TableFields.setProjectedField(mtable, projectionFields.get(0), row);
           mtables.add(mtable);
         }
       }
@@ -1256,6 +1266,11 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     } else {
       for (Iterator iter = mtables.iterator(); iter.hasNext(); ) {
         Table tbl = convertToTable((MTable) iter.next());
+        if (projectionFields != null && !tbl.isSetCatName()) {
+          // A projected table does not carry its catalog; the query matched it exactly, and filter
+          // hooks must authorize the table in that catalog rather than in the default one.
+          tbl.setCatName(catName);
+        }
         // Retrieve creation metadata if needed
         if (TableType.MATERIALIZED_VIEW.toString().equals(tbl.getTableType())) {
           tbl.setCreationMetadata(
@@ -1892,7 +1907,7 @@ public class TableStoreImpl extends RawStoreBundle implements TableStore {
     }
     oldp.setParameters(newPart.getParameters());
     if (!TableType.VIRTUAL_VIEW.name().equals(oldp.getTable().getTableType())) {
-      copyMSD(newp.getSd(), oldp.getSd());
+      copyMSD(newp.getSd(), oldp.getSd(), false);
     }
     if (newp.getCreateTime() != oldp.getCreateTime()) {
       oldp.setCreateTime(newp.getCreateTime());

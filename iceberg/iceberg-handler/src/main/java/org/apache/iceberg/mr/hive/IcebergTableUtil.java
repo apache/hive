@@ -36,6 +36,7 @@ import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.hadoop.conf.Configuration;
@@ -291,6 +292,7 @@ public class IcebergTableUtil {
       LOG.warn("Iceberg partition spec is not updated due to empty partition spec definition.");
       return;
     }
+    validateNoUnknownTypePartitioning(newPartitionSpec);
 
     // delete every field from the old partition spec
     UpdatePartitionSpec updatePartitionSpec = table.updateSpec().caseSensitive(false);
@@ -307,6 +309,17 @@ public class IcebergTableUtil {
     partitionTransformSpecList.forEach(spec ->
         updatePartitionSpec.addField(SchemaUtils.toTerm(spec)));
     updatePartitionSpec.commit();
+  }
+
+  /**
+   * UNKNOWN columns are always NULL, so a partition on one would never separate any rows. Iceberg's identity
+   * transform accepts them, but Hive cannot convert their values to partition values.
+   */
+  static void validateNoUnknownTypePartitioning(PartitionSpec spec) {
+    spec.fields().forEach(field -> Preconditions.checkArgument(
+        spec.schema().findType(field.sourceId()).typeId() != Type.TypeID.UNKNOWN,
+        "Cannot partition by column '%s': partitioning by a column of type unknown is not supported",
+        spec.schema().findColumnName(field.sourceId())));
   }
 
   public static boolean isBucketed(Table table) {
@@ -457,7 +470,7 @@ public class IcebergTableUtil {
 
   public static PartitionData toPartitionData(StructLike sourceKey, Types.StructType sourceKeyType,
       Types.StructType targetKeyType) {
-    StructProjection projection = StructProjection.create(sourceKeyType, targetKeyType)
+    StructProjection projection = StructProjection.createAllowMissing(sourceKeyType, targetKeyType)
         .wrap(sourceKey);
     return toPartitionData(projection, targetKeyType);
   }
@@ -475,19 +488,43 @@ public class IcebergTableUtil {
       return DummyPartition.VOID;
     }
     // a field of no value renders as the text "null", which a value of that text renders as too,
-    // so the partition of no value takes the name Hive keeps for it and the two stay two
+    // so the partition of no value takes the name Hive keeps for it and the two stay two;
+    // a field whose source column was dropped has no value either, whatever its old files hold
     List<PartitionField> fields = spec.fields();
     Class<?>[] javaClasses = spec.javaClasses();
+    Schema schema = spec.schema();
     String[] parts = path.split("/");
 
     boolean renamed = false;
     for (int i = 0; i < fields.size() && i < parts.length; i++) {
-      if (data.get(i, (Class<Object>) javaClasses[i]) == null) {
+      if (data.get(i, (Class<Object>) javaClasses[i]) == null || schema.findField(fields.get(i).sourceId()) == null) {
         parts[i] = fields.get(i).name() + "=" + ConfVars.DEFAULT_PARTITION_NAME.defaultStrVal;
         renamed = true;
       }
     }
     return renamed ? String.join("/", parts) : path;
+  }
+
+  /**
+   * Whether the spec partitions on a column that was dropped. The partitions of its files then share
+   * the one name {@link #toPartitionName} gives them, so what is kept by partition name cannot tell them apart.
+   */
+  public static boolean hasDroppedSource(PartitionSpec spec) {
+    return droppedSourceFields(spec).findAny().isPresent();
+  }
+
+  /** The names of the fields of the table's specs whose source column was dropped. */
+  public static Set<String> droppedSourceFieldNames(Table table) {
+    return table.specs().values().stream()
+        .flatMap(IcebergTableUtil::droppedSourceFields)
+        .map(PartitionField::name)
+        .collect(Collectors.toSet());
+  }
+
+  /** The fields whose source column was dropped; a void field stores no value, so none is lost with it. */
+  private static Stream<PartitionField> droppedSourceFields(PartitionSpec spec) {
+    Schema schema = spec.schema();
+    return spec.fields().stream().filter(f -> !f.transform().isVoid() && schema.findField(f.sourceId()) == null);
   }
 
   /**
@@ -574,9 +611,10 @@ public class IcebergTableUtil {
     if (latestSpecOnly) {
       return table.spec().fields();
     }
+    Schema schema = table.schema();
     return table.specs().values().stream()
         .flatMap(spec -> spec.fields().stream()
-            .filter(f -> !f.transform().isVoid()))
+            .filter(f -> !f.transform().isVoid() && schema.findField(f.sourceId()) != null))
         .distinct()
         .toList();
   }
@@ -889,6 +927,16 @@ public class IcebergTableUtil {
     return table.specs().size() > 1;
   }
 
+  /** Returns the ids of the partition specs that still hold live files on any branch of the table. */
+  static Set<Integer> liveSpecIds(Table table) {
+    return table.refs().values().stream()
+        .filter(SnapshotRef::isBranch)
+        .flatMap(ref -> table.snapshot(ref.snapshotId()).allManifests(table.io()).stream())
+        .filter(m -> m.hasAddedFiles() || m.hasExistingFiles())
+        .map(ManifestFile::partitionSpecId)
+        .collect(Collectors.toSet());
+  }
+
   private static Set<Object> getUniquePartitionValues(
       Table table, List<ManifestFile> dataManifests, Type.PrimitiveType firstPartitionFieldType) {
     Set<Object> uniqueValues = new TreeSet<>(Comparators.forType(firstPartitionFieldType));
@@ -953,7 +1001,7 @@ public class IcebergTableUtil {
    * The values a partition name encodes. The name is one this table rendered, so it always parses,
    * which Warehouse.makeSpecFromName(String) does not get to assume.
    */
-  static Map<String, String> specFromName(String partName) {
+  public static Map<String, String> specFromName(String partName) {
     Map<String, String> partSpecMap = Maps.newLinkedHashMap();
     Warehouse.makeSpecFromName(partSpecMap, new Path(partName), null);
     return partSpecMap;

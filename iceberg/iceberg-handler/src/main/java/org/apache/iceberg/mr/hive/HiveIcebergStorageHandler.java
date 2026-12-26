@@ -41,7 +41,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -80,6 +79,7 @@ import org.apache.hadoop.hive.ql.ddl.table.create.CreateTableDesc;
 import org.apache.hadoop.hive.ql.ddl.table.create.like.CreateTableLikeDesc;
 import org.apache.hadoop.hive.ql.ddl.table.misc.properties.AlterTableSetPropertiesDesc;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
+import org.apache.hadoop.hive.ql.exec.FunctionRegistry;
 import org.apache.hadoop.hive.ql.exec.UDFArgumentException;
 import org.apache.hadoop.hive.ql.exec.Utilities;
 import org.apache.hadoop.hive.ql.hooks.WriteEntity;
@@ -125,6 +125,7 @@ import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.StructField;
 import org.apache.hadoop.hive.serde2.objectinspector.StructObjectInspector;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hadoop.mapred.InputFormat;
 import org.apache.hadoop.mapred.JobConf;
 import org.apache.hadoop.mapred.JobContext;
@@ -188,6 +189,7 @@ import org.apache.iceberg.mr.hive.stats.IcebergColStatsWriter;
 import org.apache.iceberg.mr.hive.stats.IcebergPartitionStatsReader;
 import org.apache.iceberg.mr.hive.stats.IcebergStoredStats;
 import org.apache.iceberg.mr.hive.udf.GenericUDFIcebergZorder;
+import org.apache.iceberg.mr.hive.writer.RewritableDeletes;
 import org.apache.iceberg.relocated.com.google.common.annotations.VisibleForTesting;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.relocated.com.google.common.collect.FluentIterable;
@@ -205,11 +207,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.FILE_PATH;
-import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.LAST_UPDATED_SEQUENCE_NUMBER;
-import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.PARTITION_HASH;
-import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.PARTITION_NAME;
+import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.PARTITION_KEY;
 import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.PARTITION_SPEC_ID;
-import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.ROW_LINEAGE_ID;
 import static org.apache.hadoop.hive.ql.metadata.VirtualColumn.ROW_POSITION;
 import static org.apache.iceberg.SnapshotSummary.ADDED_RECORDS_PROP;
 import static org.apache.iceberg.SnapshotSummary.DELETED_RECORDS_PROP;
@@ -235,14 +234,19 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
   public static final String MERGE_ON_READ = RowLevelOperationMode.MERGE_ON_READ.modeName();
 
   private static final List<VirtualColumn> ACID_VIRTUAL_COLS = ImmutableList.of(
-      PARTITION_SPEC_ID, PARTITION_HASH, FILE_PATH, ROW_POSITION);
+      PARTITION_SPEC_ID, PARTITION_KEY, FILE_PATH, ROW_POSITION);
 
   private static final List<FieldSchema> ACID_VIRTUAL_COLS_AS_FIELD_SCHEMA = schema(ACID_VIRTUAL_COLS);
 
   private static final List<FieldSchema> POSITION_DELETE_ORDERING =
-      orderBy(PARTITION_SPEC_ID, PARTITION_HASH, FILE_PATH, ROW_POSITION);
+      orderBy(PARTITION_SPEC_ID, PARTITION_KEY, FILE_PATH, ROW_POSITION);
+
+  // the file and position identify a row; its spec and partition follow from the file
+  private static final List<FieldSchema> ROW_IDENTITY = orderBy(FILE_PATH, ROW_POSITION);
 
   private static final List<FieldSchema> EMPTY_ORDERING = ImmutableList.of();
+
+  private static final List<FieldSchema> DV_DISTRIBUTION = schema(ImmutableList.of(FILE_PATH));
 
   @Override
   public Class<? extends InputFormat> getInputFormatClass() {
@@ -388,11 +392,6 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
           Operation.valueOf(tableDesc.getProperties().getProperty(
               HiveCustomStorageHandlerUtils.WRITE_OPERATION_CONFIG_PREFIX + tableName)));
     }
-    boolean isMergeTaskEnabled = Boolean.parseBoolean(tableDesc.getProperty(
-        HiveCustomStorageHandlerUtils.MERGE_TASK_ENABLED + tableName));
-    if (isMergeTaskEnabled) {
-      HiveCustomStorageHandlerUtils.setMergeTaskEnabled(jobConf, tableName, true);
-    }
     String tables = jobConf.get(InputFormatConfig.OUTPUT_TABLES);
     tables = (tables == null) ? tableName : tables + TABLE_NAME_SEPARATOR + tableName;
     jobConf.set(InputFormatConfig.OUTPUT_TABLES, tables);
@@ -400,6 +399,20 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
     String catalogName = tableDesc.getProperty(InputFormatConfig.CATALOG_NAME);
     if (catalogName != null) {
       jobConf.set(InputFormatConfig.TABLE_CATALOG_PREFIX + tableName, catalogName);
+    }
+  }
+
+  /**
+   * For the delete sink of a merge-on-read DML on a V3 table, also sets the temp dir for the rewritable deletes.
+   */
+  @Override
+  public void configureJobConf(FileSinkDesc sinkDesc, JobConf jobConf) {
+    TableDesc tableDesc = sinkDesc.getTableInfo();
+    configureJobConf(tableDesc, jobConf);
+    Properties props = tableDesc.getProperties();
+    if (sinkDesc.getWriteOperation() == Operation.DELETE && !sinkDesc.isCopyOnWrite() &&
+        IcebergTableUtil.formatVersion(Maps.fromProperties(props)) >= 3) {
+      RewritableDeletes.addToJobConf(tableDesc.getTableName(), jobConf);
     }
   }
 
@@ -422,35 +435,60 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
    * @param jobConf Job configuration for InputFormat to access
    * @param deserializer Deserializer
    * @param exprNodeDesc Filter expression extracted by Hive
-   * @return Entire filter to take advantage of Hive's pruning as well as Iceberg's pruning.
+   * @return The residual predicate is always the entire filter. The pushed predicate, which Iceberg prunes with, is
+   *     the filter with every operand of AND and OR that reads a virtual column replaced with TRUE, or nothing if that
+   *     leaves TRUE.
    */
   @Override
   public DecomposedPredicate decomposePredicate(JobConf jobConf, Deserializer deserializer, ExprNodeDesc exprNodeDesc) {
     DecomposedPredicate predicate = new DecomposedPredicate();
     predicate.residualPredicate = (ExprNodeGenericFuncDesc) exprNodeDesc;
-    ExprNodeDesc pushedPredicate = exprNodeDesc.clone();
+    // The replacement changes the filter in place, and the residual predicate must stay the entire filter
+    ExprNodeDesc pushedPredicate = replaceVirtualColumnPredicatesWithTrue(exprNodeDesc.clone());
+    predicate.pushedPredicate = pushedPredicate instanceof ExprNodeGenericFuncDesc funcDesc ? funcDesc : null;
+    return predicate;
+  }
 
-    List<ExprNodeDesc> subExprNodes = pushedPredicate.getChildren();
-    Set<String> skipList =
-        Stream.of(FILE_PATH, PARTITION_SPEC_ID, PARTITION_HASH, PARTITION_NAME,
-                ROW_LINEAGE_ID, LAST_UPDATED_SEQUENCE_NUMBER)
-            .map(VirtualColumn::getName).collect(Collectors.toSet());
-
-    if (subExprNodes.removeIf(nodeDesc -> nodeDesc.getCols() != null &&
-          nodeDesc.getCols().stream().anyMatch(skipList::contains))) {
-      if (subExprNodes.size() == 1) {
-        pushedPredicate = (subExprNodes.getFirst() instanceof ExprNodeGenericFuncDesc) ?
-            subExprNodes.getFirst() : null;
-      } else if (subExprNodes.isEmpty()) {
-        pushedPredicate = null;
+  /**
+   * No virtual column is a column of the table's data, so Iceberg can't evaluate a predicate that reads one. Leaving
+   * out a disjunct would narrow the filter and lose rows, and leaving out an operand of another function would make it
+   * malformed. Replacing an operand of AND or OR with TRUE only widens the filter, and Hive still applies all of it.
+   * @param expr The filter, which this modifies
+   * @return The filter with every operand of AND and OR that reads a virtual column replaced with TRUE, simplified;
+   *     null if that is TRUE
+   */
+  private static ExprNodeDesc replaceVirtualColumnPredicatesWithTrue(ExprNodeDesc expr) {
+    boolean isAnd = FunctionRegistry.isOpAnd(expr);
+    if (!isAnd && !FunctionRegistry.isOpOr(expr)) {
+      return VirtualColumn.containsVirtualColumn(expr) ? null : expr;
+    }
+    List<ExprNodeDesc> operands = Lists.newArrayListWithCapacity(expr.getChildren().size());
+    for (ExprNodeDesc child : expr.getChildren()) {
+      ExprNodeDesc operand = replaceVirtualColumnPredicatesWithTrue(child);
+      if (operand != null) {
+        operands.add(operand);
+      } else if (!isAnd) {
+        // x OR TRUE is TRUE
+        return null;
       }
     }
-    predicate.pushedPredicate = (ExprNodeGenericFuncDesc) pushedPredicate;
-
-    if (pushedPredicate != null) {
-      SessionStateUtil.setConflictDetectionFilter(conf, jobConf.get(Catalogs.NAME), pushedPredicate);
+    // TRUE AND x is x
+    if (operands.size() < 2) {
+      return operands.isEmpty() ? null : operands.getFirst();
     }
-    return predicate;
+    ((ExprNodeGenericFuncDesc) expr).setChildren(operands);
+    return expr;
+  }
+
+  /**
+   * The scan reads the files that can hold rows matching the pushed predicate, or every file if nothing is pushed,
+   * so a concurrent change to any of them conflicts with a write of the table.
+   */
+  @Override
+  public void onScanPushdown(TableDesc tableDesc, ExprNodeGenericFuncDesc pushedPredicate) {
+    ExprNodeDesc conflictDetectionFilter = pushedPredicate != null ? pushedPredicate :
+        new ExprNodeConstantDesc(TypeInfoFactory.booleanTypeInfo, Boolean.TRUE);
+    SessionStateUtil.setConflictDetectionFilter(conf, tableDesc.getProperty(Catalogs.NAME), conflictDetectionFilter);
   }
 
   @Override
@@ -1001,12 +1039,6 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
   public DynamicPartitionCtx createDPContext(
       HiveConf hiveConf, org.apache.hadoop.hive.ql.metadata.Table hmsTable, Operation writeOperation)
       throws SemanticException {
-    // delete records are already clustered by partition spec id and the hash of the partition struct
-    // there is no need to do any additional sorting based on partition columns
-    if (writeOperation == Operation.DELETE && !shouldOverwrite(hmsTable, writeOperation)) {
-      return null;
-    }
-
     TableDesc tableDesc = Utilities.getTableDesc(hmsTable);
     Table table = IcebergTableUtil.getTable(conf, tableDesc.getProperties());
 
@@ -1608,14 +1640,9 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
   @Override
   public List<FieldSchema> acidSelectColumns(org.apache.hadoop.hive.ql.metadata.Table table, Operation operation) {
     return switch (operation) {
-      case DELETE ->
-        // TODO: make it configurable whether we want to include the table columns in the select query.
-        // It might make delete writes faster if we don't have to write out the row object
-          ListUtils.union(ACID_VIRTUAL_COLS_AS_FIELD_SCHEMA, table.getAllCols());
-      case UPDATE -> shouldOverwrite(table, operation) ?
-          ACID_VIRTUAL_COLS_AS_FIELD_SCHEMA :
-          ListUtils.union(ACID_VIRTUAL_COLS_AS_FIELD_SCHEMA, table.getAllCols());
-      case MERGE -> ACID_VIRTUAL_COLS_AS_FIELD_SCHEMA;
+      // copy-on-write rewrites need the full row
+      case DELETE -> ListUtils.union(ACID_VIRTUAL_COLS_AS_FIELD_SCHEMA, table.getAllCols());
+      case UPDATE, MERGE -> ACID_VIRTUAL_COLS_AS_FIELD_SCHEMA;
       default -> ImmutableList.of();
     };
   }
@@ -1629,13 +1656,24 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
   @Override
   public List<FieldSchema> acidSortColumns(org.apache.hadoop.hive.ql.metadata.Table table, Operation operation) {
     return switch (operation) {
-      case DELETE -> IcebergTableUtil.isFanoutEnabled(table.getParameters()) ?
-        EMPTY_ORDERING : POSITION_DELETE_ORDERING;
-      case MERGE -> POSITION_DELETE_ORDERING;
+      // fanout and DV writers do not need sorted input
+      case DELETE -> IcebergTableUtil.isFanoutEnabled(table.getParameters()) ||
+          IcebergTableUtil.formatVersion(table.getParameters()) >= 3 ? EMPTY_ORDERING : POSITION_DELETE_ORDERING;
+      // sorted by row, so the MERGE cardinality check sees all matches of a row together
+      case MERGE -> ROW_IDENTITY;
       // For update operations we use the same sort order defined by
       // {@link #createDPContext(HiveConf, org.apache.hadoop.hive.ql.metadata.Table)}
       default -> EMPTY_ORDERING;
     };
+  }
+
+  /**
+   * V3: distributes the deleted records by data file, so one task writes the DV of a data file.
+   */
+  @Override
+  public List<FieldSchema> acidDistributeColumns(org.apache.hadoop.hive.ql.metadata.Table table,
+      Operation operation) {
+    return IcebergTableUtil.formatVersion(table.getParameters()) >= 3 ? DV_DISTRIBUTION : ImmutableList.of();
   }
 
   @Override

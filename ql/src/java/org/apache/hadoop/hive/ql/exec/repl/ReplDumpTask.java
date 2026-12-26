@@ -1026,22 +1026,6 @@ public class ReplDumpTask extends Task<ReplDumpWork> implements Serializable {
           isStagingDirCheckedForFailedEvents = true;
         }
 
-        //disable materialized-view replication if not configured
-        if (!isMaterializedViewsReplEnabled()) {
-          String tblName = ev.getTableName();
-          if (tblName != null) {
-            try {
-              Table table = hiveDb.getTable(dbName, tblName);
-              if (table != null && TableType.MATERIALIZED_VIEW.equals(table.getTableType())) {
-                LOG.info("Attempt to dump materialized view : " + tblName);
-                continue;
-              }
-            } catch (InvalidTableException te) {
-              LOG.debug(te.getMessage());
-            }
-          }
-        }
-
         Path eventDir = new Path(eventRootDir, String.valueOf(lastReplId));
         dumpEvent(ev, eventDir, dumpRoot, cmRoot, hiveDb, eventsDumpMetadata);
         eventsDumpMetadata.setLastReplId(lastReplId);

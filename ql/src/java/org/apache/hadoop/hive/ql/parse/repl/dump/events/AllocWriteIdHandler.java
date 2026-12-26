@@ -22,6 +22,7 @@ import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.api.NotificationEvent;
 import org.apache.hadoop.hive.metastore.messaging.AllocWriteIdMessage;
 import org.apache.hadoop.hive.ql.exec.repl.util.ReplUtils;
+import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.parse.repl.DumpType;
 import org.apache.hadoop.hive.ql.parse.repl.load.DumpMetaData;
 
@@ -57,6 +58,18 @@ class AllocWriteIdHandler extends AbstractEventHandler<AllocWriteIdMessage> {
     // Note: If any event dump reaches here, it means, it is included in new replication policy.
     if (!ReplUtils.tableIncludedInReplScope(withinContext.oldReplScope, eventMessage.getTableName())) {
       return;
+    }
+
+    // The message carries no table type, so look the table up. A table not created strictly before this
+    // event (times are in seconds) may be a different table that reused the name, so it must not cause a skip.
+    if (!withinContext.hiveConf.getBoolVar(HiveConf.ConfVars.REPL_INCLUDE_MATERIALIZED_VIEWS)) {
+      Table table = withinContext.db.getTable(eventMessage.getDB(), eventMessage.getTableName(), false);
+      if (table != null && table.isMaterializedView()
+          && table.getTTable().getCreateTime() < event.getEventTime()) {
+        LOG.debug("Skipping ALLOC_WRITE_ID event #{} for materialized view {}", fromEventId(),
+            eventMessage.getTableName());
+        return;
+      }
     }
 
     DumpMetaData dmd = withinContext.createDmd(this);
