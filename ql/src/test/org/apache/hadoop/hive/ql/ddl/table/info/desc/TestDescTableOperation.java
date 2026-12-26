@@ -23,23 +23,46 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyShort;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
+import org.apache.hadoop.hive.common.StatsSetupConst;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.api.ColumnStatisticsData;
-import org.apache.hadoop.hive.ql.ddl.DDLOperationContext;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
+import org.apache.hadoop.hive.metastore.api.GetPartitionsRequest;
+import org.apache.hadoop.hive.metastore.api.GetPartitionsResponse;
+import org.apache.hadoop.hive.metastore.api.GetTableRequest;
+import org.apache.hadoop.hive.metastore.api.PartitionSpec;
+import org.apache.hadoop.hive.metastore.api.PartitionSpecWithSharedSD;
+import org.apache.hadoop.hive.metastore.api.PartitionWithoutSD;
+import org.apache.hadoop.hive.metastore.api.SQLAllTableConstraints;
+import org.apache.hadoop.hive.metastore.api.StorageDescriptor;
+import org.apache.hadoop.hive.metastore.client.builder.TableBuilder;
+import org.apache.hadoop.hive.ql.ddl.DDLOperationContext;
+import org.apache.hadoop.hive.ql.log.PerfLogger;
 import org.apache.hadoop.hive.ql.metadata.Hive;
 import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.plan.ColStatistics;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.hive.ql.stats.StatsUtils;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -132,4 +155,120 @@ class TestDescTableOperation {
     );
   }
 
+  /** Projects only parameters/values and aggregates basic stats for table DESC FORMATTED. */
+  @Test
+  void testDescFormattedProjectsParamsAndValues(@TempDir Path tempDir) throws Exception {
+    List<PartitionWithoutSD> parts = List.of(
+        partitionWithoutSd("2025-01-01", createBasicStatsParams("2", "100", "400", "512")),
+        partitionWithoutSd("2025-01-02", createBasicStatsParams("3", "150", "600", "768")));
+
+    Table table = createPartitionedTable(tempDir, "string");
+    ArgumentCaptor<GetPartitionsRequest> requestCaptor =
+        ArgumentCaptor.forClass(GetPartitionsRequest.class);
+    executeDescribeFormatted(tempDir, table, null, parts, requestCaptor);
+
+    assertEquals(List.of("catName", "dbName", "tableName", "parameters", "values"),
+        requestCaptor.getValue().getProjectionSpec().getFieldList());
+    assertEquals("2", table.getParameters().get(StatsSetupConst.NUM_PARTITIONS));
+    assertEquals("250", table.getParameters().get(StatsSetupConst.ROW_COUNT));
+    assertEquals("{\"BASIC_STATS\":\"true\"}",
+        table.getParameters().get(StatsSetupConst.COLUMN_STATS_ACCURATE));
+  }
+
+  /** Projects only values when computing stats for partition-column DESC FORMATTED. */
+  @Test
+  void testDescFormattedPartColProjectsValues(@TempDir Path tempDir) throws Exception {
+    List<PartitionWithoutSD> parts = List.of(
+        partitionWithoutSd("10", null),
+        partitionWithoutSd("25", null));
+
+    Table table = createPartitionedTable(tempDir, "int");
+    ArgumentCaptor<GetPartitionsRequest> requestCaptor =
+        ArgumentCaptor.forClass(GetPartitionsRequest.class);
+    executeDescribeFormatted(tempDir, table, "testdb.testtable.ds", parts, requestCaptor);
+
+    assertEquals(List.of("catName", "dbName", "tableName", "values"),
+        requestCaptor.getValue().getProjectionSpec().getFieldList());
+    assertEquals("{\"COLUMN_STATS\":{\"ds\":\"true\"}}",
+        table.getParameters().get(StatsSetupConst.COLUMN_STATS_ACCURATE));
+  }
+
+  private void executeDescribeFormatted(Path tempDir, Table table, String columnPath,
+      List<PartitionWithoutSD> parts,
+      ArgumentCaptor<GetPartitionsRequest> requestCaptor) throws Exception {
+    Path outputFile = tempDir.resolve("desc_formatted_out.txt");
+    HiveConf conf = new HiveConf();
+
+    try (MockedStatic<SessionState> sessionState = mockStatic(SessionState.class)) {
+      SessionState mockSessionState = mock(SessionState.class);
+      sessionState.when(SessionState::get).thenReturn(mockSessionState);
+      sessionState.when(SessionState::getSessionConf).thenReturn(conf);
+      sessionState.when(SessionState::getPerfLogger).thenReturn(mock(PerfLogger.class));
+      when(mockSessionState.getConf()).thenReturn(conf);
+
+      Hive db = Hive.getWithoutRegisterFns(conf);
+      IMetaStoreClient mockMsc = mock(IMetaStoreClient.class);
+      db.setMSC(mockMsc);
+
+      List<String> partNames = parts.stream()
+          .map(p -> "ds=" + p.getValues().getFirst())
+          .toList();
+      when(mockMsc.getTable(any(GetTableRequest.class))).thenReturn(table.getTTable());
+      when(mockMsc.listPartitionNames(anyString(), anyString(), anyShort())).thenReturn(partNames);
+
+      PartitionSpec spec = new PartitionSpec();
+      spec.setCatName("hive");
+      spec.setDbName("testdb");
+      spec.setTableName("testtable");
+      spec.setSharedSDPartitionSpec(new PartitionSpecWithSharedSD(parts, new StorageDescriptor()));
+
+      when(mockMsc.getPartitionsWithSpecs(any(GetPartitionsRequest.class)))
+          .thenReturn(new GetPartitionsResponse(List.of(spec)));
+      when(mockMsc.getAllTableConstraints(any())).thenReturn(new SQLAllTableConstraints());
+
+      DDLOperationContext mockContext = mock(DDLOperationContext.class);
+      when(mockContext.getConf()).thenReturn(conf);
+      when(mockContext.getDb()).thenReturn(db);
+
+      DescTableDesc desc = new DescTableDesc(new org.apache.hadoop.fs.Path(outputFile.toUri()),
+          new TableName("hive", "testdb", "testtable"), null, columnPath, false, true);
+      new DescTableOperation(mockContext, desc).execute();
+
+      verify(mockMsc, times(1)).getTable(any(GetTableRequest.class));
+      verify(mockMsc, atLeastOnce()).getPartitionsWithSpecs(requestCaptor.capture());
+      verify(mockMsc, never()).getPartitionsByNames(any());
+    } finally {
+      Hive.closeCurrent();
+    }
+  }
+
+  private static Table createPartitionedTable(Path tempDir, String partColType) throws Exception {
+    return new Table(
+        new TableBuilder()
+            .setCatName("hive")
+            .setDbName("testdb")
+            .setTableName("testtable")
+            .setOwner("testuser")
+            .addCol("id", "int")
+            .addPartCol("ds", partColType)
+            .setLocation(tempDir.resolve("warehouse/testtable").toUri().toString())
+            .build(new HiveConf()));
+  }
+
+  private static PartitionWithoutSD partitionWithoutSd(String value, Map<String, String> params) {
+    PartitionWithoutSD part = new PartitionWithoutSD();
+    part.setValues(List.of(value));
+    part.setParameters(params);
+    return part;
+  }
+
+  private static Map<String, String> createBasicStatsParams(
+      String numFiles, String numRows, String rawDataSize, String totalSize) {
+    return Map.of(
+        StatsSetupConst.COLUMN_STATS_ACCURATE, "{\"BASIC_STATS\":\"true\"}",
+        StatsSetupConst.NUM_FILES, numFiles,
+        StatsSetupConst.ROW_COUNT, numRows,
+        StatsSetupConst.RAW_DATA_SIZE, rawDataSize,
+        StatsSetupConst.TOTAL_SIZE, totalSize);
+  }
 }
