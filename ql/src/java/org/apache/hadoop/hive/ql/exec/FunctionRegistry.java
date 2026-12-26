@@ -529,6 +529,7 @@ public final class FunctionRegistry {
     system.registerGenericUDF(serdeConstants.INTERVAL_YEAR_MONTH_TYPE_NAME, GenericUDFToIntervalYearMonth.class);
     system.registerGenericUDF(serdeConstants.INTERVAL_DAY_TIME_TYPE_NAME, GenericUDFToIntervalDayTime.class);
     system.registerGenericUDF(serdeConstants.BINARY_TYPE_NAME, GenericUDFToBinary.class);
+    system.registerGenericUDF(serdeConstants.GEOMETRY_TYPE_NAME, GenericUDFToGeometry.class);
     system.registerGenericUDF(serdeConstants.DECIMAL_TYPE_NAME, GenericUDFToDecimal.class);
     system.registerGenericUDF(serdeConstants.VARCHAR_TYPE_NAME, GenericUDFToVarchar.class);
     system.registerGenericUDF(serdeConstants.CHAR_TYPE_NAME, GenericUDFToChar.class);
@@ -992,11 +993,33 @@ public final class FunctionRegistry {
         return TypeInfoFactory.getVarcharTypeInfo(maxLength);
       case DECIMAL:
         return HiveDecimalUtils.getDecimalTypeForPrimitiveCategories(a, b);
+      case GEOMETRY:
+        return getCommonGeospatialTypeInfo(a, b, typeCategory);
       default:
         // Type doesn't require any qualifiers.
         return TypeInfoFactory.getPrimitiveTypeInfo(
             PrimitiveObjectInspectorUtils.getTypeEntryFromPrimitiveCategory(typeCategory).typeName);
     }
+  }
+
+  /**
+   * Geospatial types with different coordinate reference systems have no common type. The other type may be VOID.
+   */
+  private static TypeInfo getCommonGeospatialTypeInfo(
+      PrimitiveTypeInfo a, PrimitiveTypeInfo b, PrimitiveCategory typeCategory) {
+    boolean isGeospatialA = a.getPrimitiveCategory() == typeCategory;
+    boolean isGeospatialB = b.getPrimitiveCategory() == typeCategory;
+    if (isGeospatialA && isGeospatialB) {
+      return a.equals(b) ? a : null;
+    }
+    if (isGeospatialA) {
+      return a;
+    }
+    if (isGeospatialB) {
+      return b;
+    }
+    return TypeInfoFactory.getPrimitiveTypeInfo(
+        PrimitiveObjectInspectorUtils.getTypeEntryFromPrimitiveCategory(typeCategory).typeName);
   }
 
   /**
@@ -1639,7 +1662,8 @@ public final class FunctionRegistry {
         udfClass == GenericUDFToVarchar.class || udfClass == GenericUDFToChar.class ||
         udfClass == GenericUDFTimestamp.class || udfClass == GenericUDFToBinary.class ||
         udfClass == GenericUDFToDate.class || udfClass == GenericUDFToDecimal.class ||
-        udfClass == GenericUDFToTimestampLocalTZ.class || udfClass == GenericUDFToVariant.class;
+        udfClass == GenericUDFToTimestampLocalTZ.class || udfClass == GenericUDFToVariant.class ||
+        udfClass == GenericUDFToGeometry.class;
   }
 
   /**

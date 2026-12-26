@@ -1,0 +1,1 @@
+FAILED: SemanticException Line 0:-1 Wrong arguments ''POINT (1 2)'': Cannot convert string to geometry: use ST_GeomFromWKB(<wkb>, 'OGC:CRS84') to build a geometry from well-known binary (WKB). Convert hex-encoded WKB with unhex() and WKT with ST_AsBinary(ST_GeomFromText(...)) first
