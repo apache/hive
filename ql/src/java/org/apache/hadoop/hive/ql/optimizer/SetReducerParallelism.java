@@ -26,15 +26,21 @@ import java.util.Stack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.ql.Context;
+import org.apache.hadoop.hive.ql.exec.FileSinkOperator;
 import org.apache.hadoop.hive.ql.exec.Operator;
+import org.apache.hadoop.hive.ql.exec.OperatorUtils;
 import org.apache.hadoop.hive.ql.exec.ReduceSinkOperator;
+import org.apache.hadoop.hive.ql.exec.TableScanOperator;
 import org.apache.hadoop.hive.ql.exec.Utilities;
 import org.apache.hadoop.hive.ql.lib.Node;
 import org.apache.hadoop.hive.ql.lib.SemanticNodeProcessor;
 import org.apache.hadoop.hive.ql.lib.NodeProcessorCtx;
+import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.parse.OptimizeTezProcContext;
 import org.apache.hadoop.hive.ql.parse.SemanticException;
 import org.apache.hadoop.hive.ql.plan.ExprNodeDesc.ExprNodeDescEqualityWrapper;
+import org.apache.hadoop.hive.ql.plan.FileSinkDesc;
 import org.apache.hadoop.hive.ql.plan.OperatorDesc;
 import org.apache.hadoop.hive.ql.plan.ReduceSinkDesc;
 import org.apache.hadoop.hive.ql.stats.StatsUtils;
@@ -94,6 +100,18 @@ public class SetReducerParallelism implements SemanticNodeProcessor {
 
         int numReducers = Utilities.estimateReducers(numberOfBytes, bytesPerReducer,
             maxReducers, false);
+        // the delete writers of a merge-on-read DML also rewrite the existing deletes of the files they touch: when that
+        // needs more writers than the shuffled records, the count is fixed, as Tez would shrink it by shuffled bytes
+        long rewrittenBytes = rewrittenDeleteSize(sink);
+        int rewriteReducers = rewrittenBytes > 0 ?
+            Utilities.estimateReducers(rewrittenBytes, bytesPerReducer, maxReducers, false) : 0;
+        if (rewriteReducers > numReducers) {
+          LOG.info("Set parallelism for reduce sink {} to: {} for {} bytes of rewritten deletes", sink, rewriteReducers,
+              rewrittenBytes);
+          desc.setNumReducers(rewriteReducers);
+          desc.setReducerTraits(EnumSet.of(FIXED));
+          return false;
+        }
         LOG.info("Set parallelism for reduce sink "+sink+" to: "+numReducers);
         desc.setNumReducers(numReducers);
 
@@ -113,4 +131,33 @@ public class SetReducerParallelism implements SemanticNodeProcessor {
     return false;
   }
 
+  /**
+   * The size of the existing deletes rewritten by the merge-on-read delete writers the sink feeds, for the rows of the
+   * target table the statement scans; 0 for any other sink.
+   */
+  private static long rewrittenDeleteSize(ReduceSinkOperator sink) {
+    Operator<?> op = sink;
+    while (!(op instanceof FileSinkOperator) && op.getChildOperators().size() == 1) {
+      op = op.getChildOperators().get(0);
+    }
+    if (!(op instanceof FileSinkOperator fileSink)) {
+      return 0;
+    }
+    FileSinkDesc fileSinkDesc = fileSink.getConf();
+    Table table = fileSinkDesc.getTable();
+    if (fileSinkDesc.getWriteOperation() != Context.Operation.DELETE || fileSinkDesc.isCopyOnWrite() ||
+        table == null || table.getStorageHandler() == null) {
+      return 0;
+    }
+    long scannedRows = 0;
+    for (TableScanOperator scan : OperatorUtils.findOperatorsUpstream(sink, TableScanOperator.class)) {
+      Table scanned = scan.getConf().getTableMetadata();
+      if (scanned != null && scan.getStatistics() != null &&
+          scanned.getDbName().equalsIgnoreCase(table.getDbName()) &&
+          scanned.getTableName().equalsIgnoreCase(table.getTableName())) {
+        scannedRows = StatsUtils.safeAdd(scannedRows, scan.getStatistics().getNumRows());
+      }
+    }
+    return scannedRows > 0 ? table.getStorageHandler().rewrittenDeleteSize(table, scannedRows) : 0;
+  }
 }
