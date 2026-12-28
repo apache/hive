@@ -81,7 +81,14 @@ import org.apache.hadoop.hive.serde2.MetadataTypedColumnsetSerDe;
 import org.apache.hadoop.hive.serde2.SerDeException;
 import org.apache.hadoop.hive.serde2.objectinspector.StructField;
 import org.apache.hadoop.hive.serde2.objectinspector.StructObjectInspector;
+import org.apache.hadoop.hive.serde2.typeinfo.GeospatialTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.ListTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.MapTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.StructTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
+import org.apache.hadoop.hive.serde2.typeinfo.UnionTypeInfo;
 import org.apache.hadoop.io.Writable;
 import org.apache.hadoop.io.WritableComparable;
 import org.apache.hadoop.mapred.InputFormat;
@@ -1261,7 +1268,7 @@ public class Table implements Serializable {
           throw new HiveException("Partition column name " + colName
               + " conflicts with table columns.");
         }
-        if (isGeospatialType(partCol.getType())) {
+        if (containsGeospatialType(partCol.getType())) {
           throw new HiveException(
               "Partition column name " + colName + " cannot be of type '" + partCol.getType() + "'.");
         }
@@ -1504,18 +1511,27 @@ public class Table implements Serializable {
         UNKNOWN_TYPE_NAME.equalsIgnoreCase(columnType) ||
         TypeInfoFactory.nanoTimestampTypeInfo.getQualifiedName().equalsIgnoreCase(columnType) ||
         TypeInfoFactory.timestampNanoLocalTZTypeInfo.getQualifiedName().equalsIgnoreCase(columnType) ||
-        isGeospatialType(columnType);
+        containsGeospatialType(columnType);
   }
 
-  private static boolean isGeospatialType(String columnType) {
-    if (columnType == null) {
+  private static boolean containsGeospatialType(String columnType) {
+    if (columnType == null || !columnType.toLowerCase().contains(GEOMETRY_TYPE_NAME)) {
       return false;
     }
-    String baseType = columnType.trim().toLowerCase();
-    int paramStart = baseType.indexOf('(');
-    if (paramStart >= 0) {
-      baseType = baseType.substring(0, paramStart).trim();
-    }
-    return GEOMETRY_TYPE_NAME.equals(baseType);
+    return containsGeospatialType(TypeInfoUtils.getTypeInfoFromTypeString(columnType));
+  }
+
+  private static boolean containsGeospatialType(TypeInfo typeInfo) {
+    return switch (typeInfo.getCategory()) {
+      case PRIMITIVE -> typeInfo instanceof GeospatialTypeInfo;
+      case LIST -> containsGeospatialType(((ListTypeInfo) typeInfo).getListElementTypeInfo());
+      case MAP -> containsGeospatialType(((MapTypeInfo) typeInfo).getMapKeyTypeInfo()) ||
+          containsGeospatialType(((MapTypeInfo) typeInfo).getMapValueTypeInfo());
+      case STRUCT -> ((StructTypeInfo) typeInfo).getAllStructFieldTypeInfos().stream()
+          .anyMatch(Table::containsGeospatialType);
+      case UNION -> ((UnionTypeInfo) typeInfo).getAllUnionObjectTypeInfos().stream()
+          .anyMatch(Table::containsGeospatialType);
+      default -> false;
+    };
   }
 }
