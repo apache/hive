@@ -297,7 +297,11 @@ public class TezProcessor extends AbstractLogicalIOProcessor {
       // If there are other speculative attempt execute canCommit first, then wait until the attempt is killed
       // or the committed task fails.
       while (!getContext().canCommit()) {
-        // If canCommit returns false, and we enter this loop, it means another task attempt has already committed.
+        // canCommit stays false once this attempt is killed. The kill aborts the processor, then interrupts the
+        // thread once; run() may have consumed that interrupt, so check the abort too.
+        if (aborted.get()) {
+          throw new InterruptedException("Aborted while waiting to commit");
+        }
         // This task attempt only needs to sleep for a relatively long time while waiting to be killed.
         // However, we must avoid a low-probability scenario: a rare case where a task attempt fails after committing.
         // In that situation, the delay must not be excessively long so this attempt can still react in time.
