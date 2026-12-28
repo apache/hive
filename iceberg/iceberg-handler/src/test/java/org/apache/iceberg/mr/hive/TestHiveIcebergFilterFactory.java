@@ -364,6 +364,7 @@ public class TestHiveIcebergFilterFactory {
 
     @Override
     public void setConf(Configuration conf) {
+      // SearchArgument's builder hands every delegate its conf; an already-resolved value has no use for it
     }
 
     @Override

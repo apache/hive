@@ -380,26 +380,26 @@ public class HiveIcebergFilterFactory {
   // own type (o.a.h.h.common.type.Date / Timestamp / TimestampTZ / HiveDecimal). Box it the same way boxLiteral does
   // so a runtime bound translates identically to the matching constant instead of failing the cast.
   private static Date boxDate(Object value) {
-    if (value instanceof Date) {
-      return (Date) value;
+    if (value instanceof Date date) {
+      return date;
     }
     return Date.valueOf(LocalDate.parse(value.toString()));
   }
 
   private static Timestamp boxTimestamp(Object value) {
-    if (value instanceof Timestamp) {
-      return (Timestamp) value;
-    } else if (value instanceof org.apache.hadoop.hive.common.type.Timestamp) {
-      return ((org.apache.hadoop.hive.common.type.Timestamp) value).toSqlTimestamp();
-    } else if (value instanceof TimestampTZ) {
-      return Timestamp.valueOf(((TimestampTZ) value).getZonedDateTime().toLocalDateTime());
+    if (value instanceof Timestamp timestamp) {
+      return timestamp;
+    } else if (value instanceof org.apache.hadoop.hive.common.type.Timestamp hiveTimestamp) {
+      return hiveTimestamp.toSqlTimestamp();
+    } else if (value instanceof TimestampTZ timestampTz) {
+      return Timestamp.valueOf(timestampTz.getZonedDateTime().toLocalDateTime());
     }
     return org.apache.hadoop.hive.common.type.Timestamp.valueOf(value.toString()).toSqlTimestamp();
   }
 
   private static HiveDecimalWritable boxDecimal(Object value) {
-    if (value instanceof HiveDecimalWritable) {
-      return (HiveDecimalWritable) value;
+    if (value instanceof HiveDecimalWritable decimal) {
+      return decimal;
     }
     return new HiveDecimalWritable(value.toString());
   }
