@@ -801,7 +801,8 @@ public class HiveIcebergMetaHook extends BaseHiveIcebergMetaHook {
 
   private Schema alteredSchema(org.apache.hadoop.hive.metastore.api.Table hmsTable) {
     if (AlterTableType.ADDCOLS.equals(currentAlterTableOp) ||
-        AlterTableType.REPLACE_COLUMNS.equals(currentAlterTableOp)) {
+        AlterTableType.REPLACE_COLUMNS.equals(currentAlterTableOp) ||
+        AlterTableType.RENAME_COLUMN.equals(currentAlterTableOp)) {
       return HiveSchemaUtil.convert(hmsTable.getSd().getCols(), Collections.emptyMap(), true);
     }
     return icebergTable.schema();
