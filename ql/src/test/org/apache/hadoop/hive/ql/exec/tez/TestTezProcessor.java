@@ -59,8 +59,7 @@ public class TestTezProcessor {
     // a killed attempt is no longer running, so it may not commit
     when(processorContext.canCommit()).thenReturn(false);
     TezProcessor tezProcessor = new TezProcessor(processorContext);
-    tezProcessor.initialize();
-    // the kill arrives while the task runs: run() returns on the abort, and the interrupt is not seen
+    // the kill arrives while the task runs; run() consumes the interrupt and finishes
     tezProcessor.rproc = mock(RecordProcessor.class);
     doAnswer(invocation -> {
       tezProcessor.abort();
