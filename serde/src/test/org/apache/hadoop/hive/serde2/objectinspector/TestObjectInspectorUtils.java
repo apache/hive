@@ -30,7 +30,10 @@ import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector.Category;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorFactory;
 import org.apache.hadoop.hive.serde2.thrift.test.Complex;
 import org.apache.hadoop.hive.serde2.thrift.test.IntString;
+import org.apache.hadoop.io.BytesWritable;
+import org.apache.hive.common.util.Murmur3;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import org.junit.Test;
 
@@ -193,5 +196,24 @@ public class TestObjectInspectorUtils {
     assertEquals("", 0, fieldHash);
     fieldHash = ObjectInspectorUtils.hashCode(bucketFields[2], bucketFieldInspectors[2]);
     assertEquals("", 7200, fieldHash);
+  }
+
+  @Test
+  public void testGeometryBucketHashIgnoresSpareCapacity() {
+    byte[] wkb = {0x01, 0x01, 0x00, 0x00, 0x00, 0, 0, 0, 0, 0, 0, (byte) 0xf0, 0x3f, 0, 0, 0, 0, 0, 0, 0, 0x40};
+    BytesWritable exact = new BytesWritable(wkb);
+    BytesWritable reused = new BytesWritable();
+    reused.set(new byte[64], 0, 64);
+    reused.set(wkb, 0, wkb.length);
+    assertNotEquals(reused.getLength(), reused.getBytes().length);
+
+    ObjectInspector[] geometryOI = {PrimitiveObjectInspectorFactory.writableGeometryObjectInspector};
+    int expected = Murmur3.hash32(wkb);
+    assertEquals(expected, ObjectInspectorUtils.getBucketHashCode(new Object[] {exact}, geometryOI));
+    assertEquals(expected, ObjectInspectorUtils.getBucketHashCode(new Object[] {reused}, geometryOI));
+
+    ObjectInspector[] binaryOI = {PrimitiveObjectInspectorFactory.writableBinaryObjectInspector};
+    assertEquals(Murmur3.hash32(reused.getBytes()),
+        ObjectInspectorUtils.getBucketHashCode(new Object[] {reused}, binaryOI));
   }
 }

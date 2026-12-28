@@ -878,8 +878,12 @@ public final class ObjectInspectorUtils {
             Text text = ((HiveVarcharObjectInspector)poi).getPrimitiveWritableObject(o).getTextValue();
             return Murmur3.hash32(text.getBytes(), text.getLength());
           }
-          case BINARY, GEOMETRY:
+          case BINARY:
             return Murmur3.hash32(((BinaryObjectInspector) poi).getPrimitiveWritableObject(o).getBytes());
+          case GEOMETRY: {
+            BytesWritable geometry = ((BinaryObjectInspector) poi).getPrimitiveWritableObject(o);
+            return Murmur3.hash32(geometry.getBytes(), geometry.getLength());
+          }
 
           case DATE:
             byteBuffer.putInt(((DateObjectInspector) poi).getPrimitiveWritableObject(o).getDays());
