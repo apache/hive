@@ -30,9 +30,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import javax.servlet.http.HttpServletResponse;
+import org.apache.hadoop.fs.Path;
 import org.apache.iceberg.BaseTable;
 import org.apache.iceberg.BaseTransaction;
+import org.apache.iceberg.HasTableOperations;
 import org.apache.iceberg.Table;
+import org.apache.iceberg.TableMetadata;
 import org.apache.iceberg.Transaction;
 import org.apache.iceberg.Transactions;
 import org.apache.iceberg.catalog.Catalog;
@@ -41,6 +44,7 @@ import org.apache.iceberg.catalog.SupportsNamespaces;
 import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.iceberg.catalog.ViewCatalog;
+import org.apache.iceberg.io.FileIO;
 import org.apache.iceberg.exceptions.AlreadyExistsException;
 import org.apache.iceberg.exceptions.CommitFailedException;
 import org.apache.iceberg.exceptions.CommitStateUnknownException;
@@ -386,6 +390,8 @@ public class HMSCatalogAdapter implements Closeable {
       Map<String, String> namespaceMetadata = asNamespaceCatalog.loadNamespaceMetadata(namespace);
       icebergAuthorizer.validateStageCreateTable(catalogName, namespace, namespaceMetadata, request);
       response = CatalogHandlers.stageTableCreate(catalog, namespace, request);
+      // The client would write the staged table under the locations it was given
+      requireStoredLocations(TableIdentifier.of(namespace, request.name()), response.tableMetadata().location());
     } else {
       response = CatalogHandlers.createTable(catalog, namespace, request);
     }
@@ -418,7 +424,7 @@ public class HMSCatalogAdapter implements Closeable {
       mode = RESTCatalogProperties.SnapshotMode.valueOf(snapshots.toUpperCase(Locale.ROOT));
     }
     LoadTableResponse response = CatalogHandlers.loadTable(catalog, ident, mode);
-    return withCredentials(delegationModes, ident, response);
+    return withCredentials(delegationModes, ident, response, mode);
   }
 
   private LoadTableResponse registerTable(
@@ -440,6 +446,7 @@ public class HMSCatalogAdapter implements Closeable {
       Object body) {
     TableIdentifier ident = identFromPathVars(vars);
     UpdateTableRequest request = castRequest(UpdateTableRequest.class, body);
+    requireWritable(ident);
     LoadTableResponse response = CatalogHandlers.updateTable(catalog, ident, request);
     return withCredentials(delegationModes, ident, response);
   }
@@ -460,6 +467,7 @@ public class HMSCatalogAdapter implements Closeable {
 
   private RESTResponse commitTransaction(Object body) {
     CommitTransactionRequest request = castRequest(CommitTransactionRequest.class, body);
+    request.tableChanges().forEach(change -> requireWritable(change.identifier()));
     commitTransaction(catalog, request);
     return null;
   }
@@ -521,8 +529,21 @@ public class HMSCatalogAdapter implements Closeable {
       Set<AccessDelegationMode> accessDelegationModes,
       TableIdentifier ident,
       LoadTableResponse response) {
+    return withCredentials(accessDelegationModes, ident, response, RESTCatalogProperties.SnapshotMode.ALL);
+  }
+
+  private LoadTableResponse withCredentials(
+      Set<AccessDelegationMode> accessDelegationModes,
+      TableIdentifier ident,
+      LoadTableResponse response,
+      RESTCatalogProperties.SnapshotMode snapshotMode) {
     if (credentialProvider == null) {
       return response;
+    }
+
+    final var translator = credentialProvider.translatorFor(response.tableMetadata().location());
+    if (translator.isPresent()) {
+      return withClientLocations(accessDelegationModes, ident, response, snapshotMode, translator.get());
     }
 
     if (accessDelegationModes.contains(AccessDelegationMode.VENDED_CREDENTIALS)) {
@@ -534,6 +555,106 @@ public class HMSCatalogAdapter implements Closeable {
     }
 
     return response;
+  }
+
+  /**
+   * Returns the client-facing view of a table whose locations are translated, never its stored metadata.
+   *
+   * <p>Only the snapshots the client asked for are translated. Credentials are vended from the stored metadata,
+   * read-only.
+   */
+  private LoadTableResponse withClientLocations(
+      Set<AccessDelegationMode> accessDelegationModes,
+      TableIdentifier ident,
+      LoadTableResponse response,
+      RESTCatalogProperties.SnapshotMode snapshotMode,
+      ClientLocationTranslator translator) {
+    final Table table = catalog.loadTable(ident);
+    if (!(table instanceof HasTableOperations hasOperations)) {
+      throw new IllegalStateException("Cannot translate the locations of table " + ident + ": no table operations");
+    }
+    final TableMetadata stored = hasOperations.operations().current();
+    // Only the snapshots the client asked for are translated
+    final TableMetadata requested = snapshotMode == RESTCatalogProperties.SnapshotMode.REFS
+        ? TableMetadata.buildFrom(stored)
+            .withMetadataLocation(stored.metadataFileLocation())
+            .suppressHistoricalSnapshots()
+            .build()
+        : stored;
+    final TableMetadata translated = translate(translator, ident, requested, table.io());
+    final var builder = LoadTableResponse.builder()
+        .withTableMetadata(translated)
+        .addAllConfig(response.config());
+    if (accessDelegationModes.contains(AccessDelegationMode.VENDED_CREDENTIALS)) {
+      builder.addAllCredentials(credentialProvider.vend(catalogName, ident, stored, translator));
+    } else if (accessDelegationModes.contains(AccessDelegationMode.REMOTE_SIGNING)) {
+      LOG.warn("Remote signing is not supported. Ignoring...");
+    }
+    return builder.build();
+  }
+
+  /**
+   * Translates the metadata of a table and checks the result.
+   *
+   * <p>The translation failure is logged but not returned: its message may name stored locations.
+   */
+  private static TableMetadata translate(
+      ClientLocationTranslator translator, TableIdentifier ident, TableMetadata stored, FileIO io) {
+    final TableMetadata translated;
+    try {
+      translated = translator.translate(ident, stored, io);
+    } catch (RuntimeException e) {
+      LOG.error("Failed to translate the locations of table {}", ident, e);
+      throw new IllegalStateException("Cannot translate the locations of table " + ident);
+    }
+    if (translated == null || !stored.uuid().equals(translated.uuid())) {
+      throw new IllegalStateException("The translation of table " + ident + " does not have its UUID");
+    }
+    final Path clientLocation = translator.toClientLocation(new Path(stored.location()));
+    if (!clientLocation.equals(new Path(translated.location()))) {
+      throw new IllegalStateException("The translation of table " + ident + " does not have its client location");
+    }
+    final String metadataLocation = translated.metadataFileLocation();
+    if (metadataLocation == null || !isUnder(new Path(metadataLocation), clientLocation)) {
+      throw new IllegalStateException(
+          "The translation of table " + ident + " does not have a metadata file under its client location");
+    }
+    return translated;
+  }
+
+  private static boolean isUnder(Path path, Path root) {
+    for (Path p = path; p != null; p = p.getParent()) {
+      if (p.equals(root)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Rejects writes to an existing table whose locations are translated.
+   *
+   * <p>A client writes under the locations it was given, so its commit would mix client-facing locations into the
+   * stored metadata. Creating a table is not affected: the client then chooses the locations that are stored.
+   */
+  private void requireWritable(TableIdentifier ident) {
+    if (credentialProvider == null) {
+      return;
+    }
+    final String location;
+    try {
+      location = catalog.loadTable(ident).location();
+    } catch (NoSuchTableException e) {
+      return;
+    }
+    requireStoredLocations(ident, location);
+  }
+
+  private void requireStoredLocations(TableIdentifier ident, String location) {
+    if (credentialProvider != null && credentialProvider.translatorFor(location).isPresent()) {
+      throw new UnsupportedOperationException(
+          "Table " + ident + " is exposed under client-facing locations and is read-only through this catalog");
+    }
   }
 
   private LoadTableResponse withVendedCredentials(TableIdentifier ident, LoadTableResponse response) {

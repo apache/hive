@@ -31,6 +31,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -110,17 +111,29 @@ public class CompositeVendedCredentialProvider implements VendedCredentialProvid
     return true;
   }
 
-  private VendedCredentialProvider providerFor(StorageAccessRequest request) {
+  private Optional<VendedCredentialProvider> supportingProvider(StorageAccessRequest request) {
     return providers.stream()
         .filter(provider -> provider.supports(request))
-        .findFirst()
-        .orElse(FALLBACK_PROVIDER);
+        .findFirst();
+  }
+
+  /**
+   * Returns the configured provider that handles a request, unwrapped from its cache, so that callers can check
+   * whether it implements an optional interface.
+   *
+   * @param request the access request
+   * @return the first configured provider that supports the request, or empty if none does
+   */
+  public Optional<VendedCredentialProvider> providerFor(StorageAccessRequest request) {
+    return supportingProvider(request).map(provider ->
+        provider instanceof CachedVendedCredentialProvider cached ? cached.delegate() : provider);
   }
 
   @Override
   public List<VendedStorageCredential> vend(String username, List<StorageAccessRequest> accessRequests) {
     final var requestsByProvider = accessRequests.stream()
-        .collect(Collectors.groupingBy(this::providerFor, LinkedHashMap::new, Collectors.toList()));
+        .collect(Collectors.groupingBy(request -> supportingProvider(request).orElse(FALLBACK_PROVIDER),
+            LinkedHashMap::new, Collectors.toList()));
     return requestsByProvider.entrySet().stream()
         .flatMap(entry -> entry.getKey().vend(username, entry.getValue()).stream())
         .toList();
