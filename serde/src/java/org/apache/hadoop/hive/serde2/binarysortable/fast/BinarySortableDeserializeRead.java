@@ -334,8 +334,7 @@ public final class BinarySortableDeserializeRead extends DeserializeRead {
         currentDouble = Double.longBitsToDouble(v);
       }
       return true;
-    case BINARY:
-    case GEOMETRY:
+    case BINARY, GEOMETRY:
     case STRING:
     case CHAR:
     case VARCHAR:

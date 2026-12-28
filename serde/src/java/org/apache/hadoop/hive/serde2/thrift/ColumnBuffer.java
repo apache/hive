@@ -123,8 +123,7 @@ public class ColumnBuffer extends AbstractList {
         type = Type.DOUBLE_TYPE;
         doubleVars = new double[DEFAULT_SIZE];
         break;
-      case BINARY_TYPE:
-      case GEOMETRY_TYPE:
+      case BINARY_TYPE, GEOMETRY_TYPE:
         binaryVars = new ArrayList<ByteBuffer>();
         break;
       default:
@@ -303,8 +302,7 @@ public class ColumnBuffer extends AbstractList {
         return doubleVars[index];
       case STRING_TYPE:
         return stringVars.get(index);
-      case BINARY_TYPE:
-      case GEOMETRY_TYPE:
+      case BINARY_TYPE, GEOMETRY_TYPE:
         return binaryVars.get(index).array();
     }
     return null;
@@ -346,8 +344,7 @@ public class ColumnBuffer extends AbstractList {
     case STRING_TYPE:
       value.setStringVal(new TStringColumn(stringVars, nullMasks));
       break;
-    case BINARY_TYPE:
-    case GEOMETRY_TYPE:
+    case BINARY_TYPE, GEOMETRY_TYPE:
       value.setBinaryVal(new TBinaryColumn(binaryVars, nullMasks));
       break;
     }
@@ -391,8 +388,7 @@ public class ColumnBuffer extends AbstractList {
       nulls.set(size, field == null);
       doubleVars()[size] = field == null ? 0 : (Double) field;
       break;
-    case BINARY_TYPE:
-    case GEOMETRY_TYPE:
+    case BINARY_TYPE, GEOMETRY_TYPE:
       nulls.set(binaryVars.size(), field == null);
       binaryVars.add(field == null ? EMPTY_BINARY : ByteBuffer.wrap((byte[]) field));
       break;

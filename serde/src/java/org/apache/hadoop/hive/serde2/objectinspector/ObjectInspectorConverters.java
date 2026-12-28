@@ -155,9 +155,7 @@ public final class ObjectInspectorConverters {
           (SettableBinaryObjectInspector)outputOI);
     case GEOMETRY:
       switch (inputOI.getPrimitiveCategory()) {
-      case VOID:
-      case BINARY:
-      case GEOMETRY:
+      case VOID, BINARY, GEOMETRY:
         return new PrimitiveObjectInspectorConverter.BinaryConverter(
             inputOI,
             (SettableBinaryObjectInspector) outputOI);

@@ -92,8 +92,7 @@ public class TestColumnBuffer {
       case FLOAT_TYPE:
         vars = new double[NUM_VARS];
         break;
-      case BINARY_TYPE:
-      case GEOMETRY_TYPE:
+      case BINARY_TYPE, GEOMETRY_TYPE:
         vars = Arrays.asList(new ByteBuffer[NUM_VARS]);
         break;
       case STRING_TYPE:
@@ -162,8 +161,7 @@ public class TestColumnBuffer {
       case FLOAT_TYPE:
         testFloatAndDoubleValues();
         break;
-      case BINARY_TYPE:
-      case GEOMETRY_TYPE:
+      case BINARY_TYPE, GEOMETRY_TYPE:
         testBinaryValues();
         break;
       case STRING_TYPE:

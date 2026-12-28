@@ -42,7 +42,7 @@ import static org.junit.Assert.assertTrue;
 public class TestStGeomFromWKB {
 
   // POINT (1 2), little endian
-  private static final byte[] WKB_POINT = new byte[] {
+  private static final byte[] WKB_POINT = {
       0x01, 0x01, 0x00, 0x00, 0x00,
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, (byte) 0xf0, 0x3f,
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40 };
@@ -74,7 +74,7 @@ public class TestStGeomFromWKB {
   @Test
   public void testDefaultCrsIsNormalized() throws Exception {
     PrimitiveObjectInspector output = (PrimitiveObjectInspector) new ST_GeomFromWKB().initialize(
-        new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableBinaryObjectInspector, crs("ogc:crs84") });
+        new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableBinaryObjectInspector, crs("ogc:crs84")});
     assertEquals(TypeInfoFactory.geometryTypeInfo, output.getTypeInfo());
   }
 
@@ -92,7 +92,7 @@ public class TestStGeomFromWKB {
     ST_GeomFromWKB udf = new ST_GeomFromWKB();
     udf.initialize(new ObjectInspector[] {
         PrimitiveObjectInspectorFactory.writableBinaryObjectInspector, crs("EPSG:3857") });
-    byte[] ewkb = new byte[] {0x01, 0x01, 0x00, 0x00, 0x20, (byte) 0xe6, 0x10, 0x00, 0x00};
+    byte[] ewkb = {0x01, 0x01, 0x00, 0x00, 0x20, (byte) 0xe6, 0x10, 0x00, 0x00};
     for (byte[] invalid : new byte[][] {new byte[] {0x01, 0x01}, ewkb, "POINT (1 2)".getBytes(UTF_8)}) {
       HiveException e = assertThrows(HiveException.class, () -> evaluate(udf, new BytesWritable(invalid), null));
       assertTrue(e.getMessage(),
@@ -104,20 +104,20 @@ public class TestStGeomFromWKB {
   public void testCrsMustBeConstantString() {
     ObjectInspector binary = PrimitiveObjectInspectorFactory.writableBinaryObjectInspector;
     assertThrows(UDFArgumentException.class, () -> new ST_GeomFromWKB().initialize(
-        new ObjectInspector[] { binary, PrimitiveObjectInspectorFactory.writableStringObjectInspector }));
+        new ObjectInspector[] {binary, PrimitiveObjectInspectorFactory.writableStringObjectInspector}));
     assertThrows(UDFArgumentException.class, () -> new ST_GeomFromWKB().initialize(
-        new ObjectInspector[] { binary, crs("a'b") }));
+        new ObjectInspector[] {binary, crs("a'b")}));
     assertThrows(UDFArgumentException.class, () -> new ST_GeomFromWKB().initialize(
-        new ObjectInspector[] { binary, PrimitiveObjectInspectorFactory.writableDoubleObjectInspector }));
+        new ObjectInspector[] {binary, PrimitiveObjectInspectorFactory.writableDoubleObjectInspector}));
     assertThrows(UDFArgumentException.class, () -> new ST_GeomFromWKB().initialize(
-        new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableStringObjectInspector, crs("EPSG:3857") }));
+        new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableStringObjectInspector, crs("EPSG:3857")}));
   }
 
   @Test
   public void testLegacyFormsReturnEsriBinary() throws Exception {
     ST_GeomFromWKB udf = new ST_GeomFromWKB();
     ObjectInspector output = udf.initialize(
-        new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableBinaryObjectInspector });
+        new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableBinaryObjectInspector});
     assertEquals(TypeInfoFactory.binaryTypeInfo, ((PrimitiveObjectInspector) output).getTypeInfo());
     BytesWritable esri = (BytesWritable) evaluate(udf, new BytesWritable(WKB_POINT));
     assertEquals(GeometryUtils.OGCType.ST_POINT, GeometryUtils.getType(esri));
@@ -140,19 +140,19 @@ public class TestStGeomFromWKB {
             TypeInfoFactory.getGeometryTypeInfo("EPSG:3857")) });
     assertEquals(TypeInfoFactory.binaryTypeInfo, output.getTypeInfo());
     assertEquals(new BytesWritable(WKB_POINT),
-        asBinary.evaluate(new DeferredObject[] { new DeferredJavaObject(new BytesWritable(WKB_POINT)) }));
-    assertNull(asBinary.evaluate(new DeferredObject[] { new DeferredJavaObject(null) }));
+        asBinary.evaluate(new DeferredObject[] {new DeferredJavaObject(new BytesWritable(WKB_POINT))}));
+    assertNull(asBinary.evaluate(new DeferredObject[] {new DeferredJavaObject(null)}));
   }
 
   @Test
   public void testAsBinaryOfLegacyGeometryRoundTrips() throws Exception {
     ST_GeomFromWKB fromWkb = new ST_GeomFromWKB();
-    fromWkb.initialize(new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableBinaryObjectInspector });
+    fromWkb.initialize(new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableBinaryObjectInspector});
     BytesWritable esri = (BytesWritable) evaluate(fromWkb, new BytesWritable(WKB_POINT));
 
     ST_AsBinary asBinary = new ST_AsBinary();
-    asBinary.initialize(new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableBinaryObjectInspector });
+    asBinary.initialize(new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableBinaryObjectInspector});
     BytesWritable bigEndian = new BytesWritable(HexFormat.of().parseHex("00000000013FF00000000000004000000000000000"));
-    assertEquals(bigEndian, asBinary.evaluate(new DeferredObject[] { new DeferredJavaObject(esri) }));
+    assertEquals(bigEndian, asBinary.evaluate(new DeferredObject[] {new DeferredJavaObject(esri)}));
   }
 }

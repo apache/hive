@@ -162,8 +162,8 @@ public class TestHiveIcebergObjectModel extends DataTestBase {
 
     Container<Record> container = new Container<>();
     try {
-      for (Record record : records) {
-        container.set(record);
+      for (Record rec : records) {
+        container.set(rec);
         writer.write(container);
       }
     } finally {

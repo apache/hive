@@ -132,8 +132,7 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
       return new LBHiveCharSerializer();
     case VARCHAR:
       return new LBHiveVarcharSerializer();
-    case BINARY:
-    case GEOMETRY:
+    case BINARY, GEOMETRY:
       return new LBBinarySerializer();
     case DATE:
       return new LBDateSerializer();

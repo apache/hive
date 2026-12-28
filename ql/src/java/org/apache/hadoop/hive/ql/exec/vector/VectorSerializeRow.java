@@ -134,8 +134,7 @@ public final class VectorSerializeRow<T extends SerializeWrite> {
         case VARCHAR:
           field.writer = new VectorSerializeStringWriter();
           break;
-        case BINARY:
-        case GEOMETRY:
+        case BINARY, GEOMETRY:
           field.writer = new VectorSerializeBinaryWriter();
           break;
         case DECIMAL:

@@ -691,8 +691,7 @@ public final class VectorExpressionWriterFactory {
           case VOID:
               return genVectorExpressionWritableVoid(
                   (VoidObjectInspector) fieldObjInspector);
-          case BINARY:
-          case GEOMETRY:
+          case BINARY, GEOMETRY:
             return genVectorExpressionWritableBinary(
                 (SettableBinaryObjectInspector) fieldObjInspector);
           case STRING:

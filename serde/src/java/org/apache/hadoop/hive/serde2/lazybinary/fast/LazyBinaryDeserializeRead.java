@@ -274,8 +274,7 @@ public final class LazyBinaryDeserializeRead extends DeserializeRead {
       offset += 8;
       break;
 
-    case BINARY:
-    case GEOMETRY:
+    case BINARY, GEOMETRY:
     case STRING:
     case CHAR:
     case VARCHAR:

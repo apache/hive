@@ -478,8 +478,7 @@ public final class PrimitiveObjectInspectorUtils {
       return ((HiveIntervalDayTimeObjectInspector) oi1).getPrimitiveWritableObject(o1)
           .equals(((HiveIntervalDayTimeObjectInspector) oi2).getPrimitiveWritableObject(o2));
     }
-    case BINARY:
-    case GEOMETRY: {
+    case BINARY, GEOMETRY: {
       return ((BinaryObjectInspector) oi1).getPrimitiveWritableObject(o1).
           equals(((BinaryObjectInspector) oi2).getPrimitiveWritableObject(o2));
     }
@@ -1064,8 +1063,7 @@ public final class PrimitiveObjectInspectorUtils {
       return getBinaryFromText(
           ((HiveVarcharObjectInspector) oi).getPrimitiveWritableObject(o).getTextValue());
 
-    case BINARY:
-    case GEOMETRY:
+    case BINARY, GEOMETRY:
       return ((BinaryObjectInspector) oi).getPrimitiveWritableObject(o);
 
     default:

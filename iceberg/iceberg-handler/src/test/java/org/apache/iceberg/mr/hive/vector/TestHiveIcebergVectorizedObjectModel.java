@@ -28,7 +28,6 @@ import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.Path;
@@ -120,8 +119,8 @@ public class TestHiveIcebergVectorizedObjectModel extends DataTestBase {
     TypeInfo[] rowTypeInfos = LlapHiveUtils.findMapWork(conf).getVectorizedRowBatchCtx().getRowColumnTypeInfos();
     conf.set(CatalogUtil.ICEBERG_CATALOG_TYPE, Catalogs.LOCATION);
     ColumnProjectionUtils.appendReadColumns(conf,
-        IntStream.range(0, schema.columns().size()).boxed().collect(Collectors.toList()),
-        schema.columns().stream().map(Types.NestedField::name).collect(Collectors.toList()),
+        IntStream.range(0, schema.columns().size()).boxed().toList(),
+        schema.columns().stream().map(Types.NestedField::name).toList(),
         Collections.emptyList(), false);
 
     Table table = new HadoopTables(conf).create(schema, PartitionSpec.unpartitioned(),
@@ -186,31 +185,25 @@ public class TestHiveIcebergVectorizedObjectModel extends DataTestBase {
       case STRUCT:
         List<?> fieldValues = (List<?>) value;
         List<Types.NestedField> fields = type.asStructType().fields();
-        Record record = GenericRecord.create(type.asStructType());
+        Record struct = GenericRecord.create(type.asStructType());
         for (int i = 0; i < fields.size(); i++) {
-          record.set(i, convert(fields.get(i).type(), fieldValues.get(i)));
+          struct.set(i, convert(fields.get(i).type(), fieldValues.get(i)));
         }
-        return record;
+        return struct;
       case DATE:
         Date date = (Date) value;
         return LocalDate.of(date.getYear(), date.getMonth(), date.getDay());
       case TIMESTAMP:
         // Hive's internal timestamp representation is in UTC
         return LocalDateTime.ofInstant(((Timestamp) value).toSqlTimestamp().toInstant(), ZoneId.of("UTC"));
-      case BINARY:
-      case GEOMETRY:
+      case BINARY, GEOMETRY:
         return ByteBuffer.wrap((byte[]) value);
       case FIXED:
         return value;
       case DECIMAL:
         BigDecimal decimal = ((HiveDecimal) value).bigDecimalValue();
         return decimal.longValue() == 0 ? decimal.setScale(((Types.DecimalType) type).scale()) : decimal;
-      case INTEGER:
-      case BOOLEAN:
-      case LONG:
-      case FLOAT:
-      case DOUBLE:
-      case STRING:
+      case INTEGER, BOOLEAN, LONG, FLOAT, DOUBLE, STRING:
         return value;
       case UNKNOWN:
         return null;

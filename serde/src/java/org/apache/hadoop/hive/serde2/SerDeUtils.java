@@ -299,8 +299,7 @@ public final class SerDeUtils {
           sb.append('"');
           break;
         }
-        case BINARY:
-        case GEOMETRY: {
+        case BINARY, GEOMETRY: {
           BytesWritable bw = ((BinaryObjectInspector) oi).getPrimitiveWritableObject(o);
           Text txt = new Text();
           txt.set(bw.getBytes(), 0, bw.getLength());

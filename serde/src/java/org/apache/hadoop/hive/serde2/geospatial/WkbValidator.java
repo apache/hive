@@ -104,33 +104,37 @@ public final class WkbValidator {
     if (expectedType != 0 && type != expectedType) {
       throw error("geometry type " + type + " is not allowed here, expected " + expectedType, start + 1);
     }
-    int dimensions = dimensionCode == 0 ? 2 : dimensionCode == 3 ? 4 : 3;
+    int dimensions = switch (dimensionCode) {
+      case 0 -> 2;
+      case 3 -> 4;
+      default -> 3;
+    };
     if (expectedDimensions != -1 && dimensions != expectedDimensions) {
       throw error("collection members must have the same dimension as the collection", start + 1);
     }
 
     switch (type) {
-    case POINT:
-      readCoordinate(dimensions, true);
-      break;
-    case LINESTRING:
-      readLineString(dimensions);
-      break;
-    case POLYGON:
-      readPolygon(dimensions);
-      break;
-    case MULTIPOINT:
-      readMembers(depth, POINT, dimensions);
-      break;
-    case MULTILINESTRING:
-      readMembers(depth, LINESTRING, dimensions);
-      break;
-    case MULTIPOLYGON:
-      readMembers(depth, POLYGON, dimensions);
-      break;
-    default:
-      readMembers(depth, 0, dimensions);
-      break;
+      case POINT:
+        readCoordinate(dimensions, true);
+        break;
+      case LINESTRING:
+        readLineString(dimensions);
+        break;
+      case POLYGON:
+        readPolygon(dimensions);
+        break;
+      case MULTIPOINT:
+        readMembers(depth, POINT, dimensions);
+        break;
+      case MULTILINESTRING:
+        readMembers(depth, LINESTRING, dimensions);
+        break;
+      case MULTIPOLYGON:
+        readMembers(depth, POLYGON, dimensions);
+        break;
+      default:
+        readMembers(depth, 0, dimensions);
+        break;
     }
   }
 

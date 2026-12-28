@@ -32,9 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class TestGenericUDFToGeometry {
+class TestGenericUDFToGeometry {
 
-  private static final byte[] WKB_POINT = new byte[] {
+  private static final byte[] WKB_POINT = {
       0x01, 0x01, 0x00, 0x00, 0x00,
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, (byte) 0xf0, 0x3f,
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40 };
@@ -51,58 +51,61 @@ public class TestGenericUDFToGeometry {
   }
 
   @Test
-  public void testBinaryIsRejected() {
-    UDFArgumentException e = assertThrows(UDFArgumentException.class, () -> udf("EPSG:3857").initialize(
-        new ObjectInspector[] { PrimitiveObjectInspectorFactory.javaByteArrayObjectInspector }));
+  void testBinaryIsRejected() throws Exception {
+    GenericUDFToGeometry udf = udf("EPSG:3857");
+    ObjectInspector[] arguments = {PrimitiveObjectInspectorFactory.javaByteArrayObjectInspector};
+    UDFArgumentException e = assertThrows(UDFArgumentException.class, () -> udf.initialize(arguments));
     assertTrue(e.getMessage().contains("ST_GeomFromWKB(<wkb>, 'EPSG:3857')"), e.getMessage());
   }
 
   @Test
-  public void testNull() throws Exception {
+  void testNull() throws Exception {
     GenericUDFToGeometry udf = udf("EPSG:3857");
     PrimitiveObjectInspector output = (PrimitiveObjectInspector) udf.initialize(
-        new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableVoidObjectInspector });
+        new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableVoidObjectInspector});
     assertEquals(TypeInfoFactory.getGeometryTypeInfo("EPSG:3857"), output.getTypeInfo());
-    assertNull(udf.evaluate(new GenericUDF.DeferredObject[] { new GenericUDF.DeferredJavaObject(null) }));
+    assertNull(udf.evaluate(new GenericUDF.DeferredObject[] {new GenericUDF.DeferredJavaObject(null)}));
   }
 
   @Test
-  public void testSameCrs() throws Exception {
+  void testSameCrs() throws Exception {
     GenericUDFToGeometry udf = udf("EPSG:3857");
     PrimitiveObjectInspector output =
-        (PrimitiveObjectInspector) udf.initialize(new ObjectInspector[] { geometryInspector("epsg:3857") });
+        (PrimitiveObjectInspector) udf.initialize(new ObjectInspector[] {geometryInspector("epsg:3857")});
     assertEquals("geometry('EPSG:3857')", output.getTypeName());
     assertEquals(new BytesWritable(WKB_POINT), udf.evaluate(
-        new GenericUDF.DeferredObject[] { new GenericUDF.DeferredJavaObject(new BytesWritable(WKB_POINT)) }));
+        new GenericUDF.DeferredObject[] {new GenericUDF.DeferredJavaObject(new BytesWritable(WKB_POINT))}));
 
-    udf(GeospatialTypeInfo.DEFAULT_CRS).initialize(new ObjectInspector[] {
-        PrimitiveObjectInspectorFactory.writableGeometryObjectInspector });
+    udf(GeospatialTypeInfo.DEFAULT_CRS).initialize(
+        new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableGeometryObjectInspector});
   }
 
   @Test
-  public void testDifferentCrsIsRejected() {
-    UDFArgumentException e = assertThrows(UDFArgumentException.class,
-        () -> udf("EPSG:3857").initialize(new ObjectInspector[] { geometryInspector("EPSG:4326") }));
+  void testDifferentCrsIsRejected() throws Exception {
+    GenericUDFToGeometry udf = udf("EPSG:3857");
+    ObjectInspector[] epsg4326 = {geometryInspector("EPSG:4326")};
+    UDFArgumentException e = assertThrows(UDFArgumentException.class, () -> udf.initialize(epsg4326));
     assertTrue(e.getMessage().contains("geometry('EPSG:4326')"), e.getMessage());
     assertTrue(e.getMessage().contains("geometry('EPSG:3857')"), e.getMessage());
     assertTrue(e.getMessage().contains("ST_GeomFromWKB(ST_AsBinary(value), 'EPSG:3857')"), e.getMessage());
 
-    assertThrows(UDFArgumentException.class, () -> udf("EPSG:3857").initialize(
-        new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableGeometryObjectInspector }));
+    ObjectInspector[] defaultCrs = {PrimitiveObjectInspectorFactory.writableGeometryObjectInspector};
+    assertThrows(UDFArgumentException.class, () -> udf.initialize(defaultCrs));
   }
 
   @Test
-  public void testGeometryInputIsNotRevalidated() throws Exception {
+  void testGeometryInputIsNotRevalidated() throws Exception {
     GenericUDFToGeometry udf = udf(GeospatialTypeInfo.DEFAULT_CRS);
-    udf.initialize(new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableGeometryObjectInspector });
+    udf.initialize(new ObjectInspector[] {PrimitiveObjectInspectorFactory.writableGeometryObjectInspector});
     BytesWritable stored = new BytesWritable(new byte[] {0x01});
     assertEquals(stored, udf.evaluate(
-        new GenericUDF.DeferredObject[] { new GenericUDF.DeferredJavaObject(stored) }));
+        new GenericUDF.DeferredObject[] {new GenericUDF.DeferredJavaObject(stored)}));
   }
 
   @Test
-  public void testStringIsRejected() {
-    assertThrows(UDFArgumentException.class, () -> udf(GeospatialTypeInfo.DEFAULT_CRS).initialize(
-        new ObjectInspector[] { PrimitiveObjectInspectorFactory.javaStringObjectInspector }));
+  void testStringIsRejected() throws Exception {
+    GenericUDFToGeometry udf = udf(GeospatialTypeInfo.DEFAULT_CRS);
+    ObjectInspector[] arguments = {PrimitiveObjectInspectorFactory.javaStringObjectInspector};
+    assertThrows(UDFArgumentException.class, () -> udf.initialize(arguments));
   }
 }

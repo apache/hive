@@ -112,8 +112,8 @@ public class TestHiveIcebergParquetMetrics extends TestMetrics {
     DataWriter<Record> writer = writerFactory.newDataWriter(
         EncryptedFiles.plainAsEncryptedOutput(outputFile), PartitionSpec.unpartitioned(), null);
     try (DataWriter<Record> closeable = writer) {
-      for (Record record : records) {
-        closeable.write(record);
+      for (Record rec : records) {
+        closeable.write(rec);
       }
     }
 

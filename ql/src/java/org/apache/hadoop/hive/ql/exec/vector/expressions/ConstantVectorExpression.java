@@ -213,8 +213,7 @@ public class ConstantVectorExpression extends VectorExpression {
         case CHAR:
           return new ConstantVectorExpression(
               outputColumnNum, ((HiveChar) constantValue), outputTypeInfo);
-        case BINARY:
-        case GEOMETRY:
+        case BINARY, GEOMETRY:
           return new ConstantVectorExpression(
               outputColumnNum, ((byte[]) constantValue), outputTypeInfo);
         case INTERVAL_YEAR_MONTH:

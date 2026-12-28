@@ -2697,11 +2697,7 @@ import com.google.common.annotations.VisibleForTesting;
     case DOUBLE:
       return InConstantType.FLOAT_FAMILY;
 
-    case STRING:
-    case CHAR:
-    case VARCHAR:
-    case BINARY:
-    case GEOMETRY:
+    case STRING, CHAR, VARCHAR, BINARY, GEOMETRY:
       return InConstantType.STRING_FAMILY;
 
     case DECIMAL:
@@ -4565,11 +4561,7 @@ import com.google.common.annotations.VisibleForTesting;
         case DOUBLE:
           return ColumnVector.Type.DOUBLE;
 
-        case STRING:
-        case CHAR:
-        case VARCHAR:
-        case BINARY:
-        case GEOMETRY:
+        case STRING, CHAR, VARCHAR, BINARY, GEOMETRY:
           return ColumnVector.Type.BYTES;
 
         case DECIMAL:

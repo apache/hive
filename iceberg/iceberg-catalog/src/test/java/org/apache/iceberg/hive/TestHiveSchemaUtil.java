@@ -253,9 +253,10 @@ public class TestHiveSchemaUtil {
 
   @Test
   public void testGeometryTypeDefaultValueNotSupported() {
-    assertThat(HiveSchemaUtil.getDefaultValue(null, Types.GeometryType.crs84())).isNull();
-    assertThat(HiveSchemaUtil.getDefaultValue("NULL", Types.GeometryType.crs84())).isNull();
-    assertThatThrownBy(() -> HiveSchemaUtil.getDefaultValue("'0101000000'", Types.GeometryType.crs84()))
+    Types.GeometryType geometry = Types.GeometryType.crs84();
+    assertThat(HiveSchemaUtil.getDefaultValue(null, geometry)).isNull();
+    assertThat(HiveSchemaUtil.getDefaultValue("NULL", geometry)).isNull();
+    assertThatThrownBy(() -> HiveSchemaUtil.getDefaultValue("'0101000000'", geometry))
         .isInstanceOf(UnsupportedOperationException.class)
         .hasMessageContaining("Default values for type geometry");
   }

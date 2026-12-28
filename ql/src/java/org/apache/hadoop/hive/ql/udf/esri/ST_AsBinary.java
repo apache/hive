@@ -65,17 +65,16 @@ public class ST_AsBinary extends GenericUDF {
           + arguments[0].getTypeName());
     }
     switch (primitiveOI.getPrimitiveCategory()) {
-    case BINARY:
-    case GEOMETRY:
-      geometryOI = (BinaryObjectInspector) primitiveOI;
-      isGeometryType = primitiveOI.getPrimitiveCategory() == PrimitiveObjectInspector.PrimitiveCategory.GEOMETRY;
-      break;
-    case VOID:
-      geometryOI = null;
-      break;
-    default:
-      throw new UDFArgumentTypeException(0, "ST_AsBinary takes a binary or geometry argument, but got "
-          + arguments[0].getTypeName());
+      case BINARY, GEOMETRY:
+        geometryOI = (BinaryObjectInspector) primitiveOI;
+        isGeometryType = primitiveOI.getPrimitiveCategory() == PrimitiveObjectInspector.PrimitiveCategory.GEOMETRY;
+        break;
+      case VOID:
+        geometryOI = null;
+        break;
+      default:
+        throw new UDFArgumentTypeException(0, "ST_AsBinary takes a binary or geometry argument, but got "
+            + arguments[0].getTypeName());
     }
     wkb = new BytesWritable();
     return PrimitiveObjectInspectorFactory.writableBinaryObjectInspector;

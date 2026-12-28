@@ -953,8 +953,7 @@ public final class LazySimpleDeserializeRead extends DeserializeRead {
             }
           }
           return true;
-        case BINARY:
-        case GEOMETRY:
+        case BINARY, GEOMETRY:
           {
             ByteBuffer bb = ByteBuffer.wrap(bytes, fieldStart, fieldLength);
             // Base64 or raw value: Throws IllegalArgumentException on invalid decode

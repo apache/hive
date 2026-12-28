@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * its values. Every value Hive accepts must therefore get bounds from Iceberg's Parquet writer, or pruning on the
  * column is silently lost. Empty geometries are accepted and legitimately have no bounds.
  */
-public class TestHiveIcebergGeometryBounds {
+class TestHiveIcebergGeometryBounds {
   private static final Schema SCHEMA = new Schema(
       required(1, "id", Types.LongType.get()),
       optional(2, "geom", Types.GeometryType.crs84()));
@@ -96,7 +96,7 @@ public class TestHiveIcebergGeometryBounds {
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("acceptedValues")
-  public void testAcceptedValueHasIcebergBounds(String name, byte[] wkb, double[] expectedBox) throws IOException {
+  void testAcceptedValueHasIcebergBounds(String name, byte[] wkb, double[] expectedBox) throws IOException {
     WkbValidator.validate(wkb);
 
     DataFile file = write(wkb);
@@ -114,9 +114,9 @@ public class TestHiveIcebergGeometryBounds {
   }
 
   private DataFile write(byte[] wkb) throws IOException {
-    Record record = GenericRecord.create(SCHEMA);
-    record.set(0, 1L);
-    record.set(1, ByteBuffer.wrap(wkb));
+    Record geometryRecord = GenericRecord.create(SCHEMA);
+    geometryRecord.set(0, 1L);
+    geometryRecord.set(1, ByteBuffer.wrap(wkb));
 
     File file = temp.resolve("data.parquet").toFile();
     DataWriter<Record> writer = Parquet.writeData(Files.localOutput(file))
@@ -126,7 +126,7 @@ public class TestHiveIcebergGeometryBounds {
         .overwrite()
         .build();
     try (DataWriter<Record> closeable = writer) {
-      closeable.write(record);
+      closeable.write(geometryRecord);
     }
     return writer.toDataFile();
   }

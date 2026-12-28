@@ -153,8 +153,7 @@ public class VectorizedBatchUtil {
         case FLOAT:
         case DOUBLE:
           return new DoubleColumnVector(VectorizedRowBatch.DEFAULT_SIZE);
-        case BINARY:
-        case GEOMETRY:
+        case BINARY, GEOMETRY:
         case STRING:
         case CHAR:
         case VARCHAR:
@@ -441,8 +440,7 @@ public class VectorizedBatchUtil {
       }
     }
       break;
-    case BINARY:
-    case GEOMETRY: {
+    case BINARY, GEOMETRY: {
       BytesColumnVector bcv = (BytesColumnVector) batch.cols[offset + colIndex];
       if (writableCol != null) {
           bcv.isNull[rowIndex] = false;
@@ -914,8 +912,7 @@ public class VectorizedBatchUtil {
       return new FloatWritable(0);
     case DOUBLE:
       return new DoubleWritable(0);
-    case BINARY:
-    case GEOMETRY:
+    case BINARY, GEOMETRY:
       return new BytesWritable(ArrayUtils.EMPTY_BYTE_ARRAY);
     case STRING:
       return new Text(ArrayUtils.EMPTY_BYTE_ARRAY);

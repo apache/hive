@@ -244,8 +244,7 @@ public class ASTBuilder {
     SqlTypeName sqlType = literal.getType().getSqlTypeName();
 
     switch (sqlType) {
-    case BINARY:
-    case GEOMETRY:
+    case BINARY, GEOMETRY:
     case DATE:
     case TIME:
     case TIMESTAMP:

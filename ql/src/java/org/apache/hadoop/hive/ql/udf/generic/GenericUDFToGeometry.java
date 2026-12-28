@@ -9,11 +9,12 @@
  *
  *     http://www.apache.org/licenses/LICENSE-2.0
  *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
  */
 
 package org.apache.hadoop.hive.ql.udf.generic;
@@ -32,6 +33,8 @@ import org.apache.hadoop.hive.serde2.objectinspector.primitive.SettableBinaryObj
 import org.apache.hadoop.hive.serde2.typeinfo.GeometryTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
+
+import com.google.common.base.Preconditions;
 
 @Description(name = "geometry",
     value = "CAST(<value> AS GEOMETRY[('<crs>')]) - Converts NULL or a geometry value to a geometry type.",
@@ -54,26 +57,25 @@ public class GenericUDFToGeometry extends GenericUDF implements SettableUDF, Ser
     if (arguments.length != 1) {
       throw new UDFArgumentException("GEOMETRY cast requires a value argument");
     }
-    if (!(arguments[0] instanceof PrimitiveObjectInspector)) {
+    if (!(arguments[0] instanceof PrimitiveObjectInspector argumentOI)) {
       throw new UDFArgumentException("The function GEOMETRY takes only primitive types");
     }
-    PrimitiveObjectInspector argumentOI = (PrimitiveObjectInspector) arguments[0];
     switch (argumentOI.getPrimitiveCategory()) {
-    case GEOMETRY:
-      if (!typeInfo.equals(argumentOI.getTypeInfo())) {
-        throw new UDFArgumentException("Cannot cast " + argumentOI.getTypeName() + " to "
-            + typeInfo.getQualifiedName() + ": the coordinate reference systems differ. Casting does not "
-            + "transform coordinates; to relabel the CRS use ST_GeomFromWKB(ST_AsBinary(value), '"
-            + typeInfo.getCrs() + "')");
-      }
-      break;
-    case VOID:
-      break;
-    default:
-      throw new UDFArgumentException("Cannot convert " + argumentOI.getTypeName() + " to "
-          + typeInfo.getQualifiedName() + ": use ST_GeomFromWKB(<wkb>, '" + typeInfo.getCrs()
-          + "') to build a geometry from well-known binary (WKB). Convert hex-encoded WKB with unhex() and WKT "
-          + "with ST_AsBinary(ST_GeomFromText(...)) first");
+      case GEOMETRY:
+        if (!typeInfo.equals(argumentOI.getTypeInfo())) {
+          throw new UDFArgumentException("Cannot cast " + argumentOI.getTypeName() + " to "
+              + typeInfo.getQualifiedName() + ": the coordinate reference systems differ. Casting does not "
+              + "transform coordinates; to relabel the CRS use ST_GeomFromWKB(ST_AsBinary(value), '"
+              + typeInfo.getCrs() + "')");
+        }
+        break;
+      case VOID:
+        break;
+      default:
+        throw new UDFArgumentException("Cannot convert " + argumentOI.getTypeName() + " to "
+            + typeInfo.getQualifiedName() + ": use ST_GeomFromWKB(<wkb>, '" + typeInfo.getCrs()
+            + "') to build a geometry from well-known binary (WKB). Convert hex-encoded WKB with unhex() and WKT "
+            + "with ST_AsBinary(ST_GeomFromText(...)) first");
     }
 
     SettableBinaryObjectInspector outputOI = (SettableBinaryObjectInspector)
@@ -93,7 +95,7 @@ public class GenericUDFToGeometry extends GenericUDF implements SettableUDF, Ser
 
   @Override
   public String getDisplayString(String[] children) {
-    assert (children.length == 1);
+    Preconditions.checkArgument(children.length == 1);
     return "CAST( " + children[0] + " AS " + typeInfo.getQualifiedName() + ")";
   }
 

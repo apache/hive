@@ -49,7 +49,8 @@ import org.slf4j.LoggerFactory;
         + "coordinates are not transformed.\n"
         + "Example:\n"
         + "  SELECT _FUNC_(ST_AsBinary(ST_GeomFromText('linestring (1 0, 2 3)'))) FROM src LIMIT 1;  -- constructs ST_Linestring\n"
-        + "  SELECT _FUNC_(ST_AsBinary(ST_GeomFromText('multipoint ((1 0), (2 3))'))) FROM src LIMIT 1;  -- constructs ST_MultiPoint\n"
+        + "  SELECT _FUNC_(ST_AsBinary(ST_GeomFromText('multipoint ((1 0), (2 3))'))) FROM src LIMIT 1;"
+        + "  -- constructs ST_MultiPoint\n"
         + "  SELECT _FUNC_(ST_AsBinary(ST_Point(1, 2)), 'EPSG:4326') FROM src LIMIT 1;  -- GEOMETRY('EPSG:4326')\n")
 //@HivePdkUnitTests(
 //	cases = {
@@ -99,15 +100,15 @@ public class ST_GeomFromWKB extends GenericUDF {
       throw new UDFArgumentLengthException("ST_GeomFromWKB takes one or two arguments");
     }
     switch (primitiveCategory(arguments, 0)) {
-    case BINARY:
-      wkbOI = (BinaryObjectInspector) arguments[0];
-      break;
-    case VOID:
-      wkbOI = null;
-      break;
-    default:
-      throw new UDFArgumentTypeException(0, "The first argument of ST_GeomFromWKB must be binary WKB, but got "
-          + arguments[0].getTypeName());
+      case BINARY:
+        wkbOI = (BinaryObjectInspector) arguments[0];
+        break;
+      case VOID:
+        wkbOI = null;
+        break;
+      default:
+        throw new UDFArgumentTypeException(0, "The first argument of ST_GeomFromWKB must be binary WKB, but got "
+            + arguments[0].getTypeName());
     }
     wkidOI = null;
     geometryTypeInfo = null;
@@ -116,21 +117,17 @@ public class ST_GeomFromWKB extends GenericUDF {
     }
 
     switch (primitiveCategory(arguments, 1)) {
-    case STRING:
-    case VARCHAR:
-    case CHAR:
-      return initializeGeometry(arguments[1]);
-    case BYTE:
-    case SHORT:
-    case INT:
-      wkidOI = (PrimitiveObjectInspector) arguments[1];
-      return GeometryUtils.geometryTransportObjectInspector;
-    case VOID:
-      wkbOI = null;
-      return GeometryUtils.geometryTransportObjectInspector;
-    default:
-      throw new UDFArgumentTypeException(1, "The second argument of ST_GeomFromWKB must be an integer spatial "
-          + "reference id or a constant string coordinate reference system, but got " + arguments[1].getTypeName());
+      case STRING, VARCHAR, CHAR:
+        return initializeGeometry(arguments[1]);
+      case BYTE, SHORT, INT:
+        wkidOI = (PrimitiveObjectInspector) arguments[1];
+        return GeometryUtils.geometryTransportObjectInspector;
+      case VOID:
+        wkbOI = null;
+        return GeometryUtils.geometryTransportObjectInspector;
+      default:
+        throw new UDFArgumentTypeException(1, "The second argument of ST_GeomFromWKB must be an integer spatial "
+            + "reference id or a constant string coordinate reference system, but got " + arguments[1].getTypeName());
     }
   }
 

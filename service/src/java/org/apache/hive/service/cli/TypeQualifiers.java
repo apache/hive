@@ -123,9 +123,9 @@ public class TypeQualifiers {
       result = new TypeQualifiers();
       result.setPrecision(((DecimalTypeInfo)pti).precision());
       result.setScale(((DecimalTypeInfo)pti).scale());
-    } else if (pti instanceof GeospatialTypeInfo) {
+    } else if (pti instanceof GeospatialTypeInfo geospatialTypeInfo) {
       result = new TypeQualifiers();
-      result.setCrs(((GeospatialTypeInfo) pti).getCrs());
+      result.setCrs(geospatialTypeInfo.getCrs());
     }
     return result;
   }

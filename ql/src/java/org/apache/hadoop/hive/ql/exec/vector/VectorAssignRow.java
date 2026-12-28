@@ -450,8 +450,7 @@ public class VectorAssignRow {
                 ((DoubleWritable) object).get();
           }
           break;
-        case BINARY:
-        case GEOMETRY:
+        case BINARY, GEOMETRY:
           {
             if (object instanceof byte[]) {
               byte[] bytes = (byte[]) object;
@@ -775,8 +774,7 @@ public class VectorAssignRow {
               PrimitiveObjectInspectorUtils.getDouble(
                   object, sourcePrimitiveOI);
           break;
-        case BINARY:
-        case GEOMETRY:
+        case BINARY, GEOMETRY:
           {
             final BytesWritable bytesWritable =
                 PrimitiveObjectInspectorUtils.getBinary(
