@@ -118,6 +118,26 @@ DESCRIBE geometry_expr_constant;
 
 SELECT id, hex(ST_AsBinary(c)), n FROM geometry_expr_constant;
 
+-- IN compares geometry values by their WKB, in row mode and vectorized. CBO would rewrite IN to OR.
+SET hive.cbo.enable=false;
+SET hive.vectorized.execution.enabled=false;
+
+EXPLAIN SELECT id FROM geometry_expr
+WHERE geom_3857 IN (ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857'),
+    ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857'));
+
+SELECT id FROM geometry_expr
+WHERE geom_3857 IN (ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857'),
+    ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857'));
+
+SET hive.vectorized.execution.enabled=true;
+
+SELECT id FROM geometry_expr
+WHERE geom_3857 IN (ST_GeomFromWKB(unhex('0101000000000000000000F03F0000000000000040'), 'EPSG:3857'),
+    ST_GeomFromWKB(unhex('010100000000000000000008400000000000001040'), 'EPSG:3857'));
+
+SET hive.cbo.enable=true;
+
 -- WKT is converted to geometry through the spatial functions
 INSERT INTO geometry_expr
 SELECT 4, ST_GeomFromWKB(ST_AsBinary(ST_GeomFromText('POINT (7 8)')), 'OGC:CRS84'), ST_GeomFromWKB(ST_AsBinary(ST_GeomFromText('POINT (9 10)')), 'EPSG:3857');

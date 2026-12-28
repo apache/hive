@@ -28,13 +28,13 @@ import org.apache.hadoop.hive.ql.exec.UDFArgumentException;
 import org.apache.hadoop.hive.ql.exec.UDFArgumentLengthException;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFUtils.ReturnObjectInspectorResolver;
-import org.apache.hadoop.hive.serde.serdeConstants;
 import org.apache.hadoop.hive.serde2.objectinspector.ConstantObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ListObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.MapObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspectorUtils;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector;
+import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
 import org.apache.hadoop.hive.serde2.objectinspector.StructObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorFactory;
 import org.apache.hadoop.io.BooleanWritable;
@@ -118,6 +118,12 @@ public class GenericUDFIn extends GenericUDF {
     }
   }
 
+  /** Whether the values are byte arrays, which a set compares by identity unless they are wrapped. */
+  private boolean isBytesComparison() {
+    PrimitiveCategory category = ((PrimitiveObjectInspector) compareOI).getPrimitiveCategory();
+    return category == PrimitiveCategory.BINARY || category == PrimitiveCategory.GEOMETRY;
+  }
+
   // we start at index 1, since at 0 is the variable from table column
   // (and those from IN(...) follow it)
   private void prepareInSet(DeferredObject[] arguments) throws HiveException {
@@ -127,7 +133,7 @@ public class GenericUDFIn extends GenericUDF {
         Object constant = ((PrimitiveObjectInspector) compareOI)
             .getPrimitiveJavaObject(conversionHelper
                 .convertIfNecessary(arguments[i].get(), argumentOIs[i]));
-        if (compareOI.getTypeName().equals(serdeConstants.BINARY_TYPE_NAME)) {
+        if (isBytesComparison()) {
           constantInSet.add(ByteBuffer.wrap((byte[]) constant));
         } else {
           constantInSet.add(constant);
@@ -157,7 +163,7 @@ public class GenericUDFIn extends GenericUDF {
         Object arg = ((PrimitiveObjectInspector) compareOI)
                 .getPrimitiveJavaObject(conversionHelper.convertIfNecessary(arguments[0].get(),
                     argumentOIs[0]));
-        if (compareOI.getTypeName().equals(serdeConstants.BINARY_TYPE_NAME)) {
+        if (isBytesComparison()) {
           arg = ByteBuffer.wrap((byte[]) arg);
         }
         if (constantInSet.contains(arg)) {
