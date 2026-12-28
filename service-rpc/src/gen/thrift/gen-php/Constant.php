@@ -54,6 +54,7 @@ final class Constant extends \Thrift\Type\TConstant
                         21 => true,
                         22 => true,
                         23 => true,
+                        25 => true,
         ];
     }
 
@@ -89,6 +90,7 @@ final class Constant extends \Thrift\Type\TConstant
                         15 => "DECIMAL",
                         6 => "DOUBLE",
                         5 => "FLOAT",
+                        25 => "GEOMETRY",
                         21 => "INTERVAL_DAY_TIME",
                         20 => "INTERVAL_YEAR_MONTH",
                         3 => "INT",
