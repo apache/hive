@@ -1261,17 +1261,22 @@ public class Table implements Serializable {
       colNames.add(colName);
     }
     if (partCols != null) {
-      // there is no overlap between columns and partitioning columns
-      for (FieldSchema partCol: partCols) {
-        String colName = normalize(partCol.getName());
-        if (colNames.contains(colName)) {
-          throw new HiveException("Partition column name " + colName
-              + " conflicts with table columns.");
-        }
-        if (containsGeospatialType(partCol.getType())) {
-          throw new HiveException(
-              "Partition column name " + colName + " cannot be of type '" + partCol.getType() + "'.");
-        }
+      validatePartitionColumns(partCols, colNames);
+    }
+  }
+
+  private static void validatePartitionColumns(List<FieldSchema> partCols, Set<String> colNames)
+      throws HiveException {
+    // there is no overlap between columns and partitioning columns
+    for (FieldSchema partCol: partCols) {
+      String colName = normalize(partCol.getName());
+      if (colNames.contains(colName)) {
+        throw new HiveException("Partition column name " + colName
+            + " conflicts with table columns.");
+      }
+      if (containsGeospatialType(partCol.getType())) {
+        throw new HiveException(
+            "Partition column name " + colName + " cannot be of type '" + partCol.getType() + "'.");
       }
     }
   }

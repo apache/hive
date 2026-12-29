@@ -100,9 +100,10 @@ final class ParquetVectorUpdaterFactory {
       case DOUBLE -> physicalType == PrimitiveTypeName.FLOAT || physicalType == PrimitiveTypeName.DOUBLE
           ? new ParquetVectorUpdaters.DoubleUpdater(physicalType)
           : null;
-      case STRING, CHAR, VARCHAR, BINARY, GEOMETRY -> physicalType == PrimitiveTypeName.BINARY && !isDecimal(parquetType)
-          ? new ParquetVectorUpdaters.BinaryUpdater(maxLength(parquetType, hiveType))
-          : null;
+      case STRING, CHAR, VARCHAR, BINARY, GEOMETRY ->
+          physicalType == PrimitiveTypeName.BINARY && !isDecimal(parquetType)
+              ? new ParquetVectorUpdaters.BinaryUpdater(maxLength(parquetType, hiveType))
+              : null;
       default -> null;
     };
   }
