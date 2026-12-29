@@ -114,11 +114,19 @@ public class HivePushdownSnapshotFilterRule extends RelRule<HivePushdownSnapshot
         if (operand.isA(SqlKind.AND)) {
           // DeMorgan: IS_NOT_TRUE(AND(a, b, ...)) == OR(IS_NOT_TRUE(a), IS_NOT_TRUE(b), ...),
           // and NOT(AND(a, b, ...)) == OR(NOT(a), NOT(b), ...); both are null-safe in three-valued logic.
-          List<RexNode> negatedOperands = new ArrayList<>();
+          // The rewrite is only applied if at least one snapshot id predicate is pushed down.
+          List<RexNode> newOperands = new ArrayList<>();
+          boolean pushedDown = false;
           for (RexNode andOperand : ((RexCall) operand).operands) {
-            negatedOperands.add(rexBuilder.makeCall(call.getOperator(), andOperand));
+            RexNode negatedOperand = rexBuilder.makeCall(call.getOperator(), andOperand);
+            RexNode newOperand = negatedOperand.accept(this);
+            pushedDown |= newOperand != negatedOperand;
+            newOperands.add(newOperand);
           }
-          return RexUtil.composeDisjunction(rexBuilder, negatedOperands).accept(this);
+          if (pushedDown) {
+            return RexUtil.composeDisjunction(rexBuilder, newOperands);
+          }
+          return super.visitCall(call);
         }
         if (isSnapshotIdComparison(operand)) {
           // The negated comparison selects the records added after the snapshot: push it down to the TableScan
