@@ -33,6 +33,7 @@ import org.apache.calcite.rex.RexLiteral;
 import org.apache.calcite.rex.RexNode;
 import org.apache.calcite.rex.RexShuttle;
 import org.apache.calcite.rex.RexTableInputRef;
+import org.apache.calcite.rex.RexUtil;
 import org.apache.calcite.sql.SqlKind;
 import org.apache.calcite.sql.type.SqlTypeName;
 import org.apache.hadoop.hive.ql.metadata.VirtualColumn;
@@ -40,6 +41,8 @@ import org.apache.hadoop.hive.ql.optimizer.calcite.RelOptHiveTable;
 import org.apache.hadoop.hive.ql.optimizer.calcite.reloperators.HiveFilter;
 import org.apache.hadoop.hive.ql.optimizer.calcite.rules.HiveRuleConfig;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -98,6 +101,32 @@ public class HivePushdownSnapshotFilterRule extends RelRule<HivePushdownSnapshot
 
     @Override
     public RexNode visitCall(RexCall call) {
+      // Calcite 1.43 changed the compensation predicate produced by the MV union rewrite from
+      //   >($snapshotId, N)                                  (single source table)
+      //   OR(>($t1.snapshotId, N1), >($t2.snapshotId, N2))   (multiple source tables)
+      // to the null-aware forms
+      //   IS_NOT_TRUE(<=($snapshotId, N))
+      //   IS_NOT_TRUE(AND(<=($t1.snapshotId, N1), <=($t2.snapshotId, N2)))
+      // Without special handling, the inner comparison would be replaced by TRUE below, turning the
+      // whole predicate into IS_NOT_TRUE(TRUE), i.e. FALSE, which prunes the delta branch of the rewrite.
+      if (call.isA(SqlKind.IS_NOT_TRUE) || call.isA(SqlKind.NOT)) {
+        RexNode operand = call.operands.get(0);
+        if (operand.isA(SqlKind.AND)) {
+          // DeMorgan: IS_NOT_TRUE(AND(a, b, ...)) == OR(IS_NOT_TRUE(a), IS_NOT_TRUE(b), ...),
+          // and NOT(AND(a, b, ...)) == OR(NOT(a), NOT(b), ...); both are null-safe in three-valued logic.
+          List<RexNode> negatedOperands = new ArrayList<>();
+          for (RexNode andOperand : ((RexCall) operand).operands) {
+            negatedOperands.add(rexBuilder.makeCall(call.getOperator(), andOperand));
+          }
+          return RexUtil.composeDisjunction(rexBuilder, negatedOperands).accept(this);
+        }
+        if (isSnapshotIdComparison(operand)) {
+          // The negated comparison selects the records added after the snapshot: push it down to the TableScan
+          return rexBuilder.makeLiteral(true);
+        }
+        return super.visitCall(call);
+      }
+
       if (call.operands.size() == 2 &&
               (setSnapShotId(call.operands.get(0), call.operands.get(1)) ||
                       setSnapShotId(call.operands.get(1), call.operands.get(0)))) {
@@ -105,6 +134,20 @@ public class HivePushdownSnapshotFilterRule extends RelRule<HivePushdownSnapshot
       }
 
       return super.visitCall(call);
+    }
+
+    /**
+     * Checks whether the expression is a comparison between the snapshot id column and a literal
+     * (in any operand order). If it is, the snapshot id is set as the version interval start of the table.
+     */
+    private boolean isSnapshotIdComparison(RexNode node) {
+      if (!(node instanceof RexCall) || !node.isA(SqlKind.COMPARISON)) {
+        return false;
+      }
+      RexCall call = (RexCall) node;
+      return call.operands.size() == 2 &&
+          (setSnapShotId(call.operands.get(0), call.operands.get(1)) ||
+              setSnapShotId(call.operands.get(1), call.operands.get(0)));
     }
 
     private boolean setSnapShotId(RexNode op1, RexNode op2) {
