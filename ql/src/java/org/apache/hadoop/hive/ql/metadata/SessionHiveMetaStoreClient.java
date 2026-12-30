@@ -2226,8 +2226,41 @@ public class SessionHiveMetaStoreClient extends MetaStoreClientWrapper {
     return delegate.getDatabase(catalogName, databaseName);
   }
 
+  /**
+   * Temporary tables live only in the session, so their constraints must not be
+   * looked up in the metastore by name: that would resolve to a permanent table
+   * with the same name and the temporary table would inherit its constraints.
+   * Constraints declared on a temporary table are not stored (createTempTable
+   * discards them), so a temporary table has no constraints to return.
+   */
+  private boolean isTempTable(String catName, String dbName, String tblName) throws TException {
+    if (dbName == null || tblName == null || !isDefaultCatalog(catName)) {
+      return false;
+    }
+    // dbName may carry a catalog prefix ("@catalog#db"); temporary tables only
+    // exist in the default catalog, and a missing db name is left for the
+    // metastore to reject as before.
+    String[] parsedDbName = MetaStoreUtils.parseDbName(dbName, conf);
+    return parsedDbName[1] != null && isDefaultCatalog(parsedDbName[0])
+        && getTempTable(dbName, tblName) != null;
+  }
+
+  private static SQLAllTableConstraints emptyTableConstraints() {
+    SQLAllTableConstraints constraints = new SQLAllTableConstraints();
+    constraints.setPrimaryKeys(new ArrayList<>());
+    constraints.setForeignKeys(new ArrayList<>());
+    constraints.setUniqueConstraints(new ArrayList<>());
+    constraints.setNotNullConstraints(new ArrayList<>());
+    constraints.setDefaultConstraints(new ArrayList<>());
+    constraints.setCheckConstraints(new ArrayList<>());
+    return constraints;
+  }
+
   @Override
   public SQLAllTableConstraints getAllTableConstraints(AllTableConstraintsRequest req) throws TException {
+    if (isTempTable(req.getCatName(), req.getDbName(), req.getTblName())) {
+      return emptyTableConstraints();
+    }
     HMSQueryCache queryCache = getQueryCache();
     if (queryCache != null) {
       AllTableConstraintsResponse v = queryCache.getOrLoad("getAllTableConstraints",
@@ -2241,6 +2274,9 @@ public class SessionHiveMetaStoreClient extends MetaStoreClientWrapper {
 
   @Override
   public List<SQLPrimaryKey> getPrimaryKeys(PrimaryKeysRequest req) throws TException {
+    if (isTempTable(req.getCatName(), req.getDb_name(), req.getTbl_name())) {
+      return new ArrayList<>();
+    }
     HMSQueryCache queryCache = getQueryCache();
     if (queryCache != null) {
       PrimaryKeysResponse v = queryCache.getOrLoad("getPrimaryKeys", new CacheKey(KeyType.PRIMARY_KEYS, req),
@@ -2252,6 +2288,14 @@ public class SessionHiveMetaStoreClient extends MetaStoreClientWrapper {
 
   @Override
   public List<SQLForeignKey> getForeignKeys(ForeignKeysRequest req) throws TException {
+    // Both sides are checked: a temporary table has no foreign keys of its own
+    // and none referencing it, so neither side may resolve to the permanent
+    // table it shadows. Foreign keys of other tables that reference the
+    // permanent table are unaffected; they are looked up by the other table.
+    if (isTempTable(req.getCatName(), req.getForeign_db_name(), req.getForeign_tbl_name())
+        || isTempTable(req.getCatName(), req.getParent_db_name(), req.getParent_tbl_name())) {
+      return new ArrayList<>();
+    }
     HMSQueryCache queryCache = getQueryCache();
     if (queryCache != null) {
       ForeignKeysResponse v = queryCache.getOrLoad("getForeignKeys", new CacheKey(KeyType.FOREIGN_KEYS, req),
@@ -2263,6 +2307,9 @@ public class SessionHiveMetaStoreClient extends MetaStoreClientWrapper {
 
   @Override
   public List<SQLUniqueConstraint> getUniqueConstraints(UniqueConstraintsRequest req) throws TException {
+    if (isTempTable(req.getCatName(), req.getDb_name(), req.getTbl_name())) {
+      return new ArrayList<>();
+    }
     HMSQueryCache queryCache = getQueryCache();
     if (queryCache != null) {
       UniqueConstraintsResponse v = queryCache.getOrLoad("getUniqueConstraints",
@@ -2275,6 +2322,9 @@ public class SessionHiveMetaStoreClient extends MetaStoreClientWrapper {
 
   @Override
   public List<SQLNotNullConstraint> getNotNullConstraints(NotNullConstraintsRequest req) throws TException {
+    if (isTempTable(req.getCatName(), req.getDb_name(), req.getTbl_name())) {
+      return new ArrayList<>();
+    }
     HMSQueryCache queryCache = getQueryCache();
     if (queryCache != null) {
       NotNullConstraintsResponse v = queryCache.getOrLoad("getNotNullConstraints",
@@ -2287,6 +2337,9 @@ public class SessionHiveMetaStoreClient extends MetaStoreClientWrapper {
 
   @Override
   public List<SQLCheckConstraint> getCheckConstraints(CheckConstraintsRequest req) throws TException {
+    if (isTempTable(req.getCatName(), req.getDb_name(), req.getTbl_name())) {
+      return new ArrayList<>();
+    }
     HMSQueryCache queryCache = getQueryCache();
     if (queryCache != null) {
       CheckConstraintsResponse v = queryCache.getOrLoad("getCheckConstraints",
@@ -2299,6 +2352,9 @@ public class SessionHiveMetaStoreClient extends MetaStoreClientWrapper {
 
   @Override
   public List<SQLDefaultConstraint> getDefaultConstraints(DefaultConstraintsRequest req) throws TException {
+    if (isTempTable(req.getCatName(), req.getDb_name(), req.getTbl_name())) {
+      return new ArrayList<>();
+    }
     HMSQueryCache queryCache = getQueryCache();
     if (queryCache != null) {
       DefaultConstraintsResponse v = queryCache.getOrLoad("getDefaultConstraints",
