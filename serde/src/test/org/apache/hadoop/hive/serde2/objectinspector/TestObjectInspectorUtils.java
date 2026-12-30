@@ -18,6 +18,7 @@
  */
 package org.apache.hadoop.hive.serde2.objectinspector;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -30,8 +31,10 @@ import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector.Category;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorFactory;
 import org.apache.hadoop.hive.serde2.thrift.test.Complex;
 import org.apache.hadoop.hive.serde2.thrift.test.IntString;
+import org.apache.hadoop.io.BytesWritable;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 /**
@@ -193,5 +196,38 @@ public class TestObjectInspectorUtils {
     assertEquals("", 0, fieldHash);
     fieldHash = ObjectInspectorUtils.hashCode(bucketFields[2], bucketFieldInspectors[2]);
     assertEquals("", 7200, fieldHash);
+  }
+
+  /**
+   * HIVE-30310: the murmur bucket/shuffle hash of a BINARY value must depend only on its logical
+   * length, not on the capacity of the backing array. A reused BytesWritable keeps stale bytes
+   * past getLength() after it has grown, so hashing the whole backing array made equal values hash
+   * differently and land in different buckets/reducers.
+   */
+  @Test
+  public void testBucketHashCodeBinaryIgnoresStaleBytes() {
+    ObjectInspector[] ois =
+        new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableBinaryObjectInspector };
+
+    byte[] key = "k1".getBytes(StandardCharsets.UTF_8);
+
+    // A reused writable: first hold a longer value so the backing array grows, then shrink to the
+    // short key. set() does not zero the tail, so getBytes() past getLength() holds stale bytes.
+    BytesWritable reused = new BytesWritable();
+    reused.set(new BytesWritable("a-much-longer-previous-value".getBytes(StandardCharsets.UTF_8)));
+    reused.set(new BytesWritable(key));
+    assertEquals(key.length, reused.getLength());
+    assertTrue("stale bytes should remain past the logical length",
+        reused.getBytes().length > reused.getLength());
+
+    // A freshly sized writable holding exactly the key (capacity == length, no stale bytes).
+    BytesWritable exact = new BytesWritable(key);
+    assertEquals(exact.getBytes().length, exact.getLength());
+
+    int reusedHash = ObjectInspectorUtils.getBucketHashCode(new Object[] { reused }, ois);
+    int exactHash = ObjectInspectorUtils.getBucketHashCode(new Object[] { exact }, ois);
+
+    assertEquals("murmur hash of a BINARY value must depend only on its logical length",
+        exactHash, reusedHash);
   }
 }

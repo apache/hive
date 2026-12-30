@@ -1,0 +1,118 @@
+PREHOOK: query: create table murmur_hash_binary_src (s string) stored as textfile
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@murmur_hash_binary_src
+POSTHOOK: query: create table murmur_hash_binary_src (s string) stored as textfile
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@murmur_hash_binary_src
+PREHOOK: query: insert into table murmur_hash_binary_src values
+  ('k1'),
+  ('aaaaaaaaaa'),
+  ('k2'),
+  ('k3'),
+  ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'),
+  ('k1'),
+  ('k2'),
+  ('cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'),
+  ('k3'),
+  ('k1'),
+  ('k2'),
+  ('k3'),
+  ('k1'),
+  ('k2'),
+  ('k3')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@murmur_hash_binary_src
+POSTHOOK: query: insert into table murmur_hash_binary_src values
+  ('k1'),
+  ('aaaaaaaaaa'),
+  ('k2'),
+  ('k3'),
+  ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'),
+  ('k1'),
+  ('k2'),
+  ('cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'),
+  ('k3'),
+  ('k1'),
+  ('k2'),
+  ('k3'),
+  ('k1'),
+  ('k2'),
+  ('k3')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@murmur_hash_binary_src
+POSTHOOK: Lineage: murmur_hash_binary_src.s SCRIPT []
+PREHOOK: query: select s, count(distinct murmur_hash(cast(s as binary))) as distinct_hashes
+from murmur_hash_binary_src
+group by s
+order by s
+PREHOOK: type: QUERY
+PREHOOK: Input: default@murmur_hash_binary_src
+#### A masked pattern was here ####
+POSTHOOK: query: select s, count(distinct murmur_hash(cast(s as binary))) as distinct_hashes
+from murmur_hash_binary_src
+group by s
+order by s
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@murmur_hash_binary_src
+#### A masked pattern was here ####
+aaaaaaaaaa	1
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	1
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc	1
+k1	1
+k2	1
+k3	1
+PREHOOK: query: create table murmur_hash_binary_bucketed (b binary, s string)
+clustered by (b) into 4 buckets stored as orc
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@murmur_hash_binary_bucketed
+POSTHOOK: query: create table murmur_hash_binary_bucketed (b binary, s string)
+clustered by (b) into 4 buckets stored as orc
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@murmur_hash_binary_bucketed
+PREHOOK: query: insert into table murmur_hash_binary_bucketed
+select cast(s as binary), s from murmur_hash_binary_src
+PREHOOK: type: QUERY
+PREHOOK: Input: default@murmur_hash_binary_src
+PREHOOK: Output: default@murmur_hash_binary_bucketed
+POSTHOOK: query: insert into table murmur_hash_binary_bucketed
+select cast(s as binary), s from murmur_hash_binary_src
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@murmur_hash_binary_src
+POSTHOOK: Output: default@murmur_hash_binary_bucketed
+POSTHOOK: Lineage: murmur_hash_binary_bucketed.b EXPRESSION [(murmur_hash_binary_src)murmur_hash_binary_src.FieldSchema(name:s, type:string, comment:null), ]
+POSTHOOK: Lineage: murmur_hash_binary_bucketed.s SIMPLE [(murmur_hash_binary_src)murmur_hash_binary_src.FieldSchema(name:s, type:string, comment:null), ]
+PREHOOK: query: select count(*) as total_rows from murmur_hash_binary_bucketed
+PREHOOK: type: QUERY
+PREHOOK: Input: default@murmur_hash_binary_bucketed
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*) as total_rows from murmur_hash_binary_bucketed
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@murmur_hash_binary_bucketed
+#### A masked pattern was here ####
+15
+PREHOOK: query: select s, count(distinct input__file__name) as bucket_files
+from murmur_hash_binary_bucketed
+group by s
+order by s
+PREHOOK: type: QUERY
+PREHOOK: Input: default@murmur_hash_binary_bucketed
+#### A masked pattern was here ####
+POSTHOOK: query: select s, count(distinct input__file__name) as bucket_files
+from murmur_hash_binary_bucketed
+group by s
+order by s
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@murmur_hash_binary_bucketed
+#### A masked pattern was here ####
+aaaaaaaaaa	1
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	1
+cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc	1
+k1	1
+k2	1
+k3	1
