@@ -878,15 +878,14 @@ public final class ObjectInspectorUtils {
             Text text = ((HiveVarcharObjectInspector)poi).getPrimitiveWritableObject(o).getTextValue();
             return Murmur3.hash32(text.getBytes(), text.getLength());
           }
-          case BINARY: {
+          case BINARY:
             // HIVE-30310: hash only the logical getLength() bytes, not the whole backing array.
             // A BytesWritable keeps stale bytes past its logical length after it grows, and Hive
             // reuses writables, so hashing getBytes() (the full capacity) makes equal values hash
             // differently and land in different buckets/reducers. This mirrors the STRING, CHAR and
             // VARCHAR cases above, which hash getLength() bytes.
-            BytesWritable bw = ((BinaryObjectInspector) poi).getPrimitiveWritableObject(o);
-            return Murmur3.hash32(bw.getBytes(), bw.getLength());
-          }
+            BytesWritable binaryValue = ((BinaryObjectInspector) poi).getPrimitiveWritableObject(o);
+            return Murmur3.hash32(binaryValue.getBytes(), binaryValue.getLength());
 
           case DATE:
             byteBuffer.putInt(((DateObjectInspector) poi).getPrimitiveWritableObject(o).getDays());

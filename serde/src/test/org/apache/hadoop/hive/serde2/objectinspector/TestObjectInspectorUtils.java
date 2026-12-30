@@ -207,7 +207,7 @@ public class TestObjectInspectorUtils {
   @Test
   public void testBucketHashCodeBinaryIgnoresStaleBytes() {
     ObjectInspector[] ois =
-        new ObjectInspector[] { PrimitiveObjectInspectorFactory.writableBinaryObjectInspector };
+        {PrimitiveObjectInspectorFactory.writableBinaryObjectInspector};
 
     byte[] key = "k1".getBytes(StandardCharsets.UTF_8);
 
@@ -224,8 +224,8 @@ public class TestObjectInspectorUtils {
     BytesWritable exact = new BytesWritable(key);
     assertEquals(exact.getBytes().length, exact.getLength());
 
-    int reusedHash = ObjectInspectorUtils.getBucketHashCode(new Object[] { reused }, ois);
-    int exactHash = ObjectInspectorUtils.getBucketHashCode(new Object[] { exact }, ois);
+    int reusedHash = ObjectInspectorUtils.getBucketHashCode(new Object[]{reused}, ois);
+    int exactHash = ObjectInspectorUtils.getBucketHashCode(new Object[]{exact}, ois);
 
     assertEquals("murmur hash of a BINARY value must depend only on its logical length",
         exactHash, reusedHash);
