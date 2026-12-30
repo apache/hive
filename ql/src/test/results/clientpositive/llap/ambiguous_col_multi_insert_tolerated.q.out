@@ -1,0 +1,52 @@
+PREHOOK: query: create table ambiguous_multi_insert_tolerated_dest1 (x string, y int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ambiguous_multi_insert_tolerated_dest1
+POSTHOOK: query: create table ambiguous_multi_insert_tolerated_dest1 (x string, y int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ambiguous_multi_insert_tolerated_dest1
+PREHOOK: query: create table ambiguous_multi_insert_tolerated_dest2 (x string, y int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ambiguous_multi_insert_tolerated_dest2
+POSTHOOK: query: create table ambiguous_multi_insert_tolerated_dest2 (x string, y int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ambiguous_multi_insert_tolerated_dest2
+PREHOOK: query: from (select 'a' as c, 'b' as c, 'x' as d) s
+insert into table ambiguous_multi_insert_tolerated_dest1 select s.d, 1
+insert into table ambiguous_multi_insert_tolerated_dest2 select s.d, 2
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ambiguous_multi_insert_tolerated_dest1
+PREHOOK: Output: default@ambiguous_multi_insert_tolerated_dest2
+POSTHOOK: query: from (select 'a' as c, 'b' as c, 'x' as d) s
+insert into table ambiguous_multi_insert_tolerated_dest1 select s.d, 1
+insert into table ambiguous_multi_insert_tolerated_dest2 select s.d, 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ambiguous_multi_insert_tolerated_dest1
+POSTHOOK: Output: default@ambiguous_multi_insert_tolerated_dest2
+POSTHOOK: Lineage: ambiguous_multi_insert_tolerated_dest1.x SIMPLE []
+POSTHOOK: Lineage: ambiguous_multi_insert_tolerated_dest1.y SIMPLE []
+POSTHOOK: Lineage: ambiguous_multi_insert_tolerated_dest2.x SIMPLE []
+POSTHOOK: Lineage: ambiguous_multi_insert_tolerated_dest2.y SIMPLE []
+PREHOOK: query: select x, y from ambiguous_multi_insert_tolerated_dest1
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ambiguous_multi_insert_tolerated_dest1
+#### A masked pattern was here ####
+POSTHOOK: query: select x, y from ambiguous_multi_insert_tolerated_dest1
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ambiguous_multi_insert_tolerated_dest1
+#### A masked pattern was here ####
+x	1
+PREHOOK: query: select x, y from ambiguous_multi_insert_tolerated_dest2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ambiguous_multi_insert_tolerated_dest2
+#### A masked pattern was here ####
+POSTHOOK: query: select x, y from ambiguous_multi_insert_tolerated_dest2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ambiguous_multi_insert_tolerated_dest2
+#### A masked pattern was here ####
+x	2

@@ -1,0 +1,17 @@
+PREHOOK: query: create table ambiguous_multi_insert_dest1 (x string, y int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ambiguous_multi_insert_dest1
+POSTHOOK: query: create table ambiguous_multi_insert_dest1 (x string, y int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ambiguous_multi_insert_dest1
+PREHOOK: query: create table ambiguous_multi_insert_dest2 (x string, y int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ambiguous_multi_insert_dest2
+POSTHOOK: query: create table ambiguous_multi_insert_dest2 (x string, y int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ambiguous_multi_insert_dest2
+FAILED: SemanticException [Error 10007]: Ambiguous column reference key in s
