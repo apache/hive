@@ -31,7 +31,6 @@ import org.apache.hadoop.hive.ql.optimizer.SharedWorkOptimizer.SharedWorkOptimiz
 import org.apache.hadoop.hive.ql.optimizer.SharedWorkOptimizer.TSComparator;
 import org.apache.hadoop.hive.ql.parse.JoinType;
 import org.apache.hadoop.hive.ql.parse.ParseContext;
-import org.apache.hadoop.hive.ql.parse.SemanticException;
 import org.apache.hadoop.hive.ql.parse.SemiJoinBranchInfo;
 import org.apache.hadoop.hive.ql.plan.DynamicPruningEventDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeColumnDesc;
@@ -68,7 +67,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 public class TestSharedWorkOptimizer {
 
@@ -370,11 +368,7 @@ public class TestSharedWorkOptimizer {
     SharedWorkOptimizerCache optimizerCache = new SharedWorkOptimizerCache();
 
     optimizerCache.addWorkGroup(Arrays.asList(op1, op2));
-    try {
-      sharedWorkOptimizer.runMapJoinCacheReuseOptimization(null, optimizerCache);
-    } catch (SemanticException se) {
-      fail();
-    }
+    sharedWorkOptimizer.runMapJoinCacheReuseOptimization(optimizerCache);
   }
 
   @Test

@@ -227,7 +227,7 @@ public class SharedWorkOptimizer extends Transform {
     }
 
     if (pctx.getConf().getBoolVar(ConfVars.HIVE_SHARED_WORK_REUSE_MAPJOIN_CACHE)) {
-      runMapJoinCacheReuseOptimization(pctx, optimizerCache);
+      runMapJoinCacheReuseOptimization(optimizerCache);
     }
 
     // If we are running tests, we are going to verify that the contents of the cache
@@ -991,8 +991,7 @@ public class SharedWorkOptimizer extends Transform {
    * Try to reuse cache for broadcast side in mapjoin operators that share the same input.
    */
   @VisibleForTesting
-  public void runMapJoinCacheReuseOptimization(
-      ParseContext pctx, SharedWorkOptimizerCache optimizerCache) throws SemanticException {
+  public void runMapJoinCacheReuseOptimization(SharedWorkOptimizerCache optimizerCache) {
     // First we group together all the mapjoin operators whose first broadcast input is the same.
     final Multimap<Operator<?>, MapJoinOperator> parentToMapJoinOperators = ArrayListMultimap.create();
     for (Set<Operator<?>> workOperators : optimizerCache.getWorkGroups()) {
