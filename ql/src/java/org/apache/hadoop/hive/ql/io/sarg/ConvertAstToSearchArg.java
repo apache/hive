@@ -129,7 +129,10 @@ public class ConvertAstToSearchArg {
    * @return int, string, or float or null if we don't know the type
    */
   private static BoxType getType(ExprNodeDesc expr) {
-    TypeInfo type = expr.getTypeInfo();
+    return getType(expr.getTypeInfo());
+  }
+
+  private static BoxType getType(TypeInfo type) {
     if (type.getCategory() == ObjectInspector.Category.PRIMITIVE) {
       switch (((PrimitiveTypeInfo) type).getPrimitiveCategory()) {
         case BYTE:
@@ -180,9 +183,18 @@ public class ConvertAstToSearchArg {
     return null;
   }
 
-  private static Object boxLiteral(ExprNodeConstantDesc constantDesc,
-                                   BoxType boxType) {
-    Object lit = constantDesc.getValue();
+  /**
+   * Converts a value to the class that a leaf of its type holds, the way a constant is boxed. A runtime value
+   * resolved from a {@link org.apache.hadoop.hive.ql.plan.DynamicValue} arrives as Hive's own type and must be
+   * boxed the same way so it translates like the matching constant for every reader (ORC, Parquet, Iceberg).
+   * @see PredicateLeaf.Type#getValueClass()
+   */
+  public static Object toSargLiteral(Object value, TypeInfo type) {
+    BoxType boxType = getType(type);
+    return boxType == null ? value : boxLiteral(value, boxType);
+  }
+
+  private static Object boxLiteral(Object lit, BoxType boxType) {
     if (lit == null) {
       return null;
     }
@@ -230,7 +242,7 @@ public class ConvertAstToSearchArg {
           ts = ((org.apache.hadoop.hive.common.type.Timestamp) lit)
               .toSqlTimestamp();
         } else if (lit instanceof org.apache.hadoop.hive.common.type.TimestampTZ) {
-          ts =  Timestamp.valueOf(((TimestampTZ)lit).getZonedDateTime().toLocalDateTime());
+          ts = Timestamp.from(((TimestampTZ) lit).getZonedDateTime().toInstant());
         } else {
           ts = org.apache.hadoop.hive.common.type.Timestamp.valueOf(lit.toString())
               .toSqlTimestamp();
@@ -276,7 +288,7 @@ public class ConvertAstToSearchArg {
 
   private static Object getLiteral(Configuration conf, ExprNodeDesc child, BoxType boxType) {
     if (child instanceof ExprNodeConstantDesc) {
-      return boxLiteral((ExprNodeConstantDesc) child, boxType);
+      return boxLiteral(((ExprNodeConstantDesc) child).getValue(), boxType);
     } else if (child instanceof ExprNodeDynamicValueDesc) {
       LiteralDelegate value = ((ExprNodeDynamicValueDesc) child).getDynamicValue();
       value.setConf(conf);
@@ -310,7 +322,7 @@ public class ConvertAstToSearchArg {
     int posn = 0;
     for(ExprNodeDesc child: children.subList(start, children.size())) {
       if (child instanceof ExprNodeConstantDesc) {
-        result[posn++] = boxLiteral((ExprNodeConstantDesc) child, boxType);
+        result[posn++] = boxLiteral(((ExprNodeConstantDesc) child).getValue(), boxType);
       } else {
         // if we get some non-literals, we need to punt
         return null;

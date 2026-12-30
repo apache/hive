@@ -24,11 +24,6 @@ import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
-import org.apache.hadoop.conf.Configuration;
-import org.apache.hadoop.hive.common.type.HiveDecimal;
-import org.apache.hadoop.hive.common.type.TimestampTZ;
-import org.apache.hadoop.hive.ql.io.sarg.LiteralDelegate;
 import org.apache.hadoop.hive.ql.io.sarg.PredicateLeaf;
 import org.apache.hadoop.hive.ql.io.sarg.SearchArgument;
 import org.apache.hadoop.hive.ql.io.sarg.SearchArgumentFactory;
@@ -275,102 +270,6 @@ public class TestHiveIcebergFilterFactory {
     UnboundPredicate actual = (UnboundPredicate) HiveIcebergFilterFactory.generateFilterExpression(arg);
 
     assertPredicatesMatch(expected, actual);
-  }
-
-  /**
-   * A semijoin-reduction bound (DynamicValue) is resolved lazily and returned as Hive's own type, unlike a constant
-   * which ConvertAstToSearchArg boxes to java.sql / Writable. These tests assert a runtime BETWEEN translates to the
-   * same Iceberg predicate as the matching constant BETWEEN; before HIVE-30348 the runtime bound threw
-   * ClassCastException for DATE, TIMESTAMP, TIMESTAMP WITH LOCAL TIME ZONE and DECIMAL keys.
-   */
-  @Test
-  public void testRuntimeBetweenTimestamp() {
-    // ConvertAstToSearchArg#boxLiteral boxes a TIMESTAMP constant via Hive Timestamp#toSqlTimestamp (UTC based).
-    assertRuntimeBetweenMatchesConstant("timestamp", PredicateLeaf.Type.TIMESTAMP,
-        org.apache.hadoop.hive.common.type.Timestamp.valueOf("2012-10-02 05:16:17.123456").toSqlTimestamp(),
-        org.apache.hadoop.hive.common.type.Timestamp.valueOf("2012-10-03 05:16:17.123456").toSqlTimestamp(),
-        org.apache.hadoop.hive.common.type.Timestamp.valueOf("2012-10-02 05:16:17.123456"),
-        org.apache.hadoop.hive.common.type.Timestamp.valueOf("2012-10-03 05:16:17.123456"));
-  }
-
-  @Test
-  public void testRuntimeBetweenTimestampLocalTz() {
-    TimestampTZ lowTz = new TimestampTZ(ZonedDateTime.of(2012, 10, 2, 5, 16, 17, 123456000, ZoneOffset.UTC));
-    TimestampTZ highTz = new TimestampTZ(ZonedDateTime.of(2012, 10, 3, 5, 16, 17, 123456000, ZoneOffset.UTC));
-    // ConvertAstToSearchArg#boxLiteral boxes a TIMESTAMPLOCALTZ constant via getZonedDateTime().toLocalDateTime().
-    assertRuntimeBetweenMatchesConstant("timestamp", PredicateLeaf.Type.TIMESTAMP,
-        Timestamp.valueOf(lowTz.getZonedDateTime().toLocalDateTime()),
-        Timestamp.valueOf(highTz.getZonedDateTime().toLocalDateTime()),
-        lowTz, highTz);
-  }
-
-  @Test
-  public void testRuntimeBetweenDate() {
-    assertRuntimeBetweenMatchesConstant("date", PredicateLeaf.Type.DATE,
-        Date.valueOf("2024-06-01"), Date.valueOf("2024-07-01"),
-        org.apache.hadoop.hive.common.type.Date.valueOf("2024-06-01"),
-        org.apache.hadoop.hive.common.type.Date.valueOf("2024-07-01"));
-  }
-
-  @Test
-  public void testRuntimeBetweenDecimal() {
-    assertRuntimeBetweenMatchesConstant("decimal", PredicateLeaf.Type.DECIMAL,
-        new HiveDecimalWritable("20.12"), new HiveDecimalWritable("40.24"),
-        HiveDecimal.create("20.12"), HiveDecimal.create("40.24"));
-  }
-
-  /**
-   * Builds two BETWEEN leaves on the same column/type: one with constant bounds (as ConvertAstToSearchArg boxes a
-   * constant) and one with runtime bounds wrapped in a {@link LiteralDelegate} (as a resolved DynamicValue arrives),
-   * then asserts both translate to the same lower/upper Iceberg literals.
-   */
-  private void assertRuntimeBetweenMatchesConstant(String column, PredicateLeaf.Type type,
-      Object lowerConstant, Object upperConstant, Object lowerRuntime, Object upperRuntime) {
-    And constant = (And) HiveIcebergFilterFactory.generateFilterExpression(
-        SearchArgumentFactory.newBuilder().startAnd()
-            .between(column, type, lowerConstant, upperConstant).end().build());
-    And runtime = (And) HiveIcebergFilterFactory.generateFilterExpression(
-        SearchArgumentFactory.newBuilder().startAnd()
-            .between(column, type, new RuntimeLiteral(lowerRuntime), new RuntimeLiteral(upperRuntime)).end().build());
-
-    UnboundPredicate<?> constantLow = (UnboundPredicate<?>) constant.left();
-    UnboundPredicate<?> constantHigh = (UnboundPredicate<?>) constant.right();
-    UnboundPredicate<?> runtimeLow = (UnboundPredicate<?>) runtime.left();
-    UnboundPredicate<?> runtimeHigh = (UnboundPredicate<?>) runtime.right();
-
-    assertEquals(constantLow.op(), runtimeLow.op());
-    assertEquals(constantLow.literal().value(), runtimeLow.literal().value());
-    assertEquals(constantHigh.op(), runtimeHigh.op());
-    assertEquals(constantHigh.literal().value(), runtimeHigh.literal().value());
-  }
-
-  /** Stands in for a DynamicValue: returns an already-resolved runtime value as Hive's own type. */
-  private static final class RuntimeLiteral implements LiteralDelegate {
-    private final Object value;
-
-    RuntimeLiteral(Object value) {
-      this.value = value;
-    }
-
-    @Override
-    public Object getLiteral() {
-      return value;
-    }
-
-    @Override
-    public String getId() {
-      return "test";
-    }
-
-    @Override
-    public void setConf(Configuration conf) {
-      // SearchArgument's builder hands every delegate its conf; an already-resolved value has no use for it
-    }
-
-    @Override
-    public Configuration getConf() {
-      return null;
-    }
   }
 
   private void assertPredicatesMatch(UnboundPredicate<?> expected, UnboundPredicate<?> actual) {

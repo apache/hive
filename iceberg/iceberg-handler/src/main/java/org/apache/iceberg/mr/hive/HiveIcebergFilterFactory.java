@@ -24,14 +24,12 @@ import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.DateTimeException;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.Collectors;
-import org.apache.hadoop.hive.common.type.TimestampTZ;
 import org.apache.hadoop.hive.ql.io.sarg.ExpressionTree;
 import org.apache.hadoop.hive.ql.io.sarg.PredicateLeaf;
 import org.apache.hadoop.hive.ql.io.sarg.SearchArgument;
@@ -359,49 +357,19 @@ public class HiveIcebergFilterFactory {
       case STRING:
         return leaf.getLiteralList();
       case DATE:
-        return leaf.getLiteralList().stream().map(value -> daysFromDate(boxDate(value)))
+        return leaf.getLiteralList().stream().map(value -> daysFromDate((Date) value))
                 .collect(Collectors.toList());
       case DECIMAL:
         return leaf.getLiteralList().stream()
-                .map(value -> hiveDecimalToBigDecimal(boxDecimal(value)))
+                .map(value -> hiveDecimalToBigDecimal((HiveDecimalWritable) value))
                 .collect(Collectors.toList());
       case TIMESTAMP:
         return leaf.getLiteralList().stream()
-                .map(value -> microsFromTimestamp(boxTimestamp(value)))
+                .map(value -> microsFromTimestamp((Timestamp) value))
                 .collect(Collectors.toList());
       default:
         throw new UnsupportedOperationException("Unknown type: " + leaf.getType());
     }
-  }
-
-  // A constant bound in an IN/BETWEEN leaf is boxed by ConvertAstToSearchArg#boxLiteral to the java.sql / Writable
-  // type the conversions below expect. A runtime bound produced by semijoin reduction (a DynamicValue, e.g. the
-  // multi-column hive.tez.dynamic.semijoin.reduction.multicolumn min/max) is resolved lazily and arrives as Hive's
-  // own type (o.a.h.h.common.type.Date / Timestamp / TimestampTZ / HiveDecimal). Box it the same way boxLiteral does
-  // so a runtime bound translates identically to the matching constant instead of failing the cast.
-  private static Date boxDate(Object value) {
-    if (value instanceof Date date) {
-      return date;
-    }
-    return Date.valueOf(LocalDate.parse(value.toString()));
-  }
-
-  private static Timestamp boxTimestamp(Object value) {
-    if (value instanceof Timestamp timestamp) {
-      return timestamp;
-    } else if (value instanceof org.apache.hadoop.hive.common.type.Timestamp hiveTimestamp) {
-      return hiveTimestamp.toSqlTimestamp();
-    } else if (value instanceof TimestampTZ timestampTz) {
-      return Timestamp.valueOf(timestampTz.getZonedDateTime().toLocalDateTime());
-    }
-    return org.apache.hadoop.hive.common.type.Timestamp.valueOf(value.toString()).toSqlTimestamp();
-  }
-
-  private static HiveDecimalWritable boxDecimal(Object value) {
-    if (value instanceof HiveDecimalWritable decimal) {
-      return decimal;
-    }
-    return new HiveDecimalWritable(value.toString());
   }
 
   private static BigDecimal hiveDecimalToBigDecimal(HiveDecimalWritable hiveDecimalWritable) {
