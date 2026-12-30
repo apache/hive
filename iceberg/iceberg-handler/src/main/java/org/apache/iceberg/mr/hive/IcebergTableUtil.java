@@ -179,24 +179,42 @@ public class IcebergTableUtil {
     String metaTable = properties.getProperty(IcebergAcidUtil.META_TABLE_PROPERTY);
 
     Properties props = new Properties(properties); // use input properties as default
-    if (metaTable != null) {
+    MetadataTableType metadataTableType = metaTable == null ? null : MetadataTableType.from(metaTable);
+    boolean loadMetadataTableLocally = metadataTableType != null &&
+        Catalogs.isCatalogConfigured(configuration, props.getProperty(InputFormatConfig.CATALOG_NAME));
+
+    final String sessionCacheKey;
+    if (metaTable != null && !loadMetadataTableLocally) {
       // HiveCatalog, HadoopCatalog uses NAME to identify the metadata table
       props.put(Catalogs.NAME, properties.get(Catalogs.NAME) + "." + metaTable);
       // HadoopTable uses LOCATION to identify the metadata table
       props.put(Catalogs.LOCATION, properties.get(Catalogs.LOCATION) + "#" + metaTable);
+      sessionCacheKey = props.getProperty(Catalogs.NAME);
+    } else if (loadMetadataTableLocally) {
+      sessionCacheKey = properties.get(Catalogs.NAME) + "." + metaTable;
+    } else {
+      sessionCacheKey = props.getProperty(Catalogs.NAME);
     }
-    String tableIdentifier = props.getProperty(Catalogs.NAME);
+
+    final MetadataTableType resolvedMetadataType = metadataTableType;
+    final boolean metadataTableLocalLoad = loadMetadataTableLocally;
     Function<Void, Table> tableLoadFunc =
         unused -> {
-          Table tab = Catalogs.loadTable(configuration, props);
-          SessionStateUtil.addResource(configuration, tableIdentifier, tab);
+          Table tab;
+          if (metadataTableLocalLoad) {
+            Table baseTable = Catalogs.loadTable(configuration, props);
+            tab = MetadataTableUtils.createMetadataTableInstance(baseTable, resolvedMetadataType);
+          } else {
+            tab = Catalogs.loadTable(configuration, props);
+          }
+          SessionStateUtil.addResource(configuration, sessionCacheKey, tab);
           return tab;
         };
 
     if (skipCache) {
       return tableLoadFunc.apply(null);
     } else {
-      return SessionStateUtil.getResource(configuration, tableIdentifier)
+      return SessionStateUtil.getResource(configuration, sessionCacheKey)
           .filter(Table.class::isInstance)
           .map(Table.class::cast)
           .map(tbl -> Optional.ofNullable(IcebergAcidUtil.getTransaction(tbl))
@@ -204,7 +222,7 @@ public class IcebergTableUtil {
               .orElse(tbl))
           .orElseGet(() -> {
             LOG.debug("Iceberg table {} is not found in QueryState. Loading table from configured catalog",
-                tableIdentifier);
+                sessionCacheKey);
             return tableLoadFunc.apply(null);
           });
     }

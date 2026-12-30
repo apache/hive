@@ -110,33 +110,7 @@ public class HiveIcebergSerDe extends AbstractSerDe {
         this.partitionColumns = table.spec().fields().stream().map(PartitionField::name).collect(Collectors.toList());
         LOG.info("Using schema from existing table {}", SchemaParser.toJson(tableSchema));
       } catch (Exception e) {
-        // During table creation we might not have the schema information from the Iceberg table, nor from the HMS
-        // table. In this case we have to generate the schema using the serdeProperties which contains the info
-        // provided in the CREATE TABLE query.
-
-        if (serDeProperties.get("metadata_location") != null) {
-          // If metadata location is provided, extract the schema details from it.
-          try (FileIO fileIO = new HadoopFileIO(conf)) {
-            TableMetadata metadata = TableMetadataParser.read(fileIO, serDeProperties.getProperty("metadata_location"));
-            this.tableSchema = metadata.schema();
-            this.partitionColumns =
-                metadata.spec().fields().stream().map(PartitionField::name).collect(Collectors.toList());
-            // Validate no schema is provided via create command
-            if (!getColumnNames().isEmpty() || !getPartitionColumnNames().isEmpty()) {
-              throw new SerDeException("Column names can not be provided along with metadata location.");
-            }
-          }
-        } else {
-          boolean autoConversion = conf.getBoolean(InputFormatConfig.SCHEMA_AUTO_CONVERSION, false);
-          // If we can not load the table try the provided hive schema
-          this.tableSchema = hiveSchemaOrThrow(e, autoConversion);
-          // This is only for table creation, it is ok to have an empty partition column list
-          this.partitionColumns = ImmutableList.of();
-        }
-        if (e instanceof NoSuchTableException &&
-            HiveTableUtil.isCtas(serDeProperties) && !Catalogs.hiveCatalog(conf, serDeProperties)) {
-          throw new SerDeException(CTAS_EXCEPTION_MSG);
-        }
+        resolveSchemaAfterFailedTableLoad(conf, serDeProperties, e);
       }
     }
 
@@ -152,6 +126,41 @@ public class HiveIcebergSerDe extends AbstractSerDe {
       this.inspector = IcebergObjectInspector.create(projectedSchema);
     } catch (Exception e) {
       throw new SerDeException(e);
+    }
+  }
+
+  private void resolveSchemaAfterFailedTableLoad(Configuration conf, Properties serDeProperties, Exception failure)
+      throws SerDeException {
+    // During table creation we might not have the schema information from the Iceberg table, nor from the HMS
+    // table. In this case we have to generate the schema using the serdeProperties which contains the info
+    // provided in the CREATE TABLE query.
+
+    if (serDeProperties.getProperty(IcebergAcidUtil.META_TABLE_PROPERTY) != null) {
+      throw new SerDeException("Failed to load Iceberg metadata table", failure);
+    }
+
+    if (serDeProperties.get("metadata_location") != null) {
+      // If metadata location is provided, extract the schema details from it.
+      try (FileIO fileIO = new HadoopFileIO(conf)) {
+        TableMetadata metadata = TableMetadataParser.read(fileIO, serDeProperties.getProperty("metadata_location"));
+        this.tableSchema = metadata.schema();
+        this.partitionColumns =
+            metadata.spec().fields().stream().map(PartitionField::name).collect(Collectors.toList());
+        // Validate no schema is provided via create command
+        if (!getColumnNames().isEmpty() || !getPartitionColumnNames().isEmpty()) {
+          throw new SerDeException("Column names can not be provided along with metadata location.");
+        }
+      }
+    } else {
+      boolean autoConversion = conf.getBoolean(InputFormatConfig.SCHEMA_AUTO_CONVERSION, false);
+      // If we can not load the table try the provided hive schema
+      this.tableSchema = hiveSchemaOrThrow(failure, autoConversion);
+      // This is only for table creation, it is ok to have an empty partition column list
+      this.partitionColumns = ImmutableList.of();
+    }
+    if (failure instanceof NoSuchTableException &&
+        HiveTableUtil.isCtas(serDeProperties) && !Catalogs.hiveCatalog(conf, serDeProperties)) {
+      throw new SerDeException(CTAS_EXCEPTION_MSG);
     }
   }
 

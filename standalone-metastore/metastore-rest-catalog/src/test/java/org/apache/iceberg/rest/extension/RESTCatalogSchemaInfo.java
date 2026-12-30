@@ -32,6 +32,19 @@ public class RESTCatalogSchemaInfo extends MetaStoreSchemaInfo {
 
   @Override
   public String getMetaStoreScriptDir() {
-    return new File(BASE_DIR, "../metastore-server/src/main/sql/derby").getAbsolutePath();
+    File moduleRelative =
+        new File(BASE_DIR, "../metastore-server/src/main/sql/derby");
+    if (moduleRelative.isDirectory()) {
+      return moduleRelative.getAbsolutePath();
+    }
+    String hiveRoot = System.getProperty("hive.root");
+    if (hiveRoot != null) {
+      File repoRelative =
+          new File(hiveRoot, "standalone-metastore/metastore-server/src/main/sql/derby");
+      if (repoRelative.isDirectory()) {
+        return repoRelative.getAbsolutePath();
+      }
+    }
+    return moduleRelative.getAbsolutePath();
   }
 }

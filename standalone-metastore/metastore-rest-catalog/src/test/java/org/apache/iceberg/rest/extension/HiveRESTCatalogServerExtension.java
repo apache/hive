@@ -37,6 +37,7 @@ import org.apache.hadoop.hive.metastore.conf.MetastoreConf.ConfVars;
 import org.apache.iceberg.hive.HiveCatalog;
 import org.apache.iceberg.rest.HMSCachingCatalog;
 import org.apache.iceberg.rest.HMSCatalogFactory;
+import org.apache.iceberg.rest.StrictNamespaceHMSCatalogFactory;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
@@ -221,5 +222,16 @@ public class HiveRESTCatalogServerExtension implements BeforeAllCallback, Before
 
   public static Builder builder(AuthType authType) {
     return new Builder(authType);
+  }
+
+  /**
+   * REST server that rejects nested namespaces on table load (Glue-like) and does not use
+   * {@link org.apache.iceberg.rest.HMSCachingCatalog} metadata-table interception.
+   */
+  public static HiveRESTCatalogServerExtension strictCatalogServer(AuthType authType) {
+    return builder(authType)
+        .configure(ConfVars.CATALOG_SERVLET_FACTORY.getVarname(), StrictNamespaceHMSCatalogFactory.class.getName())
+        .configure(ConfVars.ICEBERG_CATALOG_CACHE_EXPIRY.getVarname(), "0")
+        .build();
   }
 }
