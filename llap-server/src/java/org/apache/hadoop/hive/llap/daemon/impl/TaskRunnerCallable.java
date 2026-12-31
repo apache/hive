@@ -27,6 +27,7 @@ import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.llap.counters.WmFragmentCounters;
 import org.apache.hadoop.hive.llap.daemon.FragmentCompletionHandler;
 import org.apache.hadoop.hive.llap.daemon.HistoryLogger;
@@ -224,7 +225,8 @@ public class TaskRunnerCallable extends CallableWithNdc<TaskRunner2Result> {
           new ThreadFactoryBuilder()
               .setDaemon(true)
               .setNameFormat("TezTR-" + threadNameSuffix)
-              .build());
+              .build(),
+          null, HiveConf.getBoolVar(config, HiveConf.ConfVars.LLAP_STORAGE_STATISTICS_ENABLED));
 
       // TODO Consolidate this code with TezChild.
       runtimeWatch.start();
