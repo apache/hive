@@ -520,6 +520,9 @@ public class TezTask extends Task<TezWork> implements RuntimeContextProvider {
 
     String queryId = HiveConf.getVar(conf, HiveConf.ConfVars.HIVE_QUERY_ID);
     dag.setConf(HiveConf.ConfVars.HIVE_QUERY_ID.varname, queryId);
+    // the Tez AM reads it per query (LlapTaskCommunicator), and the DAG conf is all of the session it sees
+    dag.setConf(HiveConf.ConfVars.LLAP_TASK_COMMUNICATOR_SHARE_INPUT_CONF.varname,
+        String.valueOf(HiveConf.getBoolVar(conf, HiveConf.ConfVars.LLAP_TASK_COMMUNICATOR_SHARE_INPUT_CONF)));
 
     LOG.debug("DagInfo: {}", dagInfo);
 
