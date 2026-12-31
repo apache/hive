@@ -38,4 +38,13 @@ public class OrcFileStripeMergeInputFormat extends MergeFileInputFormat {
     return new OrcFileStripeMergeRecordReader(job, (FileSplit) split);
   }
 
+  /**
+   * Variant used by {@code CombineHiveRecordReader} when the merge split's blob-store files are being
+   * prefetched: the reader for file {@code index} of the combine split takes its bytes from the prefetcher.
+   */
+  public RecordReader<OrcFileKeyWrapper, OrcFileValueWrapper> getRecordReader(InputSplit split, JobConf job,
+      Reporter reporter, OrcMergeFilePrefetcher prefetcher, int index) throws IOException {
+    reporter.setStatus(split.toString());
+    return new OrcFileStripeMergeRecordReader(job, (FileSplit) split, prefetcher, index);
+  }
 }
