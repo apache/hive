@@ -33,6 +33,7 @@ import org.apache.iceberg.mr.InputFormatConfig;
 import org.apache.iceberg.mr.hive.serde.objectinspector.IcebergObjectInspector;
 import org.apache.iceberg.mr.mapred.Container;
 import org.apache.iceberg.types.Types;
+import org.assertj.core.api.Assertions;
 import org.junit.Assert;
 import org.junit.Rule;
 import org.junit.Test;
@@ -65,6 +66,22 @@ public class TestHiveIcebergSerDe {
     serDe.initialize(conf, properties, new Properties());
 
     Assert.assertEquals(IcebergObjectInspector.create(schema), serDe.getObjectInspector());
+  }
+
+  @Test
+  public void testInitializeReportsMetadataTableLoadFailure() throws IOException {
+    File location = tmp.newFolder();
+
+    Properties properties = new Properties();
+    properties.setProperty(Catalogs.NAME, "default.tbl");
+    properties.setProperty(Catalogs.LOCATION, location.toString());
+    properties.setProperty(InputFormatConfig.CATALOG_NAME, Catalogs.ICEBERG_HADOOP_TABLE_NAME);
+    properties.setProperty(IcebergAcidUtil.META_TABLE_PROPERTY, "snapshots");
+
+    Assertions.assertThatThrownBy(() -> new HiveIcebergSerDe().initialize(new Configuration(), properties, null))
+        .isInstanceOf(SerDeException.class)
+        .hasMessage("Failed to load metadata table default.tbl.snapshots: " +
+            "Table does not exist at location: " + location);
   }
 
   @Test

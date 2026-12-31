@@ -449,6 +449,17 @@ public class TestHiveIcebergStorageHandlerNoScan {
   }
 
   @Test
+  public void testMetadataTable() throws IOException {
+    Table table = testTables.createTable(shell, "source", HiveIcebergStorageHandlerTestUtils.CUSTOMER_SCHEMA,
+        FileFormat.PARQUET, HiveIcebergStorageHandlerTestUtils.CUSTOMER_RECORDS);
+
+    List<Object[]> rows = shell.executeStatement("SELECT snapshot_id FROM default.source.snapshots");
+
+    Assert.assertEquals(1, rows.size());
+    Assert.assertEquals(table.currentSnapshot().snapshotId(), rows.get(0)[0]);
+  }
+
+  @Test
   public void testCreateDropTable() throws TException, IOException, InterruptedException {
     TableIdentifier identifier = TableIdentifier.of("default", "customers");
 

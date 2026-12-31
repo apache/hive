@@ -32,6 +32,7 @@ import org.apache.iceberg.SchemaParser;
 import org.apache.iceberg.Table;
 import org.apache.iceberg.catalog.Catalog;
 import org.apache.iceberg.catalog.TableIdentifier;
+import org.apache.iceberg.exceptions.BadRequestException;
 import org.apache.iceberg.exceptions.NoSuchTableException;
 import org.apache.iceberg.hadoop.HadoopCatalog;
 import org.apache.iceberg.hadoop.HadoopTables;
@@ -298,6 +299,15 @@ public class TestCatalogs {
 
     public CustomHadoopCatalog(Configuration conf, String warehouseLocation) {
       super(conf, warehouseLocation);
+    }
+
+    @Override
+    public Table loadTable(TableIdentifier identifier) {
+      // like AWS Glue, reject a nested namespace instead of answering "not found"
+      if (identifier.namespace().length() > 1) {
+        throw new BadRequestException("Invalid namespace name.");
+      }
+      return super.loadTable(identifier);
     }
 
   }
