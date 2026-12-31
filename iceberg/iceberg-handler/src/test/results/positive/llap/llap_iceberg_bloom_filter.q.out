@@ -1,0 +1,114 @@
+PREHOOK: query: DROP TABLE IF EXISTS llap_bloom_parquet PURGE
+PREHOOK: type: DROPTABLE
+PREHOOK: Output: database:default
+POSTHOOK: query: DROP TABLE IF EXISTS llap_bloom_parquet PURGE
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Output: database:default
+PREHOOK: query: CREATE EXTERNAL TABLE llap_bloom_parquet (id bigint, name string)
+STORED BY ICEBERG STORED AS PARQUET
+TBLPROPERTIES ('format-version'='2', 'write.parquet.bloom-filter-enabled.column.id'='true')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@llap_bloom_parquet
+POSTHOOK: query: CREATE EXTERNAL TABLE llap_bloom_parquet (id bigint, name string)
+STORED BY ICEBERG STORED AS PARQUET
+TBLPROPERTIES ('format-version'='2', 'write.parquet.bloom-filter-enabled.column.id'='true')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@llap_bloom_parquet
+PREHOOK: query: INSERT INTO llap_bloom_parquet VALUES
+(2, 'two'), (4, 'four'), (6, 'six'), (8, 'eight'), (10, 'ten')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@llap_bloom_parquet
+POSTHOOK: query: INSERT INTO llap_bloom_parquet VALUES
+(2, 'two'), (4, 'four'), (6, 'six'), (8, 'eight'), (10, 'ten')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@llap_bloom_parquet
+PREHOOK: query: SELECT count(*) FROM llap_bloom_parquet WHERE id = 5
+PREHOOK: type: QUERY
+PREHOOK: Input: default@llap_bloom_parquet
+#### A masked pattern was here ####
+Stage-1 FILE SYSTEM COUNTERS:
+Stage-1 HIVE COUNTERS:
+   CREATED_FILES: 1
+   DESERIALIZE_ERRORS: 0
+   RECORDS_IN_Map_1: 0
+   RECORDS_OUT_0: 1
+   RECORDS_OUT_INTERMEDIATE_Map_1: 1
+   RECORDS_OUT_INTERMEDIATE_Reducer_2: 0
+   RECORDS_OUT_OPERATOR_FIL_9: 0
+   RECORDS_OUT_OPERATOR_FS_14: 1
+   RECORDS_OUT_OPERATOR_GBY_11: 1
+   RECORDS_OUT_OPERATOR_GBY_13: 1
+   RECORDS_OUT_OPERATOR_MAP_0: 0
+   RECORDS_OUT_OPERATOR_RS_12: 1
+   RECORDS_OUT_OPERATOR_SEL_10: 0
+   RECORDS_OUT_OPERATOR_TS_0: 0
+   TOTAL_TABLE_ROWS_WRITTEN: 0
+Stage-1 INPUT COUNTERS:
+   GROUPED_INPUT_SPLITS_Map_1: 1
+   INPUT_DIRECTORIES_Map_1: 1
+   INPUT_FILES_Map_1: 1
+   RAW_INPUT_SPLITS_Map_1: 1
+0
+PREHOOK: query: SELECT count(*) FROM llap_bloom_parquet WHERE id = 5
+PREHOOK: type: QUERY
+PREHOOK: Input: default@llap_bloom_parquet
+#### A masked pattern was here ####
+Stage-1 FILE SYSTEM COUNTERS:
+Stage-1 HIVE COUNTERS:
+   CREATED_FILES: 1
+   DESERIALIZE_ERRORS: 0
+   RECORDS_IN_Map_1: 0
+   RECORDS_OUT_0: 1
+   RECORDS_OUT_INTERMEDIATE_Map_1: 1
+   RECORDS_OUT_INTERMEDIATE_Reducer_2: 0
+   RECORDS_OUT_OPERATOR_FIL_9: 0
+   RECORDS_OUT_OPERATOR_FS_14: 1
+   RECORDS_OUT_OPERATOR_GBY_11: 1
+   RECORDS_OUT_OPERATOR_GBY_13: 1
+   RECORDS_OUT_OPERATOR_MAP_0: 0
+   RECORDS_OUT_OPERATOR_RS_12: 1
+   RECORDS_OUT_OPERATOR_SEL_10: 0
+   RECORDS_OUT_OPERATOR_TS_0: 0
+   TOTAL_TABLE_ROWS_WRITTEN: 0
+Stage-1 INPUT COUNTERS:
+   GROUPED_INPUT_SPLITS_Map_1: 1
+   INPUT_DIRECTORIES_Map_1: 1
+   INPUT_FILES_Map_1: 1
+   RAW_INPUT_SPLITS_Map_1: 1
+0
+PREHOOK: query: SELECT count(*) FROM llap_bloom_parquet WHERE id = 6
+PREHOOK: type: QUERY
+PREHOOK: Input: default@llap_bloom_parquet
+#### A masked pattern was here ####
+Stage-1 FILE SYSTEM COUNTERS:
+Stage-1 HIVE COUNTERS:
+   CREATED_FILES: 1
+   DESERIALIZE_ERRORS: 0
+   RECORDS_IN_Map_1: 5
+   RECORDS_OUT_0: 1
+   RECORDS_OUT_INTERMEDIATE_Map_1: 1
+   RECORDS_OUT_INTERMEDIATE_Reducer_2: 0
+   RECORDS_OUT_OPERATOR_FIL_9: 1
+   RECORDS_OUT_OPERATOR_FS_14: 1
+   RECORDS_OUT_OPERATOR_GBY_11: 1
+   RECORDS_OUT_OPERATOR_GBY_13: 1
+   RECORDS_OUT_OPERATOR_MAP_0: 0
+   RECORDS_OUT_OPERATOR_RS_12: 1
+   RECORDS_OUT_OPERATOR_SEL_10: 1
+   RECORDS_OUT_OPERATOR_TS_0: 5
+   TOTAL_TABLE_ROWS_WRITTEN: 0
+Stage-1 INPUT COUNTERS:
+   GROUPED_INPUT_SPLITS_Map_1: 1
+   INPUT_DIRECTORIES_Map_1: 1
+   INPUT_FILES_Map_1: 1
+   RAW_INPUT_SPLITS_Map_1: 1
+1
+PREHOOK: query: DROP TABLE llap_bloom_parquet PURGE
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@llap_bloom_parquet
+PREHOOK: Output: database:default
+PREHOOK: Output: default@llap_bloom_parquet
