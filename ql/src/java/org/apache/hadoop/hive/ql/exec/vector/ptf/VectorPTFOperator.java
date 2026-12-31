@@ -64,6 +64,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.base.Preconditions;
 import com.google.common.primitives.Ints;
 
 /**
@@ -432,59 +433,70 @@ public class VectorPTFOperator extends Operator<PTFDesc>
 
   private void initBufferedColumns() {
     /*
-     * If we have more than one group key batch, we will buffer their contents.
-     * We don't buffer the partitioning column since it's a constant for the whole partition.
-     * We buffer:
+     * If we have more than one group key batch, we will buffer their contents. Partition columns
+     * are constant within a partition, so only those that are also ORDER BY columns are buffered,
+     * plus partition-only columns a non-streaming evaluator reads. Order columns stay first.
      * 1. order columns
      * 2. the non-key input columns
      * 3. any streaming columns that will already have their output values
      * 4. scratch columns holding the results of evaluator input expressions
+     * 5. partition-only columns a non-streaming evaluator reads, including a lead/lag default column
      */
     final int[] bufferedScratchIndices = getEvaluatorInputScratchIndices();
-    int bufferedColumnCount = orderColumnMap.length + nonKeyInputColumnMap.length
-        + streamingEvaluatorNums.length + bufferedScratchIndices.length;
-    this.bufferedColumnMap = new int[bufferedColumnCount];
-    this.bufferedTypeInfos = new TypeInfo[bufferedColumnCount];
+    final int[] partitionOnlyInputIndices = getPartitionOnlyInputIndices();
+    final int bufferedColumnCount = orderColumnMap.length + nonKeyInputColumnMap.length
+        + streamingEvaluatorNums.length + bufferedScratchIndices.length
+        + partitionOnlyInputIndices.length;
+    bufferedColumnMap = new int[bufferedColumnCount];
+    bufferedTypeInfos = new TypeInfo[bufferedColumnCount];
 
-    int orderColumnCount = orderColumnMap.length;
-    int nonKeyInputColumnCount = nonKeyInputColumnMap.length;
-    int streamingEvaluatorCount = streamingEvaluatorNums.length;
-    /*
-     * In scenario 4. order column is not in keyInputColumnMap and is not referred in
-     * reducerBatchTypeInfos, so we need to figure the TypeInfo out in an alternative way
-     * (columnVectorTypeToTypeInfo). This is a workaround, maybe a compile-time solution would be
-     * better.
-     */
+    int next = 0;
     for (int i = 0; i < orderColumnMap.length; i++) {
-      final int columnNum = orderColumnMap[i];
-      bufferedColumnMap[i] = columnNum;
-      bufferedTypeInfos[i] = reducerBatchTypeInfos.length <= columnNum
-        ? columnVectorTypeToTypeInfo(orderColumnVectorTypes[i]) : reducerBatchTypeInfos[columnNum];
+      int columnNum = orderColumnMap[i];
+      setBufferedColumn(next++, columnNum,
+          getInputColumnTypeInfo(columnNum, orderColumnVectorTypes[i]));
     }
+    for (int columnNum : nonKeyInputColumnMap) {
+      setBufferedColumn(next++, columnNum, reducerBatchTypeInfos[columnNum]);
+    }
+    for (int evaluatorNum : streamingEvaluatorNums) {
+      setBufferedColumn(next++, outputProjectionColumnMap[evaluatorNum],
+          outputTypeInfos[evaluatorNum]);
+    }
+    String[] scratchTypeNames = vOutContext.getScratchColumnTypeNames();
+    for (int scratchIndex : bufferedScratchIndices) {
+      setBufferedColumn(next++, scratchColumnPositions[scratchIndex],
+          TypeInfoUtils.getTypeInfoFromTypeString(scratchTypeNames[scratchIndex]));
+    }
+    for (int partitionIndex : partitionOnlyInputIndices) {
+      int columnNum = partitionColumnMap[partitionIndex];
+      setBufferedColumn(next++, columnNum,
+          getInputColumnTypeInfo(columnNum, partitionColumnVectorTypes[partitionIndex]));
+    }
+    Preconditions.checkState(next == bufferedColumnCount);
+  }
 
-    for (int i = 0; i < nonKeyInputColumnMap.length; i++) {
-      final int columnNum = nonKeyInputColumnMap[i];
-      // ensure offsets in buffered map: [[order cols] [non-key input cols]]
-      final int bufferedMapIndex = orderColumnCount + i;
-      bufferedColumnMap[bufferedMapIndex] = columnNum;
-      bufferedTypeInfos[bufferedMapIndex] = reducerBatchTypeInfos[columnNum];
-    }
+  private void setBufferedColumn(int index, int columnNum, TypeInfo typeInfo) {
+    bufferedColumnMap[index] = columnNum;
+    bufferedTypeInfos[index] = typeInfo;
+  }
 
-    for (int i = 0; i < streamingEvaluatorCount; i++) {
-      final int streamingEvaluatorNum = streamingEvaluatorNums[i];
-      // ensure offsets in buffered map: [[order cols] [non-key input cols] [streaming cols]]
-      final int bufferedMapIndex = orderColumnCount + nonKeyInputColumnCount + i;
-      bufferedColumnMap[bufferedMapIndex] = outputProjectionColumnMap[streamingEvaluatorNum];
-      bufferedTypeInfos[bufferedMapIndex] = outputTypeInfos[streamingEvaluatorNum];
-    }
-
-    for (int i = 0; i < bufferedScratchIndices.length; i++) {
-      final int scratchIndex = bufferedScratchIndices[i];
-      final int bufferedMapIndex = orderColumnCount + nonKeyInputColumnCount + streamingEvaluatorCount + i;
-      bufferedColumnMap[bufferedMapIndex] = scratchColumnPositions[scratchIndex];
-      bufferedTypeInfos[bufferedMapIndex] =
-          TypeInfoUtils.getTypeInfoFromTypeString(vOutContext.getScratchColumnTypeNames()[scratchIndex]);
-    }
+  /**
+   * Indices into {@code partitionColumnMap} for partition-only columns a non-streaming evaluator
+   * reads. Streaming evaluators read the forwarded batch, where partition keys are restored, and
+   * are not remapped, so their columns are not appended.
+   */
+  private int[] getPartitionOnlyInputIndices() {
+    int[] evaluatorInputs = Arrays.stream(evaluators)
+        .filter(evaluator -> !evaluator.streamsResult())
+        .flatMapToInt(VectorPTFEvaluatorBase::getBufferedInputColumns)
+        .toArray();
+    return IntStream.range(0, partitionColumnMap.length)
+        .filter(p -> !Ints.contains(orderColumnMap, partitionColumnMap[p]))
+        .filter(p -> Ints.contains(evaluatorInputs, partitionColumnMap[p]))
+        .filter(p -> !Ints.contains(scratchColumnPositions, partitionColumnMap[p]))
+        .filter(p -> Ints.indexOf(partitionColumnMap, partitionColumnMap[p]) == p)
+        .toArray();
   }
 
   /**
@@ -519,15 +531,19 @@ public class VectorPTFOperator extends Operator<PTFDesc>
        * on the original batch before any packing occurs, so their absolute indices remain perfectly valid.
        */
       if (!evaluator.streamsResult()) {
-        evaluator.inputColumnNum =
-            IntStream.range(0, bufferedColumnMap.length)
-                .filter(j -> bufferedColumnMap[j] == evaluator.inputColumnNum)
-                .findFirst()
-                .orElseGet(() -> evaluator.inputColumnNum);
-
-        evaluator.mapCustomColumns(bufferedColumnMap);
+        evaluator.remapBufferedInputColumns(this::toBufferedIndex);
       }
     }
+  }
+
+  private int toBufferedIndex(int columnNum) {
+    if (columnNum < 0) {
+      return columnNum;
+    }
+    int index = Ints.indexOf(bufferedColumnMap, columnNum);
+    Preconditions.checkState(index >= 0, "Window function input column %s is not buffered: %s",
+        columnNum, Arrays.toString(bufferedColumnMap));
+    return index;
   }
 
   /**
@@ -580,6 +596,16 @@ public class VectorPTFOperator extends Operator<PTFDesc>
     keyColumnsWithoutOrderColumns.removeAll(orderColumns);
 
     return Ints.toArray(keyColumnsWithoutOrderColumns);
+  }
+
+  /**
+   * TypeInfo of an input column: from the reducer schema, or, for a scratch column beyond it,
+   * inferred from its vector type.
+   */
+  private TypeInfo getInputColumnTypeInfo(int columnNum, Type fallbackVectorType) {
+    return reducerBatchTypeInfos.length <= columnNum
+        ? columnVectorTypeToTypeInfo(fallbackVectorType)
+        : reducerBatchTypeInfos[columnNum];
   }
 
   private static TypeInfo columnVectorTypeToTypeInfo(Type type) {

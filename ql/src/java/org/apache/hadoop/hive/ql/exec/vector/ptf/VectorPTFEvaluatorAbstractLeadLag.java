@@ -19,6 +19,7 @@
 
 package org.apache.hadoop.hive.ql.exec.vector.ptf;
 
+import java.util.function.IntUnaryOperator;
 import java.util.stream.IntStream;
 
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
@@ -26,8 +27,6 @@ import org.apache.hadoop.hive.ql.exec.vector.ColumnVector.Type;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.ConstantVectorExpression;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.IdentityExpression;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.VectorExpression;
-import org.apache.hadoop.hive.ql.exec.vector.ptf.VectorPTFEvaluatorBase;
-import org.apache.hadoop.hive.ql.exec.vector.ptf.VectorPTFGroupBatches;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.ql.plan.ptf.WindowFrameDef;
 import org.apache.hadoop.hive.ql.udf.ptf.Range;
@@ -116,11 +115,16 @@ public abstract class VectorPTFEvaluatorAbstractLeadLag extends VectorPTFEvaluat
   }
 
   @Override
-  public void mapCustomColumns(int[] bufferedColumnMap) {
-    if (defaultValueColumn > -1) {
-      defaultValueColumn = IntStream.range(0, bufferedColumnMap.length)
-          .filter(j -> bufferedColumnMap[j] == defaultValueColumn).findFirst()
-          .orElseGet(() -> defaultValueColumn);
+  public IntStream getBufferedInputColumns() {
+    if (defaultValueColumn < 0) {
+      return super.getBufferedInputColumns();
     }
+    return IntStream.of(inputColumnNum, defaultValueColumn);
+  }
+
+  @Override
+  public void remapBufferedInputColumns(IntUnaryOperator toBufferedIndex) {
+    super.remapBufferedInputColumns(toBufferedIndex);
+    defaultValueColumn = toBufferedIndex.applyAsInt(defaultValueColumn);
   }
 }
