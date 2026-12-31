@@ -23,12 +23,9 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
-import org.apache.hadoop.hive.common.StringInternUtils;
 import org.apache.hadoop.hive.ql.exec.SerializationUtilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +50,6 @@ public class ProjectionPusher {
 
   private static final Logger LOG = LoggerFactory.getLogger(ProjectionPusher.class);
 
-  private final Map<Path, PartitionDesc> pathToPartitionInfo = new LinkedHashMap<>();
   /**
    * MapWork is the Hive object which describes input files,
    * columns projections, and filters.
@@ -69,12 +65,6 @@ public class ProjectionPusher {
     final String plan = HiveConf.getVar(job, HiveConf.ConfVars.PLAN);
     if (mapWork == null && plan != null && plan.length() > 0) {
       mapWork = Utilities.getMapWork(job);
-      pathToPartitionInfo.clear();
-      for (final Map.Entry<Path, PartitionDesc> entry : mapWork.getPathToPartitionInfo().entrySet()) {
-        // key contains scheme (such as pfile://) and we want only the path portion fix in HIVE-6366
-        pathToPartitionInfo.put(StringInternUtils.internUriStringsInPath(
-                Path.getPathWithoutSchemeAndAuthority(entry.getKey())), entry.getValue());
-      }
     }
   }
 
@@ -192,8 +182,11 @@ public class ProjectionPusher {
       throws IOException {
     updateMrWork(jobConf);  // TODO: refactor this in HIVE-6366
     final JobConf cloneJobConf = new JobConf(jobConf);
-    final PartitionDesc part = HiveFileFormatUtils.getFromPathRecursively(
-        pathToPartitionInfo, path, null, false, true);
+    // The plan's paths and the split's can differ in scheme and authority, such as pfile:// (HIVE-6366). The lookup
+    // tries each parent of the path with and without them, and strips the plan's paths only when that finds none:
+    // stripping them up front costs every split a pass over all the partitions of the scan.
+    final PartitionDesc part = mapWork == null ? null :
+        HiveFileFormatUtils.getFromPathRecursively(mapWork.getPathToPartitionInfo(), path, null, true, true);
 
     try {
       if ((part != null) && (part.getTableDesc() != null)) {
