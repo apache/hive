@@ -479,6 +479,7 @@ public class MapJoinDesc extends JoinDesc implements Serializable {
     return Arrays.deepToString(fm);
   }
 
+  @Explain(displayName = "cache key", explainLevels = { Level.DEBUG })
   public String getCacheKey() {
     return cacheKey;
   }
