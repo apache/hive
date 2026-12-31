@@ -116,16 +116,16 @@ class ThriftHiveMetastore_exchange_partitions_args
                     case 1:
                         if ($ftype == TType::MAP) {
                             $this->partitionSpecs = [];
-                            $_size1694 = 0;
-                            $_ktype1695 = 0;
-                            $_vtype1696 = 0;
-                            $xfer += $input->readMapBegin($_ktype1695, $_vtype1696, $_size1694);
-                            for ($_i1698 = 0; $_i1698 < $_size1694; ++$_i1698) {
-                                $key1699 = '';
-                                $val1700 = '';
-                                $xfer += $input->readString($key1699);
-                                $xfer += $input->readString($val1700);
-                                $this->partitionSpecs[$key1699] = $val1700;
+                            $_size1701 = 0;
+                            $_ktype1702 = 0;
+                            $_vtype1703 = 0;
+                            $xfer += $input->readMapBegin($_ktype1702, $_vtype1703, $_size1701);
+                            for ($_i1705 = 0; $_i1705 < $_size1701; ++$_i1705) {
+                                $key1706 = '';
+                                $val1707 = '';
+                                $xfer += $input->readString($key1706);
+                                $xfer += $input->readString($val1707);
+                                $this->partitionSpecs[$key1706] = $val1707;
                             }
                             $xfer += $input->readMapEnd();
                         } else {
@@ -186,10 +186,10 @@ class ThriftHiveMetastore_exchange_partitions_args
                 }
                 $xfer += $output->writeFieldBegin('partitionSpecs', TType::MAP, 1);
                 $output->writeMapBegin(TType::STRING, TType::STRING, count($this->partitionSpecs));
-                foreach ($this->partitionSpecs as $kiter1701 => $viter1702) {
-                    $kiter1701 = (string)$kiter1701;
-                    $xfer += $output->writeString($kiter1701);
-                    $xfer += $output->writeString($viter1702);
+                foreach ($this->partitionSpecs as $kiter1708 => $viter1709) {
+                    $kiter1708 = (string)$kiter1708;
+                    $xfer += $output->writeString($kiter1708);
+                    $xfer += $output->writeString($viter1709);
                 }
                 $output->writeMapEnd();
                 $xfer += $output->writeFieldEnd();

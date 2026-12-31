@@ -90,16 +90,16 @@ class ThriftHiveMetastore_partition_name_to_spec_result
                     case 0:
                         if ($ftype == TType::MAP) {
                             $this->success = [];
-                            $_size1892 = 0;
-                            $_ktype1893 = 0;
-                            $_vtype1894 = 0;
-                            $xfer += $input->readMapBegin($_ktype1893, $_vtype1894, $_size1892);
-                            for ($_i1896 = 0; $_i1896 < $_size1892; ++$_i1896) {
-                                $key1897 = '';
-                                $val1898 = '';
-                                $xfer += $input->readString($key1897);
-                                $xfer += $input->readString($val1898);
-                                $this->success[$key1897] = $val1898;
+                            $_size1899 = 0;
+                            $_ktype1900 = 0;
+                            $_vtype1901 = 0;
+                            $xfer += $input->readMapBegin($_ktype1900, $_vtype1901, $_size1899);
+                            for ($_i1903 = 0; $_i1903 < $_size1899; ++$_i1903) {
+                                $key1904 = '';
+                                $val1905 = '';
+                                $xfer += $input->readString($key1904);
+                                $xfer += $input->readString($val1905);
+                                $this->success[$key1904] = $val1905;
                             }
                             $xfer += $input->readMapEnd();
                         } else {
@@ -140,10 +140,10 @@ class ThriftHiveMetastore_partition_name_to_spec_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::MAP, 0);
                 $output->writeMapBegin(TType::STRING, TType::STRING, count($this->success));
-                foreach ($this->success as $kiter1899 => $viter1900) {
-                    $kiter1899 = (string)$kiter1899;
-                    $xfer += $output->writeString($kiter1899);
-                    $xfer += $output->writeString($viter1900);
+                foreach ($this->success as $kiter1906 => $viter1907) {
+                    $kiter1906 = (string)$kiter1906;
+                    $xfer += $output->writeString($kiter1906);
+                    $xfer += $output->writeString($viter1907);
                 }
                 $output->writeMapEnd();
                 $xfer += $output->writeFieldEnd();

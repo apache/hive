@@ -927,7 +927,20 @@ public class MetastoreConf {
             "If client sets its to true and server sets it to false, client setting will be ignored."),
     EXPRESSION_PROXY_CLASS("metastore.expression.proxy", "hive.metastore.expression.proxy",
         "org.apache.hadoop.hive.ql.optimizer.ppr.PartitionExpressionForMetastore",
-        "Class to use to process expressions in partition pruning."),
+        "Deprecated. This no longer selects how partition filter expressions are processed; the Metastore \n" +
+            "parses the plain-text filter that clients send. Serialized expressions from legacy clients are \n" +
+            "handled only when metastore.partition.filter.allow.serialized is true, by a fixed implementation. \n" +
+            "A non-default value is ignored with a warning. Still used by the deprecated file metadata APIs."),
+    PARTITION_FILTER_ALLOW_SERIALIZED("metastore.partition.filter.allow.serialized",
+        "hive.metastore.partition.filter.allow.serialized", true,
+        "Whether the Metastore accepts partition filter expressions serialized as Java objects (Kryo) \n" +
+            "from legacy clients, i.e. requests that do not set exprIsUtf8 in get_partitions_by_expr, \n" +
+            "get_partitions_spec_by_expr, get_partition_names_req and drop_partitions_req. Deserializing client \n" +
+            "supplied objects is unsafe, so this is meant to be turned off once legacy clients are upgraded. \n" +
+            "Use the expr_req_legacy_client and expr_req_total_count metrics to see how many requests still come \n" +
+            "from legacy clients. When false, such requests are rejected with an error that asks the client to \n" +
+            "evaluate the filter itself. Requests from current clients, which send a plain-text filter, are not \n" +
+            "affected by this property. This is a server side property and cannot be changed by clients."),
     DECODE_FILTER_EXPRESSION_TO_STRING("metastore.decode.filter.expression.tostring",
         "hive.metastore.decode.filter.expression.tostring", false,
         "If set to true convertExprToFilter method of PartitionExpressionForMetastore will decode \n" +

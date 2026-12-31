@@ -86,13 +86,13 @@ class ThriftHiveMetastore_get_functions_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size1919 = 0;
-                            $_etype1922 = 0;
-                            $xfer += $input->readListBegin($_etype1922, $_size1919);
-                            for ($_i1923 = 0; $_i1923 < $_size1919; ++$_i1923) {
-                                $elem1924 = null;
-                                $xfer += $input->readString($elem1924);
-                                $this->success[] = $elem1924;
+                            $_size1926 = 0;
+                            $_etype1929 = 0;
+                            $xfer += $input->readListBegin($_etype1929, $_size1926);
+                            for ($_i1930 = 0; $_i1930 < $_size1926; ++$_i1930) {
+                                $elem1931 = null;
+                                $xfer += $input->readString($elem1931);
+                                $this->success[] = $elem1931;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -133,8 +133,8 @@ class ThriftHiveMetastore_get_functions_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRING, count($this->success));
-                foreach ($this->success as $iter1925) {
-                    $xfer += $output->writeString($iter1925);
+                foreach ($this->success as $iter1932) {
+                    $xfer += $output->writeString($iter1932);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

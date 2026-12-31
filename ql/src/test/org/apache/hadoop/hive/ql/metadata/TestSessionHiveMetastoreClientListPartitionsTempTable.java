@@ -371,20 +371,20 @@ public class TestSessionHiveMetastoreClientListPartitionsTempTable
 
   @Test(expected = NoSuchObjectException.class)
   public void testListPartitionsByExprNoTbl() throws Exception {
-    getClient().listPartitionsByExpr(DB_NAME, TABLE_NAME, new byte[] {'f', 'o', 'o'},
+    getClient().listPartitionsByExpr(DB_NAME, TABLE_NAME, new byte[] {-1},
         null, (short)-1, new ArrayList<>());
   }
 
   @Test(expected = NoSuchObjectException.class)
   public void testListPartitionsByExprEmptyDbName() throws Exception {
-    getClient().listPartitionsByExpr("", TABLE_NAME, new byte[] {'f', 'o', 'o'},
+    getClient().listPartitionsByExpr("", TABLE_NAME, new byte[] {-1},
         null, (short)-1, new ArrayList<>());
   }
 
   @Test(expected = NoSuchObjectException.class)
   public void testListPartitionsByExprEmptyTblName() throws Exception {
     createTable3PartCols1Part(getClient());
-    getClient().listPartitionsByExpr(DB_NAME, "", new byte[] {'f', 'o', 'o'},
+    getClient().listPartitionsByExpr(DB_NAME, "", new byte[] {-1},
         null, (short)-1, new ArrayList<>());
   }
 
@@ -438,7 +438,6 @@ public class TestSessionHiveMetastoreClientListPartitionsTempTable
   }
 
 
-
   @Test
   public void testListPartitionsSpecByExprDefMaxParts() throws Exception {
     Table t = createTable4PartColsParts(getClient()).table;
@@ -485,7 +484,7 @@ public class TestSessionHiveMetastoreClientListPartitionsTempTable
   @Test(expected = NoSuchObjectException.class)
   public void testListPartitionsSpecByExprNoTbl() throws Exception {
     PartitionsByExprRequest req = new PartitionsByExprRequest(DB_NAME, TABLE_NAME,
-            ByteBuffer.wrap(new byte[] {'f', 'o', 'o'}));
+            ByteBuffer.wrap(new byte[] {-1}));
     req.setMaxParts((short)-1);
 
     getClient().listPartitionsSpecByExpr(req, new ArrayList<>());
@@ -494,7 +493,7 @@ public class TestSessionHiveMetastoreClientListPartitionsTempTable
   @Test(expected = NoSuchObjectException.class)
   public void testListPartitionsSpecByExprEmptyDbName() throws Exception {
     PartitionsByExprRequest req = new PartitionsByExprRequest("", TABLE_NAME,
-            ByteBuffer.wrap(new byte[] {'f', 'o', 'o'}));
+            ByteBuffer.wrap(new byte[] {-1}));
     req.setMaxParts((short)-1);
 
     getClient().listPartitionsSpecByExpr(req, new ArrayList<>());
@@ -505,7 +504,7 @@ public class TestSessionHiveMetastoreClientListPartitionsTempTable
     Table t = createTable3PartCols1Part(getClient());
 
     PartitionsByExprRequest req = new PartitionsByExprRequest(DB_NAME, "",
-            ByteBuffer.wrap(new byte[] {'f', 'o', 'o'}));
+            ByteBuffer.wrap(new byte[] {-1}));
     req.setMaxParts((short)-1);
     req.setId(t.getId());
 

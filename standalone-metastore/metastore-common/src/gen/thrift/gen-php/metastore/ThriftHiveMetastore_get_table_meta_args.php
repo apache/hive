@@ -108,13 +108,13 @@ class ThriftHiveMetastore_get_table_meta_args
                     case 3:
                         if ($ftype == TType::LST) {
                             $this->tbl_types = [];
-                            $_size1594 = 0;
-                            $_etype1597 = 0;
-                            $xfer += $input->readListBegin($_etype1597, $_size1594);
-                            for ($_i1598 = 0; $_i1598 < $_size1594; ++$_i1598) {
-                                $elem1599 = null;
-                                $xfer += $input->readString($elem1599);
-                                $this->tbl_types[] = $elem1599;
+                            $_size1601 = 0;
+                            $_etype1604 = 0;
+                            $xfer += $input->readListBegin($_etype1604, $_size1601);
+                            for ($_i1605 = 0; $_i1605 < $_size1601; ++$_i1605) {
+                                $elem1606 = null;
+                                $xfer += $input->readString($elem1606);
+                                $this->tbl_types[] = $elem1606;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -157,8 +157,8 @@ class ThriftHiveMetastore_get_table_meta_args
                 }
                 $xfer += $output->writeFieldBegin('tbl_types', TType::LST, 3);
                 $output->writeListBegin(TType::STRING, count($this->tbl_types));
-                foreach ($this->tbl_types as $iter1600) {
-                    $xfer += $output->writeString($iter1600);
+                foreach ($this->tbl_types as $iter1607) {
+                    $xfer += $output->writeString($iter1607);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

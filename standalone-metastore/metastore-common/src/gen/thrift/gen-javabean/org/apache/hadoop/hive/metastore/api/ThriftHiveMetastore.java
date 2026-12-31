@@ -68889,13 +68889,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1656 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1656.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1657;
-                    for (int _i1658 = 0; _i1658 < _list1656.size; ++_i1658)
+                    org.apache.thrift.protocol.TList _list1664 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list1664.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1665;
+                    for (int _i1666 = 0; _i1666 < _list1664.size; ++_i1666)
                     {
-                      _elem1657 = iprot.readString();
-                      struct.success.add(_elem1657);
+                      _elem1665 = iprot.readString();
+                      struct.success.add(_elem1665);
                     }
                     iprot.readListEnd();
                   }
@@ -68934,9 +68934,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter1659 : struct.success)
+            for (java.lang.String _iter1667 : struct.success)
             {
-              oprot.writeString(_iter1659);
+              oprot.writeString(_iter1667);
             }
             oprot.writeListEnd();
           }
@@ -68976,9 +68976,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter1660 : struct.success)
+            for (java.lang.String _iter1668 : struct.success)
             {
-              oprot.writeString(_iter1660);
+              oprot.writeString(_iter1668);
             }
           }
         }
@@ -68995,13 +68995,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1661 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list1661.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1662;
-              for (int _i1663 = 0; _i1663 < _list1661.size; ++_i1663)
+              org.apache.thrift.protocol.TList _list1669 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list1669.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1670;
+              for (int _i1671 = 0; _i1671 < _list1669.size; ++_i1671)
               {
-                _elem1662 = iprot.readString();
-                struct.success.add(_elem1662);
+                _elem1670 = iprot.readString();
+                struct.success.add(_elem1670);
               }
             }
             struct.setSuccessIsSet(true);
@@ -69704,13 +69704,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1664 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1664.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1665;
-                    for (int _i1666 = 0; _i1666 < _list1664.size; ++_i1666)
+                    org.apache.thrift.protocol.TList _list1672 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list1672.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1673;
+                    for (int _i1674 = 0; _i1674 < _list1672.size; ++_i1674)
                     {
-                      _elem1665 = iprot.readString();
-                      struct.success.add(_elem1665);
+                      _elem1673 = iprot.readString();
+                      struct.success.add(_elem1673);
                     }
                     iprot.readListEnd();
                   }
@@ -69749,9 +69749,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter1667 : struct.success)
+            for (java.lang.String _iter1675 : struct.success)
             {
-              oprot.writeString(_iter1667);
+              oprot.writeString(_iter1675);
             }
             oprot.writeListEnd();
           }
@@ -69791,9 +69791,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter1668 : struct.success)
+            for (java.lang.String _iter1676 : struct.success)
             {
-              oprot.writeString(_iter1668);
+              oprot.writeString(_iter1676);
             }
           }
         }
@@ -69810,13 +69810,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1669 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list1669.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1670;
-              for (int _i1671 = 0; _i1671 < _list1669.size; ++_i1671)
+              org.apache.thrift.protocol.TList _list1677 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list1677.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1678;
+              for (int _i1679 = 0; _i1679 < _list1677.size; ++_i1679)
               {
-                _elem1670 = iprot.readString();
-                struct.success.add(_elem1670);
+                _elem1678 = iprot.readString();
+                struct.success.add(_elem1678);
               }
             }
             struct.setSuccessIsSet(true);
@@ -76251,13 +76251,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1672 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1672.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1673;
-                    for (int _i1674 = 0; _i1674 < _list1672.size; ++_i1674)
+                    org.apache.thrift.protocol.TList _list1680 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list1680.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1681;
+                    for (int _i1682 = 0; _i1682 < _list1680.size; ++_i1682)
                     {
-                      _elem1673 = iprot.readString();
-                      struct.success.add(_elem1673);
+                      _elem1681 = iprot.readString();
+                      struct.success.add(_elem1681);
                     }
                     iprot.readListEnd();
                   }
@@ -76296,9 +76296,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter1675 : struct.success)
+            for (java.lang.String _iter1683 : struct.success)
             {
-              oprot.writeString(_iter1675);
+              oprot.writeString(_iter1683);
             }
             oprot.writeListEnd();
           }
@@ -76338,9 +76338,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter1676 : struct.success)
+            for (java.lang.String _iter1684 : struct.success)
             {
-              oprot.writeString(_iter1676);
+              oprot.writeString(_iter1684);
             }
           }
         }
@@ -76357,13 +76357,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1677 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list1677.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1678;
-              for (int _i1679 = 0; _i1679 < _list1677.size; ++_i1679)
+              org.apache.thrift.protocol.TList _list1685 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list1685.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1686;
+              for (int _i1687 = 0; _i1687 < _list1685.size; ++_i1687)
               {
-                _elem1678 = iprot.readString();
-                struct.success.add(_elem1678);
+                _elem1686 = iprot.readString();
+                struct.success.add(_elem1686);
               }
             }
             struct.setSuccessIsSet(true);
@@ -81128,16 +81128,16 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
                   {
-                    org.apache.thrift.protocol.TMap _map1680 = iprot.readMapBegin();
-                    struct.success = new java.util.HashMap<java.lang.String,Type>(2*_map1680.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _key1681;
-                    @org.apache.thrift.annotation.Nullable Type _val1682;
-                    for (int _i1683 = 0; _i1683 < _map1680.size; ++_i1683)
+                    org.apache.thrift.protocol.TMap _map1688 = iprot.readMapBegin();
+                    struct.success = new java.util.HashMap<java.lang.String,Type>(2*_map1688.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _key1689;
+                    @org.apache.thrift.annotation.Nullable Type _val1690;
+                    for (int _i1691 = 0; _i1691 < _map1688.size; ++_i1691)
                     {
-                      _key1681 = iprot.readString();
-                      _val1682 = new Type();
-                      _val1682.read(iprot);
-                      struct.success.put(_key1681, _val1682);
+                      _key1689 = iprot.readString();
+                      _val1690 = new Type();
+                      _val1690.read(iprot);
+                      struct.success.put(_key1689, _val1690);
                     }
                     iprot.readMapEnd();
                   }
@@ -81176,10 +81176,10 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (java.util.Map.Entry<java.lang.String, Type> _iter1684 : struct.success.entrySet())
+            for (java.util.Map.Entry<java.lang.String, Type> _iter1692 : struct.success.entrySet())
             {
-              oprot.writeString(_iter1684.getKey());
-              _iter1684.getValue().write(oprot);
+              oprot.writeString(_iter1692.getKey());
+              _iter1692.getValue().write(oprot);
             }
             oprot.writeMapEnd();
           }
@@ -81219,10 +81219,10 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.util.Map.Entry<java.lang.String, Type> _iter1685 : struct.success.entrySet())
+            for (java.util.Map.Entry<java.lang.String, Type> _iter1693 : struct.success.entrySet())
             {
-              oprot.writeString(_iter1685.getKey());
-              _iter1685.getValue().write(oprot);
+              oprot.writeString(_iter1693.getKey());
+              _iter1693.getValue().write(oprot);
             }
           }
         }
@@ -81239,16 +81239,16 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TMap _map1686 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRUCT); 
-              struct.success = new java.util.HashMap<java.lang.String,Type>(2*_map1686.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _key1687;
-              @org.apache.thrift.annotation.Nullable Type _val1688;
-              for (int _i1689 = 0; _i1689 < _map1686.size; ++_i1689)
+              org.apache.thrift.protocol.TMap _map1694 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRUCT); 
+              struct.success = new java.util.HashMap<java.lang.String,Type>(2*_map1694.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _key1695;
+              @org.apache.thrift.annotation.Nullable Type _val1696;
+              for (int _i1697 = 0; _i1697 < _map1694.size; ++_i1697)
               {
-                _key1687 = iprot.readString();
-                _val1688 = new Type();
-                _val1688.read(iprot);
-                struct.success.put(_key1687, _val1688);
+                _key1695 = iprot.readString();
+                _val1696 = new Type();
+                _val1696.read(iprot);
+                struct.success.put(_key1695, _val1696);
               }
             }
             struct.setSuccessIsSet(true);
@@ -82332,14 +82332,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1690 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<FieldSchema>(_list1690.size);
-                    @org.apache.thrift.annotation.Nullable FieldSchema _elem1691;
-                    for (int _i1692 = 0; _i1692 < _list1690.size; ++_i1692)
+                    org.apache.thrift.protocol.TList _list1698 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<FieldSchema>(_list1698.size);
+                    @org.apache.thrift.annotation.Nullable FieldSchema _elem1699;
+                    for (int _i1700 = 0; _i1700 < _list1698.size; ++_i1700)
                     {
-                      _elem1691 = new FieldSchema();
-                      _elem1691.read(iprot);
-                      struct.success.add(_elem1691);
+                      _elem1699 = new FieldSchema();
+                      _elem1699.read(iprot);
+                      struct.success.add(_elem1699);
                     }
                     iprot.readListEnd();
                   }
@@ -82396,9 +82396,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (FieldSchema _iter1693 : struct.success)
+            for (FieldSchema _iter1701 : struct.success)
             {
-              _iter1693.write(oprot);
+              _iter1701.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -82454,9 +82454,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (FieldSchema _iter1694 : struct.success)
+            for (FieldSchema _iter1702 : struct.success)
             {
-              _iter1694.write(oprot);
+              _iter1702.write(oprot);
             }
           }
         }
@@ -82479,14 +82479,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(4);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1695 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<FieldSchema>(_list1695.size);
-              @org.apache.thrift.annotation.Nullable FieldSchema _elem1696;
-              for (int _i1697 = 0; _i1697 < _list1695.size; ++_i1697)
+              org.apache.thrift.protocol.TList _list1703 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<FieldSchema>(_list1703.size);
+              @org.apache.thrift.annotation.Nullable FieldSchema _elem1704;
+              for (int _i1705 = 0; _i1705 < _list1703.size; ++_i1705)
               {
-                _elem1696 = new FieldSchema();
-                _elem1696.read(iprot);
-                struct.success.add(_elem1696);
+                _elem1704 = new FieldSchema();
+                _elem1704.read(iprot);
+                struct.success.add(_elem1704);
               }
             }
             struct.setSuccessIsSet(true);
@@ -83689,14 +83689,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1698 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<FieldSchema>(_list1698.size);
-                    @org.apache.thrift.annotation.Nullable FieldSchema _elem1699;
-                    for (int _i1700 = 0; _i1700 < _list1698.size; ++_i1700)
+                    org.apache.thrift.protocol.TList _list1706 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<FieldSchema>(_list1706.size);
+                    @org.apache.thrift.annotation.Nullable FieldSchema _elem1707;
+                    for (int _i1708 = 0; _i1708 < _list1706.size; ++_i1708)
                     {
-                      _elem1699 = new FieldSchema();
-                      _elem1699.read(iprot);
-                      struct.success.add(_elem1699);
+                      _elem1707 = new FieldSchema();
+                      _elem1707.read(iprot);
+                      struct.success.add(_elem1707);
                     }
                     iprot.readListEnd();
                   }
@@ -83753,9 +83753,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (FieldSchema _iter1701 : struct.success)
+            for (FieldSchema _iter1709 : struct.success)
             {
-              _iter1701.write(oprot);
+              _iter1709.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -83811,9 +83811,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (FieldSchema _iter1702 : struct.success)
+            for (FieldSchema _iter1710 : struct.success)
             {
-              _iter1702.write(oprot);
+              _iter1710.write(oprot);
             }
           }
         }
@@ -83836,14 +83836,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(4);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1703 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<FieldSchema>(_list1703.size);
-              @org.apache.thrift.annotation.Nullable FieldSchema _elem1704;
-              for (int _i1705 = 0; _i1705 < _list1703.size; ++_i1705)
+              org.apache.thrift.protocol.TList _list1711 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<FieldSchema>(_list1711.size);
+              @org.apache.thrift.annotation.Nullable FieldSchema _elem1712;
+              for (int _i1713 = 0; _i1713 < _list1711.size; ++_i1713)
               {
-                _elem1704 = new FieldSchema();
-                _elem1704.read(iprot);
-                struct.success.add(_elem1704);
+                _elem1712 = new FieldSchema();
+                _elem1712.read(iprot);
+                struct.success.add(_elem1712);
               }
             }
             struct.setSuccessIsSet(true);
@@ -86036,14 +86036,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1706 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<FieldSchema>(_list1706.size);
-                    @org.apache.thrift.annotation.Nullable FieldSchema _elem1707;
-                    for (int _i1708 = 0; _i1708 < _list1706.size; ++_i1708)
+                    org.apache.thrift.protocol.TList _list1714 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<FieldSchema>(_list1714.size);
+                    @org.apache.thrift.annotation.Nullable FieldSchema _elem1715;
+                    for (int _i1716 = 0; _i1716 < _list1714.size; ++_i1716)
                     {
-                      _elem1707 = new FieldSchema();
-                      _elem1707.read(iprot);
-                      struct.success.add(_elem1707);
+                      _elem1715 = new FieldSchema();
+                      _elem1715.read(iprot);
+                      struct.success.add(_elem1715);
                     }
                     iprot.readListEnd();
                   }
@@ -86100,9 +86100,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (FieldSchema _iter1709 : struct.success)
+            for (FieldSchema _iter1717 : struct.success)
             {
-              _iter1709.write(oprot);
+              _iter1717.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -86158,9 +86158,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (FieldSchema _iter1710 : struct.success)
+            for (FieldSchema _iter1718 : struct.success)
             {
-              _iter1710.write(oprot);
+              _iter1718.write(oprot);
             }
           }
         }
@@ -86183,14 +86183,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(4);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1711 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<FieldSchema>(_list1711.size);
-              @org.apache.thrift.annotation.Nullable FieldSchema _elem1712;
-              for (int _i1713 = 0; _i1713 < _list1711.size; ++_i1713)
+              org.apache.thrift.protocol.TList _list1719 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<FieldSchema>(_list1719.size);
+              @org.apache.thrift.annotation.Nullable FieldSchema _elem1720;
+              for (int _i1721 = 0; _i1721 < _list1719.size; ++_i1721)
               {
-                _elem1712 = new FieldSchema();
-                _elem1712.read(iprot);
-                struct.success.add(_elem1712);
+                _elem1720 = new FieldSchema();
+                _elem1720.read(iprot);
+                struct.success.add(_elem1720);
               }
             }
             struct.setSuccessIsSet(true);
@@ -87393,14 +87393,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1714 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<FieldSchema>(_list1714.size);
-                    @org.apache.thrift.annotation.Nullable FieldSchema _elem1715;
-                    for (int _i1716 = 0; _i1716 < _list1714.size; ++_i1716)
+                    org.apache.thrift.protocol.TList _list1722 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<FieldSchema>(_list1722.size);
+                    @org.apache.thrift.annotation.Nullable FieldSchema _elem1723;
+                    for (int _i1724 = 0; _i1724 < _list1722.size; ++_i1724)
                     {
-                      _elem1715 = new FieldSchema();
-                      _elem1715.read(iprot);
-                      struct.success.add(_elem1715);
+                      _elem1723 = new FieldSchema();
+                      _elem1723.read(iprot);
+                      struct.success.add(_elem1723);
                     }
                     iprot.readListEnd();
                   }
@@ -87457,9 +87457,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (FieldSchema _iter1717 : struct.success)
+            for (FieldSchema _iter1725 : struct.success)
             {
-              _iter1717.write(oprot);
+              _iter1725.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -87515,9 +87515,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (FieldSchema _iter1718 : struct.success)
+            for (FieldSchema _iter1726 : struct.success)
             {
-              _iter1718.write(oprot);
+              _iter1726.write(oprot);
             }
           }
         }
@@ -87540,14 +87540,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(4);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1719 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<FieldSchema>(_list1719.size);
-              @org.apache.thrift.annotation.Nullable FieldSchema _elem1720;
-              for (int _i1721 = 0; _i1721 < _list1719.size; ++_i1721)
+              org.apache.thrift.protocol.TList _list1727 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<FieldSchema>(_list1727.size);
+              @org.apache.thrift.annotation.Nullable FieldSchema _elem1728;
+              for (int _i1729 = 0; _i1729 < _list1727.size; ++_i1729)
               {
-                _elem1720 = new FieldSchema();
-                _elem1720.read(iprot);
-                struct.success.add(_elem1720);
+                _elem1728 = new FieldSchema();
+                _elem1728.read(iprot);
+                struct.success.add(_elem1728);
               }
             }
             struct.setSuccessIsSet(true);
@@ -91912,14 +91912,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 2: // PRIMARY_KEYS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1722 = iprot.readListBegin();
-                    struct.primaryKeys = new java.util.ArrayList<SQLPrimaryKey>(_list1722.size);
-                    @org.apache.thrift.annotation.Nullable SQLPrimaryKey _elem1723;
-                    for (int _i1724 = 0; _i1724 < _list1722.size; ++_i1724)
+                    org.apache.thrift.protocol.TList _list1730 = iprot.readListBegin();
+                    struct.primaryKeys = new java.util.ArrayList<SQLPrimaryKey>(_list1730.size);
+                    @org.apache.thrift.annotation.Nullable SQLPrimaryKey _elem1731;
+                    for (int _i1732 = 0; _i1732 < _list1730.size; ++_i1732)
                     {
-                      _elem1723 = new SQLPrimaryKey();
-                      _elem1723.read(iprot);
-                      struct.primaryKeys.add(_elem1723);
+                      _elem1731 = new SQLPrimaryKey();
+                      _elem1731.read(iprot);
+                      struct.primaryKeys.add(_elem1731);
                     }
                     iprot.readListEnd();
                   }
@@ -91931,14 +91931,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // FOREIGN_KEYS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1725 = iprot.readListBegin();
-                    struct.foreignKeys = new java.util.ArrayList<SQLForeignKey>(_list1725.size);
-                    @org.apache.thrift.annotation.Nullable SQLForeignKey _elem1726;
-                    for (int _i1727 = 0; _i1727 < _list1725.size; ++_i1727)
+                    org.apache.thrift.protocol.TList _list1733 = iprot.readListBegin();
+                    struct.foreignKeys = new java.util.ArrayList<SQLForeignKey>(_list1733.size);
+                    @org.apache.thrift.annotation.Nullable SQLForeignKey _elem1734;
+                    for (int _i1735 = 0; _i1735 < _list1733.size; ++_i1735)
                     {
-                      _elem1726 = new SQLForeignKey();
-                      _elem1726.read(iprot);
-                      struct.foreignKeys.add(_elem1726);
+                      _elem1734 = new SQLForeignKey();
+                      _elem1734.read(iprot);
+                      struct.foreignKeys.add(_elem1734);
                     }
                     iprot.readListEnd();
                   }
@@ -91950,14 +91950,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 4: // UNIQUE_CONSTRAINTS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1728 = iprot.readListBegin();
-                    struct.uniqueConstraints = new java.util.ArrayList<SQLUniqueConstraint>(_list1728.size);
-                    @org.apache.thrift.annotation.Nullable SQLUniqueConstraint _elem1729;
-                    for (int _i1730 = 0; _i1730 < _list1728.size; ++_i1730)
+                    org.apache.thrift.protocol.TList _list1736 = iprot.readListBegin();
+                    struct.uniqueConstraints = new java.util.ArrayList<SQLUniqueConstraint>(_list1736.size);
+                    @org.apache.thrift.annotation.Nullable SQLUniqueConstraint _elem1737;
+                    for (int _i1738 = 0; _i1738 < _list1736.size; ++_i1738)
                     {
-                      _elem1729 = new SQLUniqueConstraint();
-                      _elem1729.read(iprot);
-                      struct.uniqueConstraints.add(_elem1729);
+                      _elem1737 = new SQLUniqueConstraint();
+                      _elem1737.read(iprot);
+                      struct.uniqueConstraints.add(_elem1737);
                     }
                     iprot.readListEnd();
                   }
@@ -91969,14 +91969,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 5: // NOT_NULL_CONSTRAINTS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1731 = iprot.readListBegin();
-                    struct.notNullConstraints = new java.util.ArrayList<SQLNotNullConstraint>(_list1731.size);
-                    @org.apache.thrift.annotation.Nullable SQLNotNullConstraint _elem1732;
-                    for (int _i1733 = 0; _i1733 < _list1731.size; ++_i1733)
+                    org.apache.thrift.protocol.TList _list1739 = iprot.readListBegin();
+                    struct.notNullConstraints = new java.util.ArrayList<SQLNotNullConstraint>(_list1739.size);
+                    @org.apache.thrift.annotation.Nullable SQLNotNullConstraint _elem1740;
+                    for (int _i1741 = 0; _i1741 < _list1739.size; ++_i1741)
                     {
-                      _elem1732 = new SQLNotNullConstraint();
-                      _elem1732.read(iprot);
-                      struct.notNullConstraints.add(_elem1732);
+                      _elem1740 = new SQLNotNullConstraint();
+                      _elem1740.read(iprot);
+                      struct.notNullConstraints.add(_elem1740);
                     }
                     iprot.readListEnd();
                   }
@@ -91988,14 +91988,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 6: // DEFAULT_CONSTRAINTS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1734 = iprot.readListBegin();
-                    struct.defaultConstraints = new java.util.ArrayList<SQLDefaultConstraint>(_list1734.size);
-                    @org.apache.thrift.annotation.Nullable SQLDefaultConstraint _elem1735;
-                    for (int _i1736 = 0; _i1736 < _list1734.size; ++_i1736)
+                    org.apache.thrift.protocol.TList _list1742 = iprot.readListBegin();
+                    struct.defaultConstraints = new java.util.ArrayList<SQLDefaultConstraint>(_list1742.size);
+                    @org.apache.thrift.annotation.Nullable SQLDefaultConstraint _elem1743;
+                    for (int _i1744 = 0; _i1744 < _list1742.size; ++_i1744)
                     {
-                      _elem1735 = new SQLDefaultConstraint();
-                      _elem1735.read(iprot);
-                      struct.defaultConstraints.add(_elem1735);
+                      _elem1743 = new SQLDefaultConstraint();
+                      _elem1743.read(iprot);
+                      struct.defaultConstraints.add(_elem1743);
                     }
                     iprot.readListEnd();
                   }
@@ -92007,14 +92007,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 7: // CHECK_CONSTRAINTS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1737 = iprot.readListBegin();
-                    struct.checkConstraints = new java.util.ArrayList<SQLCheckConstraint>(_list1737.size);
-                    @org.apache.thrift.annotation.Nullable SQLCheckConstraint _elem1738;
-                    for (int _i1739 = 0; _i1739 < _list1737.size; ++_i1739)
+                    org.apache.thrift.protocol.TList _list1745 = iprot.readListBegin();
+                    struct.checkConstraints = new java.util.ArrayList<SQLCheckConstraint>(_list1745.size);
+                    @org.apache.thrift.annotation.Nullable SQLCheckConstraint _elem1746;
+                    for (int _i1747 = 0; _i1747 < _list1745.size; ++_i1747)
                     {
-                      _elem1738 = new SQLCheckConstraint();
-                      _elem1738.read(iprot);
-                      struct.checkConstraints.add(_elem1738);
+                      _elem1746 = new SQLCheckConstraint();
+                      _elem1746.read(iprot);
+                      struct.checkConstraints.add(_elem1746);
                     }
                     iprot.readListEnd();
                   }
@@ -92049,9 +92049,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PRIMARY_KEYS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.primaryKeys.size()));
-            for (SQLPrimaryKey _iter1740 : struct.primaryKeys)
+            for (SQLPrimaryKey _iter1748 : struct.primaryKeys)
             {
-              _iter1740.write(oprot);
+              _iter1748.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -92061,9 +92061,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(FOREIGN_KEYS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.foreignKeys.size()));
-            for (SQLForeignKey _iter1741 : struct.foreignKeys)
+            for (SQLForeignKey _iter1749 : struct.foreignKeys)
             {
-              _iter1741.write(oprot);
+              _iter1749.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -92073,9 +92073,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(UNIQUE_CONSTRAINTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.uniqueConstraints.size()));
-            for (SQLUniqueConstraint _iter1742 : struct.uniqueConstraints)
+            for (SQLUniqueConstraint _iter1750 : struct.uniqueConstraints)
             {
-              _iter1742.write(oprot);
+              _iter1750.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -92085,9 +92085,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(NOT_NULL_CONSTRAINTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.notNullConstraints.size()));
-            for (SQLNotNullConstraint _iter1743 : struct.notNullConstraints)
+            for (SQLNotNullConstraint _iter1751 : struct.notNullConstraints)
             {
-              _iter1743.write(oprot);
+              _iter1751.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -92097,9 +92097,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(DEFAULT_CONSTRAINTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.defaultConstraints.size()));
-            for (SQLDefaultConstraint _iter1744 : struct.defaultConstraints)
+            for (SQLDefaultConstraint _iter1752 : struct.defaultConstraints)
             {
-              _iter1744.write(oprot);
+              _iter1752.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -92109,9 +92109,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(CHECK_CONSTRAINTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.checkConstraints.size()));
-            for (SQLCheckConstraint _iter1745 : struct.checkConstraints)
+            for (SQLCheckConstraint _iter1753 : struct.checkConstraints)
             {
-              _iter1745.write(oprot);
+              _iter1753.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -92164,54 +92164,54 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPrimaryKeys()) {
           {
             oprot.writeI32(struct.primaryKeys.size());
-            for (SQLPrimaryKey _iter1746 : struct.primaryKeys)
+            for (SQLPrimaryKey _iter1754 : struct.primaryKeys)
             {
-              _iter1746.write(oprot);
+              _iter1754.write(oprot);
             }
           }
         }
         if (struct.isSetForeignKeys()) {
           {
             oprot.writeI32(struct.foreignKeys.size());
-            for (SQLForeignKey _iter1747 : struct.foreignKeys)
+            for (SQLForeignKey _iter1755 : struct.foreignKeys)
             {
-              _iter1747.write(oprot);
+              _iter1755.write(oprot);
             }
           }
         }
         if (struct.isSetUniqueConstraints()) {
           {
             oprot.writeI32(struct.uniqueConstraints.size());
-            for (SQLUniqueConstraint _iter1748 : struct.uniqueConstraints)
+            for (SQLUniqueConstraint _iter1756 : struct.uniqueConstraints)
             {
-              _iter1748.write(oprot);
+              _iter1756.write(oprot);
             }
           }
         }
         if (struct.isSetNotNullConstraints()) {
           {
             oprot.writeI32(struct.notNullConstraints.size());
-            for (SQLNotNullConstraint _iter1749 : struct.notNullConstraints)
+            for (SQLNotNullConstraint _iter1757 : struct.notNullConstraints)
             {
-              _iter1749.write(oprot);
+              _iter1757.write(oprot);
             }
           }
         }
         if (struct.isSetDefaultConstraints()) {
           {
             oprot.writeI32(struct.defaultConstraints.size());
-            for (SQLDefaultConstraint _iter1750 : struct.defaultConstraints)
+            for (SQLDefaultConstraint _iter1758 : struct.defaultConstraints)
             {
-              _iter1750.write(oprot);
+              _iter1758.write(oprot);
             }
           }
         }
         if (struct.isSetCheckConstraints()) {
           {
             oprot.writeI32(struct.checkConstraints.size());
-            for (SQLCheckConstraint _iter1751 : struct.checkConstraints)
+            for (SQLCheckConstraint _iter1759 : struct.checkConstraints)
             {
-              _iter1751.write(oprot);
+              _iter1759.write(oprot);
             }
           }
         }
@@ -92230,84 +92230,84 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(1)) {
             {
-              org.apache.thrift.protocol.TList _list1752 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.primaryKeys = new java.util.ArrayList<SQLPrimaryKey>(_list1752.size);
-              @org.apache.thrift.annotation.Nullable SQLPrimaryKey _elem1753;
-              for (int _i1754 = 0; _i1754 < _list1752.size; ++_i1754)
+              org.apache.thrift.protocol.TList _list1760 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.primaryKeys = new java.util.ArrayList<SQLPrimaryKey>(_list1760.size);
+              @org.apache.thrift.annotation.Nullable SQLPrimaryKey _elem1761;
+              for (int _i1762 = 0; _i1762 < _list1760.size; ++_i1762)
               {
-                _elem1753 = new SQLPrimaryKey();
-                _elem1753.read(iprot);
-                struct.primaryKeys.add(_elem1753);
+                _elem1761 = new SQLPrimaryKey();
+                _elem1761.read(iprot);
+                struct.primaryKeys.add(_elem1761);
               }
             }
             struct.setPrimaryKeysIsSet(true);
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list1755 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.foreignKeys = new java.util.ArrayList<SQLForeignKey>(_list1755.size);
-              @org.apache.thrift.annotation.Nullable SQLForeignKey _elem1756;
-              for (int _i1757 = 0; _i1757 < _list1755.size; ++_i1757)
+              org.apache.thrift.protocol.TList _list1763 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.foreignKeys = new java.util.ArrayList<SQLForeignKey>(_list1763.size);
+              @org.apache.thrift.annotation.Nullable SQLForeignKey _elem1764;
+              for (int _i1765 = 0; _i1765 < _list1763.size; ++_i1765)
               {
-                _elem1756 = new SQLForeignKey();
-                _elem1756.read(iprot);
-                struct.foreignKeys.add(_elem1756);
+                _elem1764 = new SQLForeignKey();
+                _elem1764.read(iprot);
+                struct.foreignKeys.add(_elem1764);
               }
             }
             struct.setForeignKeysIsSet(true);
           }
           if (incoming.get(3)) {
             {
-              org.apache.thrift.protocol.TList _list1758 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.uniqueConstraints = new java.util.ArrayList<SQLUniqueConstraint>(_list1758.size);
-              @org.apache.thrift.annotation.Nullable SQLUniqueConstraint _elem1759;
-              for (int _i1760 = 0; _i1760 < _list1758.size; ++_i1760)
+              org.apache.thrift.protocol.TList _list1766 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.uniqueConstraints = new java.util.ArrayList<SQLUniqueConstraint>(_list1766.size);
+              @org.apache.thrift.annotation.Nullable SQLUniqueConstraint _elem1767;
+              for (int _i1768 = 0; _i1768 < _list1766.size; ++_i1768)
               {
-                _elem1759 = new SQLUniqueConstraint();
-                _elem1759.read(iprot);
-                struct.uniqueConstraints.add(_elem1759);
+                _elem1767 = new SQLUniqueConstraint();
+                _elem1767.read(iprot);
+                struct.uniqueConstraints.add(_elem1767);
               }
             }
             struct.setUniqueConstraintsIsSet(true);
           }
           if (incoming.get(4)) {
             {
-              org.apache.thrift.protocol.TList _list1761 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.notNullConstraints = new java.util.ArrayList<SQLNotNullConstraint>(_list1761.size);
-              @org.apache.thrift.annotation.Nullable SQLNotNullConstraint _elem1762;
-              for (int _i1763 = 0; _i1763 < _list1761.size; ++_i1763)
+              org.apache.thrift.protocol.TList _list1769 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.notNullConstraints = new java.util.ArrayList<SQLNotNullConstraint>(_list1769.size);
+              @org.apache.thrift.annotation.Nullable SQLNotNullConstraint _elem1770;
+              for (int _i1771 = 0; _i1771 < _list1769.size; ++_i1771)
               {
-                _elem1762 = new SQLNotNullConstraint();
-                _elem1762.read(iprot);
-                struct.notNullConstraints.add(_elem1762);
+                _elem1770 = new SQLNotNullConstraint();
+                _elem1770.read(iprot);
+                struct.notNullConstraints.add(_elem1770);
               }
             }
             struct.setNotNullConstraintsIsSet(true);
           }
           if (incoming.get(5)) {
             {
-              org.apache.thrift.protocol.TList _list1764 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.defaultConstraints = new java.util.ArrayList<SQLDefaultConstraint>(_list1764.size);
-              @org.apache.thrift.annotation.Nullable SQLDefaultConstraint _elem1765;
-              for (int _i1766 = 0; _i1766 < _list1764.size; ++_i1766)
+              org.apache.thrift.protocol.TList _list1772 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.defaultConstraints = new java.util.ArrayList<SQLDefaultConstraint>(_list1772.size);
+              @org.apache.thrift.annotation.Nullable SQLDefaultConstraint _elem1773;
+              for (int _i1774 = 0; _i1774 < _list1772.size; ++_i1774)
               {
-                _elem1765 = new SQLDefaultConstraint();
-                _elem1765.read(iprot);
-                struct.defaultConstraints.add(_elem1765);
+                _elem1773 = new SQLDefaultConstraint();
+                _elem1773.read(iprot);
+                struct.defaultConstraints.add(_elem1773);
               }
             }
             struct.setDefaultConstraintsIsSet(true);
           }
           if (incoming.get(6)) {
             {
-              org.apache.thrift.protocol.TList _list1767 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.checkConstraints = new java.util.ArrayList<SQLCheckConstraint>(_list1767.size);
-              @org.apache.thrift.annotation.Nullable SQLCheckConstraint _elem1768;
-              for (int _i1769 = 0; _i1769 < _list1767.size; ++_i1769)
+              org.apache.thrift.protocol.TList _list1775 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.checkConstraints = new java.util.ArrayList<SQLCheckConstraint>(_list1775.size);
+              @org.apache.thrift.annotation.Nullable SQLCheckConstraint _elem1776;
+              for (int _i1777 = 0; _i1777 < _list1775.size; ++_i1777)
               {
-                _elem1768 = new SQLCheckConstraint();
-                _elem1768.read(iprot);
-                struct.checkConstraints.add(_elem1768);
+                _elem1776 = new SQLCheckConstraint();
+                _elem1776.read(iprot);
+                struct.checkConstraints.add(_elem1776);
               }
             }
             struct.setCheckConstraintsIsSet(true);
@@ -105289,13 +105289,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_NAMES
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1770 = iprot.readListBegin();
-                    struct.partNames = new java.util.ArrayList<java.lang.String>(_list1770.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1771;
-                    for (int _i1772 = 0; _i1772 < _list1770.size; ++_i1772)
+                    org.apache.thrift.protocol.TList _list1778 = iprot.readListBegin();
+                    struct.partNames = new java.util.ArrayList<java.lang.String>(_list1778.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1779;
+                    for (int _i1780 = 0; _i1780 < _list1778.size; ++_i1780)
                     {
-                      _elem1771 = iprot.readString();
-                      struct.partNames.add(_elem1771);
+                      _elem1779 = iprot.readString();
+                      struct.partNames.add(_elem1779);
                     }
                     iprot.readListEnd();
                   }
@@ -105335,9 +105335,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_NAMES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.partNames.size()));
-            for (java.lang.String _iter1773 : struct.partNames)
+            for (java.lang.String _iter1781 : struct.partNames)
             {
-              oprot.writeString(_iter1773);
+              oprot.writeString(_iter1781);
             }
             oprot.writeListEnd();
           }
@@ -105381,9 +105381,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPartNames()) {
           {
             oprot.writeI32(struct.partNames.size());
-            for (java.lang.String _iter1774 : struct.partNames)
+            for (java.lang.String _iter1782 : struct.partNames)
             {
-              oprot.writeString(_iter1774);
+              oprot.writeString(_iter1782);
             }
           }
         }
@@ -105405,13 +105405,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list1775 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.partNames = new java.util.ArrayList<java.lang.String>(_list1775.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1776;
-              for (int _i1777 = 0; _i1777 < _list1775.size; ++_i1777)
+              org.apache.thrift.protocol.TList _list1783 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.partNames = new java.util.ArrayList<java.lang.String>(_list1783.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1784;
+              for (int _i1785 = 0; _i1785 < _list1783.size; ++_i1785)
               {
-                _elem1776 = iprot.readString();
-                struct.partNames.add(_elem1776);
+                _elem1784 = iprot.readString();
+                struct.partNames.add(_elem1784);
               }
             }
             struct.setPartNamesIsSet(true);
@@ -107599,13 +107599,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1778 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1778.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1779;
-                    for (int _i1780 = 0; _i1780 < _list1778.size; ++_i1780)
+                    org.apache.thrift.protocol.TList _list1786 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list1786.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1787;
+                    for (int _i1788 = 0; _i1788 < _list1786.size; ++_i1788)
                     {
-                      _elem1779 = iprot.readString();
-                      struct.success.add(_elem1779);
+                      _elem1787 = iprot.readString();
+                      struct.success.add(_elem1787);
                     }
                     iprot.readListEnd();
                   }
@@ -107644,9 +107644,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter1781 : struct.success)
+            for (java.lang.String _iter1789 : struct.success)
             {
-              oprot.writeString(_iter1781);
+              oprot.writeString(_iter1789);
             }
             oprot.writeListEnd();
           }
@@ -107686,9 +107686,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter1782 : struct.success)
+            for (java.lang.String _iter1790 : struct.success)
             {
-              oprot.writeString(_iter1782);
+              oprot.writeString(_iter1790);
             }
           }
         }
@@ -107705,13 +107705,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1783 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list1783.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1784;
-              for (int _i1785 = 0; _i1785 < _list1783.size; ++_i1785)
+              org.apache.thrift.protocol.TList _list1791 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list1791.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1792;
+              for (int _i1793 = 0; _i1793 < _list1791.size; ++_i1793)
               {
-                _elem1784 = iprot.readString();
-                struct.success.add(_elem1784);
+                _elem1792 = iprot.readString();
+                struct.success.add(_elem1792);
               }
             }
             struct.setSuccessIsSet(true);
@@ -108734,13 +108734,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1786 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1786.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1787;
-                    for (int _i1788 = 0; _i1788 < _list1786.size; ++_i1788)
+                    org.apache.thrift.protocol.TList _list1794 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list1794.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1795;
+                    for (int _i1796 = 0; _i1796 < _list1794.size; ++_i1796)
                     {
-                      _elem1787 = iprot.readString();
-                      struct.success.add(_elem1787);
+                      _elem1795 = iprot.readString();
+                      struct.success.add(_elem1795);
                     }
                     iprot.readListEnd();
                   }
@@ -108779,9 +108779,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter1789 : struct.success)
+            for (java.lang.String _iter1797 : struct.success)
             {
-              oprot.writeString(_iter1789);
+              oprot.writeString(_iter1797);
             }
             oprot.writeListEnd();
           }
@@ -108821,9 +108821,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter1790 : struct.success)
+            for (java.lang.String _iter1798 : struct.success)
             {
-              oprot.writeString(_iter1790);
+              oprot.writeString(_iter1798);
             }
           }
         }
@@ -108840,13 +108840,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1791 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list1791.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1792;
-              for (int _i1793 = 0; _i1793 < _list1791.size; ++_i1793)
+              org.apache.thrift.protocol.TList _list1799 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list1799.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1800;
+              for (int _i1801 = 0; _i1801 < _list1799.size; ++_i1801)
               {
-                _elem1792 = iprot.readString();
-                struct.success.add(_elem1792);
+                _elem1800 = iprot.readString();
+                struct.success.add(_elem1800);
               }
             }
             struct.setSuccessIsSet(true);
@@ -109552,14 +109552,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1794 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Table>(_list1794.size);
-                    @org.apache.thrift.annotation.Nullable Table _elem1795;
-                    for (int _i1796 = 0; _i1796 < _list1794.size; ++_i1796)
+                    org.apache.thrift.protocol.TList _list1802 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Table>(_list1802.size);
+                    @org.apache.thrift.annotation.Nullable Table _elem1803;
+                    for (int _i1804 = 0; _i1804 < _list1802.size; ++_i1804)
                     {
-                      _elem1795 = new Table();
-                      _elem1795.read(iprot);
-                      struct.success.add(_elem1795);
+                      _elem1803 = new Table();
+                      _elem1803.read(iprot);
+                      struct.success.add(_elem1803);
                     }
                     iprot.readListEnd();
                   }
@@ -109598,9 +109598,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Table _iter1797 : struct.success)
+            for (Table _iter1805 : struct.success)
             {
-              _iter1797.write(oprot);
+              _iter1805.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -109640,9 +109640,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Table _iter1798 : struct.success)
+            for (Table _iter1806 : struct.success)
             {
-              _iter1798.write(oprot);
+              _iter1806.write(oprot);
             }
           }
         }
@@ -109659,14 +109659,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1799 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Table>(_list1799.size);
-              @org.apache.thrift.annotation.Nullable Table _elem1800;
-              for (int _i1801 = 0; _i1801 < _list1799.size; ++_i1801)
+              org.apache.thrift.protocol.TList _list1807 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Table>(_list1807.size);
+              @org.apache.thrift.annotation.Nullable Table _elem1808;
+              for (int _i1809 = 0; _i1809 < _list1807.size; ++_i1809)
               {
-                _elem1800 = new Table();
-                _elem1800.read(iprot);
-                struct.success.add(_elem1800);
+                _elem1808 = new Table();
+                _elem1808.read(iprot);
+                struct.success.add(_elem1808);
               }
             }
             struct.setSuccessIsSet(true);
@@ -110481,13 +110481,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1802 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1802.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1803;
-                    for (int _i1804 = 0; _i1804 < _list1802.size; ++_i1804)
+                    org.apache.thrift.protocol.TList _list1810 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list1810.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1811;
+                    for (int _i1812 = 0; _i1812 < _list1810.size; ++_i1812)
                     {
-                      _elem1803 = iprot.readString();
-                      struct.success.add(_elem1803);
+                      _elem1811 = iprot.readString();
+                      struct.success.add(_elem1811);
                     }
                     iprot.readListEnd();
                   }
@@ -110526,9 +110526,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter1805 : struct.success)
+            for (java.lang.String _iter1813 : struct.success)
             {
-              oprot.writeString(_iter1805);
+              oprot.writeString(_iter1813);
             }
             oprot.writeListEnd();
           }
@@ -110568,9 +110568,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter1806 : struct.success)
+            for (java.lang.String _iter1814 : struct.success)
             {
-              oprot.writeString(_iter1806);
+              oprot.writeString(_iter1814);
             }
           }
         }
@@ -110587,13 +110587,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1807 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list1807.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1808;
-              for (int _i1809 = 0; _i1809 < _list1807.size; ++_i1809)
+              org.apache.thrift.protocol.TList _list1815 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list1815.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1816;
+              for (int _i1817 = 0; _i1817 < _list1815.size; ++_i1817)
               {
-                _elem1808 = iprot.readString();
-                struct.success.add(_elem1808);
+                _elem1816 = iprot.readString();
+                struct.success.add(_elem1816);
               }
             }
             struct.setSuccessIsSet(true);
@@ -111120,13 +111120,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // TBL_TYPES
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1810 = iprot.readListBegin();
-                    struct.tbl_types = new java.util.ArrayList<java.lang.String>(_list1810.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1811;
-                    for (int _i1812 = 0; _i1812 < _list1810.size; ++_i1812)
+                    org.apache.thrift.protocol.TList _list1818 = iprot.readListBegin();
+                    struct.tbl_types = new java.util.ArrayList<java.lang.String>(_list1818.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1819;
+                    for (int _i1820 = 0; _i1820 < _list1818.size; ++_i1820)
                     {
-                      _elem1811 = iprot.readString();
-                      struct.tbl_types.add(_elem1811);
+                      _elem1819 = iprot.readString();
+                      struct.tbl_types.add(_elem1819);
                     }
                     iprot.readListEnd();
                   }
@@ -111166,9 +111166,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(TBL_TYPES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.tbl_types.size()));
-            for (java.lang.String _iter1813 : struct.tbl_types)
+            for (java.lang.String _iter1821 : struct.tbl_types)
             {
-              oprot.writeString(_iter1813);
+              oprot.writeString(_iter1821);
             }
             oprot.writeListEnd();
           }
@@ -111212,9 +111212,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetTbl_types()) {
           {
             oprot.writeI32(struct.tbl_types.size());
-            for (java.lang.String _iter1814 : struct.tbl_types)
+            for (java.lang.String _iter1822 : struct.tbl_types)
             {
-              oprot.writeString(_iter1814);
+              oprot.writeString(_iter1822);
             }
           }
         }
@@ -111236,13 +111236,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list1815 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.tbl_types = new java.util.ArrayList<java.lang.String>(_list1815.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1816;
-              for (int _i1817 = 0; _i1817 < _list1815.size; ++_i1817)
+              org.apache.thrift.protocol.TList _list1823 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.tbl_types = new java.util.ArrayList<java.lang.String>(_list1823.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1824;
+              for (int _i1825 = 0; _i1825 < _list1823.size; ++_i1825)
               {
-                _elem1816 = iprot.readString();
-                struct.tbl_types.add(_elem1816);
+                _elem1824 = iprot.readString();
+                struct.tbl_types.add(_elem1824);
               }
             }
             struct.setTbl_typesIsSet(true);
@@ -111669,14 +111669,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1818 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<TableMeta>(_list1818.size);
-                    @org.apache.thrift.annotation.Nullable TableMeta _elem1819;
-                    for (int _i1820 = 0; _i1820 < _list1818.size; ++_i1820)
+                    org.apache.thrift.protocol.TList _list1826 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<TableMeta>(_list1826.size);
+                    @org.apache.thrift.annotation.Nullable TableMeta _elem1827;
+                    for (int _i1828 = 0; _i1828 < _list1826.size; ++_i1828)
                     {
-                      _elem1819 = new TableMeta();
-                      _elem1819.read(iprot);
-                      struct.success.add(_elem1819);
+                      _elem1827 = new TableMeta();
+                      _elem1827.read(iprot);
+                      struct.success.add(_elem1827);
                     }
                     iprot.readListEnd();
                   }
@@ -111715,9 +111715,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (TableMeta _iter1821 : struct.success)
+            for (TableMeta _iter1829 : struct.success)
             {
-              _iter1821.write(oprot);
+              _iter1829.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -111757,9 +111757,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (TableMeta _iter1822 : struct.success)
+            for (TableMeta _iter1830 : struct.success)
             {
-              _iter1822.write(oprot);
+              _iter1830.write(oprot);
             }
           }
         }
@@ -111776,14 +111776,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1823 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<TableMeta>(_list1823.size);
-              @org.apache.thrift.annotation.Nullable TableMeta _elem1824;
-              for (int _i1825 = 0; _i1825 < _list1823.size; ++_i1825)
+              org.apache.thrift.protocol.TList _list1831 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<TableMeta>(_list1831.size);
+              @org.apache.thrift.annotation.Nullable TableMeta _elem1832;
+              for (int _i1833 = 0; _i1833 < _list1831.size; ++_i1833)
               {
-                _elem1824 = new TableMeta();
-                _elem1824.read(iprot);
-                struct.success.add(_elem1824);
+                _elem1832 = new TableMeta();
+                _elem1832.read(iprot);
+                struct.success.add(_elem1832);
               }
             }
             struct.setSuccessIsSet(true);
@@ -112598,13 +112598,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1826 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1826.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1827;
-                    for (int _i1828 = 0; _i1828 < _list1826.size; ++_i1828)
+                    org.apache.thrift.protocol.TList _list1834 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list1834.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1835;
+                    for (int _i1836 = 0; _i1836 < _list1834.size; ++_i1836)
                     {
-                      _elem1827 = iprot.readString();
-                      struct.success.add(_elem1827);
+                      _elem1835 = iprot.readString();
+                      struct.success.add(_elem1835);
                     }
                     iprot.readListEnd();
                   }
@@ -112643,9 +112643,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter1829 : struct.success)
+            for (java.lang.String _iter1837 : struct.success)
             {
-              oprot.writeString(_iter1829);
+              oprot.writeString(_iter1837);
             }
             oprot.writeListEnd();
           }
@@ -112685,9 +112685,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter1830 : struct.success)
+            for (java.lang.String _iter1838 : struct.success)
             {
-              oprot.writeString(_iter1830);
+              oprot.writeString(_iter1838);
             }
           }
         }
@@ -112704,13 +112704,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1831 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list1831.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1832;
-              for (int _i1833 = 0; _i1833 < _list1831.size; ++_i1833)
+              org.apache.thrift.protocol.TList _list1839 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list1839.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1840;
+              for (int _i1841 = 0; _i1841 < _list1839.size; ++_i1841)
               {
-                _elem1832 = iprot.readString();
-                struct.success.add(_elem1832);
+                _elem1840 = iprot.readString();
+                struct.success.add(_elem1840);
               }
             }
             struct.setSuccessIsSet(true);
@@ -113533,14 +113533,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1834 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<ExtendedTableInfo>(_list1834.size);
-                    @org.apache.thrift.annotation.Nullable ExtendedTableInfo _elem1835;
-                    for (int _i1836 = 0; _i1836 < _list1834.size; ++_i1836)
+                    org.apache.thrift.protocol.TList _list1842 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<ExtendedTableInfo>(_list1842.size);
+                    @org.apache.thrift.annotation.Nullable ExtendedTableInfo _elem1843;
+                    for (int _i1844 = 0; _i1844 < _list1842.size; ++_i1844)
                     {
-                      _elem1835 = new ExtendedTableInfo();
-                      _elem1835.read(iprot);
-                      struct.success.add(_elem1835);
+                      _elem1843 = new ExtendedTableInfo();
+                      _elem1843.read(iprot);
+                      struct.success.add(_elem1843);
                     }
                     iprot.readListEnd();
                   }
@@ -113579,9 +113579,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (ExtendedTableInfo _iter1837 : struct.success)
+            for (ExtendedTableInfo _iter1845 : struct.success)
             {
-              _iter1837.write(oprot);
+              _iter1845.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -113621,9 +113621,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (ExtendedTableInfo _iter1838 : struct.success)
+            for (ExtendedTableInfo _iter1846 : struct.success)
             {
-              _iter1838.write(oprot);
+              _iter1846.write(oprot);
             }
           }
         }
@@ -113640,14 +113640,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1839 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<ExtendedTableInfo>(_list1839.size);
-              @org.apache.thrift.annotation.Nullable ExtendedTableInfo _elem1840;
-              for (int _i1841 = 0; _i1841 < _list1839.size; ++_i1841)
+              org.apache.thrift.protocol.TList _list1847 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<ExtendedTableInfo>(_list1847.size);
+              @org.apache.thrift.annotation.Nullable ExtendedTableInfo _elem1848;
+              for (int _i1849 = 0; _i1849 < _list1847.size; ++_i1849)
               {
-                _elem1840 = new ExtendedTableInfo();
-                _elem1840.read(iprot);
-                struct.success.add(_elem1840);
+                _elem1848 = new ExtendedTableInfo();
+                _elem1848.read(iprot);
+                struct.success.add(_elem1848);
               }
             }
             struct.setSuccessIsSet(true);
@@ -119426,13 +119426,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1842 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1842.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1843;
-                    for (int _i1844 = 0; _i1844 < _list1842.size; ++_i1844)
+                    org.apache.thrift.protocol.TList _list1850 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list1850.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1851;
+                    for (int _i1852 = 0; _i1852 < _list1850.size; ++_i1852)
                     {
-                      _elem1843 = iprot.readString();
-                      struct.success.add(_elem1843);
+                      _elem1851 = iprot.readString();
+                      struct.success.add(_elem1851);
                     }
                     iprot.readListEnd();
                   }
@@ -119489,9 +119489,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter1845 : struct.success)
+            for (java.lang.String _iter1853 : struct.success)
             {
-              oprot.writeString(_iter1845);
+              oprot.writeString(_iter1853);
             }
             oprot.writeListEnd();
           }
@@ -119547,9 +119547,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter1846 : struct.success)
+            for (java.lang.String _iter1854 : struct.success)
             {
-              oprot.writeString(_iter1846);
+              oprot.writeString(_iter1854);
             }
           }
         }
@@ -119572,13 +119572,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(4);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1847 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list1847.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1848;
-              for (int _i1849 = 0; _i1849 < _list1847.size; ++_i1849)
+              org.apache.thrift.protocol.TList _list1855 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list1855.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1856;
+              for (int _i1857 = 0; _i1857 < _list1855.size; ++_i1857)
               {
-                _elem1848 = iprot.readString();
-                struct.success.add(_elem1848);
+                _elem1856 = iprot.readString();
+                struct.success.add(_elem1856);
               }
             }
             struct.setSuccessIsSet(true);
@@ -124417,14 +124417,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 1: // UPDATES
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1850 = iprot.readListBegin();
-                    struct.updates = new java.util.ArrayList<TableParamsUpdate>(_list1850.size);
-                    @org.apache.thrift.annotation.Nullable TableParamsUpdate _elem1851;
-                    for (int _i1852 = 0; _i1852 < _list1850.size; ++_i1852)
+                    org.apache.thrift.protocol.TList _list1858 = iprot.readListBegin();
+                    struct.updates = new java.util.ArrayList<TableParamsUpdate>(_list1858.size);
+                    @org.apache.thrift.annotation.Nullable TableParamsUpdate _elem1859;
+                    for (int _i1860 = 0; _i1860 < _list1858.size; ++_i1860)
                     {
-                      _elem1851 = new TableParamsUpdate();
-                      _elem1851.read(iprot);
-                      struct.updates.add(_elem1851);
+                      _elem1859 = new TableParamsUpdate();
+                      _elem1859.read(iprot);
+                      struct.updates.add(_elem1859);
                     }
                     iprot.readListEnd();
                   }
@@ -124454,9 +124454,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(UPDATES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.updates.size()));
-            for (TableParamsUpdate _iter1853 : struct.updates)
+            for (TableParamsUpdate _iter1861 : struct.updates)
             {
-              _iter1853.write(oprot);
+              _iter1861.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -124488,9 +124488,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetUpdates()) {
           {
             oprot.writeI32(struct.updates.size());
-            for (TableParamsUpdate _iter1854 : struct.updates)
+            for (TableParamsUpdate _iter1862 : struct.updates)
             {
-              _iter1854.write(oprot);
+              _iter1862.write(oprot);
             }
           }
         }
@@ -124504,14 +124504,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(1);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1855 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.updates = new java.util.ArrayList<TableParamsUpdate>(_list1855.size);
-              @org.apache.thrift.annotation.Nullable TableParamsUpdate _elem1856;
-              for (int _i1857 = 0; _i1857 < _list1855.size; ++_i1857)
+              org.apache.thrift.protocol.TList _list1863 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.updates = new java.util.ArrayList<TableParamsUpdate>(_list1863.size);
+              @org.apache.thrift.annotation.Nullable TableParamsUpdate _elem1864;
+              for (int _i1865 = 0; _i1865 < _list1863.size; ++_i1865)
               {
-                _elem1856 = new TableParamsUpdate();
-                _elem1856.read(iprot);
-                struct.updates.add(_elem1856);
+                _elem1864 = new TableParamsUpdate();
+                _elem1864.read(iprot);
+                struct.updates.add(_elem1864);
               }
             }
             struct.setUpdatesIsSet(true);
@@ -127552,14 +127552,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 1: // NEW_PARTS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1858 = iprot.readListBegin();
-                    struct.new_parts = new java.util.ArrayList<Partition>(_list1858.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem1859;
-                    for (int _i1860 = 0; _i1860 < _list1858.size; ++_i1860)
+                    org.apache.thrift.protocol.TList _list1866 = iprot.readListBegin();
+                    struct.new_parts = new java.util.ArrayList<Partition>(_list1866.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem1867;
+                    for (int _i1868 = 0; _i1868 < _list1866.size; ++_i1868)
                     {
-                      _elem1859 = new Partition();
-                      _elem1859.read(iprot);
-                      struct.new_parts.add(_elem1859);
+                      _elem1867 = new Partition();
+                      _elem1867.read(iprot);
+                      struct.new_parts.add(_elem1867);
                     }
                     iprot.readListEnd();
                   }
@@ -127589,9 +127589,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(NEW_PARTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.new_parts.size()));
-            for (Partition _iter1861 : struct.new_parts)
+            for (Partition _iter1869 : struct.new_parts)
             {
-              _iter1861.write(oprot);
+              _iter1869.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -127623,9 +127623,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetNew_parts()) {
           {
             oprot.writeI32(struct.new_parts.size());
-            for (Partition _iter1862 : struct.new_parts)
+            for (Partition _iter1870 : struct.new_parts)
             {
-              _iter1862.write(oprot);
+              _iter1870.write(oprot);
             }
           }
         }
@@ -127639,14 +127639,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(1);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1863 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.new_parts = new java.util.ArrayList<Partition>(_list1863.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem1864;
-              for (int _i1865 = 0; _i1865 < _list1863.size; ++_i1865)
+              org.apache.thrift.protocol.TList _list1871 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.new_parts = new java.util.ArrayList<Partition>(_list1871.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem1872;
+              for (int _i1873 = 0; _i1873 < _list1871.size; ++_i1873)
               {
-                _elem1864 = new Partition();
-                _elem1864.read(iprot);
-                struct.new_parts.add(_elem1864);
+                _elem1872 = new Partition();
+                _elem1872.read(iprot);
+                struct.new_parts.add(_elem1872);
               }
             }
             struct.setNew_partsIsSet(true);
@@ -128693,14 +128693,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 1: // NEW_PARTS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1866 = iprot.readListBegin();
-                    struct.new_parts = new java.util.ArrayList<PartitionSpec>(_list1866.size);
-                    @org.apache.thrift.annotation.Nullable PartitionSpec _elem1867;
-                    for (int _i1868 = 0; _i1868 < _list1866.size; ++_i1868)
+                    org.apache.thrift.protocol.TList _list1874 = iprot.readListBegin();
+                    struct.new_parts = new java.util.ArrayList<PartitionSpec>(_list1874.size);
+                    @org.apache.thrift.annotation.Nullable PartitionSpec _elem1875;
+                    for (int _i1876 = 0; _i1876 < _list1874.size; ++_i1876)
                     {
-                      _elem1867 = new PartitionSpec();
-                      _elem1867.read(iprot);
-                      struct.new_parts.add(_elem1867);
+                      _elem1875 = new PartitionSpec();
+                      _elem1875.read(iprot);
+                      struct.new_parts.add(_elem1875);
                     }
                     iprot.readListEnd();
                   }
@@ -128730,9 +128730,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(NEW_PARTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.new_parts.size()));
-            for (PartitionSpec _iter1869 : struct.new_parts)
+            for (PartitionSpec _iter1877 : struct.new_parts)
             {
-              _iter1869.write(oprot);
+              _iter1877.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -128764,9 +128764,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetNew_parts()) {
           {
             oprot.writeI32(struct.new_parts.size());
-            for (PartitionSpec _iter1870 : struct.new_parts)
+            for (PartitionSpec _iter1878 : struct.new_parts)
             {
-              _iter1870.write(oprot);
+              _iter1878.write(oprot);
             }
           }
         }
@@ -128780,14 +128780,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(1);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1871 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.new_parts = new java.util.ArrayList<PartitionSpec>(_list1871.size);
-              @org.apache.thrift.annotation.Nullable PartitionSpec _elem1872;
-              for (int _i1873 = 0; _i1873 < _list1871.size; ++_i1873)
+              org.apache.thrift.protocol.TList _list1879 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.new_parts = new java.util.ArrayList<PartitionSpec>(_list1879.size);
+              @org.apache.thrift.annotation.Nullable PartitionSpec _elem1880;
+              for (int _i1881 = 0; _i1881 < _list1879.size; ++_i1881)
               {
-                _elem1872 = new PartitionSpec();
-                _elem1872.read(iprot);
-                struct.new_parts.add(_elem1872);
+                _elem1880 = new PartitionSpec();
+                _elem1880.read(iprot);
+                struct.new_parts.add(_elem1880);
               }
             }
             struct.setNew_partsIsSet(true);
@@ -130009,13 +130009,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1874 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1874.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1875;
-                    for (int _i1876 = 0; _i1876 < _list1874.size; ++_i1876)
+                    org.apache.thrift.protocol.TList _list1882 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1882.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1883;
+                    for (int _i1884 = 0; _i1884 < _list1882.size; ++_i1884)
                     {
-                      _elem1875 = iprot.readString();
-                      struct.part_vals.add(_elem1875);
+                      _elem1883 = iprot.readString();
+                      struct.part_vals.add(_elem1883);
                     }
                     iprot.readListEnd();
                   }
@@ -130055,9 +130055,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter1877 : struct.part_vals)
+            for (java.lang.String _iter1885 : struct.part_vals)
             {
-              oprot.writeString(_iter1877);
+              oprot.writeString(_iter1885);
             }
             oprot.writeListEnd();
           }
@@ -130101,9 +130101,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter1878 : struct.part_vals)
+            for (java.lang.String _iter1886 : struct.part_vals)
             {
-              oprot.writeString(_iter1878);
+              oprot.writeString(_iter1886);
             }
           }
         }
@@ -130125,13 +130125,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list1879 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1879.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1880;
-              for (int _i1881 = 0; _i1881 < _list1879.size; ++_i1881)
+              org.apache.thrift.protocol.TList _list1887 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1887.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1888;
+              for (int _i1889 = 0; _i1889 < _list1887.size; ++_i1889)
               {
-                _elem1880 = iprot.readString();
-                struct.part_vals.add(_elem1880);
+                _elem1888 = iprot.readString();
+                struct.part_vals.add(_elem1888);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -132544,13 +132544,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1882 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1882.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1883;
-                    for (int _i1884 = 0; _i1884 < _list1882.size; ++_i1884)
+                    org.apache.thrift.protocol.TList _list1890 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1890.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1891;
+                    for (int _i1892 = 0; _i1892 < _list1890.size; ++_i1892)
                     {
-                      _elem1883 = iprot.readString();
-                      struct.part_vals.add(_elem1883);
+                      _elem1891 = iprot.readString();
+                      struct.part_vals.add(_elem1891);
                     }
                     iprot.readListEnd();
                   }
@@ -132599,9 +132599,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter1885 : struct.part_vals)
+            for (java.lang.String _iter1893 : struct.part_vals)
             {
-              oprot.writeString(_iter1885);
+              oprot.writeString(_iter1893);
             }
             oprot.writeListEnd();
           }
@@ -132653,9 +132653,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter1886 : struct.part_vals)
+            for (java.lang.String _iter1894 : struct.part_vals)
             {
-              oprot.writeString(_iter1886);
+              oprot.writeString(_iter1894);
             }
           }
         }
@@ -132680,13 +132680,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list1887 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1887.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1888;
-              for (int _i1889 = 0; _i1889 < _list1887.size; ++_i1889)
+              org.apache.thrift.protocol.TList _list1895 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1895.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1896;
+              for (int _i1897 = 0; _i1897 < _list1895.size; ++_i1897)
               {
-                _elem1888 = iprot.readString();
-                struct.part_vals.add(_elem1888);
+                _elem1896 = iprot.readString();
+                struct.part_vals.add(_elem1896);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -137811,13 +137811,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1890 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1890.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1891;
-                    for (int _i1892 = 0; _i1892 < _list1890.size; ++_i1892)
+                    org.apache.thrift.protocol.TList _list1898 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1898.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1899;
+                    for (int _i1900 = 0; _i1900 < _list1898.size; ++_i1900)
                     {
-                      _elem1891 = iprot.readString();
-                      struct.part_vals.add(_elem1891);
+                      _elem1899 = iprot.readString();
+                      struct.part_vals.add(_elem1899);
                     }
                     iprot.readListEnd();
                   }
@@ -137865,9 +137865,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter1893 : struct.part_vals)
+            for (java.lang.String _iter1901 : struct.part_vals)
             {
-              oprot.writeString(_iter1893);
+              oprot.writeString(_iter1901);
             }
             oprot.writeListEnd();
           }
@@ -137917,9 +137917,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter1894 : struct.part_vals)
+            for (java.lang.String _iter1902 : struct.part_vals)
             {
-              oprot.writeString(_iter1894);
+              oprot.writeString(_iter1902);
             }
           }
         }
@@ -137944,13 +137944,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list1895 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1895.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1896;
-              for (int _i1897 = 0; _i1897 < _list1895.size; ++_i1897)
+              org.apache.thrift.protocol.TList _list1903 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1903.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1904;
+              for (int _i1905 = 0; _i1905 < _list1903.size; ++_i1905)
               {
-                _elem1896 = iprot.readString();
-                struct.part_vals.add(_elem1896);
+                _elem1904 = iprot.readString();
+                struct.part_vals.add(_elem1904);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -139232,13 +139232,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1898 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1898.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1899;
-                    for (int _i1900 = 0; _i1900 < _list1898.size; ++_i1900)
+                    org.apache.thrift.protocol.TList _list1906 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1906.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1907;
+                    for (int _i1908 = 0; _i1908 < _list1906.size; ++_i1908)
                     {
-                      _elem1899 = iprot.readString();
-                      struct.part_vals.add(_elem1899);
+                      _elem1907 = iprot.readString();
+                      struct.part_vals.add(_elem1907);
                     }
                     iprot.readListEnd();
                   }
@@ -139295,9 +139295,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter1901 : struct.part_vals)
+            for (java.lang.String _iter1909 : struct.part_vals)
             {
-              oprot.writeString(_iter1901);
+              oprot.writeString(_iter1909);
             }
             oprot.writeListEnd();
           }
@@ -139355,9 +139355,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter1902 : struct.part_vals)
+            for (java.lang.String _iter1910 : struct.part_vals)
             {
-              oprot.writeString(_iter1902);
+              oprot.writeString(_iter1910);
             }
           }
         }
@@ -139385,13 +139385,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list1903 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1903.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1904;
-              for (int _i1905 = 0; _i1905 < _list1903.size; ++_i1905)
+              org.apache.thrift.protocol.TList _list1911 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1911.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1912;
+              for (int _i1913 = 0; _i1913 < _list1911.size; ++_i1913)
               {
-                _elem1904 = iprot.readString();
-                struct.part_vals.add(_elem1904);
+                _elem1912 = iprot.readString();
+                struct.part_vals.add(_elem1912);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -145177,13 +145177,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1906 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1906.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1907;
-                    for (int _i1908 = 0; _i1908 < _list1906.size; ++_i1908)
+                    org.apache.thrift.protocol.TList _list1914 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1914.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1915;
+                    for (int _i1916 = 0; _i1916 < _list1914.size; ++_i1916)
                     {
-                      _elem1907 = iprot.readString();
-                      struct.part_vals.add(_elem1907);
+                      _elem1915 = iprot.readString();
+                      struct.part_vals.add(_elem1915);
                     }
                     iprot.readListEnd();
                   }
@@ -145223,9 +145223,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter1909 : struct.part_vals)
+            for (java.lang.String _iter1917 : struct.part_vals)
             {
-              oprot.writeString(_iter1909);
+              oprot.writeString(_iter1917);
             }
             oprot.writeListEnd();
           }
@@ -145269,9 +145269,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter1910 : struct.part_vals)
+            for (java.lang.String _iter1918 : struct.part_vals)
             {
-              oprot.writeString(_iter1910);
+              oprot.writeString(_iter1918);
             }
           }
         }
@@ -145293,13 +145293,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list1911 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1911.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1912;
-              for (int _i1913 = 0; _i1913 < _list1911.size; ++_i1913)
+              org.apache.thrift.protocol.TList _list1919 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1919.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1920;
+              for (int _i1921 = 0; _i1921 < _list1919.size; ++_i1921)
               {
-                _elem1912 = iprot.readString();
-                struct.part_vals.add(_elem1912);
+                _elem1920 = iprot.readString();
+                struct.part_vals.add(_elem1920);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -147558,15 +147558,15 @@ package org.apache.hadoop.hive.metastore.api;
               case 1: // PARTITION_SPECS
                 if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
                   {
-                    org.apache.thrift.protocol.TMap _map1914 = iprot.readMapBegin();
-                    struct.partitionSpecs = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map1914.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _key1915;
-                    @org.apache.thrift.annotation.Nullable java.lang.String _val1916;
-                    for (int _i1917 = 0; _i1917 < _map1914.size; ++_i1917)
+                    org.apache.thrift.protocol.TMap _map1922 = iprot.readMapBegin();
+                    struct.partitionSpecs = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map1922.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _key1923;
+                    @org.apache.thrift.annotation.Nullable java.lang.String _val1924;
+                    for (int _i1925 = 0; _i1925 < _map1922.size; ++_i1925)
                     {
-                      _key1915 = iprot.readString();
-                      _val1916 = iprot.readString();
-                      struct.partitionSpecs.put(_key1915, _val1916);
+                      _key1923 = iprot.readString();
+                      _val1924 = iprot.readString();
+                      struct.partitionSpecs.put(_key1923, _val1924);
                     }
                     iprot.readMapEnd();
                   }
@@ -147628,10 +147628,10 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PARTITION_SPECS_FIELD_DESC);
           {
             oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING, struct.partitionSpecs.size()));
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter1918 : struct.partitionSpecs.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter1926 : struct.partitionSpecs.entrySet())
             {
-              oprot.writeString(_iter1918.getKey());
-              oprot.writeString(_iter1918.getValue());
+              oprot.writeString(_iter1926.getKey());
+              oprot.writeString(_iter1926.getValue());
             }
             oprot.writeMapEnd();
           }
@@ -147695,10 +147695,10 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPartitionSpecs()) {
           {
             oprot.writeI32(struct.partitionSpecs.size());
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter1919 : struct.partitionSpecs.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter1927 : struct.partitionSpecs.entrySet())
             {
-              oprot.writeString(_iter1919.getKey());
-              oprot.writeString(_iter1919.getValue());
+              oprot.writeString(_iter1927.getKey());
+              oprot.writeString(_iter1927.getValue());
             }
           }
         }
@@ -147724,15 +147724,15 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(5);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TMap _map1920 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
-              struct.partitionSpecs = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map1920.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _key1921;
-              @org.apache.thrift.annotation.Nullable java.lang.String _val1922;
-              for (int _i1923 = 0; _i1923 < _map1920.size; ++_i1923)
+              org.apache.thrift.protocol.TMap _map1928 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
+              struct.partitionSpecs = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map1928.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _key1929;
+              @org.apache.thrift.annotation.Nullable java.lang.String _val1930;
+              for (int _i1931 = 0; _i1931 < _map1928.size; ++_i1931)
               {
-                _key1921 = iprot.readString();
-                _val1922 = iprot.readString();
-                struct.partitionSpecs.put(_key1921, _val1922);
+                _key1929 = iprot.readString();
+                _val1930 = iprot.readString();
+                struct.partitionSpecs.put(_key1929, _val1930);
               }
             }
             struct.setPartitionSpecsIsSet(true);
@@ -149226,15 +149226,15 @@ package org.apache.hadoop.hive.metastore.api;
               case 1: // PARTITION_SPECS
                 if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
                   {
-                    org.apache.thrift.protocol.TMap _map1924 = iprot.readMapBegin();
-                    struct.partitionSpecs = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map1924.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _key1925;
-                    @org.apache.thrift.annotation.Nullable java.lang.String _val1926;
-                    for (int _i1927 = 0; _i1927 < _map1924.size; ++_i1927)
+                    org.apache.thrift.protocol.TMap _map1932 = iprot.readMapBegin();
+                    struct.partitionSpecs = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map1932.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _key1933;
+                    @org.apache.thrift.annotation.Nullable java.lang.String _val1934;
+                    for (int _i1935 = 0; _i1935 < _map1932.size; ++_i1935)
                     {
-                      _key1925 = iprot.readString();
-                      _val1926 = iprot.readString();
-                      struct.partitionSpecs.put(_key1925, _val1926);
+                      _key1933 = iprot.readString();
+                      _val1934 = iprot.readString();
+                      struct.partitionSpecs.put(_key1933, _val1934);
                     }
                     iprot.readMapEnd();
                   }
@@ -149296,10 +149296,10 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PARTITION_SPECS_FIELD_DESC);
           {
             oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING, struct.partitionSpecs.size()));
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter1928 : struct.partitionSpecs.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter1936 : struct.partitionSpecs.entrySet())
             {
-              oprot.writeString(_iter1928.getKey());
-              oprot.writeString(_iter1928.getValue());
+              oprot.writeString(_iter1936.getKey());
+              oprot.writeString(_iter1936.getValue());
             }
             oprot.writeMapEnd();
           }
@@ -149363,10 +149363,10 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPartitionSpecs()) {
           {
             oprot.writeI32(struct.partitionSpecs.size());
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter1929 : struct.partitionSpecs.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter1937 : struct.partitionSpecs.entrySet())
             {
-              oprot.writeString(_iter1929.getKey());
-              oprot.writeString(_iter1929.getValue());
+              oprot.writeString(_iter1937.getKey());
+              oprot.writeString(_iter1937.getValue());
             }
           }
         }
@@ -149392,15 +149392,15 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(5);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TMap _map1930 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
-              struct.partitionSpecs = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map1930.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _key1931;
-              @org.apache.thrift.annotation.Nullable java.lang.String _val1932;
-              for (int _i1933 = 0; _i1933 < _map1930.size; ++_i1933)
+              org.apache.thrift.protocol.TMap _map1938 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
+              struct.partitionSpecs = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map1938.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _key1939;
+              @org.apache.thrift.annotation.Nullable java.lang.String _val1940;
+              for (int _i1941 = 0; _i1941 < _map1938.size; ++_i1941)
               {
-                _key1931 = iprot.readString();
-                _val1932 = iprot.readString();
-                struct.partitionSpecs.put(_key1931, _val1932);
+                _key1939 = iprot.readString();
+                _val1940 = iprot.readString();
+                struct.partitionSpecs.put(_key1939, _val1940);
               }
             }
             struct.setPartitionSpecsIsSet(true);
@@ -150086,14 +150086,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1934 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Partition>(_list1934.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem1935;
-                    for (int _i1936 = 0; _i1936 < _list1934.size; ++_i1936)
+                    org.apache.thrift.protocol.TList _list1942 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Partition>(_list1942.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem1943;
+                    for (int _i1944 = 0; _i1944 < _list1942.size; ++_i1944)
                     {
-                      _elem1935 = new Partition();
-                      _elem1935.read(iprot);
-                      struct.success.add(_elem1935);
+                      _elem1943 = new Partition();
+                      _elem1943.read(iprot);
+                      struct.success.add(_elem1943);
                     }
                     iprot.readListEnd();
                   }
@@ -150159,9 +150159,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Partition _iter1937 : struct.success)
+            for (Partition _iter1945 : struct.success)
             {
-              _iter1937.write(oprot);
+              _iter1945.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -150225,9 +150225,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Partition _iter1938 : struct.success)
+            for (Partition _iter1946 : struct.success)
             {
-              _iter1938.write(oprot);
+              _iter1946.write(oprot);
             }
           }
         }
@@ -150253,14 +150253,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(5);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1939 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Partition>(_list1939.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem1940;
-              for (int _i1941 = 0; _i1941 < _list1939.size; ++_i1941)
+              org.apache.thrift.protocol.TList _list1947 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Partition>(_list1947.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem1948;
+              for (int _i1949 = 0; _i1949 < _list1947.size; ++_i1949)
               {
-                _elem1940 = new Partition();
-                _elem1940.read(iprot);
-                struct.success.add(_elem1940);
+                _elem1948 = new Partition();
+                _elem1948.read(iprot);
+                struct.success.add(_elem1948);
               }
             }
             struct.setSuccessIsSet(true);
@@ -150982,13 +150982,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1942 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1942.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1943;
-                    for (int _i1944 = 0; _i1944 < _list1942.size; ++_i1944)
+                    org.apache.thrift.protocol.TList _list1950 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1950.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1951;
+                    for (int _i1952 = 0; _i1952 < _list1950.size; ++_i1952)
                     {
-                      _elem1943 = iprot.readString();
-                      struct.part_vals.add(_elem1943);
+                      _elem1951 = iprot.readString();
+                      struct.part_vals.add(_elem1951);
                     }
                     iprot.readListEnd();
                   }
@@ -151008,13 +151008,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 5: // GROUP_NAMES
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1945 = iprot.readListBegin();
-                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list1945.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1946;
-                    for (int _i1947 = 0; _i1947 < _list1945.size; ++_i1947)
+                    org.apache.thrift.protocol.TList _list1953 = iprot.readListBegin();
+                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list1953.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1954;
+                    for (int _i1955 = 0; _i1955 < _list1953.size; ++_i1955)
                     {
-                      _elem1946 = iprot.readString();
-                      struct.group_names.add(_elem1946);
+                      _elem1954 = iprot.readString();
+                      struct.group_names.add(_elem1954);
                     }
                     iprot.readListEnd();
                   }
@@ -151054,9 +151054,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter1948 : struct.part_vals)
+            for (java.lang.String _iter1956 : struct.part_vals)
             {
-              oprot.writeString(_iter1948);
+              oprot.writeString(_iter1956);
             }
             oprot.writeListEnd();
           }
@@ -151071,9 +151071,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(GROUP_NAMES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.group_names.size()));
-            for (java.lang.String _iter1949 : struct.group_names)
+            for (java.lang.String _iter1957 : struct.group_names)
             {
-              oprot.writeString(_iter1949);
+              oprot.writeString(_iter1957);
             }
             oprot.writeListEnd();
           }
@@ -151123,9 +151123,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter1950 : struct.part_vals)
+            for (java.lang.String _iter1958 : struct.part_vals)
             {
-              oprot.writeString(_iter1950);
+              oprot.writeString(_iter1958);
             }
           }
         }
@@ -151135,9 +151135,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetGroup_names()) {
           {
             oprot.writeI32(struct.group_names.size());
-            for (java.lang.String _iter1951 : struct.group_names)
+            for (java.lang.String _iter1959 : struct.group_names)
             {
-              oprot.writeString(_iter1951);
+              oprot.writeString(_iter1959);
             }
           }
         }
@@ -151159,13 +151159,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list1952 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1952.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1953;
-              for (int _i1954 = 0; _i1954 < _list1952.size; ++_i1954)
+              org.apache.thrift.protocol.TList _list1960 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list1960.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1961;
+              for (int _i1962 = 0; _i1962 < _list1960.size; ++_i1962)
               {
-                _elem1953 = iprot.readString();
-                struct.part_vals.add(_elem1953);
+                _elem1961 = iprot.readString();
+                struct.part_vals.add(_elem1961);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -151176,13 +151176,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(4)) {
             {
-              org.apache.thrift.protocol.TList _list1955 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.group_names = new java.util.ArrayList<java.lang.String>(_list1955.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1956;
-              for (int _i1957 = 0; _i1957 < _list1955.size; ++_i1957)
+              org.apache.thrift.protocol.TList _list1963 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.group_names = new java.util.ArrayList<java.lang.String>(_list1963.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1964;
+              for (int _i1965 = 0; _i1965 < _list1963.size; ++_i1965)
               {
-                _elem1956 = iprot.readString();
-                struct.group_names.add(_elem1956);
+                _elem1964 = iprot.readString();
+                struct.group_names.add(_elem1964);
               }
             }
             struct.setGroup_namesIsSet(true);
@@ -154079,14 +154079,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1958 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Partition>(_list1958.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem1959;
-                    for (int _i1960 = 0; _i1960 < _list1958.size; ++_i1960)
+                    org.apache.thrift.protocol.TList _list1966 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Partition>(_list1966.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem1967;
+                    for (int _i1968 = 0; _i1968 < _list1966.size; ++_i1968)
                     {
-                      _elem1959 = new Partition();
-                      _elem1959.read(iprot);
-                      struct.success.add(_elem1959);
+                      _elem1967 = new Partition();
+                      _elem1967.read(iprot);
+                      struct.success.add(_elem1967);
                     }
                     iprot.readListEnd();
                   }
@@ -154134,9 +154134,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Partition _iter1961 : struct.success)
+            for (Partition _iter1969 : struct.success)
             {
-              _iter1961.write(oprot);
+              _iter1969.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -154184,9 +154184,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Partition _iter1962 : struct.success)
+            for (Partition _iter1970 : struct.success)
             {
-              _iter1962.write(oprot);
+              _iter1970.write(oprot);
             }
           }
         }
@@ -154206,14 +154206,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1963 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Partition>(_list1963.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem1964;
-              for (int _i1965 = 0; _i1965 < _list1963.size; ++_i1965)
+              org.apache.thrift.protocol.TList _list1971 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Partition>(_list1971.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem1972;
+              for (int _i1973 = 0; _i1973 < _list1971.size; ++_i1973)
               {
-                _elem1964 = new Partition();
-                _elem1964.read(iprot);
-                struct.success.add(_elem1964);
+                _elem1972 = new Partition();
+                _elem1972.read(iprot);
+                struct.success.add(_elem1972);
               }
             }
             struct.setSuccessIsSet(true);
@@ -155915,13 +155915,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 5: // GROUP_NAMES
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1966 = iprot.readListBegin();
-                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list1966.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1967;
-                    for (int _i1968 = 0; _i1968 < _list1966.size; ++_i1968)
+                    org.apache.thrift.protocol.TList _list1974 = iprot.readListBegin();
+                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list1974.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1975;
+                    for (int _i1976 = 0; _i1976 < _list1974.size; ++_i1976)
                     {
-                      _elem1967 = iprot.readString();
-                      struct.group_names.add(_elem1967);
+                      _elem1975 = iprot.readString();
+                      struct.group_names.add(_elem1975);
                     }
                     iprot.readListEnd();
                   }
@@ -155969,9 +155969,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(GROUP_NAMES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.group_names.size()));
-            for (java.lang.String _iter1969 : struct.group_names)
+            for (java.lang.String _iter1977 : struct.group_names)
             {
-              oprot.writeString(_iter1969);
+              oprot.writeString(_iter1977);
             }
             oprot.writeListEnd();
           }
@@ -156027,9 +156027,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetGroup_names()) {
           {
             oprot.writeI32(struct.group_names.size());
-            for (java.lang.String _iter1970 : struct.group_names)
+            for (java.lang.String _iter1978 : struct.group_names)
             {
-              oprot.writeString(_iter1970);
+              oprot.writeString(_iter1978);
             }
           }
         }
@@ -156059,13 +156059,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(4)) {
             {
-              org.apache.thrift.protocol.TList _list1971 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.group_names = new java.util.ArrayList<java.lang.String>(_list1971.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1972;
-              for (int _i1973 = 0; _i1973 < _list1971.size; ++_i1973)
+              org.apache.thrift.protocol.TList _list1979 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.group_names = new java.util.ArrayList<java.lang.String>(_list1979.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem1980;
+              for (int _i1981 = 0; _i1981 < _list1979.size; ++_i1981)
               {
-                _elem1972 = iprot.readString();
-                struct.group_names.add(_elem1972);
+                _elem1980 = iprot.readString();
+                struct.group_names.add(_elem1980);
               }
             }
             struct.setGroup_namesIsSet(true);
@@ -156573,14 +156573,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1974 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Partition>(_list1974.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem1975;
-                    for (int _i1976 = 0; _i1976 < _list1974.size; ++_i1976)
+                    org.apache.thrift.protocol.TList _list1982 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Partition>(_list1982.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem1983;
+                    for (int _i1984 = 0; _i1984 < _list1982.size; ++_i1984)
                     {
-                      _elem1975 = new Partition();
-                      _elem1975.read(iprot);
-                      struct.success.add(_elem1975);
+                      _elem1983 = new Partition();
+                      _elem1983.read(iprot);
+                      struct.success.add(_elem1983);
                     }
                     iprot.readListEnd();
                   }
@@ -156628,9 +156628,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Partition _iter1977 : struct.success)
+            for (Partition _iter1985 : struct.success)
             {
-              _iter1977.write(oprot);
+              _iter1985.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -156678,9 +156678,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Partition _iter1978 : struct.success)
+            for (Partition _iter1986 : struct.success)
             {
-              _iter1978.write(oprot);
+              _iter1986.write(oprot);
             }
           }
         }
@@ -156700,14 +156700,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1979 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Partition>(_list1979.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem1980;
-              for (int _i1981 = 0; _i1981 < _list1979.size; ++_i1981)
+              org.apache.thrift.protocol.TList _list1987 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Partition>(_list1987.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem1988;
+              for (int _i1989 = 0; _i1989 < _list1987.size; ++_i1989)
               {
-                _elem1980 = new Partition();
-                _elem1980.read(iprot);
-                struct.success.add(_elem1980);
+                _elem1988 = new Partition();
+                _elem1988.read(iprot);
+                struct.success.add(_elem1988);
               }
             }
             struct.setSuccessIsSet(true);
@@ -157816,14 +157816,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1982 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<PartitionSpec>(_list1982.size);
-                    @org.apache.thrift.annotation.Nullable PartitionSpec _elem1983;
-                    for (int _i1984 = 0; _i1984 < _list1982.size; ++_i1984)
+                    org.apache.thrift.protocol.TList _list1990 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<PartitionSpec>(_list1990.size);
+                    @org.apache.thrift.annotation.Nullable PartitionSpec _elem1991;
+                    for (int _i1992 = 0; _i1992 < _list1990.size; ++_i1992)
                     {
-                      _elem1983 = new PartitionSpec();
-                      _elem1983.read(iprot);
-                      struct.success.add(_elem1983);
+                      _elem1991 = new PartitionSpec();
+                      _elem1991.read(iprot);
+                      struct.success.add(_elem1991);
                     }
                     iprot.readListEnd();
                   }
@@ -157871,9 +157871,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (PartitionSpec _iter1985 : struct.success)
+            for (PartitionSpec _iter1993 : struct.success)
             {
-              _iter1985.write(oprot);
+              _iter1993.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -157921,9 +157921,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (PartitionSpec _iter1986 : struct.success)
+            for (PartitionSpec _iter1994 : struct.success)
             {
-              _iter1986.write(oprot);
+              _iter1994.write(oprot);
             }
           }
         }
@@ -157943,14 +157943,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1987 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<PartitionSpec>(_list1987.size);
-              @org.apache.thrift.annotation.Nullable PartitionSpec _elem1988;
-              for (int _i1989 = 0; _i1989 < _list1987.size; ++_i1989)
+              org.apache.thrift.protocol.TList _list1995 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<PartitionSpec>(_list1995.size);
+              @org.apache.thrift.annotation.Nullable PartitionSpec _elem1996;
+              for (int _i1997 = 0; _i1997 < _list1995.size; ++_i1997)
               {
-                _elem1988 = new PartitionSpec();
-                _elem1988.read(iprot);
-                struct.success.add(_elem1988);
+                _elem1996 = new PartitionSpec();
+                _elem1996.read(iprot);
+                struct.success.add(_elem1996);
               }
             }
             struct.setSuccessIsSet(true);
@@ -159056,13 +159056,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1990 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1990.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1991;
-                    for (int _i1992 = 0; _i1992 < _list1990.size; ++_i1992)
+                    org.apache.thrift.protocol.TList _list1998 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list1998.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1999;
+                    for (int _i2000 = 0; _i2000 < _list1998.size; ++_i2000)
                     {
-                      _elem1991 = iprot.readString();
-                      struct.success.add(_elem1991);
+                      _elem1999 = iprot.readString();
+                      struct.success.add(_elem1999);
                     }
                     iprot.readListEnd();
                   }
@@ -159110,9 +159110,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter1993 : struct.success)
+            for (java.lang.String _iter2001 : struct.success)
             {
-              oprot.writeString(_iter1993);
+              oprot.writeString(_iter2001);
             }
             oprot.writeListEnd();
           }
@@ -159160,9 +159160,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter1994 : struct.success)
+            for (java.lang.String _iter2002 : struct.success)
             {
-              oprot.writeString(_iter1994);
+              oprot.writeString(_iter2002);
             }
           }
         }
@@ -159182,13 +159182,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list1995 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list1995.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem1996;
-              for (int _i1997 = 0; _i1997 < _list1995.size; ++_i1997)
+              org.apache.thrift.protocol.TList _list2003 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2003.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2004;
+              for (int _i2005 = 0; _i2005 < _list2003.size; ++_i2005)
               {
-                _elem1996 = iprot.readString();
-                struct.success.add(_elem1996);
+                _elem2004 = iprot.readString();
+                struct.success.add(_elem2004);
               }
             }
             struct.setSuccessIsSet(true);
@@ -160094,13 +160094,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list1998 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list1998.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem1999;
-                    for (int _i2000 = 0; _i2000 < _list1998.size; ++_i2000)
+                    org.apache.thrift.protocol.TList _list2006 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2006.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2007;
+                    for (int _i2008 = 0; _i2008 < _list2006.size; ++_i2008)
                     {
-                      _elem1999 = iprot.readString();
-                      struct.success.add(_elem1999);
+                      _elem2007 = iprot.readString();
+                      struct.success.add(_elem2007);
                     }
                     iprot.readListEnd();
                   }
@@ -160148,9 +160148,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2001 : struct.success)
+            for (java.lang.String _iter2009 : struct.success)
             {
-              oprot.writeString(_iter2001);
+              oprot.writeString(_iter2009);
             }
             oprot.writeListEnd();
           }
@@ -160198,9 +160198,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2002 : struct.success)
+            for (java.lang.String _iter2010 : struct.success)
             {
-              oprot.writeString(_iter2002);
+              oprot.writeString(_iter2010);
             }
           }
         }
@@ -160220,13 +160220,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2003 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2003.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2004;
-              for (int _i2005 = 0; _i2005 < _list2003.size; ++_i2005)
+              org.apache.thrift.protocol.TList _list2011 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2011.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2012;
+              for (int _i2013 = 0; _i2013 < _list2011.size; ++_i2013)
               {
-                _elem2004 = iprot.readString();
-                struct.success.add(_elem2004);
+                _elem2012 = iprot.readString();
+                struct.success.add(_elem2012);
               }
             }
             struct.setSuccessIsSet(true);
@@ -161831,13 +161831,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2006 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2006.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2007;
-                    for (int _i2008 = 0; _i2008 < _list2006.size; ++_i2008)
+                    org.apache.thrift.protocol.TList _list2014 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2014.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2015;
+                    for (int _i2016 = 0; _i2016 < _list2014.size; ++_i2016)
                     {
-                      _elem2007 = iprot.readString();
-                      struct.part_vals.add(_elem2007);
+                      _elem2015 = iprot.readString();
+                      struct.part_vals.add(_elem2015);
                     }
                     iprot.readListEnd();
                   }
@@ -161885,9 +161885,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter2009 : struct.part_vals)
+            for (java.lang.String _iter2017 : struct.part_vals)
             {
-              oprot.writeString(_iter2009);
+              oprot.writeString(_iter2017);
             }
             oprot.writeListEnd();
           }
@@ -161937,9 +161937,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter2010 : struct.part_vals)
+            for (java.lang.String _iter2018 : struct.part_vals)
             {
-              oprot.writeString(_iter2010);
+              oprot.writeString(_iter2018);
             }
           }
         }
@@ -161964,13 +161964,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list2011 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2011.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2012;
-              for (int _i2013 = 0; _i2013 < _list2011.size; ++_i2013)
+              org.apache.thrift.protocol.TList _list2019 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2019.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2020;
+              for (int _i2021 = 0; _i2021 < _list2019.size; ++_i2021)
               {
-                _elem2012 = iprot.readString();
-                struct.part_vals.add(_elem2012);
+                _elem2020 = iprot.readString();
+                struct.part_vals.add(_elem2020);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -162482,14 +162482,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2014 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Partition>(_list2014.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem2015;
-                    for (int _i2016 = 0; _i2016 < _list2014.size; ++_i2016)
+                    org.apache.thrift.protocol.TList _list2022 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Partition>(_list2022.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem2023;
+                    for (int _i2024 = 0; _i2024 < _list2022.size; ++_i2024)
                     {
-                      _elem2015 = new Partition();
-                      _elem2015.read(iprot);
-                      struct.success.add(_elem2015);
+                      _elem2023 = new Partition();
+                      _elem2023.read(iprot);
+                      struct.success.add(_elem2023);
                     }
                     iprot.readListEnd();
                   }
@@ -162537,9 +162537,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Partition _iter2017 : struct.success)
+            for (Partition _iter2025 : struct.success)
             {
-              _iter2017.write(oprot);
+              _iter2025.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -162587,9 +162587,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Partition _iter2018 : struct.success)
+            for (Partition _iter2026 : struct.success)
             {
-              _iter2018.write(oprot);
+              _iter2026.write(oprot);
             }
           }
         }
@@ -162609,14 +162609,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2019 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Partition>(_list2019.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem2020;
-              for (int _i2021 = 0; _i2021 < _list2019.size; ++_i2021)
+              org.apache.thrift.protocol.TList _list2027 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Partition>(_list2027.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem2028;
+              for (int _i2029 = 0; _i2029 < _list2027.size; ++_i2029)
               {
-                _elem2020 = new Partition();
-                _elem2020.read(iprot);
-                struct.success.add(_elem2020);
+                _elem2028 = new Partition();
+                _elem2028.read(iprot);
+                struct.success.add(_elem2028);
               }
             }
             struct.setSuccessIsSet(true);
@@ -163408,13 +163408,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2022 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2022.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2023;
-                    for (int _i2024 = 0; _i2024 < _list2022.size; ++_i2024)
+                    org.apache.thrift.protocol.TList _list2030 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2030.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2031;
+                    for (int _i2032 = 0; _i2032 < _list2030.size; ++_i2032)
                     {
-                      _elem2023 = iprot.readString();
-                      struct.part_vals.add(_elem2023);
+                      _elem2031 = iprot.readString();
+                      struct.part_vals.add(_elem2031);
                     }
                     iprot.readListEnd();
                   }
@@ -163442,13 +163442,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 6: // GROUP_NAMES
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2025 = iprot.readListBegin();
-                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list2025.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2026;
-                    for (int _i2027 = 0; _i2027 < _list2025.size; ++_i2027)
+                    org.apache.thrift.protocol.TList _list2033 = iprot.readListBegin();
+                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list2033.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2034;
+                    for (int _i2035 = 0; _i2035 < _list2033.size; ++_i2035)
                     {
-                      _elem2026 = iprot.readString();
-                      struct.group_names.add(_elem2026);
+                      _elem2034 = iprot.readString();
+                      struct.group_names.add(_elem2034);
                     }
                     iprot.readListEnd();
                   }
@@ -163488,9 +163488,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter2028 : struct.part_vals)
+            for (java.lang.String _iter2036 : struct.part_vals)
             {
-              oprot.writeString(_iter2028);
+              oprot.writeString(_iter2036);
             }
             oprot.writeListEnd();
           }
@@ -163508,9 +163508,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(GROUP_NAMES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.group_names.size()));
-            for (java.lang.String _iter2029 : struct.group_names)
+            for (java.lang.String _iter2037 : struct.group_names)
             {
-              oprot.writeString(_iter2029);
+              oprot.writeString(_iter2037);
             }
             oprot.writeListEnd();
           }
@@ -163563,9 +163563,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter2030 : struct.part_vals)
+            for (java.lang.String _iter2038 : struct.part_vals)
             {
-              oprot.writeString(_iter2030);
+              oprot.writeString(_iter2038);
             }
           }
         }
@@ -163578,9 +163578,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetGroup_names()) {
           {
             oprot.writeI32(struct.group_names.size());
-            for (java.lang.String _iter2031 : struct.group_names)
+            for (java.lang.String _iter2039 : struct.group_names)
             {
-              oprot.writeString(_iter2031);
+              oprot.writeString(_iter2039);
             }
           }
         }
@@ -163602,13 +163602,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list2032 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2032.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2033;
-              for (int _i2034 = 0; _i2034 < _list2032.size; ++_i2034)
+              org.apache.thrift.protocol.TList _list2040 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2040.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2041;
+              for (int _i2042 = 0; _i2042 < _list2040.size; ++_i2042)
               {
-                _elem2033 = iprot.readString();
-                struct.part_vals.add(_elem2033);
+                _elem2041 = iprot.readString();
+                struct.part_vals.add(_elem2041);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -163623,13 +163623,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(5)) {
             {
-              org.apache.thrift.protocol.TList _list2035 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.group_names = new java.util.ArrayList<java.lang.String>(_list2035.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2036;
-              for (int _i2037 = 0; _i2037 < _list2035.size; ++_i2037)
+              org.apache.thrift.protocol.TList _list2043 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.group_names = new java.util.ArrayList<java.lang.String>(_list2043.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2044;
+              for (int _i2045 = 0; _i2045 < _list2043.size; ++_i2045)
               {
-                _elem2036 = iprot.readString();
-                struct.group_names.add(_elem2036);
+                _elem2044 = iprot.readString();
+                struct.group_names.add(_elem2044);
               }
             }
             struct.setGroup_namesIsSet(true);
@@ -164137,14 +164137,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2038 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Partition>(_list2038.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem2039;
-                    for (int _i2040 = 0; _i2040 < _list2038.size; ++_i2040)
+                    org.apache.thrift.protocol.TList _list2046 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Partition>(_list2046.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem2047;
+                    for (int _i2048 = 0; _i2048 < _list2046.size; ++_i2048)
                     {
-                      _elem2039 = new Partition();
-                      _elem2039.read(iprot);
-                      struct.success.add(_elem2039);
+                      _elem2047 = new Partition();
+                      _elem2047.read(iprot);
+                      struct.success.add(_elem2047);
                     }
                     iprot.readListEnd();
                   }
@@ -164192,9 +164192,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Partition _iter2041 : struct.success)
+            for (Partition _iter2049 : struct.success)
             {
-              _iter2041.write(oprot);
+              _iter2049.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -164242,9 +164242,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Partition _iter2042 : struct.success)
+            for (Partition _iter2050 : struct.success)
             {
-              _iter2042.write(oprot);
+              _iter2050.write(oprot);
             }
           }
         }
@@ -164264,14 +164264,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2043 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Partition>(_list2043.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem2044;
-              for (int _i2045 = 0; _i2045 < _list2043.size; ++_i2045)
+              org.apache.thrift.protocol.TList _list2051 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Partition>(_list2051.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem2052;
+              for (int _i2053 = 0; _i2053 < _list2051.size; ++_i2053)
               {
-                _elem2044 = new Partition();
-                _elem2044.read(iprot);
-                struct.success.add(_elem2044);
+                _elem2052 = new Partition();
+                _elem2052.read(iprot);
+                struct.success.add(_elem2052);
               }
             }
             struct.setSuccessIsSet(true);
@@ -165876,13 +165876,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2046 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2046.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2047;
-                    for (int _i2048 = 0; _i2048 < _list2046.size; ++_i2048)
+                    org.apache.thrift.protocol.TList _list2054 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2054.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2055;
+                    for (int _i2056 = 0; _i2056 < _list2054.size; ++_i2056)
                     {
-                      _elem2047 = iprot.readString();
-                      struct.part_vals.add(_elem2047);
+                      _elem2055 = iprot.readString();
+                      struct.part_vals.add(_elem2055);
                     }
                     iprot.readListEnd();
                   }
@@ -165930,9 +165930,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter2049 : struct.part_vals)
+            for (java.lang.String _iter2057 : struct.part_vals)
             {
-              oprot.writeString(_iter2049);
+              oprot.writeString(_iter2057);
             }
             oprot.writeListEnd();
           }
@@ -165982,9 +165982,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter2050 : struct.part_vals)
+            for (java.lang.String _iter2058 : struct.part_vals)
             {
-              oprot.writeString(_iter2050);
+              oprot.writeString(_iter2058);
             }
           }
         }
@@ -166009,13 +166009,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list2051 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2051.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2052;
-              for (int _i2053 = 0; _i2053 < _list2051.size; ++_i2053)
+              org.apache.thrift.protocol.TList _list2059 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2059.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2060;
+              for (int _i2061 = 0; _i2061 < _list2059.size; ++_i2061)
               {
-                _elem2052 = iprot.readString();
-                struct.part_vals.add(_elem2052);
+                _elem2060 = iprot.readString();
+                struct.part_vals.add(_elem2060);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -166524,13 +166524,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2054 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2054.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2055;
-                    for (int _i2056 = 0; _i2056 < _list2054.size; ++_i2056)
+                    org.apache.thrift.protocol.TList _list2062 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2062.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2063;
+                    for (int _i2064 = 0; _i2064 < _list2062.size; ++_i2064)
                     {
-                      _elem2055 = iprot.readString();
-                      struct.success.add(_elem2055);
+                      _elem2063 = iprot.readString();
+                      struct.success.add(_elem2063);
                     }
                     iprot.readListEnd();
                   }
@@ -166578,9 +166578,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2057 : struct.success)
+            for (java.lang.String _iter2065 : struct.success)
             {
-              oprot.writeString(_iter2057);
+              oprot.writeString(_iter2065);
             }
             oprot.writeListEnd();
           }
@@ -166628,9 +166628,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2058 : struct.success)
+            for (java.lang.String _iter2066 : struct.success)
             {
-              oprot.writeString(_iter2058);
+              oprot.writeString(_iter2066);
             }
           }
         }
@@ -166650,13 +166650,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2059 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2059.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2060;
-              for (int _i2061 = 0; _i2061 < _list2059.size; ++_i2061)
+              org.apache.thrift.protocol.TList _list2067 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2067.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2068;
+              for (int _i2069 = 0; _i2069 < _list2067.size; ++_i2069)
               {
-                _elem2060 = iprot.readString();
-                struct.success.add(_elem2060);
+                _elem2068 = iprot.readString();
+                struct.success.add(_elem2068);
               }
             }
             struct.setSuccessIsSet(true);
@@ -168555,13 +168555,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2062 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2062.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2063;
-                    for (int _i2064 = 0; _i2064 < _list2062.size; ++_i2064)
+                    org.apache.thrift.protocol.TList _list2070 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2070.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2071;
+                    for (int _i2072 = 0; _i2072 < _list2070.size; ++_i2072)
                     {
-                      _elem2063 = iprot.readString();
-                      struct.success.add(_elem2063);
+                      _elem2071 = iprot.readString();
+                      struct.success.add(_elem2071);
                     }
                     iprot.readListEnd();
                   }
@@ -168609,9 +168609,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2065 : struct.success)
+            for (java.lang.String _iter2073 : struct.success)
             {
-              oprot.writeString(_iter2065);
+              oprot.writeString(_iter2073);
             }
             oprot.writeListEnd();
           }
@@ -168659,9 +168659,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2066 : struct.success)
+            for (java.lang.String _iter2074 : struct.success)
             {
-              oprot.writeString(_iter2066);
+              oprot.writeString(_iter2074);
             }
           }
         }
@@ -168681,13 +168681,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2067 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2067.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2068;
-              for (int _i2069 = 0; _i2069 < _list2067.size; ++_i2069)
+              org.apache.thrift.protocol.TList _list2075 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2075.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2076;
+              for (int _i2077 = 0; _i2077 < _list2075.size; ++_i2077)
               {
-                _elem2068 = iprot.readString();
-                struct.success.add(_elem2068);
+                _elem2076 = iprot.readString();
+                struct.success.add(_elem2076);
               }
             }
             struct.setSuccessIsSet(true);
@@ -169900,14 +169900,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2070 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Partition>(_list2070.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem2071;
-                    for (int _i2072 = 0; _i2072 < _list2070.size; ++_i2072)
+                    org.apache.thrift.protocol.TList _list2078 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Partition>(_list2078.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem2079;
+                    for (int _i2080 = 0; _i2080 < _list2078.size; ++_i2080)
                     {
-                      _elem2071 = new Partition();
-                      _elem2071.read(iprot);
-                      struct.success.add(_elem2071);
+                      _elem2079 = new Partition();
+                      _elem2079.read(iprot);
+                      struct.success.add(_elem2079);
                     }
                     iprot.readListEnd();
                   }
@@ -169955,9 +169955,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Partition _iter2073 : struct.success)
+            for (Partition _iter2081 : struct.success)
             {
-              _iter2073.write(oprot);
+              _iter2081.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -170005,9 +170005,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Partition _iter2074 : struct.success)
+            for (Partition _iter2082 : struct.success)
             {
-              _iter2074.write(oprot);
+              _iter2082.write(oprot);
             }
           }
         }
@@ -170027,14 +170027,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2075 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Partition>(_list2075.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem2076;
-              for (int _i2077 = 0; _i2077 < _list2075.size; ++_i2077)
+              org.apache.thrift.protocol.TList _list2083 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Partition>(_list2083.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem2084;
+              for (int _i2085 = 0; _i2085 < _list2083.size; ++_i2085)
               {
-                _elem2076 = new Partition();
-                _elem2076.read(iprot);
-                struct.success.add(_elem2076);
+                _elem2084 = new Partition();
+                _elem2084.read(iprot);
+                struct.success.add(_elem2084);
               }
             }
             struct.setSuccessIsSet(true);
@@ -170943,14 +170943,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2078 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Partition>(_list2078.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem2079;
-                    for (int _i2080 = 0; _i2080 < _list2078.size; ++_i2080)
+                    org.apache.thrift.protocol.TList _list2086 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Partition>(_list2086.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem2087;
+                    for (int _i2088 = 0; _i2088 < _list2086.size; ++_i2088)
                     {
-                      _elem2079 = new Partition();
-                      _elem2079.read(iprot);
-                      struct.success.add(_elem2079);
+                      _elem2087 = new Partition();
+                      _elem2087.read(iprot);
+                      struct.success.add(_elem2087);
                     }
                     iprot.readListEnd();
                   }
@@ -170998,9 +170998,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Partition _iter2081 : struct.success)
+            for (Partition _iter2089 : struct.success)
             {
-              _iter2081.write(oprot);
+              _iter2089.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -171048,9 +171048,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Partition _iter2082 : struct.success)
+            for (Partition _iter2090 : struct.success)
             {
-              _iter2082.write(oprot);
+              _iter2090.write(oprot);
             }
           }
         }
@@ -171070,14 +171070,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2083 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Partition>(_list2083.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem2084;
-              for (int _i2085 = 0; _i2085 < _list2083.size; ++_i2085)
+              org.apache.thrift.protocol.TList _list2091 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Partition>(_list2091.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem2092;
+              for (int _i2093 = 0; _i2093 < _list2091.size; ++_i2093)
               {
-                _elem2084 = new Partition();
-                _elem2084.read(iprot);
-                struct.success.add(_elem2084);
+                _elem2092 = new Partition();
+                _elem2092.read(iprot);
+                struct.success.add(_elem2092);
               }
             }
             struct.setSuccessIsSet(true);
@@ -172290,14 +172290,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2086 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<PartitionSpec>(_list2086.size);
-                    @org.apache.thrift.annotation.Nullable PartitionSpec _elem2087;
-                    for (int _i2088 = 0; _i2088 < _list2086.size; ++_i2088)
+                    org.apache.thrift.protocol.TList _list2094 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<PartitionSpec>(_list2094.size);
+                    @org.apache.thrift.annotation.Nullable PartitionSpec _elem2095;
+                    for (int _i2096 = 0; _i2096 < _list2094.size; ++_i2096)
                     {
-                      _elem2087 = new PartitionSpec();
-                      _elem2087.read(iprot);
-                      struct.success.add(_elem2087);
+                      _elem2095 = new PartitionSpec();
+                      _elem2095.read(iprot);
+                      struct.success.add(_elem2095);
                     }
                     iprot.readListEnd();
                   }
@@ -172345,9 +172345,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (PartitionSpec _iter2089 : struct.success)
+            for (PartitionSpec _iter2097 : struct.success)
             {
-              _iter2089.write(oprot);
+              _iter2097.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -172395,9 +172395,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (PartitionSpec _iter2090 : struct.success)
+            for (PartitionSpec _iter2098 : struct.success)
             {
-              _iter2090.write(oprot);
+              _iter2098.write(oprot);
             }
           }
         }
@@ -172417,14 +172417,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2091 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<PartitionSpec>(_list2091.size);
-              @org.apache.thrift.annotation.Nullable PartitionSpec _elem2092;
-              for (int _i2093 = 0; _i2093 < _list2091.size; ++_i2093)
+              org.apache.thrift.protocol.TList _list2099 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<PartitionSpec>(_list2099.size);
+              @org.apache.thrift.annotation.Nullable PartitionSpec _elem2100;
+              for (int _i2101 = 0; _i2101 < _list2099.size; ++_i2101)
               {
-                _elem2092 = new PartitionSpec();
-                _elem2092.read(iprot);
-                struct.success.add(_elem2092);
+                _elem2100 = new PartitionSpec();
+                _elem2100.read(iprot);
+                struct.success.add(_elem2100);
               }
             }
             struct.setSuccessIsSet(true);
@@ -176130,13 +176130,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // NAMES
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2094 = iprot.readListBegin();
-                    struct.names = new java.util.ArrayList<java.lang.String>(_list2094.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2095;
-                    for (int _i2096 = 0; _i2096 < _list2094.size; ++_i2096)
+                    org.apache.thrift.protocol.TList _list2102 = iprot.readListBegin();
+                    struct.names = new java.util.ArrayList<java.lang.String>(_list2102.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2103;
+                    for (int _i2104 = 0; _i2104 < _list2102.size; ++_i2104)
                     {
-                      _elem2095 = iprot.readString();
-                      struct.names.add(_elem2095);
+                      _elem2103 = iprot.readString();
+                      struct.names.add(_elem2103);
                     }
                     iprot.readListEnd();
                   }
@@ -176176,9 +176176,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(NAMES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.names.size()));
-            for (java.lang.String _iter2097 : struct.names)
+            for (java.lang.String _iter2105 : struct.names)
             {
-              oprot.writeString(_iter2097);
+              oprot.writeString(_iter2105);
             }
             oprot.writeListEnd();
           }
@@ -176222,9 +176222,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetNames()) {
           {
             oprot.writeI32(struct.names.size());
-            for (java.lang.String _iter2098 : struct.names)
+            for (java.lang.String _iter2106 : struct.names)
             {
-              oprot.writeString(_iter2098);
+              oprot.writeString(_iter2106);
             }
           }
         }
@@ -176246,13 +176246,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list2099 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.names = new java.util.ArrayList<java.lang.String>(_list2099.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2100;
-              for (int _i2101 = 0; _i2101 < _list2099.size; ++_i2101)
+              org.apache.thrift.protocol.TList _list2107 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.names = new java.util.ArrayList<java.lang.String>(_list2107.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2108;
+              for (int _i2109 = 0; _i2109 < _list2107.size; ++_i2109)
               {
-                _elem2100 = iprot.readString();
-                struct.names.add(_elem2100);
+                _elem2108 = iprot.readString();
+                struct.names.add(_elem2108);
               }
             }
             struct.setNamesIsSet(true);
@@ -176841,14 +176841,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2102 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Partition>(_list2102.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem2103;
-                    for (int _i2104 = 0; _i2104 < _list2102.size; ++_i2104)
+                    org.apache.thrift.protocol.TList _list2110 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Partition>(_list2110.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem2111;
+                    for (int _i2112 = 0; _i2112 < _list2110.size; ++_i2112)
                     {
-                      _elem2103 = new Partition();
-                      _elem2103.read(iprot);
-                      struct.success.add(_elem2103);
+                      _elem2111 = new Partition();
+                      _elem2111.read(iprot);
+                      struct.success.add(_elem2111);
                     }
                     iprot.readListEnd();
                   }
@@ -176905,9 +176905,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Partition _iter2105 : struct.success)
+            for (Partition _iter2113 : struct.success)
             {
-              _iter2105.write(oprot);
+              _iter2113.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -176963,9 +176963,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Partition _iter2106 : struct.success)
+            for (Partition _iter2114 : struct.success)
             {
-              _iter2106.write(oprot);
+              _iter2114.write(oprot);
             }
           }
         }
@@ -176988,14 +176988,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(4);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2107 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Partition>(_list2107.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem2108;
-              for (int _i2109 = 0; _i2109 < _list2107.size; ++_i2109)
+              org.apache.thrift.protocol.TList _list2115 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Partition>(_list2115.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem2116;
+              for (int _i2117 = 0; _i2117 < _list2115.size; ++_i2117)
               {
-                _elem2108 = new Partition();
-                _elem2108.read(iprot);
-                struct.success.add(_elem2108);
+                _elem2116 = new Partition();
+                _elem2116.read(iprot);
+                struct.success.add(_elem2116);
               }
             }
             struct.setSuccessIsSet(true);
@@ -181704,14 +181704,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // NEW_PARTS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2110 = iprot.readListBegin();
-                    struct.new_parts = new java.util.ArrayList<Partition>(_list2110.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem2111;
-                    for (int _i2112 = 0; _i2112 < _list2110.size; ++_i2112)
+                    org.apache.thrift.protocol.TList _list2118 = iprot.readListBegin();
+                    struct.new_parts = new java.util.ArrayList<Partition>(_list2118.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem2119;
+                    for (int _i2120 = 0; _i2120 < _list2118.size; ++_i2120)
                     {
-                      _elem2111 = new Partition();
-                      _elem2111.read(iprot);
-                      struct.new_parts.add(_elem2111);
+                      _elem2119 = new Partition();
+                      _elem2119.read(iprot);
+                      struct.new_parts.add(_elem2119);
                     }
                     iprot.readListEnd();
                   }
@@ -181751,9 +181751,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(NEW_PARTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.new_parts.size()));
-            for (Partition _iter2113 : struct.new_parts)
+            for (Partition _iter2121 : struct.new_parts)
             {
-              _iter2113.write(oprot);
+              _iter2121.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -181797,9 +181797,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetNew_parts()) {
           {
             oprot.writeI32(struct.new_parts.size());
-            for (Partition _iter2114 : struct.new_parts)
+            for (Partition _iter2122 : struct.new_parts)
             {
-              _iter2114.write(oprot);
+              _iter2122.write(oprot);
             }
           }
         }
@@ -181821,14 +181821,14 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list2115 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.new_parts = new java.util.ArrayList<Partition>(_list2115.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem2116;
-              for (int _i2117 = 0; _i2117 < _list2115.size; ++_i2117)
+              org.apache.thrift.protocol.TList _list2123 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.new_parts = new java.util.ArrayList<Partition>(_list2123.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem2124;
+              for (int _i2125 = 0; _i2125 < _list2123.size; ++_i2125)
               {
-                _elem2116 = new Partition();
-                _elem2116.read(iprot);
-                struct.new_parts.add(_elem2116);
+                _elem2124 = new Partition();
+                _elem2124.read(iprot);
+                struct.new_parts.add(_elem2124);
               }
             }
             struct.setNew_partsIsSet(true);
@@ -182930,14 +182930,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // NEW_PARTS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2118 = iprot.readListBegin();
-                    struct.new_parts = new java.util.ArrayList<Partition>(_list2118.size);
-                    @org.apache.thrift.annotation.Nullable Partition _elem2119;
-                    for (int _i2120 = 0; _i2120 < _list2118.size; ++_i2120)
+                    org.apache.thrift.protocol.TList _list2126 = iprot.readListBegin();
+                    struct.new_parts = new java.util.ArrayList<Partition>(_list2126.size);
+                    @org.apache.thrift.annotation.Nullable Partition _elem2127;
+                    for (int _i2128 = 0; _i2128 < _list2126.size; ++_i2128)
                     {
-                      _elem2119 = new Partition();
-                      _elem2119.read(iprot);
-                      struct.new_parts.add(_elem2119);
+                      _elem2127 = new Partition();
+                      _elem2127.read(iprot);
+                      struct.new_parts.add(_elem2127);
                     }
                     iprot.readListEnd();
                   }
@@ -182986,9 +182986,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(NEW_PARTS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.new_parts.size()));
-            for (Partition _iter2121 : struct.new_parts)
+            for (Partition _iter2129 : struct.new_parts)
             {
-              _iter2121.write(oprot);
+              _iter2129.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -183040,9 +183040,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetNew_parts()) {
           {
             oprot.writeI32(struct.new_parts.size());
-            for (Partition _iter2122 : struct.new_parts)
+            for (Partition _iter2130 : struct.new_parts)
             {
-              _iter2122.write(oprot);
+              _iter2130.write(oprot);
             }
           }
         }
@@ -183067,14 +183067,14 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list2123 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.new_parts = new java.util.ArrayList<Partition>(_list2123.size);
-              @org.apache.thrift.annotation.Nullable Partition _elem2124;
-              for (int _i2125 = 0; _i2125 < _list2123.size; ++_i2125)
+              org.apache.thrift.protocol.TList _list2131 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.new_parts = new java.util.ArrayList<Partition>(_list2131.size);
+              @org.apache.thrift.annotation.Nullable Partition _elem2132;
+              for (int _i2133 = 0; _i2133 < _list2131.size; ++_i2133)
               {
-                _elem2124 = new Partition();
-                _elem2124.read(iprot);
-                struct.new_parts.add(_elem2124);
+                _elem2132 = new Partition();
+                _elem2132.read(iprot);
+                struct.new_parts.add(_elem2132);
               }
             }
             struct.setNew_partsIsSet(true);
@@ -186372,13 +186372,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2126 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2126.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2127;
-                    for (int _i2128 = 0; _i2128 < _list2126.size; ++_i2128)
+                    org.apache.thrift.protocol.TList _list2134 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2134.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2135;
+                    for (int _i2136 = 0; _i2136 < _list2134.size; ++_i2136)
                     {
-                      _elem2127 = iprot.readString();
-                      struct.part_vals.add(_elem2127);
+                      _elem2135 = iprot.readString();
+                      struct.part_vals.add(_elem2135);
                     }
                     iprot.readListEnd();
                   }
@@ -186427,9 +186427,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter2129 : struct.part_vals)
+            for (java.lang.String _iter2137 : struct.part_vals)
             {
-              oprot.writeString(_iter2129);
+              oprot.writeString(_iter2137);
             }
             oprot.writeListEnd();
           }
@@ -186481,9 +186481,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter2130 : struct.part_vals)
+            for (java.lang.String _iter2138 : struct.part_vals)
             {
-              oprot.writeString(_iter2130);
+              oprot.writeString(_iter2138);
             }
           }
         }
@@ -186508,13 +186508,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list2131 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2131.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2132;
-              for (int _i2133 = 0; _i2133 < _list2131.size; ++_i2133)
+              org.apache.thrift.protocol.TList _list2139 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2139.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2140;
+              for (int _i2141 = 0; _i2141 < _list2139.size; ++_i2141)
               {
-                _elem2132 = iprot.readString();
-                struct.part_vals.add(_elem2132);
+                _elem2140 = iprot.readString();
+                struct.part_vals.add(_elem2140);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -188427,13 +188427,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 1: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2134 = iprot.readListBegin();
-                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2134.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2135;
-                    for (int _i2136 = 0; _i2136 < _list2134.size; ++_i2136)
+                    org.apache.thrift.protocol.TList _list2142 = iprot.readListBegin();
+                    struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2142.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2143;
+                    for (int _i2144 = 0; _i2144 < _list2142.size; ++_i2144)
                     {
-                      _elem2135 = iprot.readString();
-                      struct.part_vals.add(_elem2135);
+                      _elem2143 = iprot.readString();
+                      struct.part_vals.add(_elem2143);
                     }
                     iprot.readListEnd();
                   }
@@ -188471,9 +188471,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.lang.String _iter2137 : struct.part_vals)
+            for (java.lang.String _iter2145 : struct.part_vals)
             {
-              oprot.writeString(_iter2137);
+              oprot.writeString(_iter2145);
             }
             oprot.writeListEnd();
           }
@@ -188511,9 +188511,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.lang.String _iter2138 : struct.part_vals)
+            for (java.lang.String _iter2146 : struct.part_vals)
             {
-              oprot.writeString(_iter2138);
+              oprot.writeString(_iter2146);
             }
           }
         }
@@ -188530,13 +188530,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2139 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2139.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2140;
-              for (int _i2141 = 0; _i2141 < _list2139.size; ++_i2141)
+              org.apache.thrift.protocol.TList _list2147 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.part_vals = new java.util.ArrayList<java.lang.String>(_list2147.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2148;
+              for (int _i2149 = 0; _i2149 < _list2147.size; ++_i2149)
               {
-                _elem2140 = iprot.readString();
-                struct.part_vals.add(_elem2140);
+                _elem2148 = iprot.readString();
+                struct.part_vals.add(_elem2148);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -190819,13 +190819,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2142 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2142.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2143;
-                    for (int _i2144 = 0; _i2144 < _list2142.size; ++_i2144)
+                    org.apache.thrift.protocol.TList _list2150 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2150.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2151;
+                    for (int _i2152 = 0; _i2152 < _list2150.size; ++_i2152)
                     {
-                      _elem2143 = iprot.readString();
-                      struct.success.add(_elem2143);
+                      _elem2151 = iprot.readString();
+                      struct.success.add(_elem2151);
                     }
                     iprot.readListEnd();
                   }
@@ -190864,9 +190864,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2145 : struct.success)
+            for (java.lang.String _iter2153 : struct.success)
             {
-              oprot.writeString(_iter2145);
+              oprot.writeString(_iter2153);
             }
             oprot.writeListEnd();
           }
@@ -190906,9 +190906,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2146 : struct.success)
+            for (java.lang.String _iter2154 : struct.success)
             {
-              oprot.writeString(_iter2146);
+              oprot.writeString(_iter2154);
             }
           }
         }
@@ -190925,13 +190925,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2147 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2147.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2148;
-              for (int _i2149 = 0; _i2149 < _list2147.size; ++_i2149)
+              org.apache.thrift.protocol.TList _list2155 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2155.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2156;
+              for (int _i2157 = 0; _i2157 < _list2155.size; ++_i2157)
               {
-                _elem2148 = iprot.readString();
-                struct.success.add(_elem2148);
+                _elem2156 = iprot.readString();
+                struct.success.add(_elem2156);
               }
             }
             struct.setSuccessIsSet(true);
@@ -191742,15 +191742,15 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
                   {
-                    org.apache.thrift.protocol.TMap _map2150 = iprot.readMapBegin();
-                    struct.success = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2150.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _key2151;
-                    @org.apache.thrift.annotation.Nullable java.lang.String _val2152;
-                    for (int _i2153 = 0; _i2153 < _map2150.size; ++_i2153)
+                    org.apache.thrift.protocol.TMap _map2158 = iprot.readMapBegin();
+                    struct.success = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2158.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _key2159;
+                    @org.apache.thrift.annotation.Nullable java.lang.String _val2160;
+                    for (int _i2161 = 0; _i2161 < _map2158.size; ++_i2161)
                     {
-                      _key2151 = iprot.readString();
-                      _val2152 = iprot.readString();
-                      struct.success.put(_key2151, _val2152);
+                      _key2159 = iprot.readString();
+                      _val2160 = iprot.readString();
+                      struct.success.put(_key2159, _val2160);
                     }
                     iprot.readMapEnd();
                   }
@@ -191789,10 +191789,10 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2154 : struct.success.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2162 : struct.success.entrySet())
             {
-              oprot.writeString(_iter2154.getKey());
-              oprot.writeString(_iter2154.getValue());
+              oprot.writeString(_iter2162.getKey());
+              oprot.writeString(_iter2162.getValue());
             }
             oprot.writeMapEnd();
           }
@@ -191832,10 +191832,10 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2155 : struct.success.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2163 : struct.success.entrySet())
             {
-              oprot.writeString(_iter2155.getKey());
-              oprot.writeString(_iter2155.getValue());
+              oprot.writeString(_iter2163.getKey());
+              oprot.writeString(_iter2163.getValue());
             }
           }
         }
@@ -191852,15 +191852,15 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TMap _map2156 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
-              struct.success = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2156.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _key2157;
-              @org.apache.thrift.annotation.Nullable java.lang.String _val2158;
-              for (int _i2159 = 0; _i2159 < _map2156.size; ++_i2159)
+              org.apache.thrift.protocol.TMap _map2164 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
+              struct.success = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2164.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _key2165;
+              @org.apache.thrift.annotation.Nullable java.lang.String _val2166;
+              for (int _i2167 = 0; _i2167 < _map2164.size; ++_i2167)
               {
-                _key2157 = iprot.readString();
-                _val2158 = iprot.readString();
-                struct.success.put(_key2157, _val2158);
+                _key2165 = iprot.readString();
+                _val2166 = iprot.readString();
+                struct.success.put(_key2165, _val2166);
               }
             }
             struct.setSuccessIsSet(true);
@@ -192476,15 +192476,15 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
                   {
-                    org.apache.thrift.protocol.TMap _map2160 = iprot.readMapBegin();
-                    struct.part_vals = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2160.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _key2161;
-                    @org.apache.thrift.annotation.Nullable java.lang.String _val2162;
-                    for (int _i2163 = 0; _i2163 < _map2160.size; ++_i2163)
+                    org.apache.thrift.protocol.TMap _map2168 = iprot.readMapBegin();
+                    struct.part_vals = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2168.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _key2169;
+                    @org.apache.thrift.annotation.Nullable java.lang.String _val2170;
+                    for (int _i2171 = 0; _i2171 < _map2168.size; ++_i2171)
                     {
-                      _key2161 = iprot.readString();
-                      _val2162 = iprot.readString();
-                      struct.part_vals.put(_key2161, _val2162);
+                      _key2169 = iprot.readString();
+                      _val2170 = iprot.readString();
+                      struct.part_vals.put(_key2169, _val2170);
                     }
                     iprot.readMapEnd();
                   }
@@ -192532,10 +192532,10 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2164 : struct.part_vals.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2172 : struct.part_vals.entrySet())
             {
-              oprot.writeString(_iter2164.getKey());
-              oprot.writeString(_iter2164.getValue());
+              oprot.writeString(_iter2172.getKey());
+              oprot.writeString(_iter2172.getValue());
             }
             oprot.writeMapEnd();
           }
@@ -192587,10 +192587,10 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2165 : struct.part_vals.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2173 : struct.part_vals.entrySet())
             {
-              oprot.writeString(_iter2165.getKey());
-              oprot.writeString(_iter2165.getValue());
+              oprot.writeString(_iter2173.getKey());
+              oprot.writeString(_iter2173.getValue());
             }
           }
         }
@@ -192615,15 +192615,15 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TMap _map2166 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
-              struct.part_vals = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2166.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _key2167;
-              @org.apache.thrift.annotation.Nullable java.lang.String _val2168;
-              for (int _i2169 = 0; _i2169 < _map2166.size; ++_i2169)
+              org.apache.thrift.protocol.TMap _map2174 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
+              struct.part_vals = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2174.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _key2175;
+              @org.apache.thrift.annotation.Nullable java.lang.String _val2176;
+              for (int _i2177 = 0; _i2177 < _map2174.size; ++_i2177)
               {
-                _key2167 = iprot.readString();
-                _val2168 = iprot.readString();
-                struct.part_vals.put(_key2167, _val2168);
+                _key2175 = iprot.readString();
+                _val2176 = iprot.readString();
+                struct.part_vals.put(_key2175, _val2176);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -194155,15 +194155,15 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // PART_VALS
                 if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
                   {
-                    org.apache.thrift.protocol.TMap _map2170 = iprot.readMapBegin();
-                    struct.part_vals = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2170.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _key2171;
-                    @org.apache.thrift.annotation.Nullable java.lang.String _val2172;
-                    for (int _i2173 = 0; _i2173 < _map2170.size; ++_i2173)
+                    org.apache.thrift.protocol.TMap _map2178 = iprot.readMapBegin();
+                    struct.part_vals = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2178.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _key2179;
+                    @org.apache.thrift.annotation.Nullable java.lang.String _val2180;
+                    for (int _i2181 = 0; _i2181 < _map2178.size; ++_i2181)
                     {
-                      _key2171 = iprot.readString();
-                      _val2172 = iprot.readString();
-                      struct.part_vals.put(_key2171, _val2172);
+                      _key2179 = iprot.readString();
+                      _val2180 = iprot.readString();
+                      struct.part_vals.put(_key2179, _val2180);
                     }
                     iprot.readMapEnd();
                   }
@@ -194211,10 +194211,10 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(PART_VALS_FIELD_DESC);
           {
             oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING, struct.part_vals.size()));
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2174 : struct.part_vals.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2182 : struct.part_vals.entrySet())
             {
-              oprot.writeString(_iter2174.getKey());
-              oprot.writeString(_iter2174.getValue());
+              oprot.writeString(_iter2182.getKey());
+              oprot.writeString(_iter2182.getValue());
             }
             oprot.writeMapEnd();
           }
@@ -194266,10 +194266,10 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetPart_vals()) {
           {
             oprot.writeI32(struct.part_vals.size());
-            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2175 : struct.part_vals.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.String> _iter2183 : struct.part_vals.entrySet())
             {
-              oprot.writeString(_iter2175.getKey());
-              oprot.writeString(_iter2175.getValue());
+              oprot.writeString(_iter2183.getKey());
+              oprot.writeString(_iter2183.getValue());
             }
           }
         }
@@ -194294,15 +194294,15 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TMap _map2176 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
-              struct.part_vals = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2176.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _key2177;
-              @org.apache.thrift.annotation.Nullable java.lang.String _val2178;
-              for (int _i2179 = 0; _i2179 < _map2176.size; ++_i2179)
+              org.apache.thrift.protocol.TMap _map2184 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.STRING); 
+              struct.part_vals = new java.util.HashMap<java.lang.String,java.lang.String>(2*_map2184.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _key2185;
+              @org.apache.thrift.annotation.Nullable java.lang.String _val2186;
+              for (int _i2187 = 0; _i2187 < _map2184.size; ++_i2187)
               {
-                _key2177 = iprot.readString();
-                _val2178 = iprot.readString();
-                struct.part_vals.put(_key2177, _val2178);
+                _key2185 = iprot.readString();
+                _val2186 = iprot.readString();
+                struct.part_vals.put(_key2185, _val2186);
               }
             }
             struct.setPart_valsIsSet(true);
@@ -223347,13 +223347,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2180 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2180.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2181;
-                    for (int _i2182 = 0; _i2182 < _list2180.size; ++_i2182)
+                    org.apache.thrift.protocol.TList _list2188 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2188.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2189;
+                    for (int _i2190 = 0; _i2190 < _list2188.size; ++_i2190)
                     {
-                      _elem2181 = iprot.readString();
-                      struct.success.add(_elem2181);
+                      _elem2189 = iprot.readString();
+                      struct.success.add(_elem2189);
                     }
                     iprot.readListEnd();
                   }
@@ -223392,9 +223392,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2183 : struct.success)
+            for (java.lang.String _iter2191 : struct.success)
             {
-              oprot.writeString(_iter2183);
+              oprot.writeString(_iter2191);
             }
             oprot.writeListEnd();
           }
@@ -223434,9 +223434,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2184 : struct.success)
+            for (java.lang.String _iter2192 : struct.success)
             {
-              oprot.writeString(_iter2184);
+              oprot.writeString(_iter2192);
             }
           }
         }
@@ -223453,13 +223453,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2185 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2185.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2186;
-              for (int _i2187 = 0; _i2187 < _list2185.size; ++_i2187)
+              org.apache.thrift.protocol.TList _list2193 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2193.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2194;
+              for (int _i2195 = 0; _i2195 < _list2193.size; ++_i2195)
               {
-                _elem2186 = iprot.readString();
-                struct.success.add(_elem2186);
+                _elem2194 = iprot.readString();
+                struct.success.add(_elem2194);
               }
             }
             struct.setSuccessIsSet(true);
@@ -228664,13 +228664,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2188 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2188.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2189;
-                    for (int _i2190 = 0; _i2190 < _list2188.size; ++_i2190)
+                    org.apache.thrift.protocol.TList _list2196 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2196.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2197;
+                    for (int _i2198 = 0; _i2198 < _list2196.size; ++_i2198)
                     {
-                      _elem2189 = iprot.readString();
-                      struct.success.add(_elem2189);
+                      _elem2197 = iprot.readString();
+                      struct.success.add(_elem2197);
                     }
                     iprot.readListEnd();
                   }
@@ -228709,9 +228709,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2191 : struct.success)
+            for (java.lang.String _iter2199 : struct.success)
             {
-              oprot.writeString(_iter2191);
+              oprot.writeString(_iter2199);
             }
             oprot.writeListEnd();
           }
@@ -228751,9 +228751,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2192 : struct.success)
+            for (java.lang.String _iter2200 : struct.success)
             {
-              oprot.writeString(_iter2192);
+              oprot.writeString(_iter2200);
             }
           }
         }
@@ -228770,13 +228770,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2193 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2193.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2194;
-              for (int _i2195 = 0; _i2195 < _list2193.size; ++_i2195)
+              org.apache.thrift.protocol.TList _list2201 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2201.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2202;
+              for (int _i2203 = 0; _i2203 < _list2201.size; ++_i2203)
               {
-                _elem2194 = iprot.readString();
-                struct.success.add(_elem2194);
+                _elem2202 = iprot.readString();
+                struct.success.add(_elem2202);
               }
             }
             struct.setSuccessIsSet(true);
@@ -232217,14 +232217,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2196 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<Role>(_list2196.size);
-                    @org.apache.thrift.annotation.Nullable Role _elem2197;
-                    for (int _i2198 = 0; _i2198 < _list2196.size; ++_i2198)
+                    org.apache.thrift.protocol.TList _list2204 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<Role>(_list2204.size);
+                    @org.apache.thrift.annotation.Nullable Role _elem2205;
+                    for (int _i2206 = 0; _i2206 < _list2204.size; ++_i2206)
                     {
-                      _elem2197 = new Role();
-                      _elem2197.read(iprot);
-                      struct.success.add(_elem2197);
+                      _elem2205 = new Role();
+                      _elem2205.read(iprot);
+                      struct.success.add(_elem2205);
                     }
                     iprot.readListEnd();
                   }
@@ -232263,9 +232263,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (Role _iter2199 : struct.success)
+            for (Role _iter2207 : struct.success)
             {
-              _iter2199.write(oprot);
+              _iter2207.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -232305,9 +232305,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (Role _iter2200 : struct.success)
+            for (Role _iter2208 : struct.success)
             {
-              _iter2200.write(oprot);
+              _iter2208.write(oprot);
             }
           }
         }
@@ -232324,14 +232324,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2201 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<Role>(_list2201.size);
-              @org.apache.thrift.annotation.Nullable Role _elem2202;
-              for (int _i2203 = 0; _i2203 < _list2201.size; ++_i2203)
+              org.apache.thrift.protocol.TList _list2209 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<Role>(_list2209.size);
+              @org.apache.thrift.annotation.Nullable Role _elem2210;
+              for (int _i2211 = 0; _i2211 < _list2209.size; ++_i2211)
               {
-                _elem2202 = new Role();
-                _elem2202.read(iprot);
-                struct.success.add(_elem2202);
+                _elem2210 = new Role();
+                _elem2210.read(iprot);
+                struct.success.add(_elem2210);
               }
             }
             struct.setSuccessIsSet(true);
@@ -235523,13 +235523,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 3: // GROUP_NAMES
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2204 = iprot.readListBegin();
-                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list2204.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2205;
-                    for (int _i2206 = 0; _i2206 < _list2204.size; ++_i2206)
+                    org.apache.thrift.protocol.TList _list2212 = iprot.readListBegin();
+                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list2212.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2213;
+                    for (int _i2214 = 0; _i2214 < _list2212.size; ++_i2214)
                     {
-                      _elem2205 = iprot.readString();
-                      struct.group_names.add(_elem2205);
+                      _elem2213 = iprot.readString();
+                      struct.group_names.add(_elem2213);
                     }
                     iprot.readListEnd();
                   }
@@ -235569,9 +235569,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(GROUP_NAMES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.group_names.size()));
-            for (java.lang.String _iter2207 : struct.group_names)
+            for (java.lang.String _iter2215 : struct.group_names)
             {
-              oprot.writeString(_iter2207);
+              oprot.writeString(_iter2215);
             }
             oprot.writeListEnd();
           }
@@ -235615,9 +235615,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetGroup_names()) {
           {
             oprot.writeI32(struct.group_names.size());
-            for (java.lang.String _iter2208 : struct.group_names)
+            for (java.lang.String _iter2216 : struct.group_names)
             {
-              oprot.writeString(_iter2208);
+              oprot.writeString(_iter2216);
             }
           }
         }
@@ -235640,13 +235640,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(2)) {
             {
-              org.apache.thrift.protocol.TList _list2209 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.group_names = new java.util.ArrayList<java.lang.String>(_list2209.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2210;
-              for (int _i2211 = 0; _i2211 < _list2209.size; ++_i2211)
+              org.apache.thrift.protocol.TList _list2217 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.group_names = new java.util.ArrayList<java.lang.String>(_list2217.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2218;
+              for (int _i2219 = 0; _i2219 < _list2217.size; ++_i2219)
               {
-                _elem2210 = iprot.readString();
-                struct.group_names.add(_elem2210);
+                _elem2218 = iprot.readString();
+                struct.group_names.add(_elem2218);
               }
             }
             struct.setGroup_namesIsSet(true);
@@ -237180,14 +237180,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2212 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<HiveObjectPrivilege>(_list2212.size);
-                    @org.apache.thrift.annotation.Nullable HiveObjectPrivilege _elem2213;
-                    for (int _i2214 = 0; _i2214 < _list2212.size; ++_i2214)
+                    org.apache.thrift.protocol.TList _list2220 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<HiveObjectPrivilege>(_list2220.size);
+                    @org.apache.thrift.annotation.Nullable HiveObjectPrivilege _elem2221;
+                    for (int _i2222 = 0; _i2222 < _list2220.size; ++_i2222)
                     {
-                      _elem2213 = new HiveObjectPrivilege();
-                      _elem2213.read(iprot);
-                      struct.success.add(_elem2213);
+                      _elem2221 = new HiveObjectPrivilege();
+                      _elem2221.read(iprot);
+                      struct.success.add(_elem2221);
                     }
                     iprot.readListEnd();
                   }
@@ -237226,9 +237226,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (HiveObjectPrivilege _iter2215 : struct.success)
+            for (HiveObjectPrivilege _iter2223 : struct.success)
             {
-              _iter2215.write(oprot);
+              _iter2223.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -237268,9 +237268,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (HiveObjectPrivilege _iter2216 : struct.success)
+            for (HiveObjectPrivilege _iter2224 : struct.success)
             {
-              _iter2216.write(oprot);
+              _iter2224.write(oprot);
             }
           }
         }
@@ -237287,14 +237287,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2217 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<HiveObjectPrivilege>(_list2217.size);
-              @org.apache.thrift.annotation.Nullable HiveObjectPrivilege _elem2218;
-              for (int _i2219 = 0; _i2219 < _list2217.size; ++_i2219)
+              org.apache.thrift.protocol.TList _list2225 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<HiveObjectPrivilege>(_list2225.size);
+              @org.apache.thrift.annotation.Nullable HiveObjectPrivilege _elem2226;
+              for (int _i2227 = 0; _i2227 < _list2225.size; ++_i2227)
               {
-                _elem2218 = new HiveObjectPrivilege();
-                _elem2218.read(iprot);
-                struct.success.add(_elem2218);
+                _elem2226 = new HiveObjectPrivilege();
+                _elem2226.read(iprot);
+                struct.success.add(_elem2226);
               }
             }
             struct.setSuccessIsSet(true);
@@ -241477,13 +241477,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 2: // GROUP_NAMES
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2220 = iprot.readListBegin();
-                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list2220.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2221;
-                    for (int _i2222 = 0; _i2222 < _list2220.size; ++_i2222)
+                    org.apache.thrift.protocol.TList _list2228 = iprot.readListBegin();
+                    struct.group_names = new java.util.ArrayList<java.lang.String>(_list2228.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2229;
+                    for (int _i2230 = 0; _i2230 < _list2228.size; ++_i2230)
                     {
-                      _elem2221 = iprot.readString();
-                      struct.group_names.add(_elem2221);
+                      _elem2229 = iprot.readString();
+                      struct.group_names.add(_elem2229);
                     }
                     iprot.readListEnd();
                   }
@@ -241518,9 +241518,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(GROUP_NAMES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.group_names.size()));
-            for (java.lang.String _iter2223 : struct.group_names)
+            for (java.lang.String _iter2231 : struct.group_names)
             {
-              oprot.writeString(_iter2223);
+              oprot.writeString(_iter2231);
             }
             oprot.writeListEnd();
           }
@@ -241558,9 +241558,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetGroup_names()) {
           {
             oprot.writeI32(struct.group_names.size());
-            for (java.lang.String _iter2224 : struct.group_names)
+            for (java.lang.String _iter2232 : struct.group_names)
             {
-              oprot.writeString(_iter2224);
+              oprot.writeString(_iter2232);
             }
           }
         }
@@ -241578,13 +241578,13 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(1)) {
             {
-              org.apache.thrift.protocol.TList _list2225 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.group_names = new java.util.ArrayList<java.lang.String>(_list2225.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2226;
-              for (int _i2227 = 0; _i2227 < _list2225.size; ++_i2227)
+              org.apache.thrift.protocol.TList _list2233 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.group_names = new java.util.ArrayList<java.lang.String>(_list2233.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2234;
+              for (int _i2235 = 0; _i2235 < _list2233.size; ++_i2235)
               {
-                _elem2226 = iprot.readString();
-                struct.group_names.add(_elem2226);
+                _elem2234 = iprot.readString();
+                struct.group_names.add(_elem2234);
               }
             }
             struct.setGroup_namesIsSet(true);
@@ -242008,13 +242008,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2228 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2228.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2229;
-                    for (int _i2230 = 0; _i2230 < _list2228.size; ++_i2230)
+                    org.apache.thrift.protocol.TList _list2236 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2236.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2237;
+                    for (int _i2238 = 0; _i2238 < _list2236.size; ++_i2238)
                     {
-                      _elem2229 = iprot.readString();
-                      struct.success.add(_elem2229);
+                      _elem2237 = iprot.readString();
+                      struct.success.add(_elem2237);
                     }
                     iprot.readListEnd();
                   }
@@ -242053,9 +242053,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2231 : struct.success)
+            for (java.lang.String _iter2239 : struct.success)
             {
-              oprot.writeString(_iter2231);
+              oprot.writeString(_iter2239);
             }
             oprot.writeListEnd();
           }
@@ -242095,9 +242095,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2232 : struct.success)
+            for (java.lang.String _iter2240 : struct.success)
             {
-              oprot.writeString(_iter2232);
+              oprot.writeString(_iter2240);
             }
           }
         }
@@ -242114,13 +242114,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2233 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2233.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2234;
-              for (int _i2235 = 0; _i2235 < _list2233.size; ++_i2235)
+              org.apache.thrift.protocol.TList _list2241 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2241.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2242;
+              for (int _i2243 = 0; _i2243 < _list2241.size; ++_i2243)
               {
-                _elem2234 = iprot.readString();
-                struct.success.add(_elem2234);
+                _elem2242 = iprot.readString();
+                struct.success.add(_elem2242);
               }
             }
             struct.setSuccessIsSet(true);
@@ -247781,13 +247781,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2236 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2236.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2237;
-                    for (int _i2238 = 0; _i2238 < _list2236.size; ++_i2238)
+                    org.apache.thrift.protocol.TList _list2244 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2244.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2245;
+                    for (int _i2246 = 0; _i2246 < _list2244.size; ++_i2246)
                     {
-                      _elem2237 = iprot.readString();
-                      struct.success.add(_elem2237);
+                      _elem2245 = iprot.readString();
+                      struct.success.add(_elem2245);
                     }
                     iprot.readListEnd();
                   }
@@ -247817,9 +247817,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2239 : struct.success)
+            for (java.lang.String _iter2247 : struct.success)
             {
-              oprot.writeString(_iter2239);
+              oprot.writeString(_iter2247);
             }
             oprot.writeListEnd();
           }
@@ -247851,9 +247851,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2240 : struct.success)
+            for (java.lang.String _iter2248 : struct.success)
             {
-              oprot.writeString(_iter2240);
+              oprot.writeString(_iter2248);
             }
           }
         }
@@ -247867,13 +247867,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(1);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2241 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2241.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2242;
-              for (int _i2243 = 0; _i2243 < _list2241.size; ++_i2243)
+              org.apache.thrift.protocol.TList _list2249 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2249.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2250;
+              for (int _i2251 = 0; _i2251 < _list2249.size; ++_i2251)
               {
-                _elem2242 = iprot.readString();
-                struct.success.add(_elem2242);
+                _elem2250 = iprot.readString();
+                struct.success.add(_elem2250);
               }
             }
             struct.setSuccessIsSet(true);
@@ -251105,13 +251105,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2244 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2244.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2245;
-                    for (int _i2246 = 0; _i2246 < _list2244.size; ++_i2246)
+                    org.apache.thrift.protocol.TList _list2252 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2252.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2253;
+                    for (int _i2254 = 0; _i2254 < _list2252.size; ++_i2254)
                     {
-                      _elem2245 = iprot.readString();
-                      struct.success.add(_elem2245);
+                      _elem2253 = iprot.readString();
+                      struct.success.add(_elem2253);
                     }
                     iprot.readListEnd();
                   }
@@ -251141,9 +251141,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2247 : struct.success)
+            for (java.lang.String _iter2255 : struct.success)
             {
-              oprot.writeString(_iter2247);
+              oprot.writeString(_iter2255);
             }
             oprot.writeListEnd();
           }
@@ -251175,9 +251175,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2248 : struct.success)
+            for (java.lang.String _iter2256 : struct.success)
             {
-              oprot.writeString(_iter2248);
+              oprot.writeString(_iter2256);
             }
           }
         }
@@ -251191,13 +251191,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(1);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2249 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2249.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2250;
-              for (int _i2251 = 0; _i2251 < _list2249.size; ++_i2251)
+              org.apache.thrift.protocol.TList _list2257 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2257.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2258;
+              for (int _i2259 = 0; _i2259 < _list2257.size; ++_i2259)
               {
-                _elem2250 = iprot.readString();
-                struct.success.add(_elem2250);
+                _elem2258 = iprot.readString();
+                struct.success.add(_elem2258);
               }
             }
             struct.setSuccessIsSet(true);
@@ -258698,15 +258698,15 @@ package org.apache.hadoop.hive.metastore.api;
               case 2: // WRITE_IDS
                 if (schemeField.type == org.apache.thrift.protocol.TType.MAP) {
                   {
-                    org.apache.thrift.protocol.TMap _map2252 = iprot.readMapBegin();
-                    struct.writeIds = new java.util.HashMap<java.lang.String,java.lang.Long>(2*_map2252.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _key2253;
-                    long _val2254;
-                    for (int _i2255 = 0; _i2255 < _map2252.size; ++_i2255)
+                    org.apache.thrift.protocol.TMap _map2260 = iprot.readMapBegin();
+                    struct.writeIds = new java.util.HashMap<java.lang.String,java.lang.Long>(2*_map2260.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _key2261;
+                    long _val2262;
+                    for (int _i2263 = 0; _i2263 < _map2260.size; ++_i2263)
                     {
-                      _key2253 = iprot.readString();
-                      _val2254 = iprot.readI64();
-                      struct.writeIds.put(_key2253, _val2254);
+                      _key2261 = iprot.readString();
+                      _val2262 = iprot.readI64();
+                      struct.writeIds.put(_key2261, _val2262);
                     }
                     iprot.readMapEnd();
                   }
@@ -258739,10 +258739,10 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(WRITE_IDS_FIELD_DESC);
           {
             oprot.writeMapBegin(new org.apache.thrift.protocol.TMap(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.I64, struct.writeIds.size()));
-            for (java.util.Map.Entry<java.lang.String, java.lang.Long> _iter2256 : struct.writeIds.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.Long> _iter2264 : struct.writeIds.entrySet())
             {
-              oprot.writeString(_iter2256.getKey());
-              oprot.writeI64(_iter2256.getValue());
+              oprot.writeString(_iter2264.getKey());
+              oprot.writeI64(_iter2264.getValue());
             }
             oprot.writeMapEnd();
           }
@@ -258780,10 +258780,10 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetWriteIds()) {
           {
             oprot.writeI32(struct.writeIds.size());
-            for (java.util.Map.Entry<java.lang.String, java.lang.Long> _iter2257 : struct.writeIds.entrySet())
+            for (java.util.Map.Entry<java.lang.String, java.lang.Long> _iter2265 : struct.writeIds.entrySet())
             {
-              oprot.writeString(_iter2257.getKey());
-              oprot.writeI64(_iter2257.getValue());
+              oprot.writeString(_iter2265.getKey());
+              oprot.writeI64(_iter2265.getValue());
             }
           }
         }
@@ -258801,15 +258801,15 @@ package org.apache.hadoop.hive.metastore.api;
           }
           if (incoming.get(1)) {
             {
-              org.apache.thrift.protocol.TMap _map2258 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.I64); 
-              struct.writeIds = new java.util.HashMap<java.lang.String,java.lang.Long>(2*_map2258.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _key2259;
-              long _val2260;
-              for (int _i2261 = 0; _i2261 < _map2258.size; ++_i2261)
+              org.apache.thrift.protocol.TMap _map2266 = iprot.readMapBegin(org.apache.thrift.protocol.TType.STRING, org.apache.thrift.protocol.TType.I64); 
+              struct.writeIds = new java.util.HashMap<java.lang.String,java.lang.Long>(2*_map2266.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _key2267;
+              long _val2268;
+              for (int _i2269 = 0; _i2269 < _map2266.size; ++_i2269)
               {
-                _key2259 = iprot.readString();
-                _val2260 = iprot.readI64();
-                struct.writeIds.put(_key2259, _val2260);
+                _key2267 = iprot.readString();
+                _val2268 = iprot.readI64();
+                struct.writeIds.put(_key2267, _val2268);
               }
             }
             struct.setWriteIdsIsSet(true);
@@ -275715,13 +275715,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2262 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2262.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2263;
-                    for (int _i2264 = 0; _i2264 < _list2262.size; ++_i2264)
+                    org.apache.thrift.protocol.TList _list2270 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2270.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2271;
+                    for (int _i2272 = 0; _i2272 < _list2270.size; ++_i2272)
                     {
-                      _elem2263 = iprot.readString();
-                      struct.success.add(_elem2263);
+                      _elem2271 = iprot.readString();
+                      struct.success.add(_elem2271);
                     }
                     iprot.readListEnd();
                   }
@@ -275751,9 +275751,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2265 : struct.success)
+            for (java.lang.String _iter2273 : struct.success)
             {
-              oprot.writeString(_iter2265);
+              oprot.writeString(_iter2273);
             }
             oprot.writeListEnd();
           }
@@ -275785,9 +275785,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2266 : struct.success)
+            for (java.lang.String _iter2274 : struct.success)
             {
-              oprot.writeString(_iter2266);
+              oprot.writeString(_iter2274);
             }
           }
         }
@@ -275801,13 +275801,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(1);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2267 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2267.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2268;
-              for (int _i2269 = 0; _i2269 < _list2267.size; ++_i2269)
+              org.apache.thrift.protocol.TList _list2275 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2275.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2276;
+              for (int _i2277 = 0; _i2277 < _list2275.size; ++_i2277)
               {
-                _elem2268 = iprot.readString();
-                struct.success.add(_elem2268);
+                _elem2276 = iprot.readString();
+                struct.success.add(_elem2276);
               }
             }
             struct.setSuccessIsSet(true);
@@ -318991,14 +318991,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2270 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<SchemaVersion>(_list2270.size);
-                    @org.apache.thrift.annotation.Nullable SchemaVersion _elem2271;
-                    for (int _i2272 = 0; _i2272 < _list2270.size; ++_i2272)
+                    org.apache.thrift.protocol.TList _list2278 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<SchemaVersion>(_list2278.size);
+                    @org.apache.thrift.annotation.Nullable SchemaVersion _elem2279;
+                    for (int _i2280 = 0; _i2280 < _list2278.size; ++_i2280)
                     {
-                      _elem2271 = new SchemaVersion();
-                      _elem2271.read(iprot);
-                      struct.success.add(_elem2271);
+                      _elem2279 = new SchemaVersion();
+                      _elem2279.read(iprot);
+                      struct.success.add(_elem2279);
                     }
                     iprot.readListEnd();
                   }
@@ -319046,9 +319046,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (SchemaVersion _iter2273 : struct.success)
+            for (SchemaVersion _iter2281 : struct.success)
             {
-              _iter2273.write(oprot);
+              _iter2281.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -319096,9 +319096,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (SchemaVersion _iter2274 : struct.success)
+            for (SchemaVersion _iter2282 : struct.success)
             {
-              _iter2274.write(oprot);
+              _iter2282.write(oprot);
             }
           }
         }
@@ -319118,14 +319118,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(3);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2275 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<SchemaVersion>(_list2275.size);
-              @org.apache.thrift.annotation.Nullable SchemaVersion _elem2276;
-              for (int _i2277 = 0; _i2277 < _list2275.size; ++_i2277)
+              org.apache.thrift.protocol.TList _list2283 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<SchemaVersion>(_list2283.size);
+              @org.apache.thrift.annotation.Nullable SchemaVersion _elem2284;
+              for (int _i2285 = 0; _i2285 < _list2283.size; ++_i2285)
               {
-                _elem2276 = new SchemaVersion();
-                _elem2276.read(iprot);
-                struct.success.add(_elem2276);
+                _elem2284 = new SchemaVersion();
+                _elem2284.read(iprot);
+                struct.success.add(_elem2284);
               }
             }
             struct.setSuccessIsSet(true);
@@ -329757,14 +329757,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2278 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<RuntimeStat>(_list2278.size);
-                    @org.apache.thrift.annotation.Nullable RuntimeStat _elem2279;
-                    for (int _i2280 = 0; _i2280 < _list2278.size; ++_i2280)
+                    org.apache.thrift.protocol.TList _list2286 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<RuntimeStat>(_list2286.size);
+                    @org.apache.thrift.annotation.Nullable RuntimeStat _elem2287;
+                    for (int _i2288 = 0; _i2288 < _list2286.size; ++_i2288)
                     {
-                      _elem2279 = new RuntimeStat();
-                      _elem2279.read(iprot);
-                      struct.success.add(_elem2279);
+                      _elem2287 = new RuntimeStat();
+                      _elem2287.read(iprot);
+                      struct.success.add(_elem2287);
                     }
                     iprot.readListEnd();
                   }
@@ -329803,9 +329803,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (RuntimeStat _iter2281 : struct.success)
+            for (RuntimeStat _iter2289 : struct.success)
             {
-              _iter2281.write(oprot);
+              _iter2289.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -329845,9 +329845,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (RuntimeStat _iter2282 : struct.success)
+            for (RuntimeStat _iter2290 : struct.success)
             {
-              _iter2282.write(oprot);
+              _iter2290.write(oprot);
             }
           }
         }
@@ -329864,14 +329864,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2283 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<RuntimeStat>(_list2283.size);
-              @org.apache.thrift.annotation.Nullable RuntimeStat _elem2284;
-              for (int _i2285 = 0; _i2285 < _list2283.size; ++_i2285)
+              org.apache.thrift.protocol.TList _list2291 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<RuntimeStat>(_list2291.size);
+              @org.apache.thrift.annotation.Nullable RuntimeStat _elem2292;
+              for (int _i2293 = 0; _i2293 < _list2291.size; ++_i2293)
               {
-                _elem2284 = new RuntimeStat();
-                _elem2284.read(iprot);
-                struct.success.add(_elem2284);
+                _elem2292 = new RuntimeStat();
+                _elem2292.read(iprot);
+                struct.success.add(_elem2292);
               }
             }
             struct.setSuccessIsSet(true);
@@ -340539,13 +340539,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2286 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2286.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2287;
-                    for (int _i2288 = 0; _i2288 < _list2286.size; ++_i2288)
+                    org.apache.thrift.protocol.TList _list2294 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2294.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2295;
+                    for (int _i2296 = 0; _i2296 < _list2294.size; ++_i2296)
                     {
-                      _elem2287 = iprot.readString();
-                      struct.success.add(_elem2287);
+                      _elem2295 = iprot.readString();
+                      struct.success.add(_elem2295);
                     }
                     iprot.readListEnd();
                   }
@@ -340584,9 +340584,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2289 : struct.success)
+            for (java.lang.String _iter2297 : struct.success)
             {
-              oprot.writeString(_iter2289);
+              oprot.writeString(_iter2297);
             }
             oprot.writeListEnd();
           }
@@ -340626,9 +340626,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2290 : struct.success)
+            for (java.lang.String _iter2298 : struct.success)
             {
-              oprot.writeString(_iter2290);
+              oprot.writeString(_iter2298);
             }
           }
         }
@@ -340645,13 +340645,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2291 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2291.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2292;
-              for (int _i2293 = 0; _i2293 < _list2291.size; ++_i2293)
+              org.apache.thrift.protocol.TList _list2299 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2299.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2300;
+              for (int _i2301 = 0; _i2301 < _list2299.size; ++_i2301)
               {
-                _elem2292 = iprot.readString();
-                struct.success.add(_elem2292);
+                _elem2300 = iprot.readString();
+                struct.success.add(_elem2300);
               }
             }
             struct.setSuccessIsSet(true);
@@ -343242,13 +343242,13 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2294 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<java.lang.String>(_list2294.size);
-                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2295;
-                    for (int _i2296 = 0; _i2296 < _list2294.size; ++_i2296)
+                    org.apache.thrift.protocol.TList _list2302 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<java.lang.String>(_list2302.size);
+                    @org.apache.thrift.annotation.Nullable java.lang.String _elem2303;
+                    for (int _i2304 = 0; _i2304 < _list2302.size; ++_i2304)
                     {
-                      _elem2295 = iprot.readString();
-                      struct.success.add(_elem2295);
+                      _elem2303 = iprot.readString();
+                      struct.success.add(_elem2303);
                     }
                     iprot.readListEnd();
                   }
@@ -343287,9 +343287,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.success.size()));
-            for (java.lang.String _iter2297 : struct.success)
+            for (java.lang.String _iter2305 : struct.success)
             {
-              oprot.writeString(_iter2297);
+              oprot.writeString(_iter2305);
             }
             oprot.writeListEnd();
           }
@@ -343329,9 +343329,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (java.lang.String _iter2298 : struct.success)
+            for (java.lang.String _iter2306 : struct.success)
             {
-              oprot.writeString(_iter2298);
+              oprot.writeString(_iter2306);
             }
           }
         }
@@ -343348,13 +343348,13 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2299 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-              struct.success = new java.util.ArrayList<java.lang.String>(_list2299.size);
-              @org.apache.thrift.annotation.Nullable java.lang.String _elem2300;
-              for (int _i2301 = 0; _i2301 < _list2299.size; ++_i2301)
+              org.apache.thrift.protocol.TList _list2307 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+              struct.success = new java.util.ArrayList<java.lang.String>(_list2307.size);
+              @org.apache.thrift.annotation.Nullable java.lang.String _elem2308;
+              for (int _i2309 = 0; _i2309 < _list2307.size; ++_i2309)
               {
-                _elem2300 = iprot.readString();
-                struct.success.add(_elem2300);
+                _elem2308 = iprot.readString();
+                struct.success.add(_elem2308);
               }
             }
             struct.setSuccessIsSet(true);
@@ -344955,14 +344955,14 @@ package org.apache.hadoop.hive.metastore.api;
               case 0: // SUCCESS
                 if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                   {
-                    org.apache.thrift.protocol.TList _list2302 = iprot.readListBegin();
-                    struct.success = new java.util.ArrayList<WriteEventInfo>(_list2302.size);
-                    @org.apache.thrift.annotation.Nullable WriteEventInfo _elem2303;
-                    for (int _i2304 = 0; _i2304 < _list2302.size; ++_i2304)
+                    org.apache.thrift.protocol.TList _list2310 = iprot.readListBegin();
+                    struct.success = new java.util.ArrayList<WriteEventInfo>(_list2310.size);
+                    @org.apache.thrift.annotation.Nullable WriteEventInfo _elem2311;
+                    for (int _i2312 = 0; _i2312 < _list2310.size; ++_i2312)
                     {
-                      _elem2303 = new WriteEventInfo();
-                      _elem2303.read(iprot);
-                      struct.success.add(_elem2303);
+                      _elem2311 = new WriteEventInfo();
+                      _elem2311.read(iprot);
+                      struct.success.add(_elem2311);
                     }
                     iprot.readListEnd();
                   }
@@ -345001,9 +345001,9 @@ package org.apache.hadoop.hive.metastore.api;
           oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRUCT, struct.success.size()));
-            for (WriteEventInfo _iter2305 : struct.success)
+            for (WriteEventInfo _iter2313 : struct.success)
             {
-              _iter2305.write(oprot);
+              _iter2313.write(oprot);
             }
             oprot.writeListEnd();
           }
@@ -345043,9 +345043,9 @@ package org.apache.hadoop.hive.metastore.api;
         if (struct.isSetSuccess()) {
           {
             oprot.writeI32(struct.success.size());
-            for (WriteEventInfo _iter2306 : struct.success)
+            for (WriteEventInfo _iter2314 : struct.success)
             {
-              _iter2306.write(oprot);
+              _iter2314.write(oprot);
             }
           }
         }
@@ -345062,14 +345062,14 @@ package org.apache.hadoop.hive.metastore.api;
           java.util.BitSet incoming = iprot.readBitSet(2);
           if (incoming.get(0)) {
             {
-              org.apache.thrift.protocol.TList _list2307 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
-              struct.success = new java.util.ArrayList<WriteEventInfo>(_list2307.size);
-              @org.apache.thrift.annotation.Nullable WriteEventInfo _elem2308;
-              for (int _i2309 = 0; _i2309 < _list2307.size; ++_i2309)
+              org.apache.thrift.protocol.TList _list2315 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRUCT);
+              struct.success = new java.util.ArrayList<WriteEventInfo>(_list2315.size);
+              @org.apache.thrift.annotation.Nullable WriteEventInfo _elem2316;
+              for (int _i2317 = 0; _i2317 < _list2315.size; ++_i2317)
               {
-                _elem2308 = new WriteEventInfo();
-                _elem2308.read(iprot);
-                struct.success.add(_elem2308);
+                _elem2316 = new WriteEventInfo();
+                _elem2316.read(iprot);
+                struct.success.add(_elem2316);
               }
             }
             struct.setSuccessIsSet(true);

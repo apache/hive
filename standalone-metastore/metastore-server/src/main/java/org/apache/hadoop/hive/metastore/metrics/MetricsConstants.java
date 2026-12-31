@@ -63,6 +63,18 @@ public class MetricsConstants {
 
   public static final String TOTAL_API_CALLS = "total_api_calls";
 
+  // Partition pruning by expression, see PartitionExprRequestPolicy
+  /** Requests to the partition-by-expression APIs that carry a filter. */
+  public static final String EXPR_REQ_TOTAL_COUNT = "expr_req_total_count";
+  /** Requests whose expression was parsed and answered by the Metastore, with no need for the client to evaluate it. */
+  public static final String EXPR_REQ_SUC_COUNT = "expr_req_suc_count";
+  /** Requests sent by legacy clients, which send a serialized expression. */
+  public static final String EXPR_REQ_LEGACY_CLIENT = "expr_req_legacy_client";
+  /** Legacy requests that were refused because metastore.partition.filter.allow.serialized is false. */
+  public static final String EXPR_REQ_LEGACY_REJECTED = "expr_req_legacy_rejected";
+  /** Partition names returned to a client because the filter could not be pushed down. */
+  public static final String EXPR_REQ_NAMES_COUNT = "expr_req_names_count";
+
   public static final String CREATE_TOTAL_DATABASES = "create_total_count_dbs";
   public static final String CREATE_TOTAL_TABLES = "create_total_count_tables";
   public static final String CREATE_TOTAL_PARTITIONS = "create_total_count_partitions";

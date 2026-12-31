@@ -31,15 +31,31 @@ class MetaException extends TException
             'isRequired' => false,
             'type' => TType::STRING,
         ],
+        2 => [
+            'var' => 'infos',
+            'isRequired' => false,
+            'type' => TType::LST,
+            'etype' => TType::STRING,
+            'elem' => [
+                'type' => TType::STRING,
+            ],
+        ],
     ];
 
     public $message = null;
+    /**
+     * @var string[]
+     */
+    public ?array $infos = null;
 
     public function __construct(?array $vals = null)
     {
         if (is_array($vals)) {
             if (isset($vals['message'])) {
                 $this->message = (string)$vals['message'];
+            }
+            if (isset($vals['infos'])) {
+                $this->infos = $vals['infos'];
             }
         }
     }
@@ -71,6 +87,22 @@ class MetaException extends TException
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 2:
+                        if ($ftype == TType::LST) {
+                            $this->infos = [];
+                            $_size1459 = 0;
+                            $_etype1462 = 0;
+                            $xfer += $input->readListBegin($_etype1462, $_size1459);
+                            for ($_i1463 = 0; $_i1463 < $_size1459; ++$_i1463) {
+                                $elem1464 = null;
+                                $xfer += $input->readString($elem1464);
+                                $this->infos[] = $elem1464;
+                            }
+                            $xfer += $input->readListEnd();
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -94,6 +126,18 @@ class MetaException extends TException
             if ($this->message !== null) {
                 $xfer += $output->writeFieldBegin('message', TType::STRING, 1);
                 $xfer += $output->writeString($this->message);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->infos !== null) {
+                if (!is_array($this->infos)) {
+                    throw new TProtocolException('Bad type in structure.', TProtocolException::INVALID_DATA);
+                }
+                $xfer += $output->writeFieldBegin('infos', TType::LST, 2);
+                $output->writeListBegin(TType::STRING, count($this->infos));
+                foreach ($this->infos as $iter1465) {
+                    $xfer += $output->writeString($iter1465);
+                }
+                $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

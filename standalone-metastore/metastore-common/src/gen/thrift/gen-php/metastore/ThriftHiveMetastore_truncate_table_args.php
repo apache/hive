@@ -108,13 +108,13 @@ class ThriftHiveMetastore_truncate_table_args
                     case 3:
                         if ($ftype == TType::LST) {
                             $this->partNames = [];
-                            $_size1559 = 0;
-                            $_etype1562 = 0;
-                            $xfer += $input->readListBegin($_etype1562, $_size1559);
-                            for ($_i1563 = 0; $_i1563 < $_size1559; ++$_i1563) {
-                                $elem1564 = null;
-                                $xfer += $input->readString($elem1564);
-                                $this->partNames[] = $elem1564;
+                            $_size1566 = 0;
+                            $_etype1569 = 0;
+                            $xfer += $input->readListBegin($_etype1569, $_size1566);
+                            for ($_i1570 = 0; $_i1570 < $_size1566; ++$_i1570) {
+                                $elem1571 = null;
+                                $xfer += $input->readString($elem1571);
+                                $this->partNames[] = $elem1571;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -157,8 +157,8 @@ class ThriftHiveMetastore_truncate_table_args
                 }
                 $xfer += $output->writeFieldBegin('partNames', TType::LST, 3);
                 $output->writeListBegin(TType::STRING, count($this->partNames));
-                foreach ($this->partNames as $iter1565) {
-                    $xfer += $output->writeString($iter1565);
+                foreach ($this->partNames as $iter1572) {
+                    $xfer += $output->writeString($iter1572);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

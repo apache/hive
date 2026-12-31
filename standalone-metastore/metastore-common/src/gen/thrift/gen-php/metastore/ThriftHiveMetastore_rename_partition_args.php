@@ -118,13 +118,13 @@ class ThriftHiveMetastore_rename_partition_args
                     case 3:
                         if ($ftype == TType::LST) {
                             $this->part_vals = [];
-                            $_size1871 = 0;
-                            $_etype1874 = 0;
-                            $xfer += $input->readListBegin($_etype1874, $_size1871);
-                            for ($_i1875 = 0; $_i1875 < $_size1871; ++$_i1875) {
-                                $elem1876 = null;
-                                $xfer += $input->readString($elem1876);
-                                $this->part_vals[] = $elem1876;
+                            $_size1878 = 0;
+                            $_etype1881 = 0;
+                            $xfer += $input->readListBegin($_etype1881, $_size1878);
+                            for ($_i1882 = 0; $_i1882 < $_size1878; ++$_i1882) {
+                                $elem1883 = null;
+                                $xfer += $input->readString($elem1883);
+                                $this->part_vals[] = $elem1883;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -175,8 +175,8 @@ class ThriftHiveMetastore_rename_partition_args
                 }
                 $xfer += $output->writeFieldBegin('part_vals', TType::LST, 3);
                 $output->writeListBegin(TType::STRING, count($this->part_vals));
-                foreach ($this->part_vals as $iter1877) {
-                    $xfer += $output->writeString($iter1877);
+                foreach ($this->part_vals as $iter1884) {
+                    $xfer += $output->writeString($iter1884);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

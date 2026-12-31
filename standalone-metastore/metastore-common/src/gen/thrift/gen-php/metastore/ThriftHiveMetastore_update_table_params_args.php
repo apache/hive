@@ -77,14 +77,14 @@ class ThriftHiveMetastore_update_table_params_args
                     case 1:
                         if ($ftype == TType::LST) {
                             $this->updates = [];
-                            $_size1629 = 0;
-                            $_etype1632 = 0;
-                            $xfer += $input->readListBegin($_etype1632, $_size1629);
-                            for ($_i1633 = 0; $_i1633 < $_size1629; ++$_i1633) {
-                                $elem1634 = null;
-                                $elem1634 = new \metastore\TableParamsUpdate();
-                                $xfer += $elem1634->read($input);
-                                $this->updates[] = $elem1634;
+                            $_size1636 = 0;
+                            $_etype1639 = 0;
+                            $xfer += $input->readListBegin($_etype1639, $_size1636);
+                            for ($_i1640 = 0; $_i1640 < $_size1636; ++$_i1640) {
+                                $elem1641 = null;
+                                $elem1641 = new \metastore\TableParamsUpdate();
+                                $xfer += $elem1641->read($input);
+                                $this->updates[] = $elem1641;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -117,8 +117,8 @@ class ThriftHiveMetastore_update_table_params_args
                 }
                 $xfer += $output->writeFieldBegin('updates', TType::LST, 1);
                 $output->writeListBegin(TType::STRUCT, count($this->updates));
-                foreach ($this->updates as $iter1635) {
-                    $xfer += $iter1635->write($output);
+                foreach ($this->updates as $iter1642) {
+                    $xfer += $iter1642->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

@@ -266,9 +266,7 @@ public class ObjectStore implements RawStore, Configurable {
       dbType = PersistenceManagerProvider.getDatabaseProduct();
       sqlGenerator = new SQLGenerator(dbType, conf);
       if (MetastoreConf.getBoolVar(getConf(), ConfVars.TRY_DIRECT_SQL)) {
-        String schema = PersistenceManagerProvider.getProperty("javax.jdo.mapping.Schema");
-        schema = org.apache.commons.lang3.StringUtils.defaultIfBlank(schema, null);
-        directSql = new MetaStoreDirectSql(pm, conf, schema);
+        directSql = new MetaStoreDirectSql(pm, conf, MetaStoreDirectSql.mappedSchema());
       }
     }
     if (propertyStore == null) {

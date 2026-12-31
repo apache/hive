@@ -46,8 +46,6 @@ import org.apache.hadoop.hive.common.StatsSetupConst;
 import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.Deadline;
 import org.apache.hadoop.hive.metastore.ObjectStore;
-import org.apache.hadoop.hive.metastore.PartFilterExprUtil;
-import org.apache.hadoop.hive.metastore.PartitionExpressionProxy;
 import org.apache.hadoop.hive.metastore.RawStore;
 import org.apache.hadoop.hive.metastore.TableType;
 import org.apache.hadoop.hive.metastore.TransactionalMetaStoreEventListener;
@@ -57,6 +55,7 @@ import org.apache.hadoop.hive.metastore.api.*;
 import org.apache.hadoop.hive.metastore.api.Package;
 import org.apache.hadoop.hive.metastore.cache.SharedCache.StatsType;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
+import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 import org.apache.hadoop.hive.metastore.columnstats.aggr.ColumnStatsAggregator;
 import org.apache.hadoop.hive.metastore.columnstats.aggr.ColumnStatsAggregatorFactory;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
@@ -123,7 +122,6 @@ public class CachedStore implements RawStore, Configurable {
   private RawStore rawStore = null;
   private Configuration conf;
   private static boolean areTxnStatsSupported;
-  private PartitionExpressionProxy expressionProxy = null;
   private static String lock = "L";
   private static boolean sharedCacheInited = false;
   private static SharedCache sharedCache = new SharedCache();
@@ -206,14 +204,8 @@ public class CachedStore implements RawStore, Configurable {
       }
     }
     rawStore.setConf(conf);
-    Configuration oldConf = this.conf;
     this.conf = conf;
     this.areTxnStatsSupported = MetastoreConf.getBoolVar(conf, ConfVars.HIVE_TXN_STATS_ENABLED);
-    if (expressionProxy != null && conf != oldConf) {
-      LOG.warn("Unexpected setConf when we were already configured");
-    } else {
-      expressionProxy = PartFilterExprUtil.createExpressionProxy(conf);
-    }
   }
 
   private void initSharedCache(Configuration conf) {
@@ -1468,18 +1460,17 @@ public class CachedStore implements RawStore, Configurable {
     return newParts;
   }
 
-  private boolean getPartitionNamesPrunedByExprNoTxn(Table table, byte[] expr, String defaultPartName, short maxParts,
+  private boolean getPartitionNamesPrunedByExprNoTxn(Table table, GetPartitionsArgs args,
       List<String> result, SharedCache sharedCache) throws MetaException, NoSuchObjectException {
     List<Partition> parts = sharedCache.listCachedPartitions(StringUtils.normalizeIdentifier(table.getCatName()),
         StringUtils.normalizeIdentifier(table.getDbName()), StringUtils.normalizeIdentifier(table.getTableName()),
-        maxParts);
+        args.getMax());
     for (Partition part : parts) {
       result.add(Warehouse.makePartName(table.getPartitionKeys(), part.getValues()));
     }
-    if (defaultPartName == null || defaultPartName.isEmpty()) {
-      defaultPartName = MetastoreConf.getVar(getConf(), ConfVars.DEFAULTPARTITIONNAME);
-    }
-    return expressionProxy.filterPartitionsByExpr(table.getPartitionKeys(), expr, defaultPartName, result);
+    String defaultPartName = args.getDefaultPartName(conf);
+    return args.getPreparedFilter().expressionProxy()
+        .filterPartitionsByExpr(table.getPartitionKeys(), args.getExpr(), defaultPartName, result);
   }
 
   @Override public boolean getPartitionsByExpr(String catName, String dbName, String tblName,
@@ -1487,7 +1478,10 @@ public class CachedStore implements RawStore, Configurable {
     catName = StringUtils.normalizeIdentifier(catName);
     dbName = StringUtils.normalizeIdentifier(dbName);
     tblName = StringUtils.normalizeIdentifier(tblName);
-    if (!shouldCacheTable(catName, dbName, tblName) || (canUseEvents && rawStore.isActiveTransaction())) {
+    if (!shouldCacheTable(catName, dbName, tblName) || (canUseEvents && rawStore.isActiveTransaction())
+        || args.getPreparedFilter().kind() != PartitionExprRequestPolicy.ExprKind.LEGACY) {
+      // Only the serialized expression of a legacy client is evaluated against the cache. A plain-text filter is
+      // pushed down to the database by the raw store, or the client is asked to evaluate it.
       return rawStore.getPartitionsByExpr(catName, dbName, tblName, result, args);
     }
     List<String> partNames = new LinkedList<>();
@@ -1497,8 +1491,7 @@ public class CachedStore implements RawStore, Configurable {
       return rawStore.getPartitionsByExpr(catName, dbName, tblName, result, args);
     }
     boolean hasUnknownPartitions =
-        getPartitionNamesPrunedByExprNoTxn(table, args.getExpr(), args.getDefaultPartName(),
-            (short) args.getMax(), partNames, sharedCache);
+        getPartitionNamesPrunedByExprNoTxn(table, args, partNames, sharedCache);
     for (String partName : partNames) {
       Partition part = sharedCache.getPartitionFromCache(catName, dbName, tblName, partNameToVals(partName));
       part.unsetPrivileges();

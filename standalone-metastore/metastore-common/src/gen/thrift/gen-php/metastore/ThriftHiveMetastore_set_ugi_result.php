@@ -86,13 +86,13 @@ class ThriftHiveMetastore_set_ugi_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size1961 = 0;
-                            $_etype1964 = 0;
-                            $xfer += $input->readListBegin($_etype1964, $_size1961);
-                            for ($_i1965 = 0; $_i1965 < $_size1961; ++$_i1965) {
-                                $elem1966 = null;
-                                $xfer += $input->readString($elem1966);
-                                $this->success[] = $elem1966;
+                            $_size1968 = 0;
+                            $_etype1971 = 0;
+                            $xfer += $input->readListBegin($_etype1971, $_size1968);
+                            for ($_i1972 = 0; $_i1972 < $_size1968; ++$_i1972) {
+                                $elem1973 = null;
+                                $xfer += $input->readString($elem1973);
+                                $this->success[] = $elem1973;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -133,8 +133,8 @@ class ThriftHiveMetastore_set_ugi_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRING, count($this->success));
-                foreach ($this->success as $iter1967) {
-                    $xfer += $output->writeString($iter1967);
+                foreach ($this->success as $iter1974) {
+                    $xfer += $output->writeString($iter1974);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

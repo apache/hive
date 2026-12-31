@@ -95,8 +95,6 @@ public class TestHiveMetaStoreTimeout {
   @BeforeClass
   public static void startMetaStoreServer() throws Exception {
     conf = MetastoreConf.newMetastoreConf();
-    MetastoreConf.setClass(conf, ConfVars.EXPRESSION_PROXY_CLASS,
-        MockPartitionExpressionForMetastore.class, PartitionExpressionProxy.class);
     MetastoreConf.setTimeVar(conf, ConfVars.CLIENT_SOCKET_TIMEOUT, 10000,
         TimeUnit.MILLISECONDS);
     MetastoreConf.setVar(conf, ConfVars.HMS_HANDLER_PROXY_CLASS, DelayedHMSHandler.class.getName());

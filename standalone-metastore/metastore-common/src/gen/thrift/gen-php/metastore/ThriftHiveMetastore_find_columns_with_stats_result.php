@@ -76,13 +76,13 @@ class ThriftHiveMetastore_find_columns_with_stats_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size1991 = 0;
-                            $_etype1994 = 0;
-                            $xfer += $input->readListBegin($_etype1994, $_size1991);
-                            for ($_i1995 = 0; $_i1995 < $_size1991; ++$_i1995) {
-                                $elem1996 = null;
-                                $xfer += $input->readString($elem1996);
-                                $this->success[] = $elem1996;
+                            $_size1998 = 0;
+                            $_etype2001 = 0;
+                            $xfer += $input->readListBegin($_etype2001, $_size1998);
+                            for ($_i2002 = 0; $_i2002 < $_size1998; ++$_i2002) {
+                                $elem2003 = null;
+                                $xfer += $input->readString($elem2003);
+                                $this->success[] = $elem2003;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -115,8 +115,8 @@ class ThriftHiveMetastore_find_columns_with_stats_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRING, count($this->success));
-                foreach ($this->success as $iter1997) {
-                    $xfer += $output->writeString($iter1997);
+                foreach ($this->success as $iter2004) {
+                    $xfer += $output->writeString($iter2004);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

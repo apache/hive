@@ -238,18 +238,10 @@ public interface TableStore {
       GetPartitionsArgs args) throws MetaException, NoSuchObjectException;
 
   /**
-   * Get a partial or complete list of names for partitions of a table.
-   * @param tableName the table
-   * @param defaultPartName default partition name.
-   * @param exprBytes expression for filtering resulting list, serialized from ExprNodeDesc.
-   * @param order ordered the resulting list.
-   * @param maxParts maximum number of partitions to retrieve, -1 for all.
-   * @return list of partition names.
-   * @throws MetaException there was an error accessing the RDBMS
+   * Get a partial or complete list of names for partitions of a table, optionally with a
    */
-  List<String> listPartitionNames(TableName tableName,
-      String defaultPartName, byte[] exprBytes, String order,
-      int maxParts) throws MetaException, NoSuchObjectException;
+  List<String> listPartitionNames(TableName tableName, GetPartitionsArgs args, String order)
+      throws MetaException, NoSuchObjectException;
 
   /**
    * Get partitions using an already parsed expression.

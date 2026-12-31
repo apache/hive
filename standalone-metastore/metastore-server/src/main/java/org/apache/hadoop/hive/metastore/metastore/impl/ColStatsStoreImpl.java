@@ -70,6 +70,7 @@ import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.Partition;
 import org.apache.hadoop.hive.metastore.api.PartitionFilterMode;
 import org.apache.hadoop.hive.metastore.api.Table;
+import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.directsql.DirectSqlAggrStats;
 import org.apache.hadoop.hive.metastore.directsql.DirectSqlDeleteStats;
@@ -879,8 +880,6 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
         normalizeIdentifier(catName));
 
     new GetHelper<TableName, Integer>(this, tn) {
-      private final MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
-
       @Override
       protected String describeResult() {
         return "Partition count";
@@ -898,7 +897,7 @@ public class ColStatsStoreImpl extends RawStoreBundle implements ColStatsStore {
           TableStore tableStore = siblingStore(TableStore.class);
           int retrieveBatchSize = MetastoreConf.getIntVar(conf,
               MetastoreConf.ConfVars.BATCH_RETRIEVE_MAX);
-          List<String> partNames = tableStore.listPartitionNames(tn, null, null, null, -1);
+          List<String> partNames = tableStore.listPartitionNames(tn, GetPartitionsArgs.getAllPartitions(), null);
           if (partNames.isEmpty()) {
             return 0;
           }

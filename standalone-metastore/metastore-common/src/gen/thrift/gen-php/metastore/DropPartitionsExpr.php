@@ -36,10 +36,16 @@ class DropPartitionsExpr
             'isRequired' => false,
             'type' => TType::I32,
         ],
+        3 => [
+            'var' => 'exprIsUtf8',
+            'isRequired' => false,
+            'type' => TType::BOOL,
+        ],
     ];
 
     public ?string $expr = null;
     public ?int $partArchiveLevel = null;
+    public ?bool $exprIsUtf8 = null;
 
     public function __construct(?array $vals = null)
     {
@@ -49,6 +55,9 @@ class DropPartitionsExpr
             }
             if (isset($vals['partArchiveLevel'])) {
                 $this->partArchiveLevel = (int)$vals['partArchiveLevel'];
+            }
+            if (isset($vals['exprIsUtf8'])) {
+                $this->exprIsUtf8 = (bool)$vals['exprIsUtf8'];
             }
         }
     }
@@ -87,6 +96,13 @@ class DropPartitionsExpr
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 3:
+                        if ($ftype == TType::BOOL) {
+                            $xfer += $input->readBool($this->exprIsUtf8);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -115,6 +131,11 @@ class DropPartitionsExpr
             if ($this->partArchiveLevel !== null) {
                 $xfer += $output->writeFieldBegin('partArchiveLevel', TType::I32, 2);
                 $xfer += $output->writeI32($this->partArchiveLevel);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->exprIsUtf8 !== null) {
+                $xfer += $output->writeFieldBegin('exprIsUtf8', TType::BOOL, 3);
+                $xfer += $output->writeBool($this->exprIsUtf8);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

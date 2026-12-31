@@ -97,14 +97,14 @@ class ThriftHiveMetastore_get_schema_all_versions_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size1998 = 0;
-                            $_etype2001 = 0;
-                            $xfer += $input->readListBegin($_etype2001, $_size1998);
-                            for ($_i2002 = 0; $_i2002 < $_size1998; ++$_i2002) {
-                                $elem2003 = null;
-                                $elem2003 = new \metastore\SchemaVersion();
-                                $xfer += $elem2003->read($input);
-                                $this->success[] = $elem2003;
+                            $_size2005 = 0;
+                            $_etype2008 = 0;
+                            $xfer += $input->readListBegin($_etype2008, $_size2005);
+                            for ($_i2009 = 0; $_i2009 < $_size2005; ++$_i2009) {
+                                $elem2010 = null;
+                                $elem2010 = new \metastore\SchemaVersion();
+                                $xfer += $elem2010->read($input);
+                                $this->success[] = $elem2010;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -153,8 +153,8 @@ class ThriftHiveMetastore_get_schema_all_versions_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRUCT, count($this->success));
-                foreach ($this->success as $iter2004) {
-                    $xfer += $iter2004->write($output);
+                foreach ($this->success as $iter2011) {
+                    $xfer += $iter2011->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

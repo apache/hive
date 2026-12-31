@@ -33,6 +33,7 @@ import org.apache.hadoop.hive.metastore.client.builder.DatabaseBuilder;
 import org.apache.hadoop.hive.metastore.client.builder.PartitionBuilder;
 import org.apache.hadoop.hive.metastore.client.builder.TableBuilder;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
+import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 import org.apache.hadoop.hive.metastore.minihms.AbstractMetaStoreService;
 import org.apache.hadoop.hive.metastore.partition.spec.PartitionSpecProxy;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
@@ -990,10 +991,25 @@ public class TestListPartitions extends MetaStoreClientTest {
     assertPartitionsHaveCorrectParams(partitions);
   }
 
-  @Test(expected = MetaException.class)
+  @Test
   public void testListPartitionsByFilterInvalidFilter() throws Exception {
     createTable4PartColsParts(client);
-    client.listPartitionsByFilter(DB_NAME, TABLE_NAME, "yyy=\"2017\"", (short)101);
+    try {
+      client.listPartitionsByFilter(DB_NAME, TABLE_NAME, "yyy=\"2017\"", (short)101);
+      fail("A filter on a column that is not a partition key must be rejected");
+    } catch (MetaException e) {
+      assertFilterRejectedWithReason(e);
+    }
+  }
+
+  /**
+   * A filter-string request has no client-side fallback, so the Metastore reports why the filter was
+   * rejected instead of asking the client to prune.
+   */
+  private static void assertFilterRejectedWithReason(MetaException e) {
+    String message = e.getMessage();
+    Assert.assertFalse(message, message.startsWith(PartitionExprRequestPolicy.CLIENT_EVAL_PREFIX));
+    Assert.assertTrue(message, message.contains("is not a partitioning key"));
   }
 
   @Test(expected = MetaException.class)
@@ -1103,10 +1119,15 @@ public class TestListPartitions extends MetaStoreClientTest {
     assertPartitionsSpecProxy(partSpecProxy, Lists.newArrayList());
   }
 
-  @Test(expected = MetaException.class)
+  @Test
   public void testListPartitionSpecsByFilterInvalidFilter() throws Exception {
     createTable4PartColsParts(client);
-    client.listPartitionSpecsByFilter(DB_NAME, TABLE_NAME, "yyy=\"2017\"", 101);
+    try {
+      client.listPartitionSpecsByFilter(DB_NAME, TABLE_NAME, "yyy=\"2017\"", 101);
+      fail("A filter on a column that is not a partition key must be rejected");
+    } catch (MetaException e) {
+      assertFilterRejectedWithReason(e);
+    }
   }
 
   @Test(expected = MetaException.class)
@@ -1195,10 +1216,15 @@ public class TestListPartitions extends MetaStoreClientTest {
 
   }
 
-  @Test(expected = MetaException.class)
+  @Test
   public void testGetNumPartitionsByFilterInvalidFilter() throws Exception {
     createTable4PartColsParts(client);
-    client.getNumPartitionsByFilter(DB_NAME, TABLE_NAME, "yyy=\"2017\"");
+    try {
+      client.getNumPartitionsByFilter(DB_NAME, TABLE_NAME, "yyy=\"2017\"");
+      fail("A filter on a column that is not a partition key must be rejected");
+    } catch (MetaException e) {
+      assertFilterRejectedWithReason(e);
+    }
   }
 
   @Test(expected = NoSuchObjectException.class)

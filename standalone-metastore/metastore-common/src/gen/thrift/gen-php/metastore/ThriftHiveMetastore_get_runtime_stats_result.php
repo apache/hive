@@ -87,14 +87,14 @@ class ThriftHiveMetastore_get_runtime_stats_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size2005 = 0;
-                            $_etype2008 = 0;
-                            $xfer += $input->readListBegin($_etype2008, $_size2005);
-                            for ($_i2009 = 0; $_i2009 < $_size2005; ++$_i2009) {
-                                $elem2010 = null;
-                                $elem2010 = new \metastore\RuntimeStat();
-                                $xfer += $elem2010->read($input);
-                                $this->success[] = $elem2010;
+                            $_size2012 = 0;
+                            $_etype2015 = 0;
+                            $xfer += $input->readListBegin($_etype2015, $_size2012);
+                            for ($_i2016 = 0; $_i2016 < $_size2012; ++$_i2016) {
+                                $elem2017 = null;
+                                $elem2017 = new \metastore\RuntimeStat();
+                                $xfer += $elem2017->read($input);
+                                $this->success[] = $elem2017;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -135,8 +135,8 @@ class ThriftHiveMetastore_get_runtime_stats_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRUCT, count($this->success));
-                foreach ($this->success as $iter2011) {
-                    $xfer += $iter2011->write($output);
+                foreach ($this->success as $iter2018) {
+                    $xfer += $iter2018->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

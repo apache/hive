@@ -85,13 +85,13 @@ class ThriftHiveMetastore_partition_name_has_valid_characters_args
                     case 1:
                         if ($ftype == TType::LST) {
                             $this->part_vals = [];
-                            $_size1878 = 0;
-                            $_etype1881 = 0;
-                            $xfer += $input->readListBegin($_etype1881, $_size1878);
-                            for ($_i1882 = 0; $_i1882 < $_size1878; ++$_i1882) {
-                                $elem1883 = null;
-                                $xfer += $input->readString($elem1883);
-                                $this->part_vals[] = $elem1883;
+                            $_size1885 = 0;
+                            $_etype1888 = 0;
+                            $xfer += $input->readListBegin($_etype1888, $_size1885);
+                            for ($_i1889 = 0; $_i1889 < $_size1885; ++$_i1889) {
+                                $elem1890 = null;
+                                $xfer += $input->readString($elem1890);
+                                $this->part_vals[] = $elem1890;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -131,8 +131,8 @@ class ThriftHiveMetastore_partition_name_has_valid_characters_args
                 }
                 $xfer += $output->writeFieldBegin('part_vals', TType::LST, 1);
                 $output->writeListBegin(TType::STRING, count($this->part_vals));
-                foreach ($this->part_vals as $iter1884) {
-                    $xfer += $output->writeString($iter1884);
+                foreach ($this->part_vals as $iter1891) {
+                    $xfer += $output->writeString($iter1891);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

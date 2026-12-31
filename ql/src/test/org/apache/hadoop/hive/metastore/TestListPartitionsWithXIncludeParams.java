@@ -49,7 +49,6 @@ import org.apache.hadoop.hive.metastore.minihms.AbstractMetaStoreService;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.ql.exec.SerializationUtilities;
-import org.apache.hadoop.hive.ql.optimizer.ppr.PartitionExpressionForMetastore;
 import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
 import org.apache.thrift.TException;
 import org.junit.Test;
@@ -77,13 +76,6 @@ public class TestListPartitionsWithXIncludeParams
   private Set<String> excludeKeys = new HashSet<>();
   private Map<String, String> partParams = new HashMap<>();
 
-  public static class PartitionExpressionForMetastoreTest extends PartitionExpressionForMetastore {
-    // MetaStoreTestUtils.setConfForStandloneMode will change the default PartitionExpressionForMetastore
-    // to DefaultPartitionExpressionProxy, which doesn't support deserializing the Hive filter from a byte array.
-    // As this test sits inside the hive-exec module, it's safe to set the hive.metastore.expression.proxy to
-    // PartitionExpressionForMetastoreTest.
-  }
-
   public TestListPartitionsWithXIncludeParams(String name,
       AbstractMetaStoreService metaStore) {
     super(name, metaStore);
@@ -97,8 +89,6 @@ public class TestListPartitionsWithXIncludeParams
     excludeKeys.add("excludekey1");
     excludeKeys.add("excludekey2");
     hiveConf = metaStore.getConf();
-    MetastoreConf.setVar(hiveConf, MetastoreConf.ConfVars.EXPRESSION_PROXY_CLASS,
-        PartitionExpressionForMetastoreTest.class.getName());
     MetastoreConf.setVar(hiveConf,
         MetastoreConf.ConfVars.METASTORE_PARTITIONS_PARAMETERS_INCLUDE_PATTERN, "%k_y_");
     MetastoreConf.setVar(hiveConf,

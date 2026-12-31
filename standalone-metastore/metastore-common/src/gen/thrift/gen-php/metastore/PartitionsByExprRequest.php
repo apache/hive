@@ -86,6 +86,11 @@ class PartitionsByExprRequest
             'isRequired' => false,
             'type' => TType::STRING,
         ],
+        13 => [
+            'var' => 'exprIsUtf8',
+            'isRequired' => false,
+            'type' => TType::BOOL,
+        ],
     ];
 
     public ?string $dbName = null;
@@ -100,6 +105,7 @@ class PartitionsByExprRequest
     public ?bool $skipColumnSchemaForPartition = null;
     public ?string $includeParamKeyPattern = null;
     public ?string $excludeParamKeyPattern = null;
+    public ?bool $exprIsUtf8 = null;
 
     public function __construct(?array $vals = null)
     {
@@ -139,6 +145,9 @@ class PartitionsByExprRequest
             }
             if (isset($vals['excludeParamKeyPattern'])) {
                 $this->excludeParamKeyPattern = (string)$vals['excludeParamKeyPattern'];
+            }
+            if (isset($vals['exprIsUtf8'])) {
+                $this->exprIsUtf8 = (bool)$vals['exprIsUtf8'];
             }
         }
     }
@@ -247,6 +256,13 @@ class PartitionsByExprRequest
                             $xfer += $input->skip($ftype);
                         }
                         break;
+                    case 13:
+                        if ($ftype == TType::BOOL) {
+                            $xfer += $input->readBool($this->exprIsUtf8);
+                        } else {
+                            $xfer += $input->skip($ftype);
+                        }
+                        break;
                     default:
                         $xfer += $input->skip($ftype);
                         break;
@@ -325,6 +341,11 @@ class PartitionsByExprRequest
             if ($this->excludeParamKeyPattern !== null) {
                 $xfer += $output->writeFieldBegin('excludeParamKeyPattern', TType::STRING, 12);
                 $xfer += $output->writeString($this->excludeParamKeyPattern);
+                $xfer += $output->writeFieldEnd();
+            }
+            if ($this->exprIsUtf8 !== null) {
+                $xfer += $output->writeFieldBegin('exprIsUtf8', TType::BOOL, 13);
+                $xfer += $output->writeBool($this->exprIsUtf8);
                 $xfer += $output->writeFieldEnd();
             }
             $xfer += $output->writeFieldStop();

@@ -71,6 +71,14 @@ public class PartitionExpressionForMetastore implements PartitionExpressionProxy
       GenericUDFInFile.class
   );
 
+  /**
+   * Deserializes a client-supplied partition filter after denylist validation. Used by HS2 when converting
+   * legacy serialized filters to UTF-8 and when evaluating filters locally after metastore client-eval.
+   */
+  public static ExprNodeDesc deserializePartitionExpr(byte[] exprBytes) throws MetaException {
+    return new PartitionExpressionForMetastore().deserializeExpr(exprBytes);
+  }
+
   @Override
   public String convertExprToFilter(byte[] exprBytes, String defaultPartitionName, boolean decodeFilterExpToStr)
       throws MetaException {

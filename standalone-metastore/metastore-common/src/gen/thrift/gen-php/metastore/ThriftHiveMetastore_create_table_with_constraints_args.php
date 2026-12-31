@@ -180,14 +180,14 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                     case 2:
                         if ($ftype == TType::LST) {
                             $this->primaryKeys = [];
-                            $_size1517 = 0;
-                            $_etype1520 = 0;
-                            $xfer += $input->readListBegin($_etype1520, $_size1517);
-                            for ($_i1521 = 0; $_i1521 < $_size1517; ++$_i1521) {
-                                $elem1522 = null;
-                                $elem1522 = new \metastore\SQLPrimaryKey();
-                                $xfer += $elem1522->read($input);
-                                $this->primaryKeys[] = $elem1522;
+                            $_size1524 = 0;
+                            $_etype1527 = 0;
+                            $xfer += $input->readListBegin($_etype1527, $_size1524);
+                            for ($_i1528 = 0; $_i1528 < $_size1524; ++$_i1528) {
+                                $elem1529 = null;
+                                $elem1529 = new \metastore\SQLPrimaryKey();
+                                $xfer += $elem1529->read($input);
+                                $this->primaryKeys[] = $elem1529;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -197,14 +197,14 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                     case 3:
                         if ($ftype == TType::LST) {
                             $this->foreignKeys = [];
-                            $_size1523 = 0;
-                            $_etype1526 = 0;
-                            $xfer += $input->readListBegin($_etype1526, $_size1523);
-                            for ($_i1527 = 0; $_i1527 < $_size1523; ++$_i1527) {
-                                $elem1528 = null;
-                                $elem1528 = new \metastore\SQLForeignKey();
-                                $xfer += $elem1528->read($input);
-                                $this->foreignKeys[] = $elem1528;
+                            $_size1530 = 0;
+                            $_etype1533 = 0;
+                            $xfer += $input->readListBegin($_etype1533, $_size1530);
+                            for ($_i1534 = 0; $_i1534 < $_size1530; ++$_i1534) {
+                                $elem1535 = null;
+                                $elem1535 = new \metastore\SQLForeignKey();
+                                $xfer += $elem1535->read($input);
+                                $this->foreignKeys[] = $elem1535;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -214,14 +214,14 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                     case 4:
                         if ($ftype == TType::LST) {
                             $this->uniqueConstraints = [];
-                            $_size1529 = 0;
-                            $_etype1532 = 0;
-                            $xfer += $input->readListBegin($_etype1532, $_size1529);
-                            for ($_i1533 = 0; $_i1533 < $_size1529; ++$_i1533) {
-                                $elem1534 = null;
-                                $elem1534 = new \metastore\SQLUniqueConstraint();
-                                $xfer += $elem1534->read($input);
-                                $this->uniqueConstraints[] = $elem1534;
+                            $_size1536 = 0;
+                            $_etype1539 = 0;
+                            $xfer += $input->readListBegin($_etype1539, $_size1536);
+                            for ($_i1540 = 0; $_i1540 < $_size1536; ++$_i1540) {
+                                $elem1541 = null;
+                                $elem1541 = new \metastore\SQLUniqueConstraint();
+                                $xfer += $elem1541->read($input);
+                                $this->uniqueConstraints[] = $elem1541;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -231,14 +231,14 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                     case 5:
                         if ($ftype == TType::LST) {
                             $this->notNullConstraints = [];
-                            $_size1535 = 0;
-                            $_etype1538 = 0;
-                            $xfer += $input->readListBegin($_etype1538, $_size1535);
-                            for ($_i1539 = 0; $_i1539 < $_size1535; ++$_i1539) {
-                                $elem1540 = null;
-                                $elem1540 = new \metastore\SQLNotNullConstraint();
-                                $xfer += $elem1540->read($input);
-                                $this->notNullConstraints[] = $elem1540;
+                            $_size1542 = 0;
+                            $_etype1545 = 0;
+                            $xfer += $input->readListBegin($_etype1545, $_size1542);
+                            for ($_i1546 = 0; $_i1546 < $_size1542; ++$_i1546) {
+                                $elem1547 = null;
+                                $elem1547 = new \metastore\SQLNotNullConstraint();
+                                $xfer += $elem1547->read($input);
+                                $this->notNullConstraints[] = $elem1547;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -248,14 +248,14 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                     case 6:
                         if ($ftype == TType::LST) {
                             $this->defaultConstraints = [];
-                            $_size1541 = 0;
-                            $_etype1544 = 0;
-                            $xfer += $input->readListBegin($_etype1544, $_size1541);
-                            for ($_i1545 = 0; $_i1545 < $_size1541; ++$_i1545) {
-                                $elem1546 = null;
-                                $elem1546 = new \metastore\SQLDefaultConstraint();
-                                $xfer += $elem1546->read($input);
-                                $this->defaultConstraints[] = $elem1546;
+                            $_size1548 = 0;
+                            $_etype1551 = 0;
+                            $xfer += $input->readListBegin($_etype1551, $_size1548);
+                            for ($_i1552 = 0; $_i1552 < $_size1548; ++$_i1552) {
+                                $elem1553 = null;
+                                $elem1553 = new \metastore\SQLDefaultConstraint();
+                                $xfer += $elem1553->read($input);
+                                $this->defaultConstraints[] = $elem1553;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -265,14 +265,14 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                     case 7:
                         if ($ftype == TType::LST) {
                             $this->checkConstraints = [];
-                            $_size1547 = 0;
-                            $_etype1550 = 0;
-                            $xfer += $input->readListBegin($_etype1550, $_size1547);
-                            for ($_i1551 = 0; $_i1551 < $_size1547; ++$_i1551) {
-                                $elem1552 = null;
-                                $elem1552 = new \metastore\SQLCheckConstraint();
-                                $xfer += $elem1552->read($input);
-                                $this->checkConstraints[] = $elem1552;
+                            $_size1554 = 0;
+                            $_etype1557 = 0;
+                            $xfer += $input->readListBegin($_etype1557, $_size1554);
+                            for ($_i1558 = 0; $_i1558 < $_size1554; ++$_i1558) {
+                                $elem1559 = null;
+                                $elem1559 = new \metastore\SQLCheckConstraint();
+                                $xfer += $elem1559->read($input);
+                                $this->checkConstraints[] = $elem1559;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -313,8 +313,8 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                 }
                 $xfer += $output->writeFieldBegin('primaryKeys', TType::LST, 2);
                 $output->writeListBegin(TType::STRUCT, count($this->primaryKeys));
-                foreach ($this->primaryKeys as $iter1553) {
-                    $xfer += $iter1553->write($output);
+                foreach ($this->primaryKeys as $iter1560) {
+                    $xfer += $iter1560->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();
@@ -325,8 +325,8 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                 }
                 $xfer += $output->writeFieldBegin('foreignKeys', TType::LST, 3);
                 $output->writeListBegin(TType::STRUCT, count($this->foreignKeys));
-                foreach ($this->foreignKeys as $iter1554) {
-                    $xfer += $iter1554->write($output);
+                foreach ($this->foreignKeys as $iter1561) {
+                    $xfer += $iter1561->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();
@@ -337,8 +337,8 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                 }
                 $xfer += $output->writeFieldBegin('uniqueConstraints', TType::LST, 4);
                 $output->writeListBegin(TType::STRUCT, count($this->uniqueConstraints));
-                foreach ($this->uniqueConstraints as $iter1555) {
-                    $xfer += $iter1555->write($output);
+                foreach ($this->uniqueConstraints as $iter1562) {
+                    $xfer += $iter1562->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();
@@ -349,8 +349,8 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                 }
                 $xfer += $output->writeFieldBegin('notNullConstraints', TType::LST, 5);
                 $output->writeListBegin(TType::STRUCT, count($this->notNullConstraints));
-                foreach ($this->notNullConstraints as $iter1556) {
-                    $xfer += $iter1556->write($output);
+                foreach ($this->notNullConstraints as $iter1563) {
+                    $xfer += $iter1563->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();
@@ -361,8 +361,8 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                 }
                 $xfer += $output->writeFieldBegin('defaultConstraints', TType::LST, 6);
                 $output->writeListBegin(TType::STRUCT, count($this->defaultConstraints));
-                foreach ($this->defaultConstraints as $iter1557) {
-                    $xfer += $iter1557->write($output);
+                foreach ($this->defaultConstraints as $iter1564) {
+                    $xfer += $iter1564->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();
@@ -373,8 +373,8 @@ class ThriftHiveMetastore_create_table_with_constraints_args
                 }
                 $xfer += $output->writeFieldBegin('checkConstraints', TType::LST, 7);
                 $output->writeListBegin(TType::STRUCT, count($this->checkConstraints));
-                foreach ($this->checkConstraints as $iter1558) {
-                    $xfer += $iter1558->write($output);
+                foreach ($this->checkConstraints as $iter1565) {
+                    $xfer += $iter1565->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

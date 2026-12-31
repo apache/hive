@@ -140,13 +140,13 @@ class ThriftHiveMetastore_get_partitions_with_auth_args
                     case 5:
                         if ($ftype == TType::LST) {
                             $this->group_names = [];
-                            $_size1731 = 0;
-                            $_etype1734 = 0;
-                            $xfer += $input->readListBegin($_etype1734, $_size1731);
-                            for ($_i1735 = 0; $_i1735 < $_size1731; ++$_i1735) {
-                                $elem1736 = null;
-                                $xfer += $input->readString($elem1736);
-                                $this->group_names[] = $elem1736;
+                            $_size1738 = 0;
+                            $_etype1741 = 0;
+                            $xfer += $input->readListBegin($_etype1741, $_size1738);
+                            for ($_i1742 = 0; $_i1742 < $_size1738; ++$_i1742) {
+                                $elem1743 = null;
+                                $xfer += $input->readString($elem1743);
+                                $this->group_names[] = $elem1743;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -199,8 +199,8 @@ class ThriftHiveMetastore_get_partitions_with_auth_args
                 }
                 $xfer += $output->writeFieldBegin('group_names', TType::LST, 5);
                 $output->writeListBegin(TType::STRING, count($this->group_names));
-                foreach ($this->group_names as $iter1737) {
-                    $xfer += $output->writeString($iter1737);
+                foreach ($this->group_names as $iter1744) {
+                    $xfer += $output->writeString($iter1744);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

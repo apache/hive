@@ -120,6 +120,7 @@ import org.apache.hadoop.hive.metastore.api.WMTrigger;
 import org.apache.hadoop.hive.metastore.api.WMValidateResourcePlanResponse;
 import org.apache.hadoop.hive.metastore.api.WriteEventInfo;
 import org.apache.hadoop.hive.metastore.client.builder.GetPartitionsArgs;
+import org.apache.hadoop.hive.metastore.handler.PartitionExprRequestPolicy;
 import org.apache.hadoop.hive.metastore.metastore.iface.ColStatsStore;
 import org.apache.hadoop.hive.metastore.metastore.iface.ConstraintStore;
 import org.apache.hadoop.hive.metastore.metastore.iface.TokenStore;
@@ -728,7 +729,7 @@ public interface RawStore extends Configurable {
       String tbl_name, short max_parts) throws MetaException {
     try {
       return unwrap(TableStore.class).listPartitionNames(new TableName(catName, db_name, tbl_name),
-          null, null, null, max_parts);
+          new GetPartitionsArgs.GetPartitionsArgsBuilder().max(max_parts).build(), null);
     } catch (NoSuchObjectException nse) {
       // In case of NoSuchObjectException, this method returns an empty list to
       // take care of the old clients.
@@ -751,8 +752,17 @@ public interface RawStore extends Configurable {
   default List<String> listPartitionNames(String catName, String dbName, String tblName,
       String defaultPartName, byte[] exprBytes, String order,
       int maxParts) throws MetaException, NoSuchObjectException {
-    return unwrap(TableStore.class).listPartitionNames(new TableName(catName, dbName, tblName),
-        defaultPartName, exprBytes, order, maxParts);
+    GetPartitionsArgs args = new GetPartitionsArgs.GetPartitionsArgsBuilder()
+        .defaultPartName(defaultPartName).expr(exprBytes).max(maxParts).build();
+    PartitionExprRequestPolicy.PreparedFilter filter =
+        PartitionExprRequestPolicy.prepareFilter(getConf(), args, "listPartitionNames", new TableName(catName, dbName, tblName));
+    return listPartitionNames(catName, dbName, tblName,
+        new GetPartitionsArgs.GetPartitionsArgsBuilder(args).preparedFilter(filter).build(), order);
+  }
+
+  default List<String> listPartitionNames(String catName, String dbName, String tblName,
+      GetPartitionsArgs args, String order) throws MetaException, NoSuchObjectException {
+    return unwrap(TableStore.class).listPartitionNames(new TableName(catName, dbName, tblName), args, order);
   }
 
   /**

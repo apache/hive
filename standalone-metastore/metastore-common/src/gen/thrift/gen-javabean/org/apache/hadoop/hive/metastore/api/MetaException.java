@@ -12,15 +12,18 @@ package org.apache.hadoop.hive.metastore.api;
   private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("MetaException");
 
   private static final org.apache.thrift.protocol.TField MESSAGE_FIELD_DESC = new org.apache.thrift.protocol.TField("message", org.apache.thrift.protocol.TType.STRING, (short)1);
+  private static final org.apache.thrift.protocol.TField INFOS_FIELD_DESC = new org.apache.thrift.protocol.TField("infos", org.apache.thrift.protocol.TType.LIST, (short)2);
 
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new MetaExceptionStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new MetaExceptionTupleSchemeFactory();
 
   private @org.apache.thrift.annotation.Nullable java.lang.String message; // required
+  private @org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> infos; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
-    MESSAGE((short)1, "message");
+    MESSAGE((short)1, "message"),
+    INFOS((short)2, "infos");
 
     private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
 
@@ -38,6 +41,8 @@ package org.apache.hadoop.hive.metastore.api;
       switch(fieldId) {
         case 1: // MESSAGE
           return MESSAGE;
+        case 2: // INFOS
+          return INFOS;
         default:
           return null;
       }
@@ -81,11 +86,15 @@ package org.apache.hadoop.hive.metastore.api;
   }
 
   // isset id assignments
+  private static final _Fields[] optionals = {_Fields.INFOS};
   public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
   static {
     java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
     tmpMap.put(_Fields.MESSAGE, new org.apache.thrift.meta_data.FieldMetaData("message", org.apache.thrift.TFieldRequirementType.DEFAULT, 
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING)));
+    tmpMap.put(_Fields.INFOS, new org.apache.thrift.meta_data.FieldMetaData("infos", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.ListMetaData(org.apache.thrift.protocol.TType.LIST, 
+            new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING))));
     metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
     org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(MetaException.class, metaDataMap);
   }
@@ -107,6 +116,10 @@ package org.apache.hadoop.hive.metastore.api;
     if (other.isSetMessage()) {
       this.message = other.message;
     }
+    if (other.isSetInfos()) {
+      java.util.List<java.lang.String> __this__infos = new java.util.ArrayList<java.lang.String>(other.infos);
+      this.infos = __this__infos;
+    }
   }
 
   @Override
@@ -117,6 +130,7 @@ package org.apache.hadoop.hive.metastore.api;
   @Override
   public void clear() {
     this.message = null;
+    this.infos = null;
   }
 
   @org.apache.thrift.annotation.Nullable
@@ -143,6 +157,46 @@ package org.apache.hadoop.hive.metastore.api;
     }
   }
 
+  public int getInfosSize() {
+    return (this.infos == null) ? 0 : this.infos.size();
+  }
+
+  @org.apache.thrift.annotation.Nullable
+  public java.util.Iterator<java.lang.String> getInfosIterator() {
+    return (this.infos == null) ? null : this.infos.iterator();
+  }
+
+  public void addToInfos(java.lang.String elem) {
+    if (this.infos == null) {
+      this.infos = new java.util.ArrayList<java.lang.String>();
+    }
+    this.infos.add(elem);
+  }
+
+  @org.apache.thrift.annotation.Nullable
+  public java.util.List<java.lang.String> getInfos() {
+    return this.infos;
+  }
+
+  public void setInfos(@org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> infos) {
+    this.infos = infos;
+  }
+
+  public void unsetInfos() {
+    this.infos = null;
+  }
+
+  /** Returns true if field infos is set (has been assigned a value) and false otherwise */
+  public boolean isSetInfos() {
+    return this.infos != null;
+  }
+
+  public void setInfosIsSet(boolean value) {
+    if (!value) {
+      this.infos = null;
+    }
+  }
+
   @Override
   public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
     switch (field) {
@@ -151,6 +205,14 @@ package org.apache.hadoop.hive.metastore.api;
         unsetMessage();
       } else {
         setMessage((java.lang.String)value);
+      }
+      break;
+
+    case INFOS:
+      if (value == null) {
+        unsetInfos();
+      } else {
+        setInfos((java.util.List<java.lang.String>)value);
       }
       break;
 
@@ -163,6 +225,9 @@ package org.apache.hadoop.hive.metastore.api;
     switch (field) {
     case MESSAGE:
       return getMessage();
+
+    case INFOS:
+      return getInfos();
 
     }
     throw new java.lang.IllegalStateException();
@@ -178,6 +243,8 @@ package org.apache.hadoop.hive.metastore.api;
     switch (field) {
     case MESSAGE:
       return isSetMessage();
+    case INFOS:
+      return isSetInfos();
     }
     throw new java.lang.IllegalStateException();
   }
@@ -204,6 +271,15 @@ package org.apache.hadoop.hive.metastore.api;
         return false;
     }
 
+    boolean this_present_infos = true && this.isSetInfos();
+    boolean that_present_infos = true && that.isSetInfos();
+    if (this_present_infos || that_present_infos) {
+      if (!(this_present_infos && that_present_infos))
+        return false;
+      if (!this.infos.equals(that.infos))
+        return false;
+    }
+
     return true;
   }
 
@@ -214,6 +290,10 @@ package org.apache.hadoop.hive.metastore.api;
     hashCode = hashCode * 8191 + ((isSetMessage()) ? 131071 : 524287);
     if (isSetMessage())
       hashCode = hashCode * 8191 + message.hashCode();
+
+    hashCode = hashCode * 8191 + ((isSetInfos()) ? 131071 : 524287);
+    if (isSetInfos())
+      hashCode = hashCode * 8191 + infos.hashCode();
 
     return hashCode;
   }
@@ -232,6 +312,16 @@ package org.apache.hadoop.hive.metastore.api;
     }
     if (isSetMessage()) {
       lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.message, other.message);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetInfos(), other.isSetInfos());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetInfos()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.infos, other.infos);
       if (lastComparison != 0) {
         return lastComparison;
       }
@@ -267,6 +357,16 @@ package org.apache.hadoop.hive.metastore.api;
       sb.append(this.message);
     }
     first = false;
+    if (isSetInfos()) {
+      if (!first) sb.append(", ");
+      sb.append("infos:");
+      if (this.infos == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.infos);
+      }
+      first = false;
+    }
     sb.append(")");
     return sb.toString();
   }
@@ -322,6 +422,24 @@ package org.apache.hadoop.hive.metastore.api;
                 org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
               }
               break;
+            case 2: // INFOS
+              if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
+                {
+                  org.apache.thrift.protocol.TList _list1656 = iprot.readListBegin();
+                  struct.infos = new java.util.ArrayList<java.lang.String>(_list1656.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem1657;
+                  for (int _i1658 = 0; _i1658 < _list1656.size; ++_i1658)
+                  {
+                    _elem1657 = iprot.readString();
+                    struct.infos.add(_elem1657);
+                  }
+                  iprot.readListEnd();
+                }
+                struct.setInfosIsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
             default:
               org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
           }
@@ -343,6 +461,20 @@ package org.apache.hadoop.hive.metastore.api;
         oprot.writeFieldBegin(MESSAGE_FIELD_DESC);
         oprot.writeString(struct.message);
         oprot.writeFieldEnd();
+      }
+      if (struct.infos != null) {
+        if (struct.isSetInfos()) {
+          oprot.writeFieldBegin(INFOS_FIELD_DESC);
+          {
+            oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.infos.size()));
+            for (java.lang.String _iter1659 : struct.infos)
+            {
+              oprot.writeString(_iter1659);
+            }
+            oprot.writeListEnd();
+          }
+          oprot.writeFieldEnd();
+        }
       }
       oprot.writeFieldStop();
       oprot.writeStructEnd();
@@ -366,9 +498,21 @@ package org.apache.hadoop.hive.metastore.api;
       if (struct.isSetMessage()) {
         optionals.set(0);
       }
-      oprot.writeBitSet(optionals, 1);
+      if (struct.isSetInfos()) {
+        optionals.set(1);
+      }
+      oprot.writeBitSet(optionals, 2);
       if (struct.isSetMessage()) {
         oprot.writeString(struct.message);
+      }
+      if (struct.isSetInfos()) {
+        {
+          oprot.writeI32(struct.infos.size());
+          for (java.lang.String _iter1660 : struct.infos)
+          {
+            oprot.writeString(_iter1660);
+          }
+        }
       }
     }
 
@@ -377,10 +521,23 @@ package org.apache.hadoop.hive.metastore.api;
       prot.incrementRecursionDepth();
       try {
         org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
-        java.util.BitSet incoming = iprot.readBitSet(1);
+        java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           struct.message = iprot.readString();
           struct.setMessageIsSet(true);
+        }
+        if (incoming.get(1)) {
+          {
+            org.apache.thrift.protocol.TList _list1661 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.infos = new java.util.ArrayList<java.lang.String>(_list1661.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem1662;
+            for (int _i1663 = 0; _i1663 < _list1661.size; ++_i1663)
+            {
+              _elem1662 = iprot.readString();
+              struct.infos.add(_elem1662);
+            }
+          }
+          struct.setInfosIsSet(true);
         }
       } finally {
         prot.decrementRecursionDepth();

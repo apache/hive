@@ -13,17 +13,20 @@ package org.apache.hadoop.hive.metastore.api;
 
   private static final org.apache.thrift.protocol.TField EXPR_FIELD_DESC = new org.apache.thrift.protocol.TField("expr", org.apache.thrift.protocol.TType.STRING, (short)1);
   private static final org.apache.thrift.protocol.TField PART_ARCHIVE_LEVEL_FIELD_DESC = new org.apache.thrift.protocol.TField("partArchiveLevel", org.apache.thrift.protocol.TType.I32, (short)2);
+  private static final org.apache.thrift.protocol.TField EXPR_IS_UTF8_FIELD_DESC = new org.apache.thrift.protocol.TField("exprIsUtf8", org.apache.thrift.protocol.TType.BOOL, (short)3);
 
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new DropPartitionsExprStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new DropPartitionsExprTupleSchemeFactory();
 
   private @org.apache.thrift.annotation.Nullable java.nio.ByteBuffer expr; // required
   private int partArchiveLevel; // optional
+  private boolean exprIsUtf8; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
     EXPR((short)1, "expr"),
-    PART_ARCHIVE_LEVEL((short)2, "partArchiveLevel");
+    PART_ARCHIVE_LEVEL((short)2, "partArchiveLevel"),
+    EXPR_IS_UTF8((short)3, "exprIsUtf8");
 
     private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
 
@@ -43,6 +46,8 @@ package org.apache.hadoop.hive.metastore.api;
           return EXPR;
         case 2: // PART_ARCHIVE_LEVEL
           return PART_ARCHIVE_LEVEL;
+        case 3: // EXPR_IS_UTF8
+          return EXPR_IS_UTF8;
         default:
           return null;
       }
@@ -87,8 +92,9 @@ package org.apache.hadoop.hive.metastore.api;
 
   // isset id assignments
   private static final int __PARTARCHIVELEVEL_ISSET_ID = 0;
+  private static final int __EXPRISUTF8_ISSET_ID = 1;
   private byte __isset_bitfield = 0;
-  private static final _Fields[] optionals = {_Fields.PART_ARCHIVE_LEVEL};
+  private static final _Fields[] optionals = {_Fields.PART_ARCHIVE_LEVEL,_Fields.EXPR_IS_UTF8};
   public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
   static {
     java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
@@ -96,6 +102,8 @@ package org.apache.hadoop.hive.metastore.api;
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.STRING        , true)));
     tmpMap.put(_Fields.PART_ARCHIVE_LEVEL, new org.apache.thrift.meta_data.FieldMetaData("partArchiveLevel", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
         new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.I32)));
+    tmpMap.put(_Fields.EXPR_IS_UTF8, new org.apache.thrift.meta_data.FieldMetaData("exprIsUtf8", org.apache.thrift.TFieldRequirementType.OPTIONAL, 
+        new org.apache.thrift.meta_data.FieldValueMetaData(org.apache.thrift.protocol.TType.BOOL)));
     metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
     org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(DropPartitionsExpr.class, metaDataMap);
   }
@@ -119,6 +127,7 @@ package org.apache.hadoop.hive.metastore.api;
       this.expr = org.apache.thrift.TBaseHelper.copyBinary(other.expr);
     }
     this.partArchiveLevel = other.partArchiveLevel;
+    this.exprIsUtf8 = other.exprIsUtf8;
   }
 
   @Override
@@ -131,6 +140,8 @@ package org.apache.hadoop.hive.metastore.api;
     this.expr = null;
     setPartArchiveLevelIsSet(false);
     this.partArchiveLevel = 0;
+    setExprIsUtf8IsSet(false);
+    this.exprIsUtf8 = false;
   }
 
   public byte[] getExpr() {
@@ -187,6 +198,28 @@ package org.apache.hadoop.hive.metastore.api;
     __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __PARTARCHIVELEVEL_ISSET_ID, value);
   }
 
+  public boolean isExprIsUtf8() {
+    return this.exprIsUtf8;
+  }
+
+  public void setExprIsUtf8(boolean exprIsUtf8) {
+    this.exprIsUtf8 = exprIsUtf8;
+    setExprIsUtf8IsSet(true);
+  }
+
+  public void unsetExprIsUtf8() {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.clearBit(__isset_bitfield, __EXPRISUTF8_ISSET_ID);
+  }
+
+  /** Returns true if field exprIsUtf8 is set (has been assigned a value) and false otherwise */
+  public boolean isSetExprIsUtf8() {
+    return org.apache.thrift.EncodingUtils.testBit(__isset_bitfield, __EXPRISUTF8_ISSET_ID);
+  }
+
+  public void setExprIsUtf8IsSet(boolean value) {
+    __isset_bitfield = org.apache.thrift.EncodingUtils.setBit(__isset_bitfield, __EXPRISUTF8_ISSET_ID, value);
+  }
+
   @Override
   public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
     switch (field) {
@@ -210,6 +243,14 @@ package org.apache.hadoop.hive.metastore.api;
       }
       break;
 
+    case EXPR_IS_UTF8:
+      if (value == null) {
+        unsetExprIsUtf8();
+      } else {
+        setExprIsUtf8((java.lang.Boolean)value);
+      }
+      break;
+
     }
   }
 
@@ -222,6 +263,9 @@ package org.apache.hadoop.hive.metastore.api;
 
     case PART_ARCHIVE_LEVEL:
       return getPartArchiveLevel();
+
+    case EXPR_IS_UTF8:
+      return isExprIsUtf8();
 
     }
     throw new java.lang.IllegalStateException();
@@ -239,6 +283,8 @@ package org.apache.hadoop.hive.metastore.api;
       return isSetExpr();
     case PART_ARCHIVE_LEVEL:
       return isSetPartArchiveLevel();
+    case EXPR_IS_UTF8:
+      return isSetExprIsUtf8();
     }
     throw new java.lang.IllegalStateException();
   }
@@ -274,6 +320,15 @@ package org.apache.hadoop.hive.metastore.api;
         return false;
     }
 
+    boolean this_present_exprIsUtf8 = true && this.isSetExprIsUtf8();
+    boolean that_present_exprIsUtf8 = true && that.isSetExprIsUtf8();
+    if (this_present_exprIsUtf8 || that_present_exprIsUtf8) {
+      if (!(this_present_exprIsUtf8 && that_present_exprIsUtf8))
+        return false;
+      if (this.exprIsUtf8 != that.exprIsUtf8)
+        return false;
+    }
+
     return true;
   }
 
@@ -288,6 +343,10 @@ package org.apache.hadoop.hive.metastore.api;
     hashCode = hashCode * 8191 + ((isSetPartArchiveLevel()) ? 131071 : 524287);
     if (isSetPartArchiveLevel())
       hashCode = hashCode * 8191 + partArchiveLevel;
+
+    hashCode = hashCode * 8191 + ((isSetExprIsUtf8()) ? 131071 : 524287);
+    if (isSetExprIsUtf8())
+      hashCode = hashCode * 8191 + ((exprIsUtf8) ? 131071 : 524287);
 
     return hashCode;
   }
@@ -316,6 +375,16 @@ package org.apache.hadoop.hive.metastore.api;
     }
     if (isSetPartArchiveLevel()) {
       lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.partArchiveLevel, other.partArchiveLevel);
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+    }
+    lastComparison = java.lang.Boolean.compare(isSetExprIsUtf8(), other.isSetExprIsUtf8());
+    if (lastComparison != 0) {
+      return lastComparison;
+    }
+    if (isSetExprIsUtf8()) {
+      lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.exprIsUtf8, other.exprIsUtf8);
       if (lastComparison != 0) {
         return lastComparison;
       }
@@ -355,6 +424,12 @@ package org.apache.hadoop.hive.metastore.api;
       if (!first) sb.append(", ");
       sb.append("partArchiveLevel:");
       sb.append(this.partArchiveLevel);
+      first = false;
+    }
+    if (isSetExprIsUtf8()) {
+      if (!first) sb.append(", ");
+      sb.append("exprIsUtf8:");
+      sb.append(this.exprIsUtf8);
       first = false;
     }
     sb.append(")");
@@ -426,6 +501,14 @@ package org.apache.hadoop.hive.metastore.api;
                 org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
               }
               break;
+            case 3: // EXPR_IS_UTF8
+              if (schemeField.type == org.apache.thrift.protocol.TType.BOOL) {
+                struct.exprIsUtf8 = iprot.readBool();
+                struct.setExprIsUtf8IsSet(true);
+              } else { 
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+              }
+              break;
             default:
               org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
           }
@@ -453,6 +536,11 @@ package org.apache.hadoop.hive.metastore.api;
         oprot.writeI32(struct.partArchiveLevel);
         oprot.writeFieldEnd();
       }
+      if (struct.isSetExprIsUtf8()) {
+        oprot.writeFieldBegin(EXPR_IS_UTF8_FIELD_DESC);
+        oprot.writeBool(struct.exprIsUtf8);
+        oprot.writeFieldEnd();
+      }
       oprot.writeFieldStop();
       oprot.writeStructEnd();
     }
@@ -476,9 +564,15 @@ package org.apache.hadoop.hive.metastore.api;
       if (struct.isSetPartArchiveLevel()) {
         optionals.set(0);
       }
-      oprot.writeBitSet(optionals, 1);
+      if (struct.isSetExprIsUtf8()) {
+        optionals.set(1);
+      }
+      oprot.writeBitSet(optionals, 2);
       if (struct.isSetPartArchiveLevel()) {
         oprot.writeI32(struct.partArchiveLevel);
+      }
+      if (struct.isSetExprIsUtf8()) {
+        oprot.writeBool(struct.exprIsUtf8);
       }
     }
 
@@ -489,10 +583,14 @@ package org.apache.hadoop.hive.metastore.api;
         org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
         struct.expr = iprot.readBinary();
         struct.setExprIsSet(true);
-        java.util.BitSet incoming = iprot.readBitSet(1);
+        java.util.BitSet incoming = iprot.readBitSet(2);
         if (incoming.get(0)) {
           struct.partArchiveLevel = iprot.readI32();
           struct.setPartArchiveLevelIsSet(true);
+        }
+        if (incoming.get(1)) {
+          struct.exprIsUtf8 = iprot.readBool();
+          struct.setExprIsUtf8IsSet(true);
         }
       } finally {
         prot.decrementRecursionDepth();

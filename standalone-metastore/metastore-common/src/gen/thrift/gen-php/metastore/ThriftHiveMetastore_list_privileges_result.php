@@ -87,14 +87,14 @@ class ThriftHiveMetastore_list_privileges_result
                     case 0:
                         if ($ftype == TType::LST) {
                             $this->success = [];
-                            $_size1947 = 0;
-                            $_etype1950 = 0;
-                            $xfer += $input->readListBegin($_etype1950, $_size1947);
-                            for ($_i1951 = 0; $_i1951 < $_size1947; ++$_i1951) {
-                                $elem1952 = null;
-                                $elem1952 = new \metastore\HiveObjectPrivilege();
-                                $xfer += $elem1952->read($input);
-                                $this->success[] = $elem1952;
+                            $_size1954 = 0;
+                            $_etype1957 = 0;
+                            $xfer += $input->readListBegin($_etype1957, $_size1954);
+                            for ($_i1958 = 0; $_i1958 < $_size1954; ++$_i1958) {
+                                $elem1959 = null;
+                                $elem1959 = new \metastore\HiveObjectPrivilege();
+                                $xfer += $elem1959->read($input);
+                                $this->success[] = $elem1959;
                             }
                             $xfer += $input->readListEnd();
                         } else {
@@ -135,8 +135,8 @@ class ThriftHiveMetastore_list_privileges_result
                 }
                 $xfer += $output->writeFieldBegin('success', TType::LST, 0);
                 $output->writeListBegin(TType::STRUCT, count($this->success));
-                foreach ($this->success as $iter1953) {
-                    $xfer += $iter1953->write($output);
+                foreach ($this->success as $iter1960) {
+                    $xfer += $iter1960->write($output);
                 }
                 $output->writeListEnd();
                 $xfer += $output->writeFieldEnd();

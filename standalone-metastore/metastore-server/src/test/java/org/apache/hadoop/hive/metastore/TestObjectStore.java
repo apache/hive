@@ -80,6 +80,8 @@ import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf.ConfVars;
 import org.apache.hadoop.hive.metastore.directsql.MetaStoreDirectSql;
 import org.apache.hadoop.hive.metastore.directsql.MetastoreDirectSqlUtils;
+import org.apache.hadoop.hive.metastore.directsql.PartitionFilterGenerator;
+import org.apache.hadoop.hive.metastore.directsql.SqlFilterForPushDown;
 import org.apache.hadoop.hive.metastore.messaging.EventMessage;
 import org.apache.hadoop.hive.metastore.metastore.GetHelper;
 import org.apache.hadoop.hive.metastore.metrics.Metrics;
@@ -1512,12 +1514,12 @@ public class TestObjectStore {
     objectStore.createTable(strPartTbl);
     objectStore.addPartition(new PartitionBuilder().inTable(strPartTbl).addValue("2008-04-08").build(conf));
 
-    MetaStoreDirectSql directSql = new MetaStoreDirectSql(objectStore.getPersistenceManager(), conf, null);
-    MetaStoreDirectSql.SqlFilterForPushdown filter = new MetaStoreDirectSql.SqlFilterForPushdown();
     // Not an equality filter, since that one also adds a predicate on PART_NAME, which filters out the
     // partitions of the other table before the cast could be evaluated.
-    Assert.assertTrue(directSql.generateSqlFilterForPushdown(DEFAULT_CATALOG_NAME, DB1, TABLE1,
-        intPartTbl.getPartitionKeys(), PartFilterExprUtil.parseFilterTree("c < 2"), null, filter));
+    SqlFilterForPushDown filter = PartitionFilterGenerator.generateSqlFilter(new TableName(DEFAULT_CATALOG_NAME, DB1, TABLE1),
+        intPartTbl.getPartitionKeys(), PartFilterExprUtil.parseFilterTree("c < 2"),
+        MetastoreConf.getVar(conf, MetastoreConf.ConfVars.DEFAULTPARTITIONNAME), null);
+    Assert.assertTrue(filter.canPushDown());
 
     String partitions = MetastoreDirectSqlUtils.getFullyQualifiedName(null, "PARTITIONS");
     String tbls = MetastoreDirectSqlUtils.getFullyQualifiedName(null, "TBLS");
@@ -1527,7 +1529,7 @@ public class TestObjectStore {
     String queryText = "select " + partitions + ".\"PART_NAME\" from " + partitions
         + " inner join " + tbls + " on " + tbls + ".\"TBL_NAME\" = ?"
         + " inner join " + dbs + " on " + dbs + ".\"NAME\" = ? "
-        + String.join(" ", filter.getJoins())
+        + filter.getJoinClauses()
         + " where " + dbs + ".\"CTLG_NAME\" = ? and " + filter.getFilter();
     List<Object> params = new ArrayList<>(Arrays.asList(TABLE1, DB1, DEFAULT_CATALOG_NAME));
     params.addAll(filter.getParams());

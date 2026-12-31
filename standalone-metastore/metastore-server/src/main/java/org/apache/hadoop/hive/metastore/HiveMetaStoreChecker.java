@@ -22,7 +22,7 @@ import static org.apache.hadoop.hive.common.AcidConstants.BASE_PREFIX;
 import static org.apache.hadoop.hive.common.AcidConstants.DELETE_DELTA_PREFIX;
 import static org.apache.hadoop.hive.common.AcidConstants.DELTA_PREFIX;
 import static org.apache.hadoop.hive.common.AcidConstants.VISIBILITY_PREFIX;
-import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.createExpressionProxy;
+import static org.apache.hadoop.hive.metastore.PartFilterExprUtil.createLegacyExpressionProxy;
 import static org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils.getDataLocation;
 import static org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils.getPartColNames;
 import static org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils.getPartCols;
@@ -328,15 +328,14 @@ public class HiveMetaStoreChecker {
     int tablePathLength = tablePathStr.length();
 
     if (filterExp != null) {
-      PartitionExpressionProxy expressionProxy = createExpressionProxy(conf);
       List<String> partitions = new ArrayList<>();
       Set<Path> partDirs = new HashSet<Path>();
       boolean tablePathStrEndsWith = tablePathStr.endsWith("/");
       int tablePathStrLen = tablePathStr.endsWith("/") ? tablePathStr.length() : tablePathStr.length() + 1;
       allPartDirs.stream().forEach(path -> partitions.add(path.toString().substring(tablePathStrLen)));
 
-      // Remove all partition paths which does not matches the filter expression.
-      expressionProxy.filterPartitionsByExpr(partColumns, filterExp,
+      // User partition filters from HS2 are serialized ExprNodeDesc bytes; evaluate on the checker side.
+      createLegacyExpressionProxy().filterPartitionsByExpr(partColumns, filterExp,
               conf.get(MetastoreConf.ConfVars.DEFAULTPARTITIONNAME.getVarname()), partitions);
 
       // now the partition list will contain all the paths that matches the filter expression.

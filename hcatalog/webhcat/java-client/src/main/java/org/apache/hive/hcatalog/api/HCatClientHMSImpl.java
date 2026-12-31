@@ -55,6 +55,7 @@ import org.apache.hadoop.hive.metastore.api.UnknownDBException;
 import org.apache.hadoop.hive.metastore.api.UnknownTableException;
 import org.apache.hadoop.hive.ql.exec.FunctionRegistry;
 import org.apache.hadoop.hive.ql.exec.SerializationUtilities;
+import org.apache.hadoop.hive.ql.metadata.StringPartitionFilterMetaStoreClient;
 import org.apache.hadoop.hive.ql.parse.SemanticException;
 import org.apache.hadoop.hive.ql.plan.ExprNodeColumnDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeConstantDesc;
@@ -821,7 +822,8 @@ public class HCatClientHMSImpl extends HCatClient {
     this.config = conf;
     try {
       hiveConfig = HCatUtil.getHiveConf(config);
-      hmsClient = HCatUtil.getHiveMetastoreClient(hiveConfig);
+      hmsClient = StringPartitionFilterMetaStoreClient.newClient(hiveConfig,
+          HCatUtil.getHiveMetastoreClient(hiveConfig));
     } catch (MetaException exp) {
       throw new HCatException("MetaException while creating HMS client",
         exp);
