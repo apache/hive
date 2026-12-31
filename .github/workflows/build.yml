@@ -27,6 +27,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   DEVELOCITY_ACCESS_KEY: ${{ secrets.DEVELOCITY_ACCESS_KEY }}
 
@@ -44,11 +48,18 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: maven
-      - name: Cache Thrift 0.24.0
+      # Pull requests only restore caches; only pushes to master save them, so PR caches cannot evict master's.
+      - name: Restore Maven cache
+        id: maven-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('maven-{0}-{1}-', runner.os, runner.arch) || '' }}
+      - name: Restore Thrift 0.24.0 cache
         if: runner.os == 'Linux'
         id: cache-thrift
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/thrift-0.24.0-install
           key: thrift-0.24.0-${{ runner.os }}-${{ runner.arch }}
@@ -72,6 +83,12 @@ jobs:
           cp contrib/fb303/if/fb303.thrift ${{ github.workspace }}/thrift-0.24.0-install/share/fb303/if/
           cd ..
           rm -rf thrift-0.24.0 thrift-0.24.0.tar.gz
+      - name: Save Thrift 0.24.0 cache
+        if: github.event_name == 'push' && runner.os == 'Linux' && steps.cache-thrift.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/thrift-0.24.0-install
+          key: ${{ steps.cache-thrift.outputs.cache-primary-key }}
       - name: Build with Maven
         run: |
           PROFILES="-Pitests"
@@ -79,6 +96,12 @@ jobs:
             PROFILES+=",thriftif -Dthrift.home=${{ github.workspace }}/thrift-0.24.0-install"
           fi
           mvn clean install -DskipTests $PROFILES
+      - name: Save Maven cache
+        if: github.event_name == 'push' && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
       - name: Thrift validation
         if: runner.os == 'Linux'
         run: |
