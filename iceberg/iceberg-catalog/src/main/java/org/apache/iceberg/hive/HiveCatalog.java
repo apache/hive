@@ -122,7 +122,12 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
   public static final String HMS_DB_OWNER_TYPE = "hive.metastore.database.owner-type";
 
   // MetastoreConf is not available with current Hive version
-  static final String HIVE_CONF_CATALOG = "metastore.catalog.default";
+  /**
+   * Hadoop configuration key selecting the Hive Metastore catalog used by this catalog.
+   * When supplied as an Iceberg catalog property, {@link #initialize(String, Map)} applies it to the
+   * catalog's private configuration so all Hive Metastore client calls are scoped to that catalog.
+   */
+  public static final String HIVE_CONF_CATALOG = "metastore.catalog.default";
 
   private static final String INVALID_IDENTIFIER_MSG = "Invalid identifier: %s";
 
@@ -148,6 +153,11 @@ public class HiveCatalog extends BaseMetastoreViewCatalog
     if (conf == null) {
       LOG.warn("No Hadoop Configuration was set, using the default environment Configuration");
       this.conf = new Configuration();
+    }
+
+    String hiveCatalog = properties.get(HIVE_CONF_CATALOG);
+    if (hiveCatalog != null && !hiveCatalog.isBlank()) {
+      this.conf.set(HIVE_CONF_CATALOG, hiveCatalog);
     }
 
     if (properties.containsKey(CatalogProperties.URI)) {

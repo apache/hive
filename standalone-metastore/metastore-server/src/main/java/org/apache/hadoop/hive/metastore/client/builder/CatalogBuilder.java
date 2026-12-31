@@ -18,13 +18,17 @@
  */
 package org.apache.hadoop.hive.metastore.client.builder;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.thrift.TException;
 
 public class CatalogBuilder {
-  private String name, description, location;
+  private String name, description, location, type;
 
   public CatalogBuilder setName(String name) {
     this.name = name;
@@ -41,11 +45,33 @@ public class CatalogBuilder {
     return this;
   }
 
+  public CatalogBuilder setType(String type) {
+    this.type = type;
+    return this;
+  }
+
   public Catalog build() throws MetaException {
     if (name == null) throw new MetaException("You must name the catalog");
-    if (location == null) throw new MetaException("You must give the catalog a location");
-    Catalog catalog = new Catalog(name, location);
+    String normalizedType = CatalogUtil.DEFAULT_TYPE;
+    if (type != null) {
+      try {
+        normalizedType = CatalogUtil.normalizeCatalogType(type);
+      } catch (IllegalArgumentException e) {
+        throw new MetaException("Invalid catalog type: " + type);
+      }
+    }
+    String catalogLocation = CatalogUtil.getCatalogType(normalizedType) == CatalogUtil.CatalogType.JDBC
+        ? "" : (location == null ? "" : location);
+    try {
+      CatalogUtil.validateCatalogLocation(normalizedType, catalogLocation);
+    } catch (IllegalArgumentException e) {
+      throw new MetaException(e.getMessage());
+    }
+    Catalog catalog = new Catalog(name, catalogLocation);
     if (description != null) catalog.setDescription(description);
+    Map<String, String> parameters = new HashMap<>();
+    parameters.put(CatalogUtil.TYPE, normalizedType);
+    catalog.setParameters(parameters);
     return catalog;
   }
 

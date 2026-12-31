@@ -70,6 +70,28 @@ public final class AlterTableUtils {
     return false;
   }
 
+  public static boolean allowOperationInReplicationScope(Hive db, String catalogName, String databaseName,
+      String tableName, Map<String, String> partSpec, ReplicationSpec replicationSpec) throws HiveException {
+    if ((null == replicationSpec) || (!replicationSpec.isInReplicationScope())) {
+      return true;
+    }
+
+    Table existingTable = db.getTable(catalogName, databaseName, tableName, null, false);
+    if (existingTable != null) {
+      String existingCatalog = existingTable.getCatalogName() == null ? catalogName
+          : existingTable.getCatalogName();
+      Map<String, String> dbParams = db.getDatabase(existingCatalog, existingTable.getDbName()).getParameters();
+      if (replicationSpec.allowEventReplacementInto(dbParams)) {
+        if (partSpec != null) {
+          Partition existingPtn = db.getPartition(existingTable, partSpec, false);
+          return ((existingPtn != null) && replicationSpec.allowEventReplacementInto(dbParams));
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
   public static boolean isSchemaEvolutionEnabled(Table table, Configuration conf) {
     return AcidUtils.isTablePropertyTransactional(table.getMetadata()) ||
         HiveConf.getBoolVar(conf, ConfVars.HIVE_SCHEMA_EVOLUTION);

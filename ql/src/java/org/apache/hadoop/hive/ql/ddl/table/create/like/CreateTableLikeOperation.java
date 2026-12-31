@@ -27,6 +27,7 @@ import java.util.Set;
 
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.StatsSetupConst;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.TableType;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
@@ -38,7 +39,9 @@ import org.apache.hadoop.hive.ql.ddl.table.create.CreateTableOperation;
 import org.apache.hadoop.hive.ql.hooks.WriteEntity;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.ql.metadata.HiveStorageHandler;
+import org.apache.hadoop.hive.ql.metadata.HiveUtils;
 import org.apache.hadoop.hive.ql.metadata.Table;
+import org.apache.hadoop.hive.ql.parse.HiveTableName;
 import org.apache.hadoop.hive.ql.parse.SemanticException;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe;
@@ -53,8 +56,10 @@ public class CreateTableLikeOperation extends DDLOperation<CreateTableLikeDesc> 
 
   @Override
   public int execute() throws HiveException {
-    // Get the existing table
-    Table oldTable = context.getDb().getTable(desc.getLikeTableName());
+    // Get the existing table, including its catalog if one was explicitly named.
+    TableName likeTableName = getLikeTableName();
+    Table oldTable = context.getDb().getTable(likeTableName.getCat(), likeTableName.getDb(),
+        likeTableName.getTable(), likeTableName.getTableMetaRef(), true);
     Table tbl;
     if (oldTable.getTableType() == TableType.VIRTUAL_VIEW || oldTable.getTableType() == TableType.MATERIALIZED_VIEW) {
       tbl = createViewLikeTable(oldTable);
@@ -85,8 +90,12 @@ public class CreateTableLikeOperation extends DDLOperation<CreateTableLikeDesc> 
     return 0;
   }
 
-  private Table createViewLikeTable(Table oldTable) throws HiveException {
-    Table table = context.getDb().newTable(desc.getTableName());
+  private Table createViewLikeTable(Table oldTable) throws HiveException, SemanticException {
+    TableName targetTableName = getTargetTableName();
+    Table table = new Table(targetTableName.getDb(), targetTableName.getTable());
+    if (targetTableName.getCat() != null) {
+      table.setCatalogName(targetTableName.getCat());
+    }
 
     if (desc.getTblProps() != null) {
       table.getTTable().getParameters().putAll(desc.getTblProps());
@@ -116,9 +125,11 @@ public class CreateTableLikeOperation extends DDLOperation<CreateTableLikeDesc> 
 
   private Table createTableLikeTable(Table table, Map<String, String> originalProperties)
       throws SemanticException, HiveException {
-    String[] names = Utilities.getDbTableName(desc.getTableName());
-    table.setDbName(names[0]);
-    table.setTableName(names[1]);
+    TableName targetTableName = getTargetTableName();
+    table.setDbName(targetTableName.getDb());
+    table.setTableName(targetTableName.getTable());
+    table.setCatalogName(targetTableName.getCat() == null
+        ? HiveUtils.getCurrentCatalogOrDefault(context.getConf()) : targetTableName.getCat());
     table.setOwner(SessionState.getUserFromAuthenticator());
 
     setUserSpecifiedLocation(table);
@@ -140,6 +151,30 @@ public class CreateTableLikeOperation extends DDLOperation<CreateTableLikeDesc> 
     }
 
     return table;
+  }
+
+  private TableName getTargetTableName() throws SemanticException {
+    if (desc.getTableNameObject() != null) {
+      return desc.getTableNameObject();
+    }
+    String[] names = Utilities.getDbTableName(desc.getTableName());
+    return new TableName(null, names[0], names[1]);
+  }
+
+  private TableName getLikeTableName() throws SemanticException {
+    if (desc.getLikeTableNameObject() != null) {
+      return desc.getLikeTableNameObject();
+    }
+    String name = desc.getLikeTableName();
+    if (name == null) {
+      return null;
+    }
+    int partCount = name.split("\\.").length;
+    if (partCount == 3 || partCount == 4) {
+      return HiveTableName.withNoDefault(name);
+    }
+    String[] names = Utilities.getDbTableName(name);
+    return new TableName(null, names[0], names[1]);
   }
 
   private void setUserSpecifiedLocation(Table table) {

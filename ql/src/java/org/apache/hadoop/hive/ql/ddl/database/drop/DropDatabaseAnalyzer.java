@@ -63,6 +63,7 @@ public class DropDatabaseAnalyzer extends BaseSemanticAnalyzer {
     if (catalogName != null && getCatalog(catalogName) == null) {
       throw new SemanticException(ErrorMsg.CATALOG_NOT_EXISTS, catalogName);
     }
+    checkCatalogWritable(catalogName);
     String databaseName = catDbNamePair.getRight();
     Database database = getDatabase(catalogName, databaseName, !ifExists);
     if (database == null) {

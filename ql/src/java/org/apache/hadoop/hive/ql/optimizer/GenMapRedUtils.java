@@ -40,6 +40,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.BlobStorageUtils;
 import org.apache.hadoop.hive.common.StringInternUtils;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConf.ConfVars;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
@@ -123,7 +124,6 @@ import org.apache.hadoop.hive.ql.plan.TableDesc;
 import org.apache.hadoop.hive.ql.plan.TableScanDesc;
 import org.apache.hadoop.hive.ql.plan.TezWork;
 import org.apache.hadoop.hive.ql.session.LineageState;
-import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.hive.serde2.objectinspector.StructObjectInspector;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hadoop.mapred.InputFormat;
@@ -1450,8 +1450,10 @@ public final class GenMapRedUtils {
   private static Path getTableLocationPath(final HiveConf hconf, final TableDesc tableDesc) {
     Table table = null;
     try {
+      TableName tableName = tableDesc.getTableNameObject();
       Hive hive = Hive.get(hconf);
-      table = hive.getTable(tableDesc.getTableName());
+      table = tableName == null ? null : hive.getTable(tableName.getCat(), tableName.getDb(),
+          tableName.getTable(), tableName.getTableMetaRef(), true);
     } catch (HiveException e) {
       LOG.warn("Unable to get the table location path for: " + tableDesc.getTableName(), e);
     }
@@ -1483,14 +1485,17 @@ public final class GenMapRedUtils {
     if (mvWork.getLoadTableWork() != null) {
       statsWork = new BasicStatsWork(mvWork.getLoadTableWork());
       truncate = mvWork.getLoadTableWork().getReplace();
-      String tableName = mvWork.getLoadTableWork().getTable().getTableName();
+      TableDesc tableDesc = mvWork.getLoadTableWork().getTable();
+      String tableName = tableDesc.getTableName();
+      TableName parsedTableName = tableDesc.getTableNameObject();
       try {
         // For partitioned CTAS, the table has not been created, but we can retrieve it
         // from the loadTableWork. For rest of query types, we just retrieve it from
-        // metastore.
+        // metastore using the catalog and database recorded in the table descriptor.
         table = mvWork.getLoadTableWork().getMdTable() != null ?
             mvWork.getLoadTableWork().getMdTable() :
-            Hive.get().getTable(SessionState.get().getCurrentDatabase(), tableName);
+            Hive.get().getTable(parsedTableName.getCat(), parsedTableName.getDb(), parsedTableName.getTable(),
+                parsedTableName.getTableMetaRef(), true);
       } catch (HiveException e) {
         throw new RuntimeException("unexpected; table should be present already..: " + tableName, e);
       }

@@ -42,6 +42,7 @@ import org.apache.hadoop.hive.metastore.api.LockType;
 import org.apache.hadoop.hive.metastore.api.ShowLocksRequest;
 import org.apache.hadoop.hive.metastore.api.ShowLocksResponse;
 import org.apache.hadoop.hive.metastore.api.ShowLocksResponseElement;
+import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.iceberg.ClientPool;
 import org.apache.iceberg.exceptions.CommitFailedException;
 import org.apache.iceberg.relocated.com.google.common.annotations.VisibleForTesting;
@@ -81,6 +82,7 @@ public class MetastoreLock implements HiveLock {
   private final String databaseName;
   private final String tableName;
   private final String fullName;
+  private final String hiveMetastoreCatalog;
 
   private final long lockAcquireTimeout;
   private final long lockCheckMinWaitTime;
@@ -102,6 +104,7 @@ public class MetastoreLock implements HiveLock {
     this.fullName = catalogName + "." + databaseName + "." + tableName;
     this.databaseName = databaseName;
     this.tableName = tableName;
+    this.hiveMetastoreCatalog = MetaStoreUtils.getDefaultCatalog(conf);
 
     this.lockAcquireTimeout =
         conf.getLong(HIVE_ACQUIRE_LOCK_TIMEOUT_MS, HIVE_ACQUIRE_LOCK_TIMEOUT_MS_DEFAULT);
@@ -278,6 +281,7 @@ public class MetastoreLock implements HiveLock {
     LockComponent lockComponent =
             new LockComponent(LockType.EXCL_WRITE, LockLevel.TABLE, databaseName);
     lockComponent.setTablename(tableName);
+    lockComponent.setCatName(hiveMetastoreCatalog);
     LockRequest lockRequest =
             new LockRequest(
                     Lists.newArrayList(lockComponent),

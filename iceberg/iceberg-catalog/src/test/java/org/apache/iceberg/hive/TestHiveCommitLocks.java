@@ -640,6 +640,25 @@ public class TestHiveCommitLocks {
   }
 
   @Test
+  public void testLockUsesHiveMetastoreCatalogFromConf() throws Exception {
+    Configuration localConf = new Configuration(overriddenHiveConf);
+    localConf.set(HiveCatalog.HIVE_CONF_CATALOG, "local_ice_cat");
+    ArgumentCaptor<LockRequest> lockRequestCaptor = ArgumentCaptor.forClass(LockRequest.class);
+    doReturn(acquiredLockResponse).when(spyClient).lock(lockRequestCaptor.capture());
+    doNothing().when(spyClient).heartbeat(eq(0L), eq(dummyLockId));
+    doNothing().when(spyClient).unlock(eq(dummyLockId));
+
+    MetastoreLock icebergLock = new MetastoreLock(localConf, spyCachedClientPool,
+        IcebergCatalogProperties.ICEBERG_DEFAULT_CATALOG_NAME, DB_NAME, TABLE_NAME);
+    icebergLock.lock();
+    try {
+      assertThat(lockRequestCaptor.getValue().getComponent().get(0).getCatName()).isEqualTo("local_ice_cat");
+    } finally {
+      icebergLock.unlock();
+    }
+  }
+
+  @Test
   public void testLockConflictsWithOtherEnginesWhateverTheCatalogName() throws Exception {
     // The Iceberg catalog name is not an HMS catalog; other engines lock without a catalog
     MetastoreLock icebergLock = new MetastoreLock(overriddenHiveConf, spyCachedClientPool,

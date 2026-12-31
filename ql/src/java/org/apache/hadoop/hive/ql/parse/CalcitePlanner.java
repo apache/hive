@@ -131,6 +131,7 @@ import org.apache.calcite.util.ImmutableBitSet;
 import org.apache.calcite.util.ImmutableNullableList;
 import org.apache.calcite.util.Pair;
 import org.apache.hadoop.hive.common.TableName;
+import org.apache.hadoop.hive.ql.parse.HiveTableName;
 import org.apache.hadoop.hive.conf.Constants;
 import org.apache.hadoop.hive.conf.CteSuggesterType;
 import org.apache.hadoop.hive.conf.HiveConf;
@@ -5075,19 +5076,39 @@ public class CalcitePlanner extends SemanticAnalyzer {
 
   @Override
   protected Table getTableObjectByName(String tabName, boolean throwException) throws HiveException {
-    String[] names = Utilities.getDbTableName(tabName);
-    final String  tableName = names[1];
-    final String  dbName = names[0];
+    String[] nameParts = tabName.split("\\.");
+    String tableName;
+    String dbName;
     String tableMetaRef = null;
-    if (names.length == 3) {
-      tableMetaRef = names[2];
+    String catalogName = null;
+    if (nameParts.length >= 3) {
+      // Three-part names are db.table.metaRef for metadata references and catalog.db.table
+      // otherwise. Four-part names are always catalog.db.table.metaRef.
+      TableName parsed;
+      try {
+        parsed = HiveTableName.withNoDefault(tabName);
+      } catch (SemanticException e) {
+        throw new HiveException(e);
+      }
+      catalogName = parsed.getCat();
+      dbName = parsed.getDb();
+      tableName = parsed.getTable();
+      tableMetaRef = parsed.getTableMetaRef();
+    } else {
+      String[] names = Utilities.getDbTableName(tabName);
+      dbName = names[0];
+      tableName = names[1];
     }
-    String fullyQualName = dbName + "." + tableName;
+    // The cache key must carry the catalog: the same database and table name can exist in more
+    // than one catalog, and an explicitly named catalog must not reuse the entry of the current one.
+    String resolvedCatalog = catalogName == null
+        ? HiveUtils.getCurrentCatalogOrDefault(conf) : catalogName;
+    String fullyQualName = resolvedCatalog + "." + dbName + "." + tableName;
     if (tableMetaRef != null) {
       fullyQualName += "." + tableMetaRef;
     }
     if (!tabNameToTabObject.containsKey(fullyQualName)) {
-      Table table = db.getTable(dbName, tableName, tableMetaRef, throwException, false, false);
+      Table table = db.getTable(catalogName, dbName, tableName, tableMetaRef, throwException);
       if (table != null) {
         tabNameToTabObject.put(fullyQualName, table);
       }

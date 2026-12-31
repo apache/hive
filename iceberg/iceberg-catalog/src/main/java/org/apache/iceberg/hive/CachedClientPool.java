@@ -77,14 +77,18 @@ public class CachedClientPool implements ClientPool<IMetaStoreClient, TException
   private final Key key;
 
   public CachedClientPool(Configuration conf, Map<String, String> properties) {
-    this.conf = conf;
+    this.conf = new Configuration(conf);
+    String hiveCatalog = properties.get(HiveCatalog.HIVE_CONF_CATALOG);
+    if (hiveCatalog != null && !hiveCatalog.isBlank()) {
+      this.conf.set(HiveCatalog.HIVE_CONF_CATALOG, hiveCatalog);
+    }
     this.clientPoolSize = PropertyUtil.propertyAsInt(properties,
             CatalogProperties.CLIENT_POOL_SIZE,
             CatalogProperties.CLIENT_POOL_SIZE_DEFAULT);
     this.evictionInterval = PropertyUtil.propertyAsLong(properties,
             CatalogProperties.CLIENT_POOL_CACHE_EVICTION_INTERVAL_MS,
             CatalogProperties.CLIENT_POOL_CACHE_EVICTION_INTERVAL_MS_DEFAULT);
-    this.key = extractKey(properties.get(CatalogProperties.CLIENT_POOL_CACHE_KEYS), conf);
+    this.key = extractKey(properties.get(CatalogProperties.CLIENT_POOL_CACHE_KEYS), this.conf);
     init();
   }
 

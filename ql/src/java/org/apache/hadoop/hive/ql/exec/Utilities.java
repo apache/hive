@@ -107,11 +107,13 @@ import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.common.ValidWriteIdList;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConf.ConfVars;
+import org.apache.hadoop.hive.metastore.HiveMetaHook;
 import org.apache.hadoop.hive.metastore.TableType;
 import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.Order;
 import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
+import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.ql.Context;
 import org.apache.hadoop.hive.ql.ErrorMsg;
@@ -766,6 +768,13 @@ public final class Utilities {
   public static TableDesc getTableDesc(Table tbl) {
     Properties props = tbl.getMetadata();
     props.put(serdeConstants.SERIALIZATION_LIB, tbl.getDeserializer().getClass().getName());
+    if (tbl.getCatName() != null && !tbl.getCatName().isEmpty()
+        && HiveMetaHook.HIVE_ICEBERG_STORAGE_HANDLER.equalsIgnoreCase(
+            props.getProperty(hive_metastoreConstants.META_TABLE_STORAGE))) {
+      // Keep the HMS catalog binding with the per-table properties so Iceberg catalog operations
+      // (including metadata table and branch/tag loads) target the table's own Hive catalog.
+      props.setProperty(MetastoreConf.ConfVars.CATALOG_DEFAULT.getVarname(), tbl.getCatName());
+    }
     if (tbl.getMetaTable() != null) {
       props.put("metaTable", tbl.getMetaTable());
     }

@@ -133,6 +133,7 @@ public class StorageBasedAuthorizationProvider extends HiveAuthorizationProvider
     Path root = null;
     try {
       initWh();
+      // TODO catalog. Need to determine auth root path based on catalog name. Depend on HIVE-29562
       root = wh.getWhRoot();
       // When we have some path in outputs, we should check access on that path, usually happens when
       // we have HiveOperation.CREATEDATABASE query with some location

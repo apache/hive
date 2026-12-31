@@ -94,9 +94,15 @@ public class LineageInfo implements SemanticNodeProcessor {
 
     case HiveParser.TOK_TABREF:
       ASTNode tabTree = (ASTNode) pt.getChild(0);
-      String table_name = (tabTree.getChildCount() == 1) ?
-          BaseSemanticAnalyzer.getUnescapedName((ASTNode)tabTree.getChild(0)) :
-            BaseSemanticAnalyzer.getUnescapedName((ASTNode)tabTree.getChild(0)) + "." + tabTree.getChild(1);
+      String table_name;
+      if (tabTree.getType() == HiveParser.TOK_TABNAME) {
+        table_name = BaseSemanticAnalyzer.getUnescapedName(tabTree);
+      } else if (tabTree.getChildCount() == 1) {
+        table_name = BaseSemanticAnalyzer.getUnescapedName((ASTNode) tabTree.getChild(0));
+      } else {
+        table_name = BaseSemanticAnalyzer.getUnescapedName((ASTNode) tabTree.getChild(0))
+            + "." + tabTree.getChild(1);
+      }
       inputTableList.add(table_name);
       break;
     }

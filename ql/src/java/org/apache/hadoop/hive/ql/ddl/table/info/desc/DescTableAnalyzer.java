@@ -70,7 +70,7 @@ public class DescTableAnalyzer extends BaseSemanticAnalyzer {
     TableName tableName = getQualifiedTableName((ASTNode)tableTypeExpr.getChild(0));
     // if database is not the one currently using validate database
     if (tableName.getDb() != null) {
-      db.validateDatabaseExists(tableName.getDb());
+      getDatabase(tableName.getCat(), tableName.getDb(), true);
     }
     Table table = getTable(tableName);
 

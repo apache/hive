@@ -761,6 +761,25 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
   }
 
   /**
+   * Return a catalog-qualified table key for insert-target bookkeeping. The catalog is always
+   * included when available so that a table with the same db.table name in another catalog
+   * cannot be confused with the target.
+   */
+  private String getInsertTableKey(TableName tableName) {
+    String catalogName = tableName.getCat() == null
+        ? HiveUtils.getCurrentCatalogOrDefault(conf) : tableName.getCat();
+    String key = TableName.getQualified(catalogName, tableName.getDb(), tableName.getTable());
+    if (tableName.getTableMetaRef() != null) {
+      key += "." + tableName.getTableMetaRef();
+    }
+    return key;
+  }
+
+  private String getInsertTableKey(Table table) {
+    return getInsertTableKey(table.getFullTableName());
+  }
+
+  /**
    * This method figures out if current AST is for INSERT INTO
    * @param qbp qbParseInfo
    * @param dest destination clause
@@ -1808,9 +1827,8 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
         break;
 
       case HiveParser.TOK_INSERT_INTO:
-        String currentDatabase = SessionState.get().getCurrentDatabase();
-        String tab_name = getUnescapedName((ASTNode) ast.getChild(0).getChild(0), currentDatabase);
-        qbp.addInsertIntoTable(tab_name, ast);
+        TableName insertTableName = getQualifiedTableName((ASTNode) ast.getChild(0).getChild(0));
+        qbp.addInsertIntoTable(getInsertTableKey(insertTableName), ast);
         setSqlKind(SqlKind.INSERT);
 
       case HiveParser.TOK_DESTINATION:
@@ -1832,9 +1850,8 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
           } else {
             if (ast.getToken().getType() == HiveParser.TOK_DESTINATION
                 && ast.getChild(0).getType() == HiveParser.TOK_TAB) {
-              String fullTableName = getUnescapedName((ASTNode) ast.getChild(0).getChild(0),
-                  SessionState.get().getCurrentDatabase());
-              qbp.getInsertOverwriteTables().put(fullTableName.toLowerCase(), ast);
+              TableName overwriteTableName = getQualifiedTableName((ASTNode) ast.getChild(0).getChild(0));
+              qbp.getInsertOverwriteTables().put(getInsertTableKey(overwriteTableName).toLowerCase(), ast);
               qbp.setDestToOpType(ctx_1.dest, true);
               setSqlKind(SqlKind.INSERT);
             }
@@ -2381,6 +2398,11 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
     for (String alias : tabAliases) {
       String tabName = qb.getTabNameForAlias(alias);
       String cteName = tabName.toLowerCase();
+      if (tabName.equals(DUMMY_DATABASE + "." + DUMMY_TABLE)) {
+        // CBO inserts this synthetic source for FROM-less queries such as INSERT ... VALUES.
+        // Do not resolve it against the session catalog; it is not a real table.
+        continue;
+      }
 
       // Get table details from tabNameToTabObject cache
       Table tab = aliasToCTEs.containsKey(tabName)? null: getTableObjectByName(tabName, false);
@@ -2549,10 +2571,14 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
               ast, "The class is " + outputFormatClass.toString()));
         }
 
-        boolean isTableWrittenTo = qb.getParseInfo().isInsertIntoTable(ts.tableHandle.getDbName(),
-            ts.tableHandle.getTableName(), ts.tableHandle.getSnapshotRef());
-        isTableWrittenTo |= (qb.getParseInfo().getInsertOverwriteTables().
-            get(getUnescapedName((ASTNode) ast.getChild(0), ts.tableHandle.getDbName()).toLowerCase()) != null);
+        // Use the destination name from the AST rather than the resolved table handle. In test
+        // mode the handle is prefixed, but the insert bookkeeping was populated from the original
+        // statement name.
+        TableName destinationTableName = getQualifiedTableName((ASTNode) ast.getChild(0));
+        String destinationTableKey = getInsertTableKey(destinationTableName).toLowerCase();
+        boolean isTableWrittenTo = qb.getParseInfo().isInsertIntoTable(destinationTableKey);
+        isTableWrittenTo |= qb.getParseInfo().getInsertOverwriteTables()
+            .containsKey(destinationTableKey);
         assert isTableWrittenTo :
             "Inconsistent data structure detected: we are writing to " + ts.tableHandle  + " in " +
                 name + " but it's not in isInsertIntoTable() or getInsertOverwriteTables()";
@@ -7505,8 +7531,8 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
     return result;
   }
 
-  private void setStatsForNonNativeTable(String dbName, String tableName) throws SemanticException {
-    TableName qTableName = HiveTableName.ofNullable(tableName, dbName);
+  private void setStatsForNonNativeTable(Table table) throws SemanticException {
+    TableName qTableName = HiveTableName.of(table);
     Map<String, String> mapProp = new HashMap<>();
     mapProp.put(StatsSetupConst.COLUMN_STATS_ACCURATE, null);
     AlterTableUnsetPropertiesDesc alterTblDesc = new AlterTableUnsetPropertiesDesc(qTableName, null, null, false,
@@ -7712,7 +7738,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
         }
         writeId = allocateTableWriteId(destinationTable.getFullTableName(), isMmTable || acidOp != Operation.NOT_ACID);
         
-        boolean isReplace = !qb.getParseInfo().isInsertIntoTable(
+        boolean isReplace = !qb.getParseInfo().isInsertIntoTable(destinationTable.getCatName(),
             destinationTable.getDbName(), destinationTable.getTableName(), destinationTable.getSnapshotRef());
         ltd = new LoadTableDesc(queryTmpdir, tableDescriptor, dpCtx, acidOp, isReplace, writeId);
         if (writeId != null) {
@@ -7721,7 +7747,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
         ltd.setMoveTaskId(moveTaskId);
         // For Acid table, Insert Overwrite shouldn't replace the table content. We keep the old
         // deltas and base and leave them up to the cleaner to clean up
-        boolean isInsertInto = qb.getParseInfo().isInsertIntoTable(
+        boolean isInsertInto = qb.getParseInfo().isInsertIntoTable(destinationTable.getCatName(),
             destinationTable.getDbName(), destinationTable.getTableName(), destinationTable.getSnapshotRef());
         LoadFileType loadType;
         if (isDirectInsert) {
@@ -7739,10 +7765,10 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
       } else {
         // This is a non-native table.
         // We need to set stats as inaccurate.
-        setStatsForNonNativeTable(destinationTable.getDbName(), destinationTable.getTableName());
+        setStatsForNonNativeTable(destinationTable);
         // true if it is insert overwrite.
-        boolean overwrite = !qb.getParseInfo().isInsertIntoTable(destinationTable.getDbName(), destinationTable.getTableName(),
-            destinationTable.getSnapshotRef());
+        boolean overwrite = !qb.getParseInfo().isInsertIntoTable(destinationTable.getCatName(),
+            destinationTable.getDbName(), destinationTable.getTableName(), destinationTable.getSnapshotRef());
         createPreInsertDesc(destinationTable, overwrite);
 
         ltd = new LoadTableDesc(queryTmpdir, tableDescriptor, partSpec == null ? ImmutableMap.of() : partSpec);
@@ -8173,7 +8199,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
         } else {
           // This is a non-native table.
           // We need to set stats as inaccurate.
-          setStatsForNonNativeTable(tableDescriptor.getDbName(), tableDescriptor.getTableName());
+          setStatsForNonNativeTable(destinationTable);
           ltd = new LoadTableDesc(queryTmpdir, tableDescriptor, dpCtx.getPartSpec());
           ltd.setInsertOverwrite(false);
           ltd.setLoadFileType(LoadFileType.KEEP_EXISTING);
@@ -8339,12 +8365,12 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
         && ColumnStatsAutoGatherContext.canRunAutogatherStats(destinationTable, fso)) {
       if (destType == QBMetaData.DEST_TABLE) {
         genAutoColumnStatsGatheringPipeline(destinationTable, partSpec, input,
-            qb.getParseInfo().isInsertIntoTable(destinationTable.getDbName(), destinationTable.getTableName(),
-                destinationTable.getSnapshotRef()), false);
+            qb.getParseInfo().isInsertIntoTable(destinationTable.getCatName(), destinationTable.getDbName(),
+                destinationTable.getTableName(), destinationTable.getSnapshotRef()), false);
       } else if (destType == QBMetaData.DEST_PARTITION) {
         genAutoColumnStatsGatheringPipeline(destinationTable, destinationPartition.getSpec(), input,
-            qb.getParseInfo().isInsertIntoTable(destinationTable.getDbName(), destinationTable.getTableName(),
-                destinationTable.getSnapshotRef()), false);
+            qb.getParseInfo().isInsertIntoTable(destinationTable.getCatName(), destinationTable.getDbName(),
+                destinationTable.getTableName(), destinationTable.getSnapshotRef()), false);
       } else if (destType == QBMetaData.DEST_LOCAL_FILE || destType == QBMetaData.DEST_DFS_FILE) {
         // CTAS or CMV statement
         genAutoColumnStatsGatheringPipeline(destinationTable, null, input,
@@ -8609,7 +8635,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
       //fall through
     case QBMetaData.DEST_TABLE:
       //INSERT [OVERWRITE] path
-      String destTableFullName = dest_tab.getCompleteName().replace('@', '.');
+      String destTableFullName = getInsertTableKey(dest_tab).toLowerCase();
       Map<String, ASTNode> iowMap = qb.getParseInfo().getInsertOverwriteTables();
       if (iowMap.containsKey(destTableFullName) &&
           qb.getParseInfo().isDestToOpTypeInsertOverwrite(dest)) {
@@ -8845,7 +8871,7 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
       throws SemanticException {
     // If the query here is an INSERT_INTO and the target is an immutable table,
     // verify that our destination is empty before proceeding
-    if (!dest_tab.isImmutable() || !qb.getParseInfo().isInsertIntoTable(
+    if (!dest_tab.isImmutable() || !qb.getParseInfo().isInsertIntoTable(dest_tab.getCatName(),
         dest_tab.getDbName(), dest_tab.getTableName(), dest_tab.getSnapshotRef())) {
       return;
     }
@@ -13998,10 +14024,20 @@ public class SemanticAnalyzer extends BaseSemanticAnalyzer {
   /** Adds entities for create table/create view. */
   protected void addDbAndTabToOutputs(String[] qualifiedTabName, TableType type,
       boolean isTemporary, Map<String, String> tblProps, StorageFormat storageFormat) throws SemanticException {
-    Database database  = getDatabase(qualifiedTabName[0]);
+    addDbAndTabToOutputs(new TableName(null, qualifiedTabName[0], qualifiedTabName[1]), type,
+        isTemporary, tblProps, storageFormat);
+  }
+
+  /** Adds entities for create table/create view in the catalog named by {@code qualifiedTabName}. */
+  protected void addDbAndTabToOutputs(TableName qualifiedTabName, TableType type,
+      boolean isTemporary, Map<String, String> tblProps, StorageFormat storageFormat) throws SemanticException {
+    Database database = getDatabase(qualifiedTabName.getCat(), qualifiedTabName.getDb(), true);
     outputs.add(new WriteEntity(database, WriteEntity.WriteType.DDL_SHARED));
 
-    Table t = new Table(qualifiedTabName[0], qualifiedTabName[1]);
+    Table t = new Table(qualifiedTabName.getDb(), qualifiedTabName.getTable());
+    if (qualifiedTabName.getCat() != null) {
+      t.setCatalogName(qualifiedTabName.getCat());
+    }
     t.setParameters(tblProps);
     t.setTableType(type);
     t.setTemporary(isTemporary);

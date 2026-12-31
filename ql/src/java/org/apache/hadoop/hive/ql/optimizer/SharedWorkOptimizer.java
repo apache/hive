@@ -1865,7 +1865,8 @@ public class SharedWorkOptimizer extends Transform {
 
       Table tableMeta1 = op1Conf.getTableMetadata();
       Table tableMeta2 = op2Conf.getTableMetadata();
-      if (StringUtils.equals(tableMeta1.getFullyQualifiedName(), tableMeta2.getFullyQualifiedName())
+      if (StringUtils.equals(tableMeta1.getCatName(), tableMeta2.getCatName())
+          && StringUtils.equals(tableMeta1.getFullyQualifiedName(), tableMeta2.getFullyQualifiedName())
           && StringUtils.equals(tableMeta1.getQualifier(), tableMeta2.getQualifier())
           && op1Conf.getNeededColumns().equals(op2Conf.getNeededColumns())
           && StringUtils.equals(op1Conf.getFilterExprString(), op2Conf.getFilterExprString())

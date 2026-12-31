@@ -146,6 +146,9 @@ public class JdbcRecordIterator implements Iterator<Map<String, Object>> {
             case TIMESTAMP:
               value = rs.getTimestamp(i + 1);
               break;
+            case BINARY:
+              value = rs.getBytes(i + 1);
+              break;
             default:
               LOGGER.error("date type of column " + hiveColumnNames[i] + ":" +
                       ((PrimitiveTypeInfo) hiveColumnTypesList.get(i)).getPrimitiveCategory() +

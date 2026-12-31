@@ -49,6 +49,7 @@ import org.apache.hadoop.hive.ql.stats.BasicStatsTask;
 import org.apache.hadoop.hive.ql.stats.ColStatsProcessor;
 import org.apache.hadoop.hive.ql.stats.IStatsProcessor;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 
 /**
@@ -125,10 +126,12 @@ public class StatsTask extends Task<StatsWork> implements Serializable {
     return 0;
   }
 
-  private Table getTable(Hive db) throws SemanticException, HiveException {
-    Table table = db.getTable(work.getFullTableName());
+  @VisibleForTesting
+  Table getTable(Hive db) throws SemanticException, HiveException {
+    Table workTable = work.getTable();
+    Table table = db.getTable(workTable.getCatName(), workTable.getDbName(), workTable.getTableName(), null, true);
     // a lookup by name carries no snapshot ref: restore the one the write targeted
-    table.setSnapshotRef(work.getTable().getSnapshotRef());
+    table.setSnapshotRef(workTable.getSnapshotRef());
     return table;
   }
 

@@ -547,6 +547,10 @@ public class GenericJdbcDatabaseAccessor implements DatabaseAccessor {
       return null;
     }
     String schemaName = conf.get(Constants.JDBC_SCHEMA);
+    if (schemaName == null) {
+      // A data source such as MySQL keeps its databases in the JDBC catalog and has no schemas.
+      schemaName = conf.get(Constants.JDBC_CATALOG);
+    }
     return schemaName == null ? tableName : schemaName + "." + tableName;
   }
 

@@ -48,6 +48,7 @@ import org.apache.hadoop.hive.common.HiveStatsUtils;
 import org.apache.hadoop.hive.common.MaterializationSnapshot;
 import org.apache.hadoop.hive.common.StatsSetupConst;
 import org.apache.hadoop.hive.common.TableName;
+import org.apache.hadoop.hive.ql.parse.HiveTableName;
 import org.apache.hadoop.hive.common.ValidReaderWriteIdList;
 import org.apache.hadoop.hive.common.ValidTxnList;
 import org.apache.hadoop.hive.common.ValidWriteIdList;
@@ -86,12 +87,15 @@ import org.apache.hadoop.hive.metastore.api.CompactionType;
 import org.apache.hadoop.hive.metastore.api.CreateTableRequest;
 import org.apache.hadoop.hive.metastore.api.DataConnector;
 import org.apache.hadoop.hive.metastore.api.Database;
+import org.apache.hadoop.hive.metastore.api.DatabaseType;
 import org.apache.hadoop.hive.metastore.api.DefaultConstraintsRequest;
 import org.apache.hadoop.hive.metastore.api.DeleteColumnStatisticsRequest;
 import org.apache.hadoop.hive.metastore.api.DropDatabaseRequest;
 import org.apache.hadoop.hive.metastore.api.DropPartitionsExpr;
 import org.apache.hadoop.hive.metastore.api.EnvironmentContext;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
+import org.apache.hadoop.hive.metastore.api.SerDeInfo;
+import org.apache.hadoop.hive.metastore.api.StorageDescriptor;
 import org.apache.hadoop.hive.metastore.api.FireEventRequest;
 import org.apache.hadoop.hive.metastore.api.FireEventRequestData;
 import org.apache.hadoop.hive.metastore.api.ForeignKeysRequest;
@@ -157,11 +161,13 @@ import org.apache.hadoop.hive.metastore.api.WMValidateResourcePlanResponse;
 import org.apache.hadoop.hive.metastore.api.WriteNotificationLogBatchRequest;
 import org.apache.hadoop.hive.metastore.api.WriteNotificationLogRequest;
 import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.client.builder.HiveMetaStoreClientBuilder;
 import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreServerUtils;
 import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.hive.metastore.utils.RetryUtilities;
+import org.apache.hadoop.hive.serde.serdeConstants;
 import org.apache.hadoop.hive.ql.Context;
 import org.apache.hadoop.hive.ql.ErrorMsg;
 import org.apache.hadoop.hive.ql.QueryPlan;
@@ -190,6 +196,7 @@ import org.apache.hadoop.hive.ql.plan.ExprNodeDesc;
 import org.apache.hadoop.hive.ql.plan.ExprNodeGenericFuncDesc;
 import org.apache.hadoop.hive.ql.plan.LoadTableDesc.LoadFileType;
 import org.apache.hadoop.hive.ql.plan.LoadTableDesc;
+import org.apache.hadoop.hive.ql.plan.TableDesc;
 import org.apache.hadoop.hive.ql.session.CreateTableAutomaticGrant;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.hive.serde2.Deserializer;
@@ -217,6 +224,7 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.regex.Pattern;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -282,6 +290,7 @@ public class Hive implements AutoCloseable {
 
   // metastore calls timing information
   private final ConcurrentHashMap<String, Long> metaCallTimeMap = new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<Catalog, JdbcCatalog> jdbcCatalogs = new ConcurrentHashMap<>();
 
   // Static class to store thread local Hive object.
   private static class ThreadLocalHive extends ThreadLocal<Hive> {
@@ -1208,6 +1217,12 @@ public class Hive implements AutoCloseable {
                               EnvironmentContext environmentContext, boolean transactional)
       throws InvalidOperationException, HiveException {
     String[] names = Utilities.getDbTableName(tblName);
+    alterPartitions(null, names[0], names[1], newParts, environmentContext, transactional);
+  }
+
+  public void alterPartitions(String catName, String dbName, String tblName, List<Partition> newParts,
+                              EnvironmentContext environmentContext, boolean transactional)
+      throws InvalidOperationException, HiveException {
     List<org.apache.hadoop.hive.metastore.api.Partition> newTParts =
       new ArrayList<org.apache.hadoop.hive.metastore.api.Partition>();
     try {
@@ -1227,9 +1242,14 @@ public class Hive implements AutoCloseable {
         }
         newTParts.add(tmpPart.getTPartition());
       }
-      getMSC().alter_partitions(names[0], names[1], newTParts, environmentContext,
-          tableSnapshot != null ? tableSnapshot.getValidWriteIdList() : null,
-          tableSnapshot != null ? tableSnapshot.getWriteId() : -1);
+      String validWriteIdList = tableSnapshot != null ? tableSnapshot.getValidWriteIdList() : null;
+      long writeId = tableSnapshot != null ? tableSnapshot.getWriteId() : -1;
+      if (catName == null) {
+        getMSC().alter_partitions(dbName, tblName, newTParts, environmentContext, validWriteIdList, writeId);
+      } else {
+        getMSC().alter_partitions(catName, dbName, tblName, newTParts, environmentContext,
+            validWriteIdList, writeId);
+      }
     } catch (MetaException e) {
       throw new HiveException("Unable to alter partition. " + e.getMessage(), e);
     } catch (TException e) {
@@ -1635,9 +1655,11 @@ public class Hive implements AutoCloseable {
    */
   public Table getTable(final String tableName, boolean throwException) throws HiveException {
     String[] nameParts = tableName.split("\\.");
-    if (nameParts.length == 3) {
-      Table table = this.getTable(nameParts[0], nameParts[1], nameParts[2], throwException);
-      return table;
+    if (nameParts.length == 3 || nameParts.length == 4) {
+      // Three-part names are db.table.metaRef for metadata references and catalog.db.table
+      // otherwise. Four-part names are always catalog.db.table.metaRef.
+      TableName name = HiveTableName.withNoDefault(tableName);
+      return getTable(name.getCat(), name.getDb(), name.getTable(), name.getTableMetaRef(), throwException);
     } else {
       String[] names = Utilities.getDbTableName(tableName);
       Table table = this.getTable(names[0], names[1], null, throwException);
@@ -1657,8 +1679,11 @@ public class Hive implements AutoCloseable {
    *              if there's an internal error or if the table doesn't exist
    */
   public Table getTable(final String dbName, final String tableName) throws HiveException {
-     // TODO: catalog... etc everywhere
     if (tableName.contains(".")) {
+      int partCount = tableName.split("\\.").length;
+      if (partCount == 3 || partCount == 4) {
+        return this.getTable(tableName, true);
+      }
       String[] names = Utilities.getDbTableName(tableName);
       return this.getTable(names[0], names[1], null, true);
     } else {
@@ -1676,7 +1701,8 @@ public class Hive implements AutoCloseable {
    *              if there's an internal error or if the table doesn't exist
    */
   public Table getTable(TableName tableName) throws HiveException {
-    return this.getTable(ObjectUtils.firstNonNull(tableName.getDb(), SessionState.get().getCurrentDatabase()),
+    return this.getTable(tableName.getCat(),
+        ObjectUtils.firstNonNull(tableName.getDb(), SessionState.get().getCurrentDatabase()),
         tableName.getTable(), tableName.getTableMetaRef(), true);
   }
 
@@ -1783,12 +1809,56 @@ public class Hive implements AutoCloseable {
       throw new HiveException("empty table creation??");
     }
 
-    // Get the table from metastore
+    return getTable(null, dbName, tableName, tableMetaRef, throwException, checkTransactional, getColumnStats);
+  }
+
+  /**
+   * Returns metadata of a table of a catalog.
+   * @param catName the catalog of the table, or null for the current catalog
+   * @return the table, or null when it does not exist
+   */
+  public Table getTable(String catName, final String dbName, final String tableName, String tableMetaRef,
+                        boolean throwException) throws HiveException {
+    return getTable(catName, dbName, tableName, tableMetaRef, throwException, false, false);
+  }
+
+  public Table getTable(String catName, final String dbName, final String tableName, String tableMetaRef,
+                        boolean throwException, boolean checkTransactional, boolean getColumnStats)
+      throws HiveException {
+    if (catName == null) {
+      catName = HiveUtils.getCurrentCatalogOrDefault(conf);
+    }
+    JdbcCatalog jdbcCatalog = getJdbcCatalog(catName);
+    if (jdbcCatalog != null) {
+      if (tableMetaRef != null) {
+        throw new InvalidTableException(tableName);
+      }
+      JdbcCatalog.JdbcTable jdbcTable = jdbcCatalog.getTable(dbName, tableName);
+      if (jdbcTable == null) {
+        if (throwException) {
+          throw new InvalidTableException(tableName);
+        }
+        return null;
+      }
+      return buildJdbcTable(getCatalog(catName), jdbcTable.getDbName(), jdbcTable.getTableName(),
+          jdbcTable.getColumns());
+    }
+    return getTableFromMetastore(catName, dbName, tableName, tableMetaRef, throwException,
+        checkTransactional, getColumnStats);
+  }
+
+  private Table getTableFromMetastore(String catName, final String dbName, final String tableName,
+      String tableMetaRef, boolean throwException, boolean checkTransactional, boolean getColumnStats)
+      throws HiveException {
+
+    if (tableName == null || tableName.equals("")) {
+      throw new HiveException("empty table creation??");
+    }
     org.apache.hadoop.hive.metastore.api.Table tTable = null;
     try {
       // Note: this is currently called w/true from StatsOptimizer only.
       GetTableRequest request = new GetTableRequest(dbName, tableName);
-      request.setCatName(getDefaultCatalog(conf));
+      request.setCatName(catName);
       request.setGetColumnStats(getColumnStats);
       request.setEngine(Constants.HIVE_ENGINE);
       if (checkTransactional) {
@@ -1801,6 +1871,11 @@ public class Hive implements AutoCloseable {
         request.setValidWriteIdList(validWriteIdList != null ? validWriteIdList.toString() : null);
       }
       tTable = getMSC().getTable(request);
+      if (tTable != null && (tTable.getCatName() == null || tTable.getCatName().isEmpty())) {
+        // Older metastore responses may omit the catalog even though it was resolved by the request.
+        // Preserve it on the Table so downstream DDL does not fall back to the session catalog.
+        tTable.setCatName(catName);
+      }
     } catch (NoSuchObjectException e) {
       if (throwException) {
         throw new InvalidTableException(tableName);
@@ -2004,6 +2079,23 @@ public class Hive implements AutoCloseable {
   }
 
   /**
+   * Return the tables of a database in a JDBC catalog. They are all external tables, so a filter
+   * for another table type matches nothing.
+   */
+  private static List<String> getJdbcTables(JdbcCatalog jdbcCatalog, String dbName, String pattern,
+      TableType type) throws HiveException {
+    if (type != null && type != TableType.EXTERNAL_TABLE) {
+      return Collections.emptyList();
+    }
+    List<String> tables = jdbcCatalog.getTableNames(dbName, null);
+    if (pattern != null) {
+      Pattern regex = Pattern.compile(pattern);
+      tables = tables.stream().filter(name -> regex.matcher(name).matches()).collect(Collectors.toList());
+    }
+    return tables;
+  }
+
+  /**
    * Returns all existing tables of a type (VIRTUAL_VIEW|EXTERNAL_TABLE|MANAGED_TABLE) from the specified
    * database which match the given pattern. The matching occurs as per Java regular expressions.
    * @param dbName Database name to find the tables in. if null, uses the current database in this session.
@@ -2045,6 +2137,10 @@ public class Hive implements AutoCloseable {
     }
 
     try {
+      JdbcCatalog jdbcCatalog = getJdbcCatalog(catName);
+      if (jdbcCatalog != null) {
+        return getJdbcTables(jdbcCatalog, dbName, pattern, type);
+      }
       List<String> result;
       if (type != null) {
         if (pattern != null) {
@@ -2515,7 +2611,12 @@ public class Hive implements AutoCloseable {
    */
   public List<String> getAllDatabases() throws HiveException {
     try {
-      return getMSC().getAllDatabases(HiveUtils.getCurrentCatalogOrDefault(conf));
+      String catName = HiveUtils.getCurrentCatalogOrDefault(conf);
+      JdbcCatalog jdbcCatalog = getJdbcCatalog(catName);
+      if (jdbcCatalog != null) {
+        return jdbcCatalog.getDatabaseNames();
+      }
+      return getMSC().getAllDatabases(catName);
     } catch (Exception e) {
       throw new HiveException(e);
     }
@@ -2575,6 +2676,32 @@ public class Hive implements AutoCloseable {
     }
   }
 
+  /**
+   * Return whether the named catalog is a read-only JDBC catalog.
+   */
+  public boolean isJdbcCatalog(String catName) throws HiveException {
+    // The built-in hive catalog cannot be JDBC. Avoid an unnecessary READ_CATALOG check for
+    // ordinary Hive statements and for users that only have table-level privileges.
+    if (catName == null || Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(catName)
+        || isConfiguredIcebergCatalog(catName)) {
+      return false;
+    }
+    Catalog catalog = getCatalog(catName);
+    return catalog != null && CatalogUtil.getCatalogType(catalog) == CatalogUtil.CatalogType.JDBC;
+  }
+
+  /**
+   * Iceberg REST/Hadoop catalogs are configured client-side and are not necessarily exposed through
+   * the metastore catalog API. In particular, HiveRESTCatalogClient does not implement getCatalog.
+   */
+  private boolean isConfiguredIcebergCatalog(String catName) {
+    String prefix = "iceberg.catalog." + catName + ".";
+    return conf.get(prefix + "type") != null
+        || conf.get(prefix + "uri") != null
+        || conf.get(prefix + "warehouse") != null
+        || conf.get(prefix + "catalog-impl") != null;
+  }
+
   public Catalog getCatalog(String catName) throws HiveException {
     PerfLogger perfLogger = SessionState.getPerfLogger();
     perfLogger.perfLogBegin(CLASS_NAME, PerfLogger.HIVE_GET_CATALOG);
@@ -2597,6 +2724,103 @@ public class Hive implements AutoCloseable {
     } catch (TException e) {
       throw new HiveException("Unable to alter catalog " + catName + ". " + e.getMessage(), e);
     }
+  }
+
+  private static final String JDBC_CATALOG_IMPL =
+      "org.apache.hive.storage.jdbc.JdbcCatalogClient";
+
+  /**
+   * Build a table of a JDBC catalog. It is an external table backed by the JDBC storage handler, so
+   * the query is executed the same way as for a JDBC external table, and it is not stored in the
+   * metastore.
+   */
+  private static Table buildJdbcTable(Catalog catalog, String dbName, String tableName,
+      List<FieldSchema> columns) throws HiveException {
+    if (columns.isEmpty()) {
+      throw new HiveException("Table " + catalog.getName() + "." + dbName + "." + tableName
+          + " has no columns");
+    }
+    org.apache.hadoop.hive.metastore.api.Table tTable = new org.apache.hadoop.hive.metastore.api.Table();
+    tTable.setCatName(catalog.getName());
+    tTable.setDbName(dbName);
+    tTable.setTableName(tableName);
+    tTable.setTableType(TableType.EXTERNAL_TABLE.toString());
+    Map<String, String> parameters = new HashMap<>();
+    parameters.put(hive_metastoreConstants.META_TABLE_STORAGE, Constants.JDBC_HIVE_STORAGE_HANDLER_ID);
+    parameters.put(HiveMetaHook.EXTERNAL, "TRUE");
+    for (Map.Entry<String, String> property : catalog.getParameters().entrySet()) {
+      if (property.getKey().startsWith(Constants.JDBC_CONFIG_PREFIX)) {
+        parameters.put(property.getKey(), property.getValue());
+      }
+    }
+    // A MySQL database is the JDBC catalog. The schema is left unset so that the JDBC pushdown does
+    // not qualify the name twice.
+    parameters.put(Constants.JDBC_CATALOG, dbName);
+    parameters.put(Constants.JDBC_TABLE, tableName);
+    tTable.setParameters(parameters);
+
+    StorageDescriptor sd = new StorageDescriptor();
+    sd.setCols(columns);
+    // The data is not on a filesystem, but SimpleFetchOptimizer tells a partitioned table from an
+    // unpartitioned one by whether the table location is null, and then reads partition directories.
+    sd.setLocation("file:///nonexistent/jdbc-catalog/" + catalog.getName() + "/" + dbName + "/" + tableName);
+    sd.setInputFormat("org.apache.hive.storage.jdbc.JdbcInputFormat");
+    sd.setOutputFormat("org.apache.hive.storage.jdbc.JdbcOutputFormat");
+    sd.setNumBuckets(-1);
+    // The cost based optimizer iterates these lists without a null check.
+    sd.setBucketCols(Collections.emptyList());
+    sd.setSortCols(Collections.emptyList());
+    sd.setParameters(new HashMap<>());
+    sd.setCompressed(false);
+    tTable.setPartitionKeys(Collections.emptyList());
+    SerDeInfo serdeInfo = new SerDeInfo();
+    serdeInfo.setName(tableName);
+    serdeInfo.setSerializationLib("org.apache.hive.storage.jdbc.JdbcSerDe");
+    Map<String, String> serdeParameters = new HashMap<>();
+    serdeParameters.put(serdeConstants.LIST_COLUMNS,
+        columns.stream().map(FieldSchema::getName).collect(Collectors.joining(",")));
+    serdeParameters.put(serdeConstants.LIST_COLUMN_TYPES,
+        columns.stream().map(FieldSchema::getType).collect(Collectors.joining(",")));
+    serdeInfo.setParameters(serdeParameters);
+    sd.setSerdeInfo(serdeInfo);
+    tTable.setSd(sd);
+    return new Table(tTable);
+  }
+
+  /**
+   * Return the JDBC catalog client of a catalog, or null if the catalog is not a JDBC catalog.
+   * The client is cached by catalog definition, so a changed definition gets a new client and the
+   * client of the previous definition is closed.
+   */
+  private JdbcCatalog getJdbcCatalog(String catName) throws HiveException {
+    if (catName == null || Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(catName)
+        || isConfiguredIcebergCatalog(catName)) {
+      return null;
+    }
+    Catalog catalog = getCatalog(catName);
+    if (catalog == null || CatalogUtil.getCatalogType(catalog) != CatalogUtil.CatalogType.JDBC) {
+      return null;
+    }
+    JdbcCatalog existing = jdbcCatalogs.get(catalog);
+    if (existing != null) {
+      return existing;
+    }
+    JdbcCatalog created;
+    try {
+      created = conf.getClassByName(JDBC_CATALOG_IMPL)
+          .asSubclass(JdbcCatalog.class)
+          .getConstructor(String.class, Map.class)
+          .newInstance(catalog.getName(), catalog.getParameters());
+    } catch (Exception e) {
+      throw new HiveException("Unable to load JDBC catalog " + catName + ": " + e, e);
+    }
+    // Keep the previous client to close it if another thread created one in the meantime.
+    JdbcCatalog raced = jdbcCatalogs.putIfAbsent(catalog, created);
+    if (raced != null) {
+      created.close();
+      return raced;
+    }
+    return created;
   }
 
   /**
@@ -2632,17 +2856,8 @@ public class Hive implements AutoCloseable {
    * @throws HiveException
    */
   public Database getDatabase(String dbName) throws HiveException {
-    PerfLogger perfLogger = SessionState.getPerfLogger();
-    perfLogger.perfLogBegin(CLASS_NAME, PerfLogger.HIVE_GET_DATABASE);
-    try {
-      return getMSC().getDatabase(dbName);
-    } catch (NoSuchObjectException e) {
-      return null;
-    } catch (Exception e) {
-      throw new HiveException(e);
-    } finally {
-      perfLogger.perfLogEnd(CLASS_NAME, PerfLogger.HIVE_GET_DATABASE, "HS2-cache");
-    }
+    // A null catalog resolves to the current catalog, which may be a JDBC catalog.
+    return getDatabase(null, dbName);
   }
 
   /**
@@ -2659,7 +2874,23 @@ public class Hive implements AutoCloseable {
       if (catName == null) {
         catName = HiveUtils.getCurrentCatalogOrDefault(conf);
       }
-      return getMSC().getDatabase(catName, dbName);
+      JdbcCatalog jdbcCatalog = getJdbcCatalog(catName);
+      if (jdbcCatalog != null) {
+        if (jdbcCatalog.getDatabaseNames().stream().noneMatch(dbName::equalsIgnoreCase)) {
+          return null;
+        }
+        Database database = new Database(dbName, null, null, new HashMap<>());
+        database.setType(DatabaseType.NATIVE);
+        database.setCatalogName(catName);
+        return database;
+      }
+      Database database = getMSC().getDatabase(catName, dbName);
+      if (database != null && (database.getCatalogName() == null || database.getCatalogName().isEmpty())) {
+        // Older metastore responses may omit the catalog even though it was resolved by the request.
+        // Preserve it on the Database so downstream DDL does not fall back to the session catalog.
+        database.setCatalogName(catName);
+      }
+      return database;
     } catch (NoSuchObjectException e) {
       return null;
     } catch (Exception e) {
@@ -2908,7 +3139,7 @@ public class Hive implements AutoCloseable {
           // base_x.  (there is Insert Overwrite and Load Data Overwrite)
           boolean isSkipTrash = MetaStoreUtils.isSkipTrash(tbl.getParameters());
           boolean needRecycle = !tbl.isTemporary()
-              && ReplChangeManager.shouldEnableCm(getDatabase(tbl.getDbName()), tbl.getTTable());
+              && ReplChangeManager.shouldEnableCm(getDatabase(tbl.getCatName(), tbl.getDbName()), tbl.getTTable());
           replaceFiles(tbl.getPath(), loadPath, destPath, oldPartPath, getConf(), isSrcLocal,
               isSkipTrash, newFiles, FileUtils.HIDDEN_FILES_PATH_FILTER, needRecycle, isManaged, isInsertOverwrite);
         } else {
@@ -3324,7 +3555,11 @@ private void constructOneLBLocationMap(FileStatus fSta,
     perfLogger.perfLogBegin("MoveTask", PerfLogger.LOAD_DYNAMIC_PARTITIONS);
 
     final Path loadPath = tbd.getSourcePath();
-    final Table tbl = getTable(tbd.getTable().getTableName());
+    final TableName tableName = tbd.getTable().getTableNameObject();
+    final Table persistedTable = getTable(tableName.getCat(), tableName.getDb(), tableName.getTable(),
+        tableName.getTableMetaRef(), tbd.getMdTable() == null);
+    // Prefer the persisted table because CTAS metadata may not include the assigned location yet.
+    final Table tbl = persistedTable != null ? persistedTable : tbd.getMdTable();
     final Map<String, String> partSpec = tbd.getPartitionSpec();
 
     final AtomicInteger partitionsLoaded = new AtomicInteger(0);
@@ -3599,12 +3834,22 @@ private void constructOneLBLocationMap(FileStatus fSta,
   public void loadTable(Path loadPath, String tableName, LoadFileType loadFileType, boolean isSrcLocal,
       boolean isSkewedStoreAsSubdir, boolean isAcidIUDoperation, boolean resetStatistics,
       Long writeId, int stmtId, boolean isInsertOverwrite, boolean isDirectInsert) throws HiveException {
+    loadTable(loadPath, getTable(tableName), loadFileType, isSrcLocal, isSkewedStoreAsSubdir,
+        isAcidIUDoperation, resetStatistics, writeId, stmtId, isInsertOverwrite, isDirectInsert);
+  }
+
+  /**
+   * Load a directory into an already resolved table. Callers that already hold a {@link Table}
+   * should use this overload so an explicit catalog is not lost when looking the table up again.
+   */
+  public void loadTable(Path loadPath, Table tbl, LoadFileType loadFileType, boolean isSrcLocal,
+      boolean isSkewedStoreAsSubdir, boolean isAcidIUDoperation, boolean resetStatistics,
+      Long writeId, int stmtId, boolean isInsertOverwrite, boolean isDirectInsert) throws HiveException {
 
     PerfLogger perfLogger = SessionState.getPerfLogger();
     perfLogger.perfLogBegin("MoveTask", PerfLogger.LOAD_TABLE);
 
     List<FileStatus> newFiles = null;
-    Table tbl = getTable(tableName);
     assert tbl.getPath() != null : "null==getPath() for " + tbl.getTableName();
     boolean isTxnTable = AcidUtils.isTransactionalTable(tbl);
     boolean isMmTable = AcidUtils.isInsertOnlyTable(tbl);
@@ -3654,7 +3899,7 @@ private void constructOneLBLocationMap(FileStatus fSta,
         //for fullAcid we don't want to delete any files even for OVERWRITE see HIVE-14988/HIVE-17361
         boolean isSkipTrash = MetaStoreUtils.isSkipTrash(tbl.getParameters());
         boolean needRecycle = !tbl.isTemporary()
-                && ReplChangeManager.shouldEnableCm(getDatabase(tbl.getDbName()), tbl.getTTable());
+                && ReplChangeManager.shouldEnableCm(getDatabase(tbl.getCatName(), tbl.getDbName()), tbl.getTTable());
         replaceFiles(tblPath, loadPath, destPath, tblPath, conf, isSrcLocal, isSkipTrash,
             newFiles, FileUtils.HIDDEN_FILES_PATH_FILTER, needRecycle, isManaged, isInsertOverwrite);
       } else {
@@ -6903,9 +7148,14 @@ private void constructOneLBLocationMap(FileStatus fSta,
 
   public SQLAllTableConstraints getTableConstraints(String dbName, String tblName)
       throws HiveException, NoSuchObjectException {
+    return getTableConstraints(getDefaultCatalog(conf), dbName, tblName);
+  }
+
+  public SQLAllTableConstraints getTableConstraints(String catName, String dbName, String tblName)
+      throws HiveException, NoSuchObjectException {
     try {
       return getMSC().getAllTableConstraints(
-          new AllTableConstraintsRequest(dbName, tblName, getDefaultCatalog(conf)));
+          new AllTableConstraintsRequest(dbName, tblName, catName));
     } catch (NoSuchObjectException e) {
       throw e;
     } catch (Exception e) {
@@ -6915,11 +7165,16 @@ private void constructOneLBLocationMap(FileStatus fSta,
 
   public TableConstraintsInfo getTableConstraints(String dbName, String tblName, boolean fetchReliable,
       boolean fetchEnabled) throws HiveException {
+    return getTableConstraints(getDefaultCatalog(conf), dbName, tblName, fetchReliable, fetchEnabled);
+  }
+
+  public TableConstraintsInfo getTableConstraints(String catName, String dbName, String tblName,
+      boolean fetchReliable, boolean fetchEnabled) throws HiveException {
     PerfLogger perfLogger = SessionState.getPerfLogger();
     perfLogger.perfLogBegin(CLASS_NAME, PerfLogger.HIVE_GET_TABLE_CONSTRAINTS);
     try {
       SQLAllTableConstraints tableConstraints = getMSC().getAllTableConstraints(
-          new AllTableConstraintsRequest(dbName, tblName, getDefaultCatalog(conf)));
+          new AllTableConstraintsRequest(dbName, tblName, catName));
       if (fetchReliable && tableConstraints != null) {
         if (CollectionUtils.isNotEmpty(tableConstraints.getPrimaryKeys())) {
           tableConstraints.setPrimaryKeys(

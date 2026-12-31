@@ -221,6 +221,31 @@ public class TestCatalogs {
   }
 
   @Test
+  public void testLoadHiveCatalogUsesHiveMetastoreCatalogBinding() {
+    String catalogName = "barCatalog";
+    String hiveCatalogName = "local_hive_cat";
+    conf.set(IcebergCatalogProperties.catalogPropertyConfigKey(catalogName, CatalogUtil.ICEBERG_CATALOG_TYPE),
+        CatalogUtil.ICEBERG_CATALOG_TYPE_HIVE);
+
+    HiveCatalog hiveCatalog = (HiveCatalog) Catalogs.loadCatalog(conf, catalogName, hiveCatalogName).orElseThrow();
+    assertThat(hiveCatalog.getConf().get(HiveCatalog.HIVE_CONF_CATALOG)).isEqualTo(hiveCatalogName);
+    assertThat(conf.get(HiveCatalog.HIVE_CONF_CATALOG)).isNull();
+  }
+
+  @Test
+  public void testLoadNonHiveCatalogIgnoresHiveMetastoreCatalogBinding() {
+    String catalogName = "barCatalog";
+    conf.set(IcebergCatalogProperties.catalogPropertyConfigKey(catalogName, CatalogUtil.ICEBERG_CATALOG_TYPE),
+        CatalogUtil.ICEBERG_CATALOG_TYPE_HADOOP);
+    conf.set(IcebergCatalogProperties.catalogPropertyConfigKey(catalogName, CatalogProperties.WAREHOUSE_LOCATION),
+        temp.getRoot().getAbsolutePath());
+
+    HadoopCatalog hadoopCatalog =
+        (HadoopCatalog) Catalogs.loadCatalog(conf, catalogName, "local_hive_cat").orElseThrow();
+    assertThat(hadoopCatalog.getConf().get(HiveCatalog.HIVE_CONF_CATALOG)).isNull();
+  }
+
+  @Test
   public void testLoadCatalogHadoop() {
     String catalogName = "barCatalog";
     conf.set(IcebergCatalogProperties.catalogPropertyConfigKey(catalogName, CatalogUtil.ICEBERG_CATALOG_TYPE),

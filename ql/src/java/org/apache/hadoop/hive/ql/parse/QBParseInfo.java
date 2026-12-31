@@ -213,9 +213,21 @@ public class QBParseInfo {
    * See also {@link #getInsertOverwriteTables()}
    */
   public boolean isInsertIntoTable(String dbName, String table, String branchName) {
-    String  fullName = dbName + "." + table;
+    return isInsertIntoTable(null, dbName, table, branchName);
+  }
+
+  /**
+   * Check whether the given table was the target of an INSERT INTO clause.
+   * The catalog-qualified form is used for three-part table names; the legacy form without a
+   * catalog remains supported for callers that pass two-part names.
+   */
+  public boolean isInsertIntoTable(String catalogName, String dbName, String table, String branchName) {
+    String fullName = dbName + "." + table;
     if (branchName != null) {
       fullName += "." + branchName;
+    }
+    if (catalogName != null && !catalogName.isEmpty()) {
+      fullName = catalogName + "." + fullName;
     }
     return insertIntoTables.containsKey(fullName.toLowerCase());
   }

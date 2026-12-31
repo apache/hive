@@ -351,7 +351,16 @@ public class RelOptHiveTable implements RelOptTable {
           parentTableQualifiedName.add(parentTableName);
           qualifiedName = parentTableName;
         }
-        Table parentTab = tablesCache.getParsedTable(qualifiedName);
+        // CBO table cache keys include the owning catalog, while the foreign-key metadata only
+        // carries database.table. Look up the parent in the child table's catalog first, then
+        // fall back to the legacy database.table key for callers that still use it.
+        String catalogName = hiveTblMetadata.getCatName();
+        String catalogQualifiedParentName = catalogName == null || catalogName.isEmpty()
+            ? qualifiedName : TableName.getQualified(catalogName, parentDatabaseName, parentTableName);
+        Table parentTab = tablesCache.getParsedTable(catalogQualifiedParentName);
+        if (parentTab == null && !catalogQualifiedParentName.equals(qualifiedName)) {
+          parentTab = tablesCache.getParsedTable(qualifiedName);
+        }
         if (parentTab == null) {
           // Table doesn't exist in the cache, so we don't need to track
           // these referential constraints.

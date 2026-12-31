@@ -34,7 +34,8 @@ public class AlterTableExecuteOperation extends DDLOperation<AlterTableExecuteDe
 
   @Override
   public int execute() throws Exception {
-    Table table = context.getDb().getTable(desc.getFullTableName());
+    Table table = context.getDb().getTable(
+        desc.getCatalogName(), desc.getDatabaseName(), desc.getSimpleTableName(), null, true);
     context.getDb().alterTableExecuteOperation(table, desc.getExecuteSpec());
     return 0;
   }

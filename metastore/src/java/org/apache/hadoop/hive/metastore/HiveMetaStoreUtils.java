@@ -33,6 +33,7 @@ import org.slf4j.LoggerFactory;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hadoop.hive.metastore.api.MetaException;
+import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
 import org.apache.hadoop.hive.serde2.AbstractSerDe;
 import org.apache.hadoop.hive.serde2.Deserializer;
 import org.apache.hadoop.hive.serde2.SerDeException;
@@ -90,6 +91,12 @@ public class HiveMetaStoreUtils {
 
     try {
       Properties properties = MetaStoreUtils.getTableMetadata(table);
+      if (table.isSetCatName() && !table.getCatName().isEmpty()
+          && HiveMetaHook.HIVE_ICEBERG_STORAGE_HANDLER.equalsIgnoreCase(
+              properties.getProperty(hive_metastoreConstants.META_TABLE_STORAGE))) {
+        // Let HiveCatalog-backed Iceberg SerDes resolve the HMS catalog which owns this table.
+        properties.setProperty(MetastoreConf.ConfVars.CATALOG_DEFAULT.getVarname(), table.getCatName());
+      }
       if (metaTable != null) {
         properties.put("metaTable", metaTable);
       }

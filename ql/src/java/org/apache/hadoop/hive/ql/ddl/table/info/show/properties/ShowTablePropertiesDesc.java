@@ -59,6 +59,10 @@ public class ShowTablePropertiesDesc implements DDLDesc, Serializable {
     return tableName.getNotEmptyDbTable();
   }
 
+  public TableName getTableNameObject() {
+    return tableName;
+  }
+
   @Explain(displayName = "property name")
   public String getPropertyName() {
     return propertyName;

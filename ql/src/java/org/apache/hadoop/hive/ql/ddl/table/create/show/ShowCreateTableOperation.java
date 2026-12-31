@@ -51,7 +51,9 @@ public class ShowCreateTableOperation extends DDLOperation<ShowCreateTableDesc> 
   public int execute() throws HiveException {
     // get the create table statement for the table and populate the output
     try (DataOutputStream outStream = ShowUtils.getOutputStream(new Path(desc.getResFile()), context)) {
-      Table table = context.getDb().getTable(desc.getDatabaseName(), desc.getTableName());
+      Table table = desc.getCatalogName() == null
+          ? context.getDb().getTable(desc.getDatabaseName(), desc.getTableName())
+          : context.getDb().getTable(desc.getCatalogName(), desc.getDatabaseName(), desc.getTableName(), null, true);
       DDLPlanUtils ddlObj = new DDLPlanUtils();
       String command;
       if (table.isView()) {

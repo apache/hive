@@ -100,6 +100,7 @@ import org.apache.iceberg.data.Record;
 import org.apache.iceberg.expressions.Evaluator;
 import org.apache.iceberg.expressions.Expression;
 import org.apache.iceberg.expressions.Expressions;
+import org.apache.iceberg.hive.HiveCatalog;
 import org.apache.iceberg.hive.IcebergCatalogProperties;
 import org.apache.iceberg.io.CloseableIterable;
 import org.apache.iceberg.io.FileIO;
@@ -154,6 +155,9 @@ public class IcebergTableUtil {
     Properties properties = new Properties();
     properties.setProperty(Catalogs.NAME, TableIdentifier.of(hmsTable.getDbName(), hmsTable.getTableName()).toString());
     properties.setProperty(Catalogs.LOCATION, hmsTable.getSd().getLocation());
+    if (hmsTable.isSetCatName() && !hmsTable.getCatName().isEmpty()) {
+      properties.setProperty(HiveCatalog.HIVE_CONF_CATALOG, hmsTable.getCatName());
+    }
     hmsTable.getParameters().computeIfPresent(InputFormatConfig.CATALOG_NAME,
         (k, v) -> {
           properties.setProperty(k, v);
@@ -186,17 +190,25 @@ public class IcebergTableUtil {
       props.put(Catalogs.LOCATION, properties.get(Catalogs.LOCATION) + "#" + metaTable);
     }
     String tableIdentifier = props.getProperty(Catalogs.NAME);
+    String hiveCatalogName = props.getProperty(HiveCatalog.HIVE_CONF_CATALOG);
+    // Hadoop tables are identified by location only and do not have a table identifier.
+    String cacheKey = tableIdentifier == null || StringUtils.isBlank(hiveCatalogName) ? tableIdentifier
+        : hiveCatalogName + "." + tableIdentifier;
     Function<Void, Table> tableLoadFunc =
         unused -> {
           Table tab = Catalogs.loadTable(configuration, props);
-          SessionStateUtil.addResource(configuration, tableIdentifier, tab);
+          SessionStateUtil.addResource(configuration, cacheKey, tab);
+          if (!StringUtils.equals(cacheKey, tableIdentifier)) {
+            // Keep the catalog-independent key for commit-side lookups by table name.
+            SessionStateUtil.addResource(configuration, tableIdentifier, tab);
+          }
           return tab;
         };
 
     if (skipCache) {
       return tableLoadFunc.apply(null);
     } else {
-      return SessionStateUtil.getResource(configuration, tableIdentifier)
+      return SessionStateUtil.getResource(configuration, cacheKey)
           .filter(Table.class::isInstance)
           .map(Table.class::cast)
           .map(tbl -> Optional.ofNullable(IcebergAcidUtil.getTransaction(tbl))

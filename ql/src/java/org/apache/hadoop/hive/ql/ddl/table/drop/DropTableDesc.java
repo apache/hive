@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.ql.ddl.table.drop;
 
 import java.io.Serializable;
 
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.ql.ddl.DDLDesc;
 import org.apache.hadoop.hive.ql.parse.ReplicationSpec;
 import org.apache.hadoop.hive.ql.plan.Explain;
@@ -34,6 +35,7 @@ public class DropTableDesc implements DDLDesc, Serializable {
   private static final long serialVersionUID = 1L;
 
   private final String tableName;
+  private final TableName tableNameObject;
   private final boolean ifExists;
   private final boolean purge;
   private final ReplicationSpec replicationSpec;
@@ -45,7 +47,17 @@ public class DropTableDesc implements DDLDesc, Serializable {
 
   public DropTableDesc(String tableName, boolean ifExists, boolean purge, ReplicationSpec replicationSpec,
       boolean validationRequired) {
+    this(tableName, null, ifExists, purge, replicationSpec, validationRequired);
+  }
+
+  public DropTableDesc(TableName tableName, boolean ifExists, boolean purge, ReplicationSpec replicationSpec) {
+    this(tableName.getNotEmptyDbTable(), tableName, ifExists, purge, replicationSpec, true);
+  }
+
+  private DropTableDesc(String tableName, TableName tableNameObject, boolean ifExists, boolean purge,
+      ReplicationSpec replicationSpec, boolean validationRequired) {
     this.tableName = tableName;
+    this.tableNameObject = tableNameObject;
     this.ifExists = ifExists;
     this.purge = purge;
     this.replicationSpec = replicationSpec == null ? new ReplicationSpec() : replicationSpec;
@@ -55,6 +67,10 @@ public class DropTableDesc implements DDLDesc, Serializable {
   @Explain(displayName = "table", explainLevels = { Level.USER, Level.DEFAULT, Level.EXTENDED })
   public String getTableName() {
     return tableName;
+  }
+
+  public TableName getTableNameObject() {
+    return tableNameObject;
   }
 
   public boolean isIfExists() {

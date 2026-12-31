@@ -632,6 +632,8 @@ public class ReplChangeManager {
     FileSystem cmFs = cmroot.getFileSystem(conf);
     cmFs.setPermission(cmroot, new FsPermission("770"));
     try {
+      // TODO catalog. Replication currently uses the default catalog's warehouse path (ConfVars.WAREHOUSE).
+      //  Non-default catalog support is tracked in HIVE-29278.
       FileStatus warehouseStatus = cmFs.getFileStatus(new Path(MetastoreConf.get(conf, ConfVars.WAREHOUSE.getVarname())));
       String warehouseOwner = warehouseStatus.getOwner();
       String warehouseGroup = warehouseStatus.getGroup();

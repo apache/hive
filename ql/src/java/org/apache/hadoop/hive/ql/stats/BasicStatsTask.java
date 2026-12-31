@@ -35,6 +35,7 @@ import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.common.FileUtils;
 import org.apache.hadoop.hive.common.StatsSetupConst;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConf.ConfVars;
 import org.apache.hadoop.hive.metastore.Warehouse;
@@ -339,7 +340,8 @@ public class BasicStatsTask implements Serializable, IStatsProcessor {
         }
         // the metastore keeps one set of counts, and they describe the table, not a branch
         if (table.getSnapshotRef() == null) {
-          db.alterTable(tableFullName, res, environmentContext, true);
+          db.alterTable(table.getCatalogName(), table.getDbName(), table.getTableName(), res, false,
+              environmentContext, true);
         }
 
         TransactionalStatsProcessor transactionalStatsProcessor = new TransactionalStatsProcessor(db, p);
@@ -545,7 +547,13 @@ public class BasicStatsTask implements Serializable, IStatsProcessor {
 
       // INSERT OVERWRITE command
       LoadTableDesc tbd = work.getLoadTableDesc();
-      table = db.getTable(tbd.getTable().getTableName());
+      if (tbl != null) {
+        table = tbl;
+      } else {
+        TableName tableName = tbd.getTable().getTableNameObject();
+        table = db.getTable(tableName.getCat(), tableName.getDb(), tableName.getTable(),
+            tableName.getTableMetaRef(), true);
+      }
       if (!table.isPartitioned()) {
         return null;
       }

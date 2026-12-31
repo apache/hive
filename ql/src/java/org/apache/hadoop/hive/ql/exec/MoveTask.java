@@ -31,6 +31,7 @@ import org.apache.hadoop.fs.RemoteIterator;
 import org.apache.hadoop.hive.common.BlobStorageUtils;
 import org.apache.hadoop.hive.common.FileUtils;
 import org.apache.hadoop.hive.common.HiveStatsUtils;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.api.InvalidOperationException;
 import org.apache.hadoop.hive.metastore.api.Order;
@@ -498,7 +499,7 @@ public class MoveTask extends Task<MoveWork> implements Serializable {
       LoadTableDesc tbd = work.getLoadTableWork();
       if (tbd != null) {
         logMessage(tbd);
-        Table table = db.getTable(tbd.getTable().getTableName());
+        Table table = getTargetTable(db, tbd);
 
         checkFileFormats(db, tbd, table);
 
@@ -524,7 +525,7 @@ public class MoveTask extends Task<MoveWork> implements Serializable {
             LOG.debug("The statementId used when loading the dynamic partitions is " + statementId);
           }
 
-          db.loadTable(tbd.getSourcePath(), tbd.getTable().getTableName(), tbd.getLoadFileType(),
+          db.loadTable(tbd.getSourcePath(), table, tbd.getLoadFileType(),
                   work.isSrcLocal(), isSkewedStoredAsDirs(tbd), isFullAcidOp,
                   resetStatisticsProps(table), tbd.getWriteId(), statementId,
                   tbd.isInsertOverwrite(), tbd.isDirectInsert());
@@ -638,7 +639,7 @@ public class MoveTask extends Task<MoveWork> implements Serializable {
         + " into " + tbd.getTable().getTableName());
     }
 
-    db.loadPartition(tbd.getSourcePath(), db.getTable(tbd.getTable().getTableName()),
+    db.loadPartition(tbd.getSourcePath(), table,
             tbd.getPartitionSpec(), tbd.getLoadFileType(), tbd.getInheritTableSpecs(),
             tbd.getInheritLocation(), isSkewedStoredAsDirs(tbd), work.isSrcLocal(),
             work.getLoadTableWork().getWriteType() != AcidUtils.Operation.NOT_ACID &&
@@ -935,6 +936,16 @@ public class MoveTask extends Task<MoveWork> implements Serializable {
     }
   }
 
+  private Table getTargetTable(Hive db, LoadTableDesc loadTableWork) throws HiveException {
+    TableName tableName = loadTableWork.getTable().getTableNameObject();
+    boolean throwIfMissing = loadTableWork.getMdTable() == null;
+    Table table = db.getTable(tableName.getCat(), tableName.getDb(), tableName.getTable(),
+        tableName.getTableMetaRef(), throwIfMissing);
+    // A CTAS table may not be persisted yet when move work is planned. Prefer the persisted
+    // table when available because it includes the location assigned during create-table.
+    return table != null ? table : loadTableWork.getMdTable();
+  }
+
   private LocalTableLock acquireLockForFileMove(LoadTableDesc loadTableWork) throws HiveException {
     LockFileMoveMode mode = LockFileMoveMode.fromConf(conf);
 
@@ -956,7 +967,7 @@ public class MoveTask extends Task<MoveWork> implements Serializable {
     }
 
     Hive db = getHive();
-    Table baseTable = db.getTable(loadTableWork.getTable().getTableName());
+    Table baseTable = getTargetTable(db, loadTableWork);
 
     HiveLockObject.HiveLockObjectData lockData =
         new HiveLockObject.HiveLockObjectData(queryPlan.getQueryId(),

@@ -25,6 +25,8 @@ import java.util.Set;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.metastore.api.SerDeInfo;
 import org.apache.iceberg.BaseMetastoreTableOperations;
+import org.apache.iceberg.CatalogProperties;
+import org.apache.iceberg.CatalogUtil;
 import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableSet;
@@ -80,7 +82,29 @@ public class IcebergTableProperties {
     // Remove HMS table parameters we don't want to propagate to Iceberg
     PROPERTIES_TO_REMOVE.forEach(properties::remove);
 
+    // HiveCatalog operations are scoped to the Hive catalog which owns the HMS table. Keep this as
+    // a transient Iceberg catalog option only for HiveCatalog; REST/Hadoop catalogs are unchanged.
+    if (hmsTable.isSetCatName() && !hmsTable.getCatName().isEmpty() && isHiveCatalog(hmsTable, conf)) {
+      properties.setProperty(HiveCatalog.HIVE_CONF_CATALOG, hmsTable.getCatName());
+    }
+
     return properties;
+  }
+
+  private static boolean isHiveCatalog(org.apache.hadoop.hive.metastore.api.Table hmsTable,
+      Configuration conf) {
+    String catalogName = hmsTable.getParameters() == null ? null
+        : hmsTable.getParameters().get(IcebergCatalogProperties.CATALOG_NAME);
+    String resolvedName = catalogName != null ? catalogName : IcebergCatalogProperties.getCatalogName(conf);
+    Map<String, String> catalogProperties = IcebergCatalogProperties.getCatalogProperties(conf, resolvedName);
+    if (catalogProperties.containsKey(CatalogProperties.CATALOG_IMPL)) {
+      return false;
+    }
+    String catalogType = catalogProperties.get(CatalogUtil.ICEBERG_CATALOG_TYPE);
+    if (catalogType == null) {
+      catalogType = IcebergCatalogProperties.getCatalogType(conf, resolvedName);
+    }
+    return catalogType == null || CatalogUtil.ICEBERG_CATALOG_TYPE_HIVE.equalsIgnoreCase(catalogType);
   }
 
   private static void overrideIcebergDefaults(Properties properties) {

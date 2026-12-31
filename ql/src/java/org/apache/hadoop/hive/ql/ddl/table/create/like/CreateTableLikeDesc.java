@@ -26,6 +26,7 @@ import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.ql.ddl.DDLDesc;
 import org.apache.hadoop.hive.ql.plan.Explain;
 import org.apache.hadoop.hive.ql.plan.Explain.Level;
@@ -38,6 +39,7 @@ public class CreateTableLikeDesc implements DDLDesc, Serializable {
   private static final long serialVersionUID = 1L;
 
   private final String tableName;
+  private final TableName tableNameObject;
   private boolean isExternal;
   private final boolean isTemporary;
   private final String defaultInputFormat;
@@ -48,12 +50,39 @@ public class CreateTableLikeDesc implements DDLDesc, Serializable {
   private final Map<String, String> tblProps;
   private final boolean ifNotExists;
   private final String likeTableName;
+  private final TableName likeTableNameObject;
   private final boolean isUserStorageFormat;
 
   public CreateTableLikeDesc(String tableName, boolean isExternal, boolean isTemporary, String defaultInputFormat,
       String defaultOutputFormat, String location, String defaultSerName, Map<String, String> defaultSerdeProps,
       Map<String, String> tblProps, boolean ifNotExists, String likeTableName, boolean isUserStorageFormat) {
+    this(tableName, null, isExternal, isTemporary, defaultInputFormat, defaultOutputFormat, location,
+        defaultSerName, defaultSerdeProps, tblProps, ifNotExists, likeTableName, null, isUserStorageFormat);
+  }
+
+  public CreateTableLikeDesc(TableName tableName, boolean isExternal, boolean isTemporary, String defaultInputFormat,
+      String defaultOutputFormat, String location, String defaultSerName, Map<String, String> defaultSerdeProps,
+      Map<String, String> tblProps, boolean ifNotExists, TableName likeTableName, boolean isUserStorageFormat) {
+    this(tableName.getNotEmptyDbTable(), tableName, isExternal, isTemporary, defaultInputFormat, defaultOutputFormat,
+        location, defaultSerName, defaultSerdeProps, tblProps, ifNotExists,
+        likeTableName == null ? null : likeTableName.getNotEmptyDbTable(), likeTableName, isUserStorageFormat);
+  }
+
+  public CreateTableLikeDesc(TableName tableName, boolean isExternal, boolean isTemporary, String defaultInputFormat,
+      String defaultOutputFormat, String location, String defaultSerName, Map<String, String> defaultSerdeProps,
+      Map<String, String> tblProps, boolean ifNotExists, String likeTableName, TableName likeTableNameObject,
+      boolean isUserStorageFormat) {
+    this(tableName.getNotEmptyDbTable(), tableName, isExternal, isTemporary, defaultInputFormat, defaultOutputFormat,
+        location, defaultSerName, defaultSerdeProps, tblProps, ifNotExists, likeTableName, likeTableNameObject,
+        isUserStorageFormat);
+  }
+
+  private CreateTableLikeDesc(String tableName, TableName tableNameObject, boolean isExternal, boolean isTemporary,
+      String defaultInputFormat, String defaultOutputFormat, String location, String defaultSerName,
+      Map<String, String> defaultSerdeProps, Map<String, String> tblProps, boolean ifNotExists, String likeTableName,
+      TableName likeTableNameObject, boolean isUserStorageFormat) {
     this.tableName = tableName;
+    this.tableNameObject = tableNameObject;
     this.isExternal = isExternal;
     this.isTemporary = isTemporary;
     this.defaultInputFormat = defaultInputFormat;
@@ -64,6 +93,7 @@ public class CreateTableLikeDesc implements DDLDesc, Serializable {
     this.tblProps = tblProps;
     this.ifNotExists = ifNotExists;
     this.likeTableName = likeTableName;
+    this.likeTableNameObject = likeTableNameObject;
     this.isUserStorageFormat = isUserStorageFormat;
   }
 
@@ -75,6 +105,10 @@ public class CreateTableLikeDesc implements DDLDesc, Serializable {
   @Explain(displayName = "name", explainLevels = { Level.USER, Level.DEFAULT, Level.EXTENDED })
   public String getTableName() {
     return tableName;
+  }
+
+  public TableName getTableNameObject() {
+    return tableNameObject;
   }
 
   @Explain(displayName = "default input format")
@@ -114,6 +148,10 @@ public class CreateTableLikeDesc implements DDLDesc, Serializable {
   @Explain(displayName = "like")
   public String getLikeTableName() {
     return likeTableName;
+  }
+
+  public TableName getLikeTableNameObject() {
+    return likeTableNameObject;
   }
 
   public Map<String, String> getTblProps() {

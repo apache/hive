@@ -1,0 +1,7 @@
+PREHOOK: query: CREATE EXTERNAL CATALOG hive_cat PROPERTIES('type'='hive')
+PREHOOK: type: CREATECATALOG
+PREHOOK: Output: catalog:hive_cat
+POSTHOOK: query: CREATE EXTERNAL CATALOG hive_cat PROPERTIES('type'='hive')
+POSTHOOK: type: CREATECATALOG
+POSTHOOK: Output: catalog:hive_cat
+FAILED: SemanticException An external catalog does not support a location

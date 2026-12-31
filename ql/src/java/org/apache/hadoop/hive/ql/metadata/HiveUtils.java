@@ -566,6 +566,9 @@ public final class HiveUtils {
     if (refParts.length == 3 && SNAPSHOT_REF.matcher(refParts[2]).matches()) {
       return (refParts[0] + "." + refParts[1]).toLowerCase() + "." + refParts[2];
     }
+    if (refParts.length == 4 && SNAPSHOT_REF.matcher(refParts[3]).matches()) {
+      return (refParts[0] + "." + refParts[1] + "." + refParts[2]).toLowerCase() + "." + refParts[3];
+    }
     return refName.toLowerCase();
   }
 
@@ -573,5 +576,13 @@ public final class HiveUtils {
     return Optional.ofNullable(SessionState.get())
             .map(SessionState::getCurrentCatalog)
             .orElseGet(() -> getDefaultCatalog(conf));
+  }
+
+  /**
+   * Returns whether the given catalog is the configured default catalog used for client routing.
+   * This is not necessarily the built-in {@link org.apache.hadoop.hive.metastore.Warehouse#DEFAULT_CATALOG_NAME}.
+   */
+  public static boolean isDefaultCatalog(String catName, Configuration conf) {
+    return catName == null || catName.isEmpty() || getDefaultCatalog(conf).equals(catName);
   }
 }

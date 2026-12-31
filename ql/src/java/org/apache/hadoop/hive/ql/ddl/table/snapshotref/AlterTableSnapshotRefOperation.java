@@ -33,7 +33,8 @@ public class AlterTableSnapshotRefOperation extends DDLOperation<AlterTableSnaps
 
   @Override
   public int execute() throws Exception {
-    Table table = context.getDb().getTable(desc.getFullTableName());
+    Table table = context.getDb().getTable(
+        desc.getCatalogName(), desc.getDatabaseName(), desc.getSimpleTableName(), null, true);
     context.getDb().alterTableSnapshotRefOperation(table, desc.getAlterTableSnapshotRefSpec());
     return 0;
   }

@@ -21,7 +21,9 @@ package org.apache.hadoop.hive.ql.plan;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.StringInternUtils;
+import org.apache.hadoop.hive.common.TableName;
 import org.apache.hadoop.hive.metastore.Warehouse;
+import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.api.hive_metastoreConstants;
 import org.apache.hadoop.hive.ql.exec.Utilities;
 import org.apache.hadoop.hive.ql.io.HiveFileFormatUtils;
@@ -158,9 +160,17 @@ public class TableDesc implements Serializable, Cloneable {
     this.jobProperties = jobProperties;
   }
 
-  @Explain(displayName = "jobProperties", explainLevels = { Level.EXTENDED })
   public Map<String, String> getJobProperties() {
     return jobProperties;
+  }
+
+  @Explain(displayName = "jobProperties", explainLevels = { Level.EXTENDED })
+  public Map<String, String> getJobPropertiesExplain() {
+    if (jobProperties == null) {
+      return null;
+    }
+    return PlanUtils.getPropertiesForExplain(jobProperties,
+        MetastoreConf.ConfVars.CATALOG_DEFAULT.getVarname());
   }
 
   public void setJobSecrets(Map<String, String> jobSecrets) {
@@ -191,6 +201,27 @@ public class TableDesc implements Serializable, Cloneable {
       return tableName + "." + metaTable;
     }
     return tableName;
+  }
+
+  /**
+   * Parse the table name stored in this descriptor, applying the descriptor's catalog. The
+   * {@code name} property is usually already database-qualified, so the database property is only
+   * a fallback.
+   */
+  public TableName getTableNameObject() {
+    String tableName = getTableName();
+    if (tableName == null) {
+      return null;
+    }
+    TableName name = TableName.fromString(tableName, getCatalogName(), getDbName());
+    String tableMetaRef = properties.getProperty("metaTable");
+    if (tableMetaRef == null) {
+      tableMetaRef = properties.getProperty(Utilities.SNAPSHOT_REF);
+    }
+    if (tableMetaRef != null && name.getTableMetaRef() == null) {
+      return new TableName(name.getCat(), name.getDb(), name.getTable(), tableMetaRef);
+    }
+    return name;
   }
 
   @Explain(displayName = "name", explainLevels = { Level.USER, Level.DEFAULT, Level.EXTENDED })

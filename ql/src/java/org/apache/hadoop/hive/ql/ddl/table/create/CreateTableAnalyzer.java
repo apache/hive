@@ -215,12 +215,12 @@ public class CreateTableAnalyzer extends CalcitePlanner {
         .equalsIgnoreCase(tblProps.get(META_TABLE_STORAGE));
   }
 
-  private String getDefaultLocation(String dbName, String tableName, boolean isExt)
+  private String getDefaultLocation(String catalogName, String dbName, String tableName, boolean isExt)
       throws SemanticException {
     String tblLocation;
     try {
       Warehouse wh = new Warehouse(conf);
-      tblLocation = wh.getDefaultTablePath(db.getDatabase(dbName), tableName, isExt).toUri().getPath();
+      tblLocation = wh.getDefaultTablePath(db.getDatabase(catalogName, dbName), tableName, isExt).toUri().getPath();
     } catch (MetaException | HiveException e) {
       throw new SemanticException(e);
     }
@@ -237,7 +237,7 @@ public class CreateTableAnalyzer extends CalcitePlanner {
    */
   private Map<String, String> validateAndAddDefaultProperties(Map<String, String> tblProp, boolean isExt,
       StorageFormat storageFormat, String qualifiedTableName, List<Order> sortCols, boolean isMaterialization,
-      boolean isTemporaryTable, boolean isTransactional, boolean isManaged, String[] qualifiedTabName,
+      boolean isTemporaryTable, boolean isTransactional, boolean isManaged, TableName qualifiedTabName,
       boolean isTableTypeChanged)
       throws SemanticException {
     Map<String, String> retValue = Optional.ofNullable(tblProp).orElseGet(HashMap::new);
@@ -298,7 +298,7 @@ public class CreateTableAnalyzer extends CalcitePlanner {
 
     if (isIcebergTable(retValue)) {
       SessionStateUtil.addResourceOrThrow(conf, SessionStateUtil.DEFAULT_TABLE_LOCATION,
-          getDefaultLocation(qualifiedTabName[0], qualifiedTabName[1], true));
+          getDefaultLocation(qualifiedTabName.getCat(), qualifiedTabName.getDb(), qualifiedTabName.getTable(), true));
     }
     return retValue;
   }
@@ -331,9 +331,12 @@ public class CreateTableAnalyzer extends CalcitePlanner {
   ASTNode analyzeCreateTable(ASTNode ast, QB qb, PlannerContext plannerCtx)
       throws SemanticException {
     TableName qualifiedTabName = getQualifiedTableName((ASTNode) ast.getChild(0));
+    // CREATE TABLE is a write even when the target catalog is named explicitly.
+    checkCatalogWritable(qualifiedTabName.getCat());
     final String dbDotTab = qualifiedTabName.getNotEmptyDbTable();
 
-    String likeTableName = null;
+    TableName likeTableName = null;
+    String likeTableNameText = null;
     List<FieldSchema> cols = new ArrayList<FieldSchema>();
     List<FieldSchema> partCols = new ArrayList<FieldSchema>();
     List<String> partColNames = new ArrayList<>();
@@ -428,7 +431,9 @@ public class CreateTableAnalyzer extends CalcitePlanner {
           break;
         case HiveParser.TOK_LIKETABLE:
           if (child.getChildCount() > 0) {
-            likeTableName = getUnescapedName((ASTNode) child.getChild(0));
+            ASTNode likeTableNode = (ASTNode) child.getChild(0);
+            likeTableName = getQualifiedTableName(likeTableNode);
+            likeTableNameText = getUnescapedName(likeTableNode);
             if (likeTableName != null) {
               if (command_type == CTAS) {
                 throw new SemanticException(ErrorMsg.CTAS_CTLT_COEXISTENCE.getMsg());
@@ -585,7 +590,7 @@ public class CreateTableAnalyzer extends CalcitePlanner {
 
     // Handle different types of CREATE TABLE command
     // Note: each branch must call addDbAndTabToOutputs after finalizing table properties.
-    Database database = getDatabase(qualifiedTabName.getDb());
+    Database database = getDatabase(qualifiedTabName.getCat(), qualifiedTabName.getDb(), true);
     boolean isDefaultTableTypeChanged = false;
     if (database.getParameters() != null) {
       String defaultTableType = database.getParameters().getOrDefault(DEFAULT_TABLE_TYPE, null);
@@ -619,9 +624,9 @@ public class CreateTableAnalyzer extends CalcitePlanner {
         tblProps =
             validateAndAddDefaultProperties(tblProps, isExt, storageFormat, dbDotTab, sortCols, isMaterialization,
                 isTemporary, isTransactional, isManaged,
-                new String[]{qualifiedTabName.getDb(), qualifiedTabName.getTable()}, isDefaultTableTypeChanged);
+                qualifiedTabName, isDefaultTableTypeChanged);
         isExt = isExternalTableChanged(tblProps, isTransactional, isExt, isDefaultTableTypeChanged);
-        addDbAndTabToOutputs(new String[]{qualifiedTabName.getDb(), qualifiedTabName.getTable()},
+        addDbAndTabToOutputs(qualifiedTabName,
             TableType.MANAGED_TABLE, isTemporary, tblProps, storageFormat);
         if (!Strings.isNullOrEmpty(sortOrder)) {
           tblProps.put("default-sort-order", sortOrder);
@@ -647,7 +652,7 @@ public class CreateTableAnalyzer extends CalcitePlanner {
         if (location != null) {
           tblLocation = location;
         } else {
-          tblLocation = getDefaultLocation(qualifiedTabName.getDb(), qualifiedTabName.getTable(), isExt);
+          tblLocation = getDefaultLocation(qualifiedTabName.getCat(), qualifiedTabName.getDb(), qualifiedTabName.getTable(), isExt);
         }
         boolean isNativeColumnDefaultSupported = false;
         try {
@@ -682,9 +687,9 @@ public class CreateTableAnalyzer extends CalcitePlanner {
         tblProps =
             validateAndAddDefaultProperties(tblProps, isExt, storageFormat, dbDotTab, sortCols, isMaterialization,
                 isTemporary, isTransactional, isManaged,
-                new String[]{qualifiedTabName.getDb(), qualifiedTabName.getTable()}, isDefaultTableTypeChanged);
+                qualifiedTabName, isDefaultTableTypeChanged);
         isExt = isExternalTableChanged(tblProps, isTransactional, isExt, isDefaultTableTypeChanged);
-        addDbAndTabToOutputs(new String[]{qualifiedTabName.getDb(), qualifiedTabName.getTable()},
+        addDbAndTabToOutputs(qualifiedTabName,
             TableType.MANAGED_TABLE, false, tblProps, storageFormat);
 
         CreateTableDesc crtTranTblDesc =
@@ -710,11 +715,11 @@ public class CreateTableAnalyzer extends CalcitePlanner {
             validateAndAddDefaultProperties(tblProps, isExt, storageFormat, dbDotTab, sortCols, isMaterialization,
                 isTemporary,
 
-                isTransactional, isManaged, new String[]{qualifiedTabName.getDb(), qualifiedTabName.getTable()},
+                isTransactional, isManaged, qualifiedTabName,
                 isDefaultTableTypeChanged);
         tblProps.put(hive_metastoreConstants.TABLE_IS_CTLT, "true");
         isExt = isExternalTableChanged(tblProps, isTransactional, isExt, isDefaultTableTypeChanged);
-        addDbAndTabToOutputs(new String[]{qualifiedTabName.getDb(), qualifiedTabName.getTable()},
+        addDbAndTabToOutputs(qualifiedTabName,
             TableType.MANAGED_TABLE, isTemporary, tblProps, storageFormat);
 
         Table likeTable = getTable(likeTableName, false);
@@ -732,10 +737,10 @@ public class CreateTableAnalyzer extends CalcitePlanner {
           isExt = true;
         }
         CreateTableLikeDesc crtTblLikeDesc =
-            new CreateTableLikeDesc(dbDotTab, isExt, isTemporary, storageFormat.getInputFormat(),
+            new CreateTableLikeDesc(qualifiedTabName, isExt, isTemporary, storageFormat.getInputFormat(),
                 storageFormat.getOutputFormat(), location, storageFormat.getSerde(), storageFormat.getSerdeProps(),
-                tblProps, ifNotExists, likeTableName, isUserStorageFormat);
-        tblLocation = getDefaultLocation(qualifiedTabName.getDb(), qualifiedTabName.getTable(), isExt);
+                tblProps, ifNotExists, likeTableNameText, likeTableName, isUserStorageFormat);
+        tblLocation = getDefaultLocation(qualifiedTabName.getCat(), qualifiedTabName.getDb(), qualifiedTabName.getTable(), isExt);
         SessionStateUtil.addResource(conf, META_TABLE_LOCATION, tblLocation);
         rootTasks.add(TaskFactory.get(new DDLWork(getInputs(), getOutputs(), crtTblLikeDesc)));
         break;
@@ -757,16 +762,9 @@ public class CreateTableAnalyzer extends CalcitePlanner {
             }
           }
         } else {
-          // Verify that the table does not already exist
-          // dumpTable is only used to check the conflict for non-temporary tables
-          try {
-            Table dumpTable = db.newTable(dbDotTab);
-            if (null != db.getTable(dumpTable.getDbName(), dumpTable.getTableName(), false)
-                && !ctx.isExplainSkipExecution()) {
-              throw new SemanticException(ErrorMsg.TABLE_ALREADY_EXISTS.getMsg(dbDotTab));
-            }
-          } catch (HiveException e) {
-            throw new SemanticException(e);
+          // Verify that the table does not already exist, in the catalog named by the statement.
+          if (getTable(qualifiedTabName, false) != null && !ctx.isExplainSkipExecution()) {
+            throw new SemanticException(ErrorMsg.TABLE_ALREADY_EXISTS.getMsg(dbDotTab));
           }
         }
 
@@ -797,7 +795,7 @@ public class CreateTableAnalyzer extends CalcitePlanner {
           }
           tblLocation = location;
         } else {
-          tblLocation = getDefaultLocation(qualifiedTabName.getDb(), qualifiedTabName.getTable(), isExt);
+          tblLocation = getDefaultLocation(qualifiedTabName.getCat(), qualifiedTabName.getDb(), qualifiedTabName.getTable(), isExt);
         }
         SessionStateUtil.addResource(conf, META_TABLE_LOCATION, tblLocation);
         if (!CollectionUtils.isEmpty(partCols)) {
@@ -807,10 +805,10 @@ public class CreateTableAnalyzer extends CalcitePlanner {
         tblProps =
             validateAndAddDefaultProperties(tblProps, isExt, storageFormat, dbDotTab, sortCols, isMaterialization,
                 isTemporary, isTransactional, isManaged,
-                new String[]{qualifiedTabName.getDb(), qualifiedTabName.getTable()}, isDefaultTableTypeChanged);
+                qualifiedTabName, isDefaultTableTypeChanged);
         isExt = isExternalTableChanged(tblProps, isTransactional, isExt, isDefaultTableTypeChanged);
         tblProps.put(TABLE_IS_CTAS, "true");
-        addDbAndTabToOutputs(new String[]{qualifiedTabName.getDb(), qualifiedTabName.getTable()},
+        addDbAndTabToOutputs(qualifiedTabName,
             TableType.MANAGED_TABLE, isTemporary, tblProps, storageFormat);
         tableDesc = new CreateTableDesc(qualifiedTabName, isExt, isTemporary, cols, partColNames, bucketCols, sortCols,
             numBuckets, rowFormatParams.getFieldDelim(), rowFormatParams.getFieldEscape(),

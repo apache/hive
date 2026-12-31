@@ -75,6 +75,47 @@ public class TestTableName {
   }
 
   @Test
+  public void fromStringWithMetadataTableRef() {
+    TableName name = TableName.fromString("db.tab.files", null, null, null);
+    Assert.assertNull(name.getCat());
+    Assert.assertEquals("db", name.getDb());
+    Assert.assertEquals("tab", name.getTable());
+    Assert.assertEquals("files", name.getTableMetaRef());
+
+    name = TableName.fromString("db.tab.SNAPSHOTS", null, null, null);
+    Assert.assertNull(name.getCat());
+    Assert.assertEquals("db", name.getDb());
+    Assert.assertEquals("tab", name.getTable());
+    Assert.assertEquals("SNAPSHOTS", name.getTableMetaRef());
+
+    name = TableName.fromString("cat.db.tab.files", null, null, null);
+    Assert.assertEquals("cat", name.getCat());
+    Assert.assertEquals("db", name.getDb());
+    Assert.assertEquals("tab", name.getTable());
+    Assert.assertEquals("files", name.getTableMetaRef());
+
+    name = TableName.fromString("cat.db.tab.branch_x", null, null, null);
+    Assert.assertEquals("cat", name.getCat());
+    Assert.assertEquals("db", name.getDb());
+    Assert.assertEquals("tab", name.getTable());
+    Assert.assertEquals("branch_x", name.getTableMetaRef());
+
+    Assert.assertThrows(IllegalArgumentException.class,
+        () -> TableName.fromString("cat.db.tab.files.extra", null, null, null));
+  }
+
+  @Test
+  public void metadataTableRefClassification() {
+    Assert.assertTrue(TableName.isTableMetaRef("files"));
+    Assert.assertTrue(TableName.isTableMetaRef("ALL_FILES"));
+    Assert.assertTrue(TableName.isTableMetaRef("metadata_log_entries"));
+    Assert.assertTrue(TableName.isTableMetaRef("branch_main"));
+    Assert.assertTrue(TableName.isTableMetaRef("tag_v1"));
+    Assert.assertFalse(TableName.isTableMetaRef("table"));
+    Assert.assertFalse(TableName.isTableMetaRef(null));
+  }
+
+  @Test
   public void testNotEmptyDbTable() {
     TableName name = new TableName("cat", "db", "t");
     Assert.assertEquals("db.t", name.getNotEmptyDbTable());

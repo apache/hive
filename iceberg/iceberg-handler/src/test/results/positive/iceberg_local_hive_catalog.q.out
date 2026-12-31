@@ -1,0 +1,200 @@
+#### A masked pattern was here ####
+PREHOOK: type: CREATECATALOG
+PREHOOK: Output: catalog:local_ice_cat
+PREHOOK: Output: hdfs://### HDFS PATH ###
+#### A masked pattern was here ####
+POSTHOOK: type: CREATECATALOG
+POSTHOOK: Output: catalog:local_ice_cat
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+PREHOOK: query: CREATE DATABASE local_ice_cat.iceberg_db
+PREHOOK: type: CREATEDATABASE
+PREHOOK: Output: database:iceberg_db
+POSTHOOK: query: CREATE DATABASE local_ice_cat.iceberg_db
+POSTHOOK: type: CREATEDATABASE
+POSTHOOK: Output: database:iceberg_db
+PREHOOK: query: CREATE TABLE local_ice_cat.iceberg_db.test (id int) STORED BY iceberg STORED AS parquet
+TBLPROPERTIES ('format-version'='2')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:iceberg_db
+PREHOOK: Output: iceberg_db@test
+POSTHOOK: query: CREATE TABLE local_ice_cat.iceberg_db.test (id int) STORED BY iceberg STORED AS parquet
+TBLPROPERTIES ('format-version'='2')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:iceberg_db
+POSTHOOK: Output: iceberg_db@test
+PREHOOK: query: INSERT INTO local_ice_cat.iceberg_db.test VALUES (1)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: iceberg_db@test
+POSTHOOK: query: INSERT INTO local_ice_cat.iceberg_db.test VALUES (1)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: iceberg_db@test
+PREHOOK: query: CREATE DATABASE hive.iceberg_db
+PREHOOK: type: CREATEDATABASE
+PREHOOK: Output: database:iceberg_db
+POSTHOOK: query: CREATE DATABASE hive.iceberg_db
+POSTHOOK: type: CREATEDATABASE
+POSTHOOK: Output: database:iceberg_db
+PREHOOK: query: CREATE TABLE hive.iceberg_db.test (id int) STORED BY iceberg STORED AS parquet
+TBLPROPERTIES ('format-version'='2')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:iceberg_db
+PREHOOK: Output: iceberg_db@test
+POSTHOOK: query: CREATE TABLE hive.iceberg_db.test (id int) STORED BY iceberg STORED AS parquet
+TBLPROPERTIES ('format-version'='2')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:iceberg_db
+POSTHOOK: Output: iceberg_db@test
+PREHOOK: query: INSERT INTO hive.iceberg_db.test VALUES (2)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: iceberg_db@test
+POSTHOOK: query: INSERT INTO hive.iceberg_db.test VALUES (2)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: iceberg_db@test
+PREHOOK: query: SELECT record_count FROM local_ice_cat.iceberg_db.test.FILES
+PREHOOK: type: QUERY
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: SELECT record_count FROM local_ice_cat.iceberg_db.test.FILES
+POSTHOOK: type: QUERY
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1
+PREHOOK: query: SELECT record_count FROM hive.iceberg_db.test.FILES
+PREHOOK: type: QUERY
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: SELECT record_count FROM hive.iceberg_db.test.FILES
+POSTHOOK: type: QUERY
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1
+PREHOOK: query: SELECT l.id, h.id
+FROM local_ice_cat.iceberg_db.test l JOIN hive.iceberg_db.test h ON l.id + 1 = h.id
+PREHOOK: type: QUERY
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: SELECT l.id, h.id
+FROM local_ice_cat.iceberg_db.test l JOIN hive.iceberg_db.test h ON l.id + 1 = h.id
+POSTHOOK: type: QUERY
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1	2
+PREHOOK: query: ALTER TABLE local_ice_cat.iceberg_db.test SET TBLPROPERTIES ('note'='local')
+PREHOOK: type: ALTERTABLE_PROPERTIES
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: iceberg_db@test
+POSTHOOK: query: ALTER TABLE local_ice_cat.iceberg_db.test SET TBLPROPERTIES ('note'='local')
+POSTHOOK: type: ALTERTABLE_PROPERTIES
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: iceberg_db@test
+PREHOOK: query: ALTER TABLE local_ice_cat.iceberg_db.test CREATE BRANCH branch_x
+PREHOOK: type: ALTERTABLE_CREATEBRANCH
+PREHOOK: Input: iceberg_db@test
+POSTHOOK: query: ALTER TABLE local_ice_cat.iceberg_db.test CREATE BRANCH branch_x
+POSTHOOK: type: ALTERTABLE_CREATEBRANCH
+POSTHOOK: Input: iceberg_db@test
+PREHOOK: query: SELECT * FROM local_ice_cat.iceberg_db.test.branch_branch_x ORDER BY id
+PREHOOK: type: QUERY
+PREHOOK: Input: iceberg_db@test@branch_branch_x
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: SELECT * FROM local_ice_cat.iceberg_db.test.branch_branch_x ORDER BY id
+POSTHOOK: type: QUERY
+POSTHOOK: Input: iceberg_db@test@branch_branch_x
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1
+PREHOOK: query: SET CATALOG local_ice_cat
+PREHOOK: type: SWITCHCATALOG
+PREHOOK: Input: catalog:local_ice_cat
+POSTHOOK: query: SET CATALOG local_ice_cat
+POSTHOOK: type: SWITCHCATALOG
+POSTHOOK: Input: catalog:local_ice_cat
+PREHOOK: query: SELECT id FROM iceberg_db.test
+PREHOOK: type: QUERY
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: SELECT id FROM iceberg_db.test
+POSTHOOK: type: QUERY
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1
+PREHOOK: query: SELECT record_count FROM iceberg_db.test.FILES
+PREHOOK: type: QUERY
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: SELECT record_count FROM iceberg_db.test.FILES
+POSTHOOK: type: QUERY
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1
+PREHOOK: query: SELECT id FROM hive.iceberg_db.test
+PREHOOK: type: QUERY
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: SELECT id FROM hive.iceberg_db.test
+POSTHOOK: type: QUERY
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+2
+PREHOOK: query: SELECT record_count FROM hive.iceberg_db.test.FILES
+PREHOOK: type: QUERY
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: SELECT record_count FROM hive.iceberg_db.test.FILES
+POSTHOOK: type: QUERY
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1
+PREHOOK: query: SET CATALOG hive
+PREHOOK: type: SWITCHCATALOG
+PREHOOK: Input: catalog:hive
+POSTHOOK: query: SET CATALOG hive
+POSTHOOK: type: SWITCHCATALOG
+POSTHOOK: Input: catalog:hive
+PREHOOK: query: DROP TABLE local_ice_cat.iceberg_db.test
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: database:iceberg_db
+PREHOOK: Output: iceberg_db@test
+POSTHOOK: query: DROP TABLE local_ice_cat.iceberg_db.test
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: database:iceberg_db
+POSTHOOK: Output: iceberg_db@test
+PREHOOK: query: DROP TABLE hive.iceberg_db.test
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: iceberg_db@test
+PREHOOK: Output: database:iceberg_db
+PREHOOK: Output: iceberg_db@test
+POSTHOOK: query: DROP TABLE hive.iceberg_db.test
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: iceberg_db@test
+POSTHOOK: Output: database:iceberg_db
+POSTHOOK: Output: iceberg_db@test
+PREHOOK: query: DROP DATABASE local_ice_cat.iceberg_db
+PREHOOK: type: DROPDATABASE
+PREHOOK: Input: database:iceberg_db
+PREHOOK: Output: database:iceberg_db
+POSTHOOK: query: DROP DATABASE local_ice_cat.iceberg_db
+POSTHOOK: type: DROPDATABASE
+POSTHOOK: Input: database:iceberg_db
+POSTHOOK: Output: database:iceberg_db
+PREHOOK: query: DROP DATABASE hive.iceberg_db
+PREHOOK: type: DROPDATABASE
+PREHOOK: Input: database:iceberg_db
+PREHOOK: Output: database:iceberg_db
+POSTHOOK: query: DROP DATABASE hive.iceberg_db
+POSTHOOK: type: DROPDATABASE
+POSTHOOK: Input: database:iceberg_db
+POSTHOOK: Output: database:iceberg_db
+PREHOOK: query: DROP CATALOG local_ice_cat
+PREHOOK: type: DROPCATALOG
+PREHOOK: Input: catalog:local_ice_cat
+PREHOOK: Output: catalog:local_ice_cat
+POSTHOOK: query: DROP CATALOG local_ice_cat
+POSTHOOK: type: DROPCATALOG
+POSTHOOK: Input: catalog:local_ice_cat
+POSTHOOK: Output: catalog:local_ice_cat

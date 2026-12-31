@@ -20,8 +20,10 @@
 package org.apache.hadoop.hive.ql.ddl.database.create;
 
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.Warehouse;
 import org.apache.hadoop.hive.metastore.api.AlreadyExistsException;
+import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.DatabaseType;
 import org.apache.hadoop.hive.metastore.api.PrincipalType;
@@ -32,6 +34,7 @@ import org.apache.hadoop.hive.ql.ddl.DDLOperation;
 import org.apache.hadoop.hive.ql.ddl.DDLOperationContext;
 import org.apache.hadoop.hive.ql.exec.Utilities;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
+import org.apache.hadoop.hive.ql.metadata.HiveUtils;
 import org.apache.hadoop.hive.ql.session.SessionState;
 
 /**
@@ -48,7 +51,11 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
   public int execute() throws HiveException {
     Database database = new Database(desc.getName(), desc.getComment(), desc.getLocationUri(),
         desc.getDatabaseProperties());
-    database.setCatalogName(desc.getCatalogName());
+    String catalogName = desc.getCatalogName();
+    if (StringUtils.isEmpty(catalogName)) {
+      catalogName = HiveUtils.getCurrentCatalogOrDefault(context.getConf());
+    }
+    database.setCatalogName(catalogName);
     database.setOwnerName(SessionState.getUserFromAuthenticator());
     database.setOwnerType(PrincipalType.USER);
     database.setType(desc.getDatabaseType());
@@ -57,20 +64,17 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
         if (desc.getManagedLocationUri() != null) {
           database.setManagedLocationUri(desc.getManagedLocationUri());
         }
-        makeLocationQualified(database); // TODO catalog. Add catalog prefix for db location. Depend on HIVE-29241.
-        if (database.getLocationUri().equalsIgnoreCase(database.getManagedLocationUri())) {
+        makeLocationQualified(database);
+        if (database.isSetLocationUri() && database.isSetManagedLocationUri() &&
+            database.getLocationUri().equalsIgnoreCase(database.getManagedLocationUri())) {
           throw new HiveException("Managed and external locations for database cannot be the same");
         }
       } else if (desc.getDatabaseType() == DatabaseType.REMOTE) {
-        makeLocationQualified(database); // TODO catalog. Add catalog prefix for db location. Depend on HIVE-29241.
+        makeLocationQualified(database);
         database.setConnector_name(desc.getConnectorName());
         database.setRemote_dbname(desc.getRemoteDbName());
       } else { // should never be here
         throw new HiveException("Unsupported database type " + database.getType() + " for " + database.getName());
-      }
-      String defaultCatalog = MetastoreConf.get(context.getConf(), MetastoreConf.ConfVars.CATALOG_DEFAULT.getVarname());
-      if (!StringUtils.isEmpty(defaultCatalog) && !defaultCatalog.equals(Warehouse.DEFAULT_CATALOG_NAME)) {
-        database.setCatalogName(defaultCatalog);
       }
       context.getDb().createDatabase(database, desc.getIfNotExists());
     } catch (AlreadyExistsException ex) {
@@ -82,34 +86,96 @@ public class CreateDatabaseOperation extends DDLOperation<CreateDatabaseDesc> {
   }
 
   private void makeLocationQualified(Database database) throws HiveException {
-    if (database.isSetLocationUri()) {
-      database.setLocationUri(Utilities.getQualifiedPath(context.getConf(), new Path(database.getLocationUri())));
-    } else {
-      // Location is not set we utilize WAREHOUSE_EXTERNAL together with database name
-      String rootDir = MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL);
-      if (rootDir == null || rootDir.trim().isEmpty()) {
-        // Fallback plan
-        LOG.warn(String.format(
-            "%s is not set, falling back to %s. This could cause external tables to use to managed tablespace.",
-            MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL.getVarname(), MetastoreConf.ConfVars.WAREHOUSE.getVarname()));
-        rootDir = MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE);
+    String catalogName = database.getCatalogName().toLowerCase();
+    String dbName = database.getName().toLowerCase();
+    boolean isHiveCatalog = Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(catalogName);
+
+    String catalogLocation = null;
+    boolean catalogLocationUnavailable = false;
+    if (!isHiveCatalog) {
+      try {
+        Catalog catalog = context.getDb().getCatalog(catalogName);
+        if (catalog == null) {
+          throw new HiveException(ErrorMsg.CATALOG_NOT_EXISTS, catalogName);
+        }
+        try {
+          if (CatalogUtil.isExternalCatalog(catalog)) {
+            throw new HiveException("Catalog " + catalogName
+                + " is external and does not support local database locations");
+          }
+        } catch (IllegalArgumentException e) {
+          throw new HiveException("Invalid type for catalog " + catalogName, e);
+        }
+        catalogLocation = catalog.getLocationUri();
+        if (StringUtils.isEmpty(catalogLocation) || catalogLocation.trim().isEmpty()) {
+          throw new HiveException("Catalog " + catalogName + " does not have a location");
+        }
+      } catch (HiveException e) {
+        if (!isUnsupportedCatalogLookup(e)) {
+          throw e;
+        }
+        // Catalog clients such as HiveRESTCatalogClient do not expose catalog metadata.
+        // Leave the default location unspecified so the remote catalog can assign it.
+        catalogLocationUnavailable = true;
       }
-      Path path = new Path(rootDir, database.getName().toLowerCase() + DATABASE_PATH_SUFFIX);
-      String qualifiedPath = Utilities.getQualifiedPath(context.getConf(), path);
-      database.setLocationUri(qualifiedPath);
     }
 
+    // -------- External location --------
+    if (database.isSetLocationUri()) {
+      database.setLocationUri(Utilities.getQualifiedPath(context.getConf(), new Path(database.getLocationUri())));
+    } else if (isHiveCatalog || !catalogLocationUnavailable) {
+      String rootDir = getExternalRootDir(catalogLocation, isHiveCatalog);
+      Path path = buildDbPath(rootDir, dbName, isHiveCatalog);
+      database.setLocationUri(Utilities.getQualifiedPath(context.getConf(), path));
+    }
+
+    // -------- Managed location --------
     if (database.isSetManagedLocationUri()) {
       database.setManagedLocationUri(Utilities.getQualifiedPath(context.getConf(),
           new Path(database.getManagedLocationUri())));
-    } else {
-      // ManagedLocation is not set we utilize WAREHOUSE together with database name 
-      String rootDir = MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE);
-      Path path = new Path(rootDir, database.getName().toLowerCase() + DATABASE_PATH_SUFFIX);
+    } else if (isHiveCatalog || !catalogLocationUnavailable) {
+      String rootDir = isHiveCatalog
+              ? MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE)
+              : catalogLocation;
+
+      Path path = buildDbPath(rootDir, dbName, isHiveCatalog);
       String qualifiedPath = Utilities.getQualifiedPath(context.getConf(), path);
       if (!qualifiedPath.equals(database.getLocationUri())) {
         database.setManagedLocationUri(qualifiedPath);
       }
     }
+  }
+
+  private static boolean isUnsupportedCatalogLookup(Throwable throwable) {
+    for (Throwable cause = throwable; cause != null; cause = cause.getCause()) {
+      if (cause instanceof UnsupportedOperationException) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private Path buildDbPath(String rootDir, String dbName, boolean isHiveCatalog) {
+    if (!isHiveCatalog && Warehouse.DEFAULT_DATABASE_NAME.equalsIgnoreCase(dbName)) {
+      return new Path(rootDir);
+    }
+    return new Path(rootDir, dbName + DATABASE_PATH_SUFFIX);
+  }
+
+  private String getExternalRootDir(String catalogLocation, boolean isHiveCatalog) {
+    if (!isHiveCatalog) {
+      return catalogLocation;
+    }
+
+    String rootDir = MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL);
+    if (rootDir != null && !rootDir.trim().isEmpty()) {
+      return rootDir;
+    }
+
+    LOG.warn("{} is not set, falling back to {}. This could cause external tables to use managed tablespace.",
+            MetastoreConf.ConfVars.WAREHOUSE_EXTERNAL.getVarname(),
+            MetastoreConf.ConfVars.WAREHOUSE.getVarname());
+
+    return MetastoreConf.getVar(context.getConf(), MetastoreConf.ConfVars.WAREHOUSE);
   }
 }

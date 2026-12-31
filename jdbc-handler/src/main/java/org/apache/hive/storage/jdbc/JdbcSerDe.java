@@ -36,6 +36,7 @@ import org.apache.hadoop.hive.serde2.typeinfo.DecimalTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
+import org.apache.hadoop.io.BytesWritable;
 import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.io.MapWritable;
 import org.apache.hadoop.io.ObjectWritable;
@@ -204,6 +205,11 @@ public class JdbcSerDe extends AbstractSerDe {
       case TIMESTAMP:
         rowData = java.sql.Timestamp.valueOf(rowData.toString());
         break;
+      case BINARY:
+        if (rowData instanceof BytesWritable) {
+          rowData = ((BytesWritable) rowData).copyBytes();
+        }
+        break;
       default:
         //do nothing
         break;
@@ -316,6 +322,13 @@ public class JdbcSerDe extends AbstractSerDe {
             rowVal = Timestamp.ofEpochSecond(localDateTime.toEpochSecond(UTC), localDateTime.getNano());
           } else {
             rowVal = Timestamp.valueOf (rowVal.toString());
+          }
+          break;
+        case BINARY:
+          // JdbcRecordIterator already produces byte[], which is what JavaBinaryObjectInspector
+          // expects. Accept a BytesWritable too and convert it to the same representation.
+          if (rowVal instanceof BytesWritable) {
+            rowVal = ((BytesWritable) rowVal).copyBytes();
           }
           break;
         default:
