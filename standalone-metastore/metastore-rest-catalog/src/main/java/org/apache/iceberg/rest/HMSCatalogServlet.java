@@ -21,6 +21,7 @@ package org.apache.iceberg.rest;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Enumeration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,6 +31,7 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
+import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.rest.HMSCatalogAdapter.Route;
 import org.apache.iceberg.rest.HTTPRequest.HTTPMethod;
 import org.apache.iceberg.exceptions.RESTException;
@@ -39,9 +41,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Original @ <a href="https://github.com/apache/iceberg/blob/apache-iceberg-1.11.0/core/src/test/java/org/apache/iceberg/rest/RESTCatalogServlet.java">RESTCatalogServlet.java</a>
- * The RESTCatalogServlet provides a servlet implementation used in combination with a
- * RESTCatalogAdaptor to proxy the REST Spec to any Catalog implementation.
+ * Servlet implementation used with {@link HMSCatalogAdapter} to proxy the Iceberg REST spec to
+ * any catalog implementation.
+ *
+ * <p>Based on Iceberg's <a
+ * href="https://github.com/apache/iceberg/blob/apache-iceberg-1.12.0/core/src/test/java/org/apache/iceberg/rest/RESTCatalogServlet.java">
+ * RESTCatalogServlet.java</a>.
  */
 public class HMSCatalogServlet extends HttpServlet {
   private static final Logger LOG = LoggerFactory.getLogger(HMSCatalogServlet.class);
@@ -83,6 +88,7 @@ public class HMSCatalogServlet extends HttpServlet {
               context.method(),
               context.path(),
               context.accessDelegationModes(),
+              context.headers(),
               context.queryParams(),
               context.body(),
               response);
@@ -116,6 +122,7 @@ public class HMSCatalogServlet extends HttpServlet {
     private HTTPMethod method;
     private String path;
     private Set<AccessDelegationMode> accessDelegationModes;
+    private Map<String, String> headers;
     private Map<String, String> queryParams;
     private Object body;
 
@@ -129,11 +136,13 @@ public class HMSCatalogServlet extends HttpServlet {
         HTTPMethod method,
         String path,
         Set<AccessDelegationMode> accessDelegationModes,
+        Map<String, String> headers,
         Map<String, String> queryParams,
         Object body) {
       this.method = method;
       this.path = path;
       this.accessDelegationModes = accessDelegationModes;
+      this.headers = headers;
       this.queryParams = queryParams;
       this.body = body;
     }
@@ -188,11 +197,30 @@ public class HMSCatalogServlet extends HttpServlet {
         }
       }
 
+      Map<String, String> headers = extractHeaders(request);
+
       Map<String, String> queryParams =
           request.getParameterMap().entrySet().stream()
               .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue()[0]));
 
-      return new ServletRequestContext(method, path, accessDelegationModes, queryParams, requestBody);
+      return new ServletRequestContext(
+          method, path, accessDelegationModes, headers, queryParams, requestBody);
+    }
+
+    private static Map<String, String> extractHeaders(HttpServletRequest request) {
+      Enumeration<String> headerNames = request.getHeaderNames();
+      if (headerNames == null) {
+        return Map.of();
+      }
+      Map<String, String> headers = Maps.newTreeMap(String.CASE_INSENSITIVE_ORDER);
+      while (headerNames.hasMoreElements()) {
+        String name = headerNames.nextElement();
+        String value = request.getHeader(name);
+        if (value != null) {
+          headers.put(name, value);
+        }
+      }
+      return headers;
     }
 
     HTTPMethod method() {
@@ -205,6 +233,11 @@ public class HMSCatalogServlet extends HttpServlet {
      */
     public String path() {
       return path;
+    }
+
+    /** Case-insensitive HTTP request headers. */
+    public Map<String, String> headers() {
+      return headers;
     }
 
     /**

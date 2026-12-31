@@ -42,6 +42,7 @@ import org.apache.iceberg.catalog.TableIdentifier;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.iceberg.catalog.ViewCatalog;
 import org.apache.iceberg.exceptions.AlreadyExistsException;
+import org.apache.iceberg.exceptions.BadRequestException;
 import org.apache.iceberg.exceptions.CommitFailedException;
 import org.apache.iceberg.exceptions.CommitStateUnknownException;
 import org.apache.iceberg.exceptions.ForbiddenException;
@@ -58,6 +59,7 @@ import org.apache.iceberg.exceptions.ValidationException;
 import org.apache.iceberg.relocated.com.google.common.base.Splitter;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
+import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.rest.HTTPRequest.HTTPMethod;
 import org.apache.iceberg.rest.metrics.IcebergMetricsReporter;
 import org.apache.iceberg.rest.requests.CommitTransactionRequest;
@@ -85,8 +87,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Original @ <a href="https://github.com/apache/iceberg/blob/apache-iceberg-1.11.0/core/src/test/java/org/apache/iceberg/rest/RESTCatalogAdapter.java">RESTCatalogAdapter.java</a>
- * Adaptor class to translate REST requests into {@link Catalog} API calls.
+ * Adapter class to translate REST requests into {@link Catalog} API calls.
+ *
+ * <p>Based on Iceberg's <a
+ * href="https://github.com/apache/iceberg/blob/apache-iceberg-1.12.0/core/src/test/java/org/apache/iceberg/rest/RESTCatalogAdapter.java">
+ * RESTCatalogAdapter.java</a>.
  */
 public class HMSCatalogAdapter implements Closeable {
   private static final Logger LOG = LoggerFactory.getLogger(HMSCatalogAdapter.class);
@@ -104,6 +109,7 @@ public class HMSCatalogAdapter implements Closeable {
 
   private static final Map<Class<? extends Exception>, Integer> EXCEPTION_ERROR_CODES =
       ImmutableMap.<Class<? extends Exception>, Integer>builder()
+          .put(BadRequestException.class, 400)
           .put(IllegalArgumentException.class, 400)
           .put(ValidationException.class, 400)
           .put(NamespaceNotEmptyException.class, 409)
@@ -377,7 +383,8 @@ public class HMSCatalogAdapter implements Closeable {
   private LoadTableResponse createTable(
       Set<AccessDelegationMode> accessDelegationModes,
       Map<String, String> vars,
-      Object body) {
+      Object body,
+      Map<String, String> responseHeaders) {
     Namespace namespace = namespaceFromPathVars(vars);
     CreateTableRequest request = castRequest(CreateTableRequest.class, body);
     request.validate();
@@ -389,6 +396,7 @@ public class HMSCatalogAdapter implements Closeable {
     } else {
       response = CatalogHandlers.createTable(catalog, namespace, request);
     }
+    TableETags.attachETagHeader(response, responseHeaders);
     return withCredentials(accessDelegationModes, TableIdentifier.of(namespace, request.name()), response);
   }
 
@@ -410,7 +418,12 @@ public class HMSCatalogAdapter implements Closeable {
     return null;
   }
 
-  private LoadTableResponse loadTable(Set<AccessDelegationMode> delegationModes, Map<String, String> vars) {
+  private LoadTableResponse loadTable(
+      Set<AccessDelegationMode> delegationModes,
+      Map<String, String> vars,
+      Map<String, String> queryParams,
+      Map<String, String> headers,
+      Map<String, String> responseHeaders) {
     TableIdentifier ident = identFromPathVars(vars);
     String snapshots = vars.get(RESTCatalogProperties.SNAPSHOTS_QUERY_PARAMETER);
     RESTCatalogProperties.SnapshotMode mode = RESTCatalogProperties.SNAPSHOT_LOADING_MODE_DEFAULT;
@@ -418,29 +431,46 @@ public class HMSCatalogAdapter implements Closeable {
       mode = RESTCatalogProperties.SnapshotMode.valueOf(snapshots.toUpperCase(Locale.ROOT));
     }
     LoadTableResponse response = CatalogHandlers.loadTable(catalog, ident, mode);
+    // Check If-None-Match after loadTable() so auth and table-existence run before '*'.
+    String ifNoneMatch = headers.get(TableETags.IF_NONE_MATCH);
+    if (TableETags.isWildcard(ifNoneMatch)) {
+      throw new BadRequestException(TableETags.WILDCARD_IF_NONE_MATCH_ERROR);
+    }
+    String metadataLocation = response != null ? response.metadataLocation() : null;
+    String eTag = TableETags.computeETag(metadataLocation, queryParams, mode);
+    if (eTag != null) {
+      responseHeaders.put(TableETags.ETAG, eTag);
+      if (TableETags.matchesETag(ifNoneMatch, eTag)) {
+        return null; // Reported as 304 Not Modified by execute()
+      }
+    }
     return withCredentials(delegationModes, ident, response);
   }
 
   private LoadTableResponse registerTable(
       Set<AccessDelegationMode> delegationModes,
       Map<String, String> vars,
-      Object body) {
+      Object body,
+      Map<String, String> responseHeaders) {
     Namespace namespace = namespaceFromPathVars(vars);
     RegisterTableRequest request = castRequest(RegisterTableRequest.class, body);
     request.validate();
     Map<String, String> namespaceMetadata = asNamespaceCatalog.loadNamespaceMetadata(namespace);
     icebergAuthorizer.validateRegisterTable(catalogName, namespace, namespaceMetadata, request);
     LoadTableResponse response = CatalogHandlers.registerTable(catalog, namespace, request);
+    TableETags.attachETagHeader(response, responseHeaders);
     return withCredentials(delegationModes, TableIdentifier.of(namespace, request.name()), response);
   }
 
   private LoadTableResponse updateTable(
       Set<AccessDelegationMode> delegationModes,
       Map<String, String> vars,
-      Object body) {
+      Object body,
+      Map<String, String> responseHeaders) {
     TableIdentifier ident = identFromPathVars(vars);
     UpdateTableRequest request = castRequest(UpdateTableRequest.class, body);
     LoadTableResponse response = CatalogHandlers.updateTable(catalog, ident, request);
+    TableETags.attachETagHeader(response, responseHeaders);
     return withCredentials(delegationModes, ident, response);
   }
 
@@ -577,7 +607,10 @@ public class HMSCatalogAdapter implements Closeable {
       Route route,
       Set<AccessDelegationMode> accessDelegationModes,
       Map<String, String> vars,
-      Object body) {
+      Map<String, String> queryParams,
+      Map<String, String> headers,
+      Object body,
+      Map<String, String> responseHeaders) {
     return (T) switch (route) {
       case CONFIG -> config();
       case LIST_NAMESPACES -> listNamespaces(vars);
@@ -587,12 +620,12 @@ public class HMSCatalogAdapter implements Closeable {
       case DROP_NAMESPACE -> dropNamespace(vars);
       case UPDATE_NAMESPACE -> updateNamespace(vars, body);
       case LIST_TABLES -> listTables(vars);
-      case CREATE_TABLE -> createTable(accessDelegationModes, vars, body);
+      case CREATE_TABLE -> createTable(accessDelegationModes, vars, body, responseHeaders);
       case DROP_TABLE -> dropTable(vars);
       case TABLE_EXISTS -> tableExists(vars);
-      case LOAD_TABLE -> loadTable(accessDelegationModes, vars);
-      case REGISTER_TABLE -> registerTable(accessDelegationModes, vars, body);
-      case UPDATE_TABLE -> updateTable(accessDelegationModes, vars, body);
+      case LOAD_TABLE -> loadTable(accessDelegationModes, vars, queryParams, headers, responseHeaders);
+      case REGISTER_TABLE -> registerTable(accessDelegationModes, vars, body, responseHeaders);
+      case UPDATE_TABLE -> updateTable(accessDelegationModes, vars, body, responseHeaders);
       case RENAME_TABLE -> renameTable(body);
       case REPORT_METRICS -> reportMetrics(vars, body);
       case COMMIT_TRANSACTION -> commitTransaction(body);
@@ -611,6 +644,7 @@ public class HMSCatalogAdapter implements Closeable {
       HTTPMethod method,
       String path,
       Set<AccessDelegationMode> accessDelegationModes,
+      Map<String, String> headers,
       Map<String, String> queryParams,
       Object body,
       HttpServletResponse response) throws IOException {
@@ -623,7 +657,13 @@ public class HMSCatalogAdapter implements Closeable {
           vars.putAll(queryParams);
         }
         vars.putAll(routeAndVars.second());
-        return handleRequest(routeAndVars.first(), accessDelegationModes, vars.build(), body);
+        Route route = routeAndVars.first();
+        Map<String, String> responseHeaders = Maps.newHashMap();
+
+        T responseBody = handleRequest(route, accessDelegationModes, vars.build(), queryParams,
+            toCaseInsensitiveHeaders(headers), body, responseHeaders);
+        applyResponseStatusAndHeaders(response, route, responseBody, responseHeaders);
+        return responseBody;
       } catch (RuntimeException e) {
         configureResponseFromException(e, errorBuilder);
       }
@@ -637,6 +677,52 @@ public class HMSCatalogAdapter implements Closeable {
     response.setStatus(error.code());
     RESTObjectMapper.mapper().writeValue(response.getWriter(), error);
     return null;
+  }
+
+  /** Sets response headers and applies 304/204 status codes when a route returns no body. */
+  private static void applyResponseStatusAndHeaders(
+      HttpServletResponse response,
+      Route route,
+      RESTResponse responseBody,
+      Map<String, String> responseHeaders) {
+    if (response == null) {
+      return;
+    }
+    responseHeaders.forEach(response::setHeader);
+    if (responseBody != null) {
+      return;
+    }
+    int emptyStatus =
+        switch (route) {
+          case LOAD_TABLE -> HttpServletResponse.SC_NOT_MODIFIED;
+          case NAMESPACE_EXISTS,
+              TABLE_EXISTS,
+              VIEW_EXISTS,
+              DROP_NAMESPACE,
+              DROP_TABLE,
+              DROP_VIEW,
+              RENAME_TABLE,
+              RENAME_VIEW,
+              REPORT_METRICS,
+              COMMIT_TRANSACTION ->
+              // Route.CANCEL_PLAN_TABLE_SCAN will be enabled once server-side scan planning is
+              // implemented
+              HttpServletResponse.SC_NO_CONTENT;
+          default -> -1;
+        };
+    if (emptyStatus != -1) {
+      response.setStatus(emptyStatus);
+    }
+  }
+
+  /** Returns a case-insensitive headers map for RFC 9110 header lookups. */
+  private static Map<String, String> toCaseInsensitiveHeaders(Map<String, String> headers) {
+    if (headers == null || headers.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, String> caseInsensitive = Maps.newTreeMap(String.CASE_INSENSITIVE_ORDER);
+    caseInsensitive.putAll(headers);
+    return caseInsensitive;
   }
 
   /**
