@@ -20,12 +20,14 @@
 package org.apache.iceberg.mr.hive.writer;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.iceberg.PartitionKey;
 import org.apache.iceberg.PartitionSpec;
+import org.apache.iceberg.StructLike;
 import org.apache.iceberg.Table;
 import org.apache.iceberg.data.CachingDeleteLoader;
 import org.apache.iceberg.data.DeleteLoader;
@@ -45,9 +47,11 @@ import org.apache.iceberg.io.FileIO;
 import org.apache.iceberg.io.OutputFileFactory;
 import org.apache.iceberg.io.PartitioningDVWriter;
 import org.apache.iceberg.io.PartitioningWriter;
+import org.apache.iceberg.mr.InputFormatConfig;
 import org.apache.iceberg.mr.hive.FilesForCommit;
 import org.apache.iceberg.mr.hive.writer.WriterBuilder.Context;
 import org.apache.iceberg.relocated.com.google.common.base.Suppliers;
+import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.util.DeleteFileSet;
 import org.apache.iceberg.util.Tasks;
@@ -133,7 +137,11 @@ abstract class HiveIcebergWriterBase implements HiveIcebergWriter {
     DeleteGranularity deleteGranularity = context.deleteGranularity();
 
     if (context.useDVs()) {
-      return new PartitioningDVWriter<>(files, new PreviousDeleteLoader(table, rewritableDeletes, conf));
+      PreviousDeleteLoader loader = new PreviousDeleteLoader(table, rewritableDeletes, conf);
+      PartitioningWriter<PositionDelete<Record>, DeleteWriteResult> writer = new PartitioningDVWriter<>(files, loader);
+      int threads = conf.getInt(InputFormatConfig.PREVIOUS_DELETES_LOAD_THREAD_POOL_SIZE,
+          InputFormatConfig.PREVIOUS_DELETES_LOAD_THREAD_POOL_SIZE_DEFAULT);
+      return threads > 1 ? new PreloadingDVWriter<>(writer, loader, threads) : writer;
     }
     // partition-scoped position delete writers do not rewrite previous deletes
     if (inputOrdered) {
@@ -151,6 +159,7 @@ abstract class HiveIcebergWriterBase implements HiveIcebergWriter {
   private static class PreviousDeleteLoader implements Function<CharSequence, PositionDeleteIndex> {
     private final Supplier<Map<String, DeleteFileSet>> deleteFiles;
     private final DeleteLoader deleteLoader;
+    private BoundedPreloader<String, PositionDeleteIndex> preloader;
 
     private PreviousDeleteLoader(Table table, Supplier<Map<String, DeleteFileSet>> deleteFiles, Configuration conf) {
       this.deleteFiles = Suppliers.memoize(deleteFiles::get);
@@ -160,11 +169,79 @@ abstract class HiveIcebergWriterBase implements HiveIcebergWriter {
 
     @Override
     public PositionDeleteIndex apply(CharSequence path) {
-      DeleteFileSet deleteFileSet = deleteFiles.get().get(path.toString());
+      return preloader != null ? preloader.get(path.toString()) : load(path.toString());
+    }
+
+    private PositionDeleteIndex load(String path) {
+      DeleteFileSet deleteFileSet = deleteFiles.get().get(path);
       if (deleteFileSet == null) {
         return null;
       }
       return deleteLoader.loadPositionDeletes(deleteFileSet, path);
+    }
+
+    /**
+     * Loads the previous deletes of the data files ahead of their merge, in the given order, on a pool of the task's
+     * own: at most two per thread are held ahead of the merge.
+     */
+    void preload(List<String> mergeOrder, int threads) {
+      Map<String, DeleteFileSet> rewritable = deleteFiles.get();
+      List<String> withDeletes = mergeOrder.stream().filter(rewritable::containsKey).toList();
+      if (withDeletes.size() > 1) {
+        LOG.info("Loading the previous deletes of {} data files ahead of their merge on {} threads",
+            withDeletes.size(), threads);
+        preloader = new BoundedPreloader<>(this::load, withDeletes, threads, "dv-previous-deletes");
+      }
+    }
+
+    void stopPreload() {
+      if (preloader != null) {
+        preloader.close();
+        preloader = null;
+      }
+    }
+  }
+
+  /**
+   * A DV writer that loads the previous deletes of its data files ahead of the DV writer's merge, which takes them one
+   * data file at a time: each load is an object store read the writer would otherwise wait for in turn.
+   */
+  private static class PreloadingDVWriter<T> implements PartitioningWriter<PositionDelete<T>, DeleteWriteResult> {
+    private final PartitioningWriter<PositionDelete<T>, DeleteWriteResult> writer;
+    private final PreviousDeleteLoader loader;
+    private final int threads;
+    // the DV writer keeps the deletes of its data files in a hash map by path and merges them in its order: a hash map
+    // of the same paths, put in the same order, iterates the same way (any other order only loses the look-ahead)
+    private final Map<String, Boolean> mergeOrder = Maps.newHashMap();
+
+    private PreloadingDVWriter(PartitioningWriter<PositionDelete<T>, DeleteWriteResult> writer,
+        PreviousDeleteLoader loader, int threads) {
+      this.writer = writer;
+      this.loader = loader;
+      this.threads = threads;
+    }
+
+    @Override
+    public void write(PositionDelete<T> delete, PartitionSpec spec, StructLike partition) {
+      mergeOrder.putIfAbsent(delete.path().toString(), Boolean.TRUE);
+      writer.write(delete, spec, partition);
+    }
+
+    @Override
+    public DeleteWriteResult result() {
+      return writer.result();
+    }
+
+    @Override
+    public void close() throws IOException {
+      try {
+        if (!mergeOrder.isEmpty()) {
+          loader.preload(Lists.newArrayList(mergeOrder.keySet()), threads);
+        }
+        writer.close();
+      } finally {
+        loader.stopPreload();
+      }
     }
   }
 
