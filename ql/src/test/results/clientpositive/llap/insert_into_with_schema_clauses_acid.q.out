@@ -1,0 +1,120 @@
+PREHOOK: query: create table iwca_src (a int, b string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwca_src
+POSTHOOK: query: create table iwca_src (a int, b string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwca_src
+PREHOOK: query: insert into iwca_src values (1, 'one'), (2, 'two'), (3, 'three')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@iwca_src
+POSTHOOK: query: insert into iwca_src values (1, 'one'), (2, 'two'), (3, 'three')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@iwca_src
+POSTHOOK: Lineage: iwca_src.a SCRIPT []
+POSTHOOK: Lineage: iwca_src.b SCRIPT []
+PREHOOK: query: create table iwca_acid (s string, n int, extra string) clustered by (n) into 2 buckets stored as orc
+  tblproperties ('transactional'='true')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwca_acid
+POSTHOOK: query: create table iwca_acid (s string, n int, extra string) clustered by (n) into 2 buckets stored as orc
+  tblproperties ('transactional'='true')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwca_acid
+PREHOOK: query: insert into iwca_acid (n, s) select a, b from iwca_src order by b desc limit 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwca_src
+PREHOOK: Output: default@iwca_acid
+POSTHOOK: query: insert into iwca_acid (n, s) select a, b from iwca_src order by b desc limit 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwca_src
+POSTHOOK: Output: default@iwca_acid
+POSTHOOK: Lineage: iwca_acid.extra SIMPLE []
+POSTHOOK: Lineage: iwca_acid.n SIMPLE [(iwca_src)iwca_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwca_acid.s SIMPLE [(iwca_src)iwca_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, extra from iwca_acid order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwca_acid
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, extra from iwca_acid order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwca_acid
+#### A masked pattern was here ####
+two	2	NULL
+three	3	NULL
+PREHOOK: query: create table iwca_bucketed (s string, n int) clustered by (n) sorted by (n) into 2 buckets
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwca_bucketed
+POSTHOOK: query: create table iwca_bucketed (s string, n int) clustered by (n) sorted by (n) into 2 buckets
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwca_bucketed
+PREHOOK: query: insert into iwca_bucketed (n, s) select a, b from iwca_src sort by a desc
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwca_src
+PREHOOK: Output: default@iwca_bucketed
+POSTHOOK: query: insert into iwca_bucketed (n, s) select a, b from iwca_src sort by a desc
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwca_src
+POSTHOOK: Output: default@iwca_bucketed
+POSTHOOK: Lineage: iwca_bucketed.n SIMPLE [(iwca_src)iwca_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwca_bucketed.s SIMPLE [(iwca_src)iwca_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n from iwca_bucketed order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwca_bucketed
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n from iwca_bucketed order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwca_bucketed
+#### A masked pattern was here ####
+one	1
+two	2
+three	3
+PREHOOK: query: create table iwca_part (s string, n int) partitioned by (p string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwca_part
+POSTHOOK: query: create table iwca_part (s string, n int) partitioned by (p string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwca_part
+PREHOOK: query: insert into iwca_part partition (p) (n, p, s) select a, b, b from iwca_src distribute by a sort by a
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwca_src
+PREHOOK: Output: default@iwca_part
+POSTHOOK: query: insert into iwca_part partition (p) (n, p, s) select a, b, b from iwca_src distribute by a sort by a
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwca_src
+POSTHOOK: Output: default@iwca_part
+POSTHOOK: Output: default@iwca_part@p=one
+POSTHOOK: Output: default@iwca_part@p=three
+POSTHOOK: Output: default@iwca_part@p=two
+POSTHOOK: Lineage: iwca_part PARTITION(p=one).n SIMPLE [(iwca_src)iwca_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwca_part PARTITION(p=one).s SIMPLE [(iwca_src)iwca_src.FieldSchema(name:b, type:string, comment:null), ]
+POSTHOOK: Lineage: iwca_part PARTITION(p=three).n SIMPLE [(iwca_src)iwca_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwca_part PARTITION(p=three).s SIMPLE [(iwca_src)iwca_src.FieldSchema(name:b, type:string, comment:null), ]
+POSTHOOK: Lineage: iwca_part PARTITION(p=two).n SIMPLE [(iwca_src)iwca_src.FieldSchema(name:a, type:int, comment:null), ]
+POSTHOOK: Lineage: iwca_part PARTITION(p=two).s SIMPLE [(iwca_src)iwca_src.FieldSchema(name:b, type:string, comment:null), ]
+PREHOOK: query: select s, n, p from iwca_part order by n
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwca_part
+PREHOOK: Input: default@iwca_part@p=one
+PREHOOK: Input: default@iwca_part@p=three
+PREHOOK: Input: default@iwca_part@p=two
+#### A masked pattern was here ####
+POSTHOOK: query: select s, n, p from iwca_part order by n
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwca_part
+POSTHOOK: Input: default@iwca_part@p=one
+POSTHOOK: Input: default@iwca_part@p=three
+POSTHOOK: Input: default@iwca_part@p=two
+#### A masked pattern was here ####
+one	1	one
+two	2	two
+three	3	three

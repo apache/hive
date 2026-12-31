@@ -1,0 +1,180 @@
+PREHOOK: query: create table iwsp_source (col1 int, col2 int, col3 int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsp_source
+POSTHOOK: query: create table iwsp_source (col1 int, col2 int, col3 int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsp_source
+PREHOOK: query: insert into iwsp_source values (1, 10, 100), (2, 20, 200), (3, 30, 100)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@iwsp_source
+POSTHOOK: query: insert into iwsp_source values (1, 10, 100), (2, 20, 200), (3, 30, 100)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@iwsp_source
+POSTHOOK: Lineage: iwsp_source.col1 SCRIPT []
+POSTHOOK: Lineage: iwsp_source.col2 SCRIPT []
+POSTHOOK: Lineage: iwsp_source.col3 SCRIPT []
+PREHOOK: query: create table iwsp_target (col1 int, col2 int) partitioned by (col3 int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsp_target
+POSTHOOK: query: create table iwsp_target (col1 int, col2 int) partitioned by (col3 int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsp_target
+PREHOOK: query: insert into table iwsp_target partition (col3) (col1, col2, col3)
+select col1, col2, col3 from iwsp_source distribute by col1 sort by col1, col2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsp_source
+PREHOOK: Output: default@iwsp_target
+POSTHOOK: query: insert into table iwsp_target partition (col3) (col1, col2, col3)
+select col1, col2, col3 from iwsp_source distribute by col1 sort by col1, col2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsp_source
+POSTHOOK: Output: default@iwsp_target
+POSTHOOK: Output: default@iwsp_target@col3=100
+POSTHOOK: Output: default@iwsp_target@col3=200
+POSTHOOK: Lineage: iwsp_target PARTITION(col3=100).col1 SIMPLE [(iwsp_source)iwsp_source.FieldSchema(name:col1, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsp_target PARTITION(col3=100).col2 SIMPLE [(iwsp_source)iwsp_source.FieldSchema(name:col2, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsp_target PARTITION(col3=200).col1 SIMPLE [(iwsp_source)iwsp_source.FieldSchema(name:col1, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsp_target PARTITION(col3=200).col2 SIMPLE [(iwsp_source)iwsp_source.FieldSchema(name:col2, type:int, comment:null), ]
+PREHOOK: query: select col1, col2, col3 from iwsp_target order by col1
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsp_target
+PREHOOK: Input: default@iwsp_target@col3=100
+PREHOOK: Input: default@iwsp_target@col3=200
+#### A masked pattern was here ####
+POSTHOOK: query: select col1, col2, col3 from iwsp_target order by col1
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsp_target
+POSTHOOK: Input: default@iwsp_target@col3=100
+POSTHOOK: Input: default@iwsp_target@col3=200
+#### A masked pattern was here ####
+1	10	100
+2	20	200
+3	30	100
+PREHOOK: query: truncate table iwsp_target
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwsp_target@col3=100
+PREHOOK: Output: default@iwsp_target@col3=200
+POSTHOOK: query: truncate table iwsp_target
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwsp_target@col3=100
+POSTHOOK: Output: default@iwsp_target@col3=200
+PREHOOK: query: insert into table iwsp_target partition (col3) (col2, col1, col3)
+select col2, col1, col3 from iwsp_source distribute by col1 sort by col1, col2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsp_source
+PREHOOK: Output: default@iwsp_target
+POSTHOOK: query: insert into table iwsp_target partition (col3) (col2, col1, col3)
+select col2, col1, col3 from iwsp_source distribute by col1 sort by col1, col2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsp_source
+POSTHOOK: Output: default@iwsp_target
+POSTHOOK: Output: default@iwsp_target@col3=100
+POSTHOOK: Output: default@iwsp_target@col3=200
+POSTHOOK: Lineage: iwsp_target PARTITION(col3=100).col1 SIMPLE [(iwsp_source)iwsp_source.FieldSchema(name:col1, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsp_target PARTITION(col3=100).col2 SIMPLE [(iwsp_source)iwsp_source.FieldSchema(name:col2, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsp_target PARTITION(col3=200).col1 SIMPLE [(iwsp_source)iwsp_source.FieldSchema(name:col1, type:int, comment:null), ]
+POSTHOOK: Lineage: iwsp_target PARTITION(col3=200).col2 SIMPLE [(iwsp_source)iwsp_source.FieldSchema(name:col2, type:int, comment:null), ]
+PREHOOK: query: select col1, col2, col3 from iwsp_target order by col1
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsp_target
+PREHOOK: Input: default@iwsp_target@col3=100
+PREHOOK: Input: default@iwsp_target@col3=200
+#### A masked pattern was here ####
+POSTHOOK: query: select col1, col2, col3 from iwsp_target order by col1
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsp_target
+POSTHOOK: Input: default@iwsp_target@col3=100
+POSTHOOK: Input: default@iwsp_target@col3=200
+#### A masked pattern was here ####
+1	10	100
+2	20	200
+3	30	100
+PREHOOK: query: create table iwsp_item (item_id string, stru_area_id string) partitioned by (pt_dt string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsp_item
+POSTHOOK: query: create table iwsp_item (item_id string, stru_area_id string) partitioned by (pt_dt string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsp_item
+PREHOOK: query: create table iwsp_org (create_org_id string, promotion_id string) partitioned by (pt_dt string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsp_org
+POSTHOOK: query: create table iwsp_org (create_org_id string, promotion_id string) partitioned by (pt_dt string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsp_org
+PREHOOK: query: create table iwsp_stru (stru_id string, sup_stru string) partitioned by (pt_dt string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwsp_stru
+POSTHOOK: query: create table iwsp_stru (stru_id string, sup_stru string) partitioned by (pt_dt string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwsp_stru
+PREHOOK: query: insert into iwsp_stru partition (pt_dt = '2020-08-22') values ('s2', 'p'), ('s1', 'p'), ('s3', 'p')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@iwsp_stru@pt_dt=2020-08-22
+POSTHOOK: query: insert into iwsp_stru partition (pt_dt = '2020-08-22') values ('s2', 'p'), ('s1', 'p'), ('s3', 'p')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@iwsp_stru@pt_dt=2020-08-22
+POSTHOOK: Lineage: iwsp_stru PARTITION(pt_dt=2020-08-22).stru_id SCRIPT []
+POSTHOOK: Lineage: iwsp_stru PARTITION(pt_dt=2020-08-22).sup_stru SCRIPT []
+PREHOOK: query: insert into iwsp_org partition (pt_dt = '2020-08-22') values ('s1', 'a'), ('s2', 'a'), ('s3', 'a')
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@iwsp_org@pt_dt=2020-08-22
+POSTHOOK: query: insert into iwsp_org partition (pt_dt = '2020-08-22') values ('s1', 'a'), ('s2', 'a'), ('s3', 'a')
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@iwsp_org@pt_dt=2020-08-22
+POSTHOOK: Lineage: iwsp_org PARTITION(pt_dt=2020-08-22).create_org_id SCRIPT []
+POSTHOOK: Lineage: iwsp_org PARTITION(pt_dt=2020-08-22).promotion_id SCRIPT []
+PREHOOK: query: insert into table iwsp_item partition (pt_dt = '2020-08-22') (item_id, stru_area_id)
+select '123' item_id, t.stru_id stru_area_id
+from (select t0.stru_id stru_id, t0.stru_id stru_id_branch from iwsp_stru t0) t
+inner join (select tt.create_org_id from iwsp_org tt) tiv on (t.stru_id_branch = tiv.create_org_id)
+group by t.stru_id
+order by 1, 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsp_org
+PREHOOK: Input: default@iwsp_org@pt_dt=2020-08-22
+PREHOOK: Input: default@iwsp_stru
+PREHOOK: Input: default@iwsp_stru@pt_dt=2020-08-22
+PREHOOK: Output: default@iwsp_item@pt_dt=2020-08-22
+POSTHOOK: query: insert into table iwsp_item partition (pt_dt = '2020-08-22') (item_id, stru_area_id)
+select '123' item_id, t.stru_id stru_area_id
+from (select t0.stru_id stru_id, t0.stru_id stru_id_branch from iwsp_stru t0) t
+inner join (select tt.create_org_id from iwsp_org tt) tiv on (t.stru_id_branch = tiv.create_org_id)
+group by t.stru_id
+order by 1, 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsp_org
+POSTHOOK: Input: default@iwsp_org@pt_dt=2020-08-22
+POSTHOOK: Input: default@iwsp_stru
+POSTHOOK: Input: default@iwsp_stru@pt_dt=2020-08-22
+POSTHOOK: Output: default@iwsp_item@pt_dt=2020-08-22
+POSTHOOK: Lineage: iwsp_item PARTITION(pt_dt=2020-08-22).item_id SIMPLE []
+POSTHOOK: Lineage: iwsp_item PARTITION(pt_dt=2020-08-22).stru_area_id SIMPLE [(iwsp_stru)t0.FieldSchema(name:stru_id, type:string, comment:null), ]
+PREHOOK: query: select item_id, stru_area_id from iwsp_item order by stru_area_id
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwsp_item
+PREHOOK: Input: default@iwsp_item@pt_dt=2020-08-22
+#### A masked pattern was here ####
+POSTHOOK: query: select item_id, stru_area_id from iwsp_item order by stru_area_id
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwsp_item
+POSTHOOK: Input: default@iwsp_item@pt_dt=2020-08-22
+#### A masked pattern was here ####
+123	s1
+123	s2
+123	s3

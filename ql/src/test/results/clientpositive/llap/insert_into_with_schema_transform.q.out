@@ -1,0 +1,70 @@
+PREHOOK: query: create table iwst_src (a int, b int)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwst_src
+POSTHOOK: query: create table iwst_src (a int, b int)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwst_src
+PREHOOK: query: insert into iwst_src values (1, 2)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@iwst_src
+POSTHOOK: query: insert into iwst_src values (1, 2)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@iwst_src
+POSTHOOK: Lineage: iwst_src.a SCRIPT []
+POSTHOOK: Lineage: iwst_src.b SCRIPT []
+PREHOOK: query: create table iwst_target (s1 string, s2 string)
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@iwst_target
+POSTHOOK: query: create table iwst_target (s1 string, s2 string)
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@iwst_target
+PREHOOK: query: insert into iwst_target (s1) select transform(a, b) using 'tr "\t" "_"' as (x string) from iwst_src
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwst_src
+PREHOOK: Output: default@iwst_target
+POSTHOOK: query: insert into iwst_target (s1) select transform(a, b) using 'tr "\t" "_"' as (x string) from iwst_src
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwst_src
+POSTHOOK: Output: default@iwst_target
+POSTHOOK: Lineage: iwst_target.s1 SCRIPT [(iwst_src)iwst_src.FieldSchema(name:a, type:int, comment:null), (iwst_src)iwst_src.FieldSchema(name:b, type:int, comment:null), ]
+POSTHOOK: Lineage: iwst_target.s2 SIMPLE []
+PREHOOK: query: select s1, s2 from iwst_target
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwst_target
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select s1, s2 from iwst_target
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwst_target
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+1_2	NULL
+PREHOOK: query: truncate table iwst_target
+PREHOOK: type: TRUNCATETABLE
+PREHOOK: Output: default@iwst_target
+POSTHOOK: query: truncate table iwst_target
+POSTHOOK: type: TRUNCATETABLE
+POSTHOOK: Output: default@iwst_target
+PREHOOK: query: insert into iwst_target (s2, s1) select transform(a, b) using 'tr "\t" "_"' as (x string, y string) from iwst_src
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwst_src
+PREHOOK: Output: default@iwst_target
+POSTHOOK: query: insert into iwst_target (s2, s1) select transform(a, b) using 'tr "\t" "_"' as (x string, y string) from iwst_src
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwst_src
+POSTHOOK: Output: default@iwst_target
+POSTHOOK: Lineage: iwst_target.s1 SCRIPT [(iwst_src)iwst_src.FieldSchema(name:a, type:int, comment:null), (iwst_src)iwst_src.FieldSchema(name:b, type:int, comment:null), ]
+POSTHOOK: Lineage: iwst_target.s2 SCRIPT [(iwst_src)iwst_src.FieldSchema(name:a, type:int, comment:null), (iwst_src)iwst_src.FieldSchema(name:b, type:int, comment:null), ]
+PREHOOK: query: select s1, s2 from iwst_target
+PREHOOK: type: QUERY
+PREHOOK: Input: default@iwst_target
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select s1, s2 from iwst_target
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@iwst_target
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+NULL	1_2

@@ -28,11 +28,17 @@ CREATE TABLE table1_n16(d DATE DEFAULT DATE'2018-02-14', t TIMESTAMP DEFAULT TIM
     d1 DATE DEFAULT current_date() ENABLE, t1 TIMESTAMP DEFAULT current_timestamp() DISABLE);
 DESC FORMATTED table1_n16;
 
+-- fixed clock only for this plan: it shows CURRENT_DATE/CURRENT_TIMESTAMP defaults evaluated
+set hive.test.currenttimestamp=2025-05-02 10:05:03;
 EXPLAIN INSERT INTO table1_n16(t) values ("1985-12-31 12:45:07");
+set hive.test.currenttimestamp=;
 INSERT INTO table1_n16(t) values ("1985-12-31 12:45:07");
 SELECT d, t, tz,d1=current_date(), t1 from table1_n16;
 
+-- fixed clock only for this plan: it shows CURRENT_DATE/CURRENT_TIMESTAMP defaults evaluated
+set hive.test.currenttimestamp=2025-05-02 10:05:03;
 EXPLAIN INSERT INTO table1_n16(d, t1) values ("1985-12-31", '2018-02-27 17:32:14.259');
+set hive.test.currenttimestamp=;
 INSERT INTO table1_n16(d, t1) values ("1985-12-31", '2018-02-27 17:32:14.259');
 SELECT d, t, tz,d1=current_date(), t1=current_timestamp() from table1_n16;
 
@@ -78,11 +84,17 @@ CREATE table t11_n2(i int default cast(cast(4 as double) as int),
      dc decimal(8,2) default cast(4.5 as decimal(8,2)),
      c2 double default cast(5 as double), c4 char(2) default cast(cast(cast('ab' as string) as varchar(2)) as char(2)));
 DESC FORMATTED t11_n2;
+-- fixed clock only for this plan: it shows CURRENT_DATE/CURRENT_TIMESTAMP defaults evaluated
+set hive.test.currenttimestamp=2025-05-02 10:05:03;
 EXPLAIN INSERT INTO t11_n2(c4) values('vi');
+set hive.test.currenttimestamp=;
 INSERT INTO t11_n2(c4) values('vi');
 SELECT ts, tz1, dc, b1,b2,b3,b4,b5,b6,j=cast(current_timestamp() as varchar(50)), k=cast(current_user() as string), c2, c4 from t11_n2;
 
+-- fixed clock only for this plan: it shows CURRENT_DATE/CURRENT_TIMESTAMP defaults evaluated
+set hive.test.currenttimestamp=2025-05-02 10:05:03;
 EXPLAIN INSERT INTO t11_n2(b1,c4) values(true,'ga');
+set hive.test.currenttimestamp=;
 INSERT INTO t11_n2(c4) values('vi');
 SELECT ts, tz1, dc, b1,b2,b3,b4,b5,b6,j=cast(current_timestamp() as varchar(50)), k=cast(current_user() as string), c2, c4 from t11_n2;
 
