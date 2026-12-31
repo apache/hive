@@ -1992,7 +1992,14 @@ public class StatsUtils {
     return (result > Long.MAX_VALUE) ? Long.MAX_VALUE : (long)result;
   }
 
-  /** Bounded addition - overflows become MAX_VALUE */
+  /**
+   * Bounded addition where every overflow (positive or negative) returns {@link Long#MAX_VALUE}.
+   *
+   * <p>Callers combining row counts, data sizes, NDVs, and null counts intentionally rely on this
+   * convention (matching {@link #getMaxIfOverflow(long)}): any overflow means "too large" regardless
+   * of sign, so negative overflows must return {@link Long#MAX_VALUE} rather than saturating to
+   * {@link Long#MIN_VALUE}.
+   */
   public static long safeAdd(long a, long b) {
     try {
       return LongMath.checkedAdd(a, b);
@@ -2001,7 +2008,15 @@ public class StatsUtils {
     }
   }
 
-  /** Bounded multiplication - overflows become MAX_VALUE */
+  /**
+   * Bounded multiplication where every overflow (positive or negative) returns {@link Long#MAX_VALUE}.
+   *
+   * <p>Callers combining row counts, data sizes, NDVs, and null counts intentionally rely on this
+   * convention (matching {@link #getMaxIfOverflow(long)}): any overflow means "too large" regardless
+   * of sign, including when a negative operand (e.g., negative per-row overhead or a wrapped slot
+   * count in map-join size estimation) causes a negative overflow. Returning {@link Long#MIN_VALUE}
+   * (as {@code LongMath.saturatedMultiply} would) would make an overflowing size appear small.
+   */
   public static long safeMult(long a, long b) {
     try {
       return LongMath.checkedMultiply(a, b);

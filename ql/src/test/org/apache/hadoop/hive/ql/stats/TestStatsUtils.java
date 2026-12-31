@@ -360,6 +360,44 @@ class TestStatsUtils {
   }
 
   @ParameterizedTest(name = "{0}")
+  @MethodSource("safeAddCases")
+  void testSafeAdd(String name, long a, long b, long expected) {
+    assertEquals(expected, StatsUtils.safeAdd(a, b));
+  }
+
+  private static Stream<Arguments> safeAddCases() {
+    return Stream.of(
+        Arguments.of("normalPositive",    10L,             20L,              30L),
+        Arguments.of("normalNegative",   -10L,            -20L,             -30L),
+        Arguments.of("mixedSigns",       -10L,             25L,              15L),
+        Arguments.of("exactMax",          Long.MAX_VALUE,   0L,              Long.MAX_VALUE),
+        Arguments.of("exactMin",          Long.MIN_VALUE,   0L,              Long.MIN_VALUE),
+        Arguments.of("positiveOverflow",  Long.MAX_VALUE,   1L,              Long.MAX_VALUE),
+        Arguments.of("negativeOverflow",  Long.MIN_VALUE,  -1L,              Long.MAX_VALUE),
+        Arguments.of("minPlusMin",        Long.MIN_VALUE,   Long.MIN_VALUE,  Long.MAX_VALUE)
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("safeMultCases")
+  void testSafeMult(String name, long a, long b, long expected) {
+    assertEquals(expected, StatsUtils.safeMult(a, b));
+  }
+
+  private static Stream<Arguments> safeMultCases() {
+    return Stream.of(
+        Arguments.of("normalPositive",          6L,              7L,              42L),
+        Arguments.of("normalNegative",         -8L,            100L,            -800L),
+        Arguments.of("zero",                    0L,              Long.MAX_VALUE,   0L),
+        Arguments.of("positiveOverflow",        2L,              Long.MAX_VALUE,  Long.MAX_VALUE),
+        Arguments.of("negativeOverflow",       -2L,              Long.MAX_VALUE,  Long.MAX_VALUE),
+        Arguments.of("negativePerRowOverflow", -8L,              1L << 61,        Long.MAX_VALUE),
+        Arguments.of("wrappedSlotCount",       16L,              Long.MIN_VALUE,  Long.MAX_VALUE),
+        Arguments.of("minTimesNegOne",          Long.MIN_VALUE, -1L,              Long.MAX_VALUE)
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
   @MethodSource("maxOrUnknownCases")
   void testMaxPropagatingUnknown(String name, long a, long b, long expected) {
     assertEquals(expected, StatsUtils.maxOrUnknown(a, b));
