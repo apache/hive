@@ -29,6 +29,7 @@ import org.apache.hadoop.hive.metastore.api.InvalidOperationException;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.Table;
+import org.apache.hadoop.hive.metastore.conf.MetastoreConf;
 import org.apache.hadoop.hive.metastore.events.PreAlterTableEvent;
 import org.apache.hadoop.hive.metastore.events.PreCreateTableEvent;
 import org.apache.hadoop.hive.metastore.events.PreDropTableEvent;
@@ -63,6 +64,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -77,6 +79,7 @@ import java.util.stream.Collectors;
 
 public class HiveMetaStoreAuthorizer extends MetaStorePreEventListener implements MetaStoreFilterHook {
   private static final Logger LOG = LoggerFactory.getLogger(HiveMetaStoreAuthorizer.class);
+  private final Set<String> usersRestrictedToDeferredView;
 
   /**
    * The client configuration.
@@ -95,6 +98,8 @@ public class HiveMetaStoreAuthorizer extends MetaStorePreEventListener implement
 
   public HiveMetaStoreAuthorizer(Configuration config) {
     super(config);
+    usersRestrictedToDeferredView = new HashSet<>(Arrays.asList(
+        MetastoreConf.getTrimmedStringsVar(config, MetastoreConf.ConfVars.METASTORE_USERS_RESTRICTED_TO_DEFERRED_VIEW)));
   }
 
   @Override
@@ -513,7 +518,7 @@ public class HiveMetaStoreAuthorizer extends MetaStorePreEventListener implement
           break;
         case CREATE_TABLE:
           authzEvent = new CreateTableEvent(preEventContext);
-          if (isViewOperation(preEventContext) && (!isSuperUser(getCurrentUser(authzEvent)))) {
+          if (isViewOperation(preEventContext) && isDeferredViewUser(getCurrentUser(authzEvent))) {
             //we allow view to be created, but mark it as having not been authorized
             PreCreateTableEvent pcte = (PreCreateTableEvent)preEventContext;
             Map<String, String> params = pcte.getTable().getParameters();
@@ -522,7 +527,7 @@ public class HiveMetaStoreAuthorizer extends MetaStorePreEventListener implement
           break;
         case ALTER_TABLE:
           authzEvent = new AlterTableEvent(preEventContext);
-          if (isViewOperation(preEventContext) && (!isSuperUser(getCurrentUser(authzEvent)))) {
+          if (isViewOperation(preEventContext) && isDeferredViewUser(getCurrentUser(authzEvent))) {
             //we allow view to be altered, but mark it as having not been authorized
             PreAlterTableEvent pcte = (PreAlterTableEvent)preEventContext;
             Map<String, String> params = pcte.getNewTable().getParameters();
@@ -531,7 +536,7 @@ public class HiveMetaStoreAuthorizer extends MetaStorePreEventListener implement
           break;
         case DROP_TABLE:
           authzEvent = new DropTableEvent(preEventContext);
-          if (isViewOperation(preEventContext) && (!isSuperUser(getCurrentUser(authzEvent)))) {
+          if (isViewOperation(preEventContext) && isDeferredViewUser(getCurrentUser(authzEvent))) {
             //TODO: do we need to check Authorized flag?
           }
           break;
@@ -636,6 +641,14 @@ public class HiveMetaStoreAuthorizer extends MetaStorePreEventListener implement
     String        ipAddress = HMSHandler.getIPAddress();
     ProxyUsers.refreshSuperUserGroupsConfiguration(conf);
     return (MetaStoreServerUtils.checkUserHasHostProxyPrivileges(userName, conf, ipAddress));
+  }
+
+  /**
+   * Views of super users are authorized at creation time, while views of other users are created as deferred views.
+   * Super users listed in metastore.users.restricted.to.deferred.view are treated like other users.
+   */
+  boolean isDeferredViewUser(String userName) {
+    return usersRestrictedToDeferredView.contains(userName) || !isSuperUser(userName);
   }
 
   boolean isViewOperation(PreEventContext preEventContext) {
