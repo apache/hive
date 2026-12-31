@@ -195,8 +195,9 @@ public class CompressionUtils {
           } else {
             outputFileStream = new FileOutputStream(outputFile);
           }
-          IOUtils.copy(debInputStream, outputFileStream);
-          outputFileStream.close();
+          try (OutputStream os = outputFileStream) {
+            IOUtils.copy(debInputStream, os);
+          }
         }
         untarredFiles.add(outputFile);
       }
