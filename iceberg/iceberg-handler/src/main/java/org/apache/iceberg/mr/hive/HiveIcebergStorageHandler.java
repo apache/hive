@@ -2450,6 +2450,13 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
   }
 
   @Override
+  public boolean canPrunePartitionsByExpr(org.apache.hadoop.hive.ql.metadata.Table hmsTable, ExprNodeDesc filter) {
+    // partitions are pruned by the filter's Iceberg form; a filter without one (e.g. minute(ts)) prunes nothing
+    return filter instanceof ExprNodeGenericFuncDesc funcDesc &&
+        HiveIcebergInputFormat.getFilterExpr(conf, funcDesc) != null;
+  }
+
+  @Override
   public List<Partition> getPartitionsByExpr(org.apache.hadoop.hive.ql.metadata.Table hmsTable, ExprNodeDesc filter,
       Boolean latestSpecOnly) throws SemanticException {
     Expression exp = HiveIcebergInputFormat.getFilterExpr(conf, (ExprNodeGenericFuncDesc) filter);
