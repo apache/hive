@@ -50,6 +50,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -922,7 +923,7 @@ public class Commands {
   public String cliToBeelineCmd(String cmd) {
     if (cmd == null)
       return null;
-    if (cmd.toLowerCase().equals("quit") || cmd.toLowerCase().equals("exit")) {
+    if (cmd.toLowerCase(Locale.ROOT).equals("quit") || cmd.toLowerCase(Locale.ROOT).equals("exit")) {
       return BeeLine.COMMAND_PREFIX + cmd;
     } else if (cmd.startsWith("!")) {
       String shell_cmd = cmd.substring(1);
