@@ -21,7 +21,6 @@ package org.apache.hadoop.hive.ql.plan;
 
 import java.io.IOException;
 import java.io.Serializable;
-import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,9 +31,8 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Collectors;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
-import org.apache.commons.io.IOUtils;
-import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
@@ -226,7 +224,7 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
 
             if (totalSize >= 0) { // add the merge job
               if (manifestFilePresent) {
-                setupWorkWhenUsingManifestFile(work, manifestFilePaths, dirPath, true);
+                setupWorkWhenUsingManifestFile(conf, work, manifestFilePaths, dirPath, true);
               }
               setupMapRedWork(conf, work, trgtSize, totalSize);
               resTsks.add(mrTask);
@@ -299,8 +297,8 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
       // Get the list of files from manifest file.
       List<FileStatus> fileStatuses = getManifestFilePaths(conf, dirPath);
       // Setup the work to include all the files present in the manifest.
-      setupWorkWhenUsingManifestFile(work, fileStatuses, dirPath, false);
-      parentDirToFile = getParentDirToFileMap(inpFs, fileStatuses);
+      setupWorkWhenUsingManifestFile(conf, work, fileStatuses, dirPath, false);
+      parentDirToFile = getParentDirToFileMap(fileStatuses);
       statusList = Lists.newArrayList(parentDirToFile.keySet());
     } else if (useCustomStorageHandler) {
       List<FileStatus> fileStatuses = storageHandler.getMergeTaskInputFiles(ctx.getTaskProperties());
@@ -334,6 +332,8 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
     // list of paths that don't need to merge but need to move to the dest location
     List<Path> toMove = new ArrayList<>();
     List<Path> toMerge = new ArrayList<>();
+    // statuses behind toMerge when the files are known individually (manifest / storage handler)
+    List<FileStatus> toMergeFiles = new ArrayList<>();
     for (int i = 0; i < status.length; ++i) {
       long len;
       if (manifestFilePresent || useCustomStorageHandler) {
@@ -357,6 +357,7 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
         if (manifestFilePresent || useCustomStorageHandler) {
           toMerge.addAll(parentDirToFile.get(status[i])
               .stream().map(FileStatus::getPath).collect(Collectors.toList()));
+          toMergeFiles.addAll(parentDirToFile.get(status[i]));
         } else {
           toMerge.add(status[i].getPath());
         }
@@ -372,6 +373,12 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
         toMerge.addAll(work.getInputPaths());
       }
       work.setInputPaths(toMerge);
+      if (manifestFilePresent && HiveConf.getBoolVar(conf, HiveConf.ConfVars.HIVE_BLOBSTORE_MANIFEST_LENGTHS_ENABLED)) {
+        // Blob-store manifest only (the storage-handler path is not blob-store specific and is left
+        // as it was). Hand the known lengths to split generation; paths without one (pre-existing
+        // input paths above) simply make the AM fall back to listing.
+        work.setInputFileLengths(toInputFileLengths(toMergeFiles));
+      }
       // add the merge MR job
       setupMapRedWork(conf, work, trgtSize, totalSize);
 
@@ -480,18 +487,33 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
   }
 
   private List<FileStatus> getManifestFilePaths(HiveConf conf, Path dirPath) throws IOException {
-    FileSystem manifestFs = dirPath.getFileSystem(conf);
-    List<String> filesKept;
-    List<FileStatus> pathsKept = new ArrayList<>();
-    try (FSDataInputStream inStream = manifestFs.open(new Path(dirPath, Utilities.BLOB_MANIFEST_FILE))) {
-      String paths = IOUtils.toString(inStream, Charset.defaultCharset());
-      filesKept = Lists.newArrayList(paths.split(System.lineSeparator()));
-    }
-    // The first string contains the directory information. Not useful.
-    filesKept.remove(0);
+    return getManifestFilePaths(dirPath.getFileSystem(conf), dirPath);
+  }
 
-    for (String file : filesKept) {
-      pathsKept.add(manifestFs.getFileStatus(new Path(file)));
+  /**
+   * Returns one {@link FileStatus} per file listed in the blob manifest of {@code dirPath}.
+   *
+   * The manifest carries each file's length, so the status is built from the manifest alone and
+   * no filesystem call is made per file. Only entries written by an older build (path without a
+   * length) fall back to {@code getFileStatus}. The returned statuses carry path and length only;
+   * the merge decision ({@link #getMergeSize(List, long)}) and the merge work setup need nothing else.
+   */
+  @VisibleForTesting
+  List<FileStatus> getManifestFilePaths(FileSystem manifestFs, Path dirPath) throws IOException {
+    Utilities.BlobManifest manifest = Utilities.readBlobManifest(manifestFs, dirPath);
+    List<FileStatus> pathsKept = new ArrayList<>(manifest.getEntries().size());
+    int fallbacks = 0;
+    for (Utilities.BlobManifestEntry entry : manifest.getEntries()) {
+      if (entry.hasLength()) {
+        pathsKept.add(new FileStatus(entry.getLength(), false, 0, 0, 0, entry.getPath()));
+      } else {
+        fallbacks++;
+        pathsKept.add(manifestFs.getFileStatus(entry.getPath()));
+      }
+    }
+    if (fallbacks > 0) {
+      LOG.debug("Blob manifest under {} had {} of {} entries without a length; used getFileStatus for those",
+          dirPath, fallbacks, pathsKept.size());
     }
     return pathsKept;
   }
@@ -527,7 +549,32 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
     return -1;
   }
 
-  private void setupWorkWhenUsingManifestFile(MapWork mapWork, List<FileStatus> fileStatuses, Path dirPath,
+  /**
+   * Maps each regular file to its length, for {@link MapWork#setInputFileLengths}. With these on the
+   * plan, {@code CombineHiveInputFormat} in the AM builds the file list for split generation from
+   * the plan instead of calling getFileStatus once per file, which on an object store is one HTTP
+   * round trip each (5 to 7 s for 800 files).
+   */
+  @VisibleForTesting
+  static Map<Path, Long> toInputFileLengths(List<FileStatus> fileStatuses) {
+    Map<Path, Long> lengths = new LinkedHashMap<>(fileStatuses.size());
+    for (FileStatus fileStatus : fileStatuses) {
+      if (fileStatus.isFile()) {
+        lengths.put(fileStatus.getPath(), fileStatus.getLen());
+      }
+    }
+    return lengths;
+  }
+
+  /**
+   * Points the merge MapWork at the files named in the blob-store manifest: aliases and partition
+   * info move from {@code dirPath} to its temp directory (where the files physically are), and at
+   * table level the files themselves become the input paths, together with their lengths so the
+   * AM needs no file system call to generate splits (unless
+   * {@code hive.blobstore.manifest.lengths.enabled} is off, in which case the AM lists as before).
+   */
+  @VisibleForTesting
+  void setupWorkWhenUsingManifestFile(HiveConf conf, MapWork mapWork, List<FileStatus> fileStatuses, Path dirPath,
                                               boolean isTblLevel) {
     Map<String, Operator<? extends OperatorDesc>> aliasToWork = mapWork.getAliasToWork();
     Map<Path, PartitionDesc> pathToPartitionInfo = mapWork.getPathToPartitionInfo();
@@ -551,6 +598,9 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
           .filter(FileStatus::isFile)
           .map(FileStatus::getPath).collect(Collectors.toList());
       mapWork.setInputPaths(inputPaths);
+      if (HiveConf.getBoolVar(conf, HiveConf.ConfVars.HIVE_BLOBSTORE_MANIFEST_LENGTHS_ENABLED)) {
+        mapWork.setInputFileLengths(toInputFileLengths(fileStatuses));
+      }
     }
     mapWork.setUseInputPathsDirectly(true);
   }
@@ -578,12 +628,40 @@ public class ConditionalResolverMergeFiles implements ConditionalResolver,
     mapWork.setUseInputPathsDirectly(true);
   }
 
+  /**
+   * Groups the given files by their parent directory, looking the directory up on the file
+   * system. Used for the storage-handler merge path, which is not blob-store specific, so its
+   * behaviour is unchanged.
+   */
   private Map<FileStatus, List<FileStatus>> getParentDirToFileMap(FileSystem inpFs, List<FileStatus> fileStatuses)
       throws IOException {
-    Map<FileStatus, List<FileStatus>> manifestDirsToPaths = new HashMap<>();
+    Map<FileStatus, List<FileStatus>> dirsToPaths = new HashMap<>();
     for (FileStatus fileStatus : fileStatuses) {
       if (!fileStatus.isDirectory()) {
         FileStatus parentDir = inpFs.getFileStatus(fileStatus.getPath().getParent());
+        List<FileStatus> fileStatusList = Lists.newArrayList(fileStatus);
+        dirsToPaths.merge(parentDir, fileStatusList, (oldValue, newValue) -> {
+          oldValue.addAll(newValue);
+          return oldValue;
+        });
+      }
+    }
+    return dirsToPaths;
+  }
+
+  /**
+   * Groups the files named in a blob-store manifest by their parent directory. The directory keys
+   * are synthetic {@link FileStatus} objects that carry only the path: {@link FileStatus#equals(Object)}
+   * and {@link FileStatus#hashCode()} are path based, and the callers in
+   * {@link #generateActualTasks} only read the key's path. This avoids one
+   * {@code getFileStatus(parent)} call per file, which on object stores is a round trip each.
+   */
+  @VisibleForTesting
+  Map<FileStatus, List<FileStatus>> getParentDirToFileMap(List<FileStatus> fileStatuses) {
+    Map<FileStatus, List<FileStatus>> manifestDirsToPaths = new HashMap<>();
+    for (FileStatus fileStatus : fileStatuses) {
+      if (!fileStatus.isDirectory()) {
+        FileStatus parentDir = new FileStatus(0, true, 0, 0, 0, fileStatus.getPath().getParent());
         List<FileStatus> fileStatusList = Lists.newArrayList(fileStatus);
         manifestDirsToPaths.merge(parentDir, fileStatusList, (oldValue, newValue) -> {
           oldValue.addAll(newValue);

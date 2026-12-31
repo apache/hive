@@ -176,6 +176,13 @@ public class MapWork extends BaseWork {
 
   private boolean useInputPathsDirectly;
 
+  /**
+   * Length of each entry of {@link #inputPaths} when the planner already knows it (a blob-store
+   * merge planned from the CTAS manifest). Lets split generation build its file list without one
+   * getFileStatus per file. Null when unknown.
+   */
+  private Map<Path, Long> inputFileLengths;
+
   private Properties mergeSplitProperties;
 
   public MapWork() {}
@@ -968,6 +975,14 @@ public class MapWork extends BaseWork {
 
   public boolean isUseInputPathsDirectly() {
     return useInputPathsDirectly;
+  }
+
+  public Map<Path, Long> getInputFileLengths() {
+    return inputFileLengths;
+  }
+
+  public void setInputFileLengths(Map<Path, Long> inputFileLengths) {
+    this.inputFileLengths = inputFileLengths;
   }
 
   public Properties getMergeSplitProperties() {

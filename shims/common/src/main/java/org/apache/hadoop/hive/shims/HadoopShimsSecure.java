@@ -26,7 +26,10 @@ import java.net.URI;
 import java.security.AccessControlException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -47,6 +50,7 @@ import org.apache.hadoop.mapred.Reporter;
 import org.apache.hadoop.mapred.lib.CombineFileInputFormat;
 import org.apache.hadoop.mapred.lib.CombineFileSplit;
 import org.apache.hadoop.mapreduce.Job;
+import org.apache.hadoop.mapreduce.JobContext;
 import org.apache.hadoop.security.Credentials;
 import org.apache.hadoop.util.Progressable;
 
@@ -266,6 +270,9 @@ public abstract class HadoopShimsSecure implements HadoopShims {
       CombineFileInputFormat<K, V>
       implements HadoopShims.CombineFileInputFormatShim<K, V> {
 
+    /** Statuses handed in by the caller for the next getSplits call; null means list normally. */
+    private List<FileStatus> inputFileStatuses;
+
     @Override
     public Path[] getInputPathsShim(JobConf conf) {
       try {
@@ -273,6 +280,45 @@ public abstract class HadoopShimsSecure implements HadoopShims {
       } catch (Exception e) {
         throw new RuntimeException(e);
       }
+    }
+
+    @Override
+    public void setInputFileStatuses(List<FileStatus> statuses) {
+      // defensive copy: the caller keeps its own list (spotbugs EI_EXPOSE_REP2)
+      this.inputFileStatuses = statuses == null ? null : new ArrayList<>(statuses);
+    }
+
+    /**
+     * Hadoop's CombineFileInputFormat lists every input path here before grouping files into
+     * splits. When the caller has supplied the statuses of the input files (see
+     * {@link #setInputFileStatuses}) they are returned directly, which makes split generation free
+     * of file system calls: on an object store a listing of N individual file paths costs N HTTP
+     * round trips. If any configured input path has no supplied status the whole set is listed
+     * the normal way, so a stale or partial hand-over can only cost time, never correctness.
+     */
+    @Override
+    protected List<FileStatus> listStatus(JobContext job) throws IOException {
+      if (inputFileStatuses == null) {
+        return super.listStatus(job);
+      }
+      Path[] inputPaths =
+          org.apache.hadoop.mapreduce.lib.input.FileInputFormat.getInputPaths(job);
+      Map<Path, FileStatus> byPath = new HashMap<>(inputFileStatuses.size());
+      for (FileStatus status : inputFileStatuses) {
+        byPath.put(status.getPath(), status);
+      }
+      List<FileStatus> result = new ArrayList<>(inputPaths.length);
+      for (Path inputPath : inputPaths) {
+        FileStatus status = byPath.get(inputPath);
+        if (status == null) {
+          LOG.info("Input path {} has no pre-computed status; listing all {} input paths instead",
+              inputPath, inputPaths.length);
+          return super.listStatus(job);
+        }
+        result.add(status);
+      }
+      LOG.debug("Using {} pre-computed input file statuses; no listing performed", result.size());
+      return result;
     }
 
     @Override
