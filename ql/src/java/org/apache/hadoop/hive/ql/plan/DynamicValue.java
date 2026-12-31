@@ -25,6 +25,7 @@ import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.ql.exec.DynamicValueRegistry;
 import org.apache.hadoop.hive.ql.exec.ObjectCache;
 import org.apache.hadoop.hive.ql.exec.ObjectCacheFactory;
+import org.apache.hadoop.hive.ql.io.sarg.ConvertAstToSearchArg;
 import org.apache.hadoop.hive.ql.io.sarg.LiteralDelegate;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
@@ -89,7 +90,9 @@ public class DynamicValue implements LiteralDelegate, Serializable {
 
   @Override
   public Object getLiteral() {
-    return getJavaValue();
+    // A SARG leaf must hold the value as the class PredicateLeaf.Type expects (what a constant is boxed to).
+    // getJavaValue() returns Hive's own type, so box it the same way ConvertAstToSearchArg boxes a constant.
+    return ConvertAstToSearchArg.toSargLiteral(getJavaValue(), typeInfo);
   }
 
   public Object getJavaValue() {

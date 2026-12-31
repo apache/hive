@@ -1,0 +1,302 @@
+PREHOOK: query: create table sj_gen (id int, ts timestamp, tz timestamp with local time zone, d date, amount decimal(10,2))
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_gen
+POSTHOOK: query: create table sj_gen (id int, ts timestamp, tz timestamp with local time zone, d date, amount decimal(10,2))
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_gen
+PREHOOK: query: insert into sj_gen select pos, cast(from_unixtime(1717200000 + pos * 60) as timestamp),
+  cast(from_unixtime(1717200000 + pos * 60) as timestamp with local time zone),
+  date_add('2024-06-01', pos % 400), cast(pos / 4 as decimal(10,2))
+  from (select posexplode(split(space(3999), ' ')) as (pos, val)) t
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@sj_gen
+POSTHOOK: query: insert into sj_gen select pos, cast(from_unixtime(1717200000 + pos * 60) as timestamp),
+  cast(from_unixtime(1717200000 + pos * 60) as timestamp with local time zone),
+  date_add('2024-06-01', pos % 400), cast(pos / 4 as decimal(10,2))
+  from (select posexplode(split(space(3999), ' ')) as (pos, val)) t
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@sj_gen
+POSTHOOK: Lineage: sj_gen.amount SCRIPT []
+POSTHOOK: Lineage: sj_gen.d SCRIPT []
+POSTHOOK: Lineage: sj_gen.id SCRIPT []
+POSTHOOK: Lineage: sj_gen.ts SCRIPT []
+POSTHOOK: Lineage: sj_gen.tz SCRIPT []
+PREHOOK: query: create table sj_target (id int, ts timestamp, tz timestamp with local time zone, d date, amount decimal(10,2))
+  stored by iceberg stored as parquet tblproperties ('format-version'='2')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_target
+POSTHOOK: query: create table sj_target (id int, ts timestamp, tz timestamp with local time zone, d date, amount decimal(10,2))
+  stored by iceberg stored as parquet tblproperties ('format-version'='2')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_target
+PREHOOK: query: insert into sj_target select * from sj_gen where id < 1000
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_gen
+PREHOOK: Output: default@sj_target
+POSTHOOK: query: insert into sj_target select * from sj_gen where id < 1000
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_gen
+POSTHOOK: Output: default@sj_target
+PREHOOK: query: insert into sj_target select * from sj_gen where id >= 1000 and id < 2000
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_gen
+PREHOOK: Output: default@sj_target
+POSTHOOK: query: insert into sj_target select * from sj_gen where id >= 1000 and id < 2000
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_gen
+POSTHOOK: Output: default@sj_target
+PREHOOK: query: insert into sj_target select * from sj_gen where id >= 2000 and id < 3000
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_gen
+PREHOOK: Output: default@sj_target
+POSTHOOK: query: insert into sj_target select * from sj_gen where id >= 2000 and id < 3000
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_gen
+POSTHOOK: Output: default@sj_target
+PREHOOK: query: insert into sj_target select * from sj_gen where id >= 3000
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_gen
+PREHOOK: Output: default@sj_target
+POSTHOOK: query: insert into sj_target select * from sj_gen where id >= 3000
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_gen
+POSTHOOK: Output: default@sj_target
+PREHOOK: query: create table sj_src as select * from sj_gen where id % 100 = 7
+PREHOOK: type: CREATETABLE_AS_SELECT
+PREHOOK: Input: default@sj_gen
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_src
+POSTHOOK: query: create table sj_src as select * from sj_gen where id % 100 = 7
+POSTHOOK: type: CREATETABLE_AS_SELECT
+POSTHOOK: Input: default@sj_gen
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_src
+POSTHOOK: Lineage: sj_src.amount SIMPLE [(sj_gen)sj_gen.FieldSchema(name:amount, type:decimal(10,2), comment:null), ]
+POSTHOOK: Lineage: sj_src.d SIMPLE [(sj_gen)sj_gen.FieldSchema(name:d, type:date, comment:null), ]
+POSTHOOK: Lineage: sj_src.id SIMPLE [(sj_gen)sj_gen.FieldSchema(name:id, type:int, comment:null), ]
+POSTHOOK: Lineage: sj_src.ts SIMPLE [(sj_gen)sj_gen.FieldSchema(name:ts, type:timestamp, comment:null), ]
+POSTHOOK: Lineage: sj_src.tz SIMPLE [(sj_gen)sj_gen.FieldSchema(name:tz, type:timestamp with local time zone, comment:null), ]
+PREHOOK: query: analyze table sj_target compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: default@sj_target
+PREHOOK: Output: default@sj_target
+#### A masked pattern was here ####
+POSTHOOK: query: analyze table sj_target compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: default@sj_target
+POSTHOOK: Output: default@sj_target
+#### A masked pattern was here ####
+PREHOOK: query: analyze table sj_src compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: default@sj_src
+PREHOOK: Output: default@sj_src
+#### A masked pattern was here ####
+POSTHOOK: query: analyze table sj_src compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: default@sj_src
+POSTHOOK: Output: default@sj_src
+#### A masked pattern was here ####
+PREHOOK: query: explain select count(*), sum(t.id) from sj_target t join sj_src s
+  on t.ts = s.ts and t.tz = s.tz and t.d = s.d and t.amount = s.amount
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_src
+PREHOOK: Input: default@sj_target
+#### A masked pattern was here ####
+POSTHOOK: query: explain select count(*), sum(t.id) from sj_target t join sj_src s
+  on t.ts = s.ts and t.tz = s.tz and t.d = s.d and t.amount = s.amount
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_src
+POSTHOOK: Input: default@sj_target
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Map 1 <- Reducer 5 (BROADCAST_EDGE)
+        Reducer 2 <- Map 1 (SIMPLE_EDGE), Map 4 (SIMPLE_EDGE)
+        Reducer 3 <- Reducer 2 (CUSTOM_SIMPLE_EDGE)
+        Reducer 5 <- Map 4 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: t
+                  filterExpr: (tz is not null and ts is not null and d is not null and amount is not null and ts BETWEEN DynamicValue(RS[63]_col0) AND DynamicValue(RS[63]_col1) and tz BETWEEN DynamicValue(RS[63]_col2) AND DynamicValue(RS[63]_col3) and d BETWEEN DynamicValue(RS[63]_col4) AND DynamicValue(RS[63]_col5) and amount BETWEEN DynamicValue(RS[63]_col6) AND DynamicValue(RS[63]_col7) and in_bloom_filter(hash(hash(hash(ts,tz),d),amount), DynamicValue(RS[63]_col8))) (type: boolean)
+                  Statistics: Num rows: 4000 Data size: 1000040 Basic stats: COMPLETE Column stats: PARTIAL
+                  Filter Operator
+                    predicate: (tz is not null and ts is not null and d is not null and amount is not null and ts BETWEEN DynamicValue(RS[63]_col0) AND DynamicValue(RS[63]_col1) and tz BETWEEN DynamicValue(RS[63]_col2) AND DynamicValue(RS[63]_col3) and d BETWEEN DynamicValue(RS[63]_col4) AND DynamicValue(RS[63]_col5) and amount BETWEEN DynamicValue(RS[63]_col6) AND DynamicValue(RS[63]_col7) and in_bloom_filter(hash(hash(hash(ts,tz),d),amount), DynamicValue(RS[63]_col8))) (type: boolean)
+                    Statistics: Num rows: 3800 Data size: 950040 Basic stats: COMPLETE Column stats: PARTIAL
+                    Select Operator
+                      expressions: id (type: int), ts (type: timestamp), tz (type: timestamp with local time zone), d (type: date), amount (type: decimal(10,2))
+                      outputColumnNames: _col0, _col1, _col2, _col3, _col4
+                      Statistics: Num rows: 3800 Data size: 950040 Basic stats: COMPLETE Column stats: PARTIAL
+                      Reduce Output Operator
+                        key expressions: _col1 (type: timestamp), _col2 (type: timestamp with local time zone), _col3 (type: date), _col4 (type: decimal(10,2))
+                        null sort order: zzzz
+                        sort order: ++++
+                        Map-reduce partition columns: _col1 (type: timestamp), _col2 (type: timestamp with local time zone), _col3 (type: date), _col4 (type: decimal(10,2))
+                        Statistics: Num rows: 3800 Data size: 950040 Basic stats: COMPLETE Column stats: PARTIAL
+                        value expressions: _col0 (type: int)
+            Execution mode: llap
+            LLAP IO: no inputs
+        Map 4 
+            Map Operator Tree:
+                TableScan
+                  alias: s
+                  filterExpr: (tz is not null and ts is not null and d is not null and amount is not null) (type: boolean)
+                  Statistics: Num rows: 40 Data size: 9880 Basic stats: COMPLETE Column stats: PARTIAL
+                  Filter Operator
+                    predicate: (tz is not null and ts is not null and d is not null and amount is not null) (type: boolean)
+                    Statistics: Num rows: 38 Data size: 9384 Basic stats: COMPLETE Column stats: PARTIAL
+                    Select Operator
+                      expressions: ts (type: timestamp), tz (type: timestamp with local time zone), d (type: date), amount (type: decimal(10,2))
+                      outputColumnNames: _col0, _col1, _col2, _col3
+                      Statistics: Num rows: 38 Data size: 9384 Basic stats: COMPLETE Column stats: PARTIAL
+                      Reduce Output Operator
+                        key expressions: _col0 (type: timestamp), _col1 (type: timestamp with local time zone), _col2 (type: date), _col3 (type: decimal(10,2))
+                        null sort order: zzzz
+                        sort order: ++++
+                        Map-reduce partition columns: _col0 (type: timestamp), _col1 (type: timestamp with local time zone), _col2 (type: date), _col3 (type: decimal(10,2))
+                        Statistics: Num rows: 38 Data size: 9384 Basic stats: COMPLETE Column stats: PARTIAL
+                      Select Operator
+                        expressions: _col0 (type: timestamp), _col1 (type: timestamp with local time zone), _col2 (type: date), _col3 (type: decimal(10,2)), hash(hash(hash(_col0,_col1),_col2),_col3) (type: int)
+                        outputColumnNames: _col0, _col1, _col2, _col3, _col5
+                        Statistics: Num rows: 38 Data size: 9536 Basic stats: COMPLETE Column stats: PARTIAL
+                        Group By Operator
+                          aggregations: min(_col0), max(_col0), min(_col1), max(_col1), min(_col2), max(_col2), min(_col3), max(_col3), bloom_filter(_col5, expectedEntries=38)
+                          minReductionHashAggr: 0.99
+                          mode: hash
+                          outputColumnNames: _col0, _col1, _col2, _col3, _col4, _col5, _col6, _col7, _col8
+                          Statistics: Num rows: 1 Data size: 640 Basic stats: COMPLETE Column stats: PARTIAL
+                          Reduce Output Operator
+                            null sort order: 
+                            sort order: 
+                            Statistics: Num rows: 1 Data size: 640 Basic stats: COMPLETE Column stats: PARTIAL
+                            value expressions: _col0 (type: timestamp), _col1 (type: timestamp), _col2 (type: timestamp with local time zone), _col3 (type: timestamp with local time zone), _col4 (type: date), _col5 (type: date), _col6 (type: decimal(10,2)), _col7 (type: decimal(10,2)), _col8 (type: binary)
+            Execution mode: llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: llap
+            Reduce Operator Tree:
+              Merge Join Operator
+                condition map:
+                     Inner Join 0 to 1
+                keys:
+                  0 _col1 (type: timestamp), _col2 (type: timestamp with local time zone), _col3 (type: date), _col4 (type: decimal(10,2))
+                  1 _col0 (type: timestamp), _col1 (type: timestamp with local time zone), _col2 (type: date), _col3 (type: decimal(10,2))
+                outputColumnNames: _col0
+                Statistics: Num rows: 38 Data size: 152 Basic stats: COMPLETE Column stats: PARTIAL
+                Group By Operator
+                  aggregations: count(), sum(_col0)
+                  minReductionHashAggr: 0.99
+                  mode: hash
+                  outputColumnNames: _col0, _col1
+                  Statistics: Num rows: 1 Data size: 16 Basic stats: COMPLETE Column stats: PARTIAL
+                  Reduce Output Operator
+                    null sort order: 
+                    sort order: 
+                    Statistics: Num rows: 1 Data size: 16 Basic stats: COMPLETE Column stats: PARTIAL
+                    value expressions: _col0 (type: bigint), _col1 (type: bigint)
+        Reducer 3 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0), sum(VALUE._col1)
+                mode: mergepartial
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 1 Data size: 16 Basic stats: COMPLETE Column stats: PARTIAL
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 1 Data size: 16 Basic stats: COMPLETE Column stats: PARTIAL
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+        Reducer 5 
+            Execution mode: llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: min(VALUE._col0), max(VALUE._col1), min(VALUE._col2), max(VALUE._col3), min(VALUE._col4), max(VALUE._col5), min(VALUE._col6), max(VALUE._col7), bloom_filter(VALUE._col8, 1, expectedEntries=38)
+                mode: final
+                outputColumnNames: _col0, _col1, _col2, _col3, _col4, _col5, _col6, _col7, _col8
+                Statistics: Num rows: 1 Data size: 640 Basic stats: COMPLETE Column stats: PARTIAL
+                Reduce Output Operator
+                  null sort order: 
+                  sort order: 
+                  Statistics: Num rows: 1 Data size: 640 Basic stats: COMPLETE Column stats: PARTIAL
+                  value expressions: _col0 (type: timestamp), _col1 (type: timestamp), _col2 (type: timestamp with local time zone), _col3 (type: timestamp with local time zone), _col4 (type: date), _col5 (type: date), _col6 (type: decimal(10,2)), _col7 (type: decimal(10,2)), _col8 (type: binary)
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select count(*), sum(t.id) from sj_target t join sj_src s
+  on t.ts = s.ts and t.tz = s.tz and t.d = s.d and t.amount = s.amount
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_src
+PREHOOK: Input: default@sj_target
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*), sum(t.id) from sj_target t join sj_src s
+  on t.ts = s.ts and t.tz = s.tz and t.d = s.d and t.amount = s.amount
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_src
+POSTHOOK: Input: default@sj_target
+#### A masked pattern was here ####
+40	78280
+PREHOOK: query: select count(*), sum(t.id) from sj_target t join sj_src s
+  on t.ts = s.ts and t.tz = s.tz and t.d = s.d and t.amount = s.amount
+PREHOOK: type: QUERY
+PREHOOK: Input: default@sj_src
+PREHOOK: Input: default@sj_target
+#### A masked pattern was here ####
+POSTHOOK: query: select count(*), sum(t.id) from sj_target t join sj_src s
+  on t.ts = s.ts and t.tz = s.tz and t.d = s.d and t.amount = s.amount
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@sj_src
+POSTHOOK: Input: default@sj_target
+#### A masked pattern was here ####
+40	78280
+PREHOOK: query: drop table sj_target
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@sj_target
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_target
+POSTHOOK: query: drop table sj_target
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@sj_target
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_target
+PREHOOK: query: drop table sj_src
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@sj_src
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_src
+POSTHOOK: query: drop table sj_src
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@sj_src
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_src
+PREHOOK: query: drop table sj_gen
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@sj_gen
+PREHOOK: Output: database:default
+PREHOOK: Output: default@sj_gen
+POSTHOOK: query: drop table sj_gen
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@sj_gen
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@sj_gen
