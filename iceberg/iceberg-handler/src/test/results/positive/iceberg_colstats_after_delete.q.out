@@ -1,0 +1,572 @@
+PREHOOK: query: create external table ice_del_bounds (id bigint, q int)
+stored by iceberg tblproperties ('format-version'='2', 'write.delete.mode'='merge-on-read')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_del_bounds
+POSTHOOK: query: create external table ice_del_bounds (id bigint, q int)
+stored by iceberg tblproperties ('format-version'='2', 'write.delete.mode'='merge-on-read')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_del_bounds
+PREHOOK: query: insert into ice_del_bounds values (1, 10), (2, 20), (3, 30), (4, 40)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_del_bounds
+POSTHOOK: query: insert into ice_del_bounds values (1, 10), (2, 20), (3, 30), (4, 40)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_del_bounds
+PREHOOK: query: analyze table ice_del_bounds compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: default@ice_del_bounds
+PREHOOK: Output: default@ice_del_bounds
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: analyze table ice_del_bounds compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: default@ice_del_bounds
+POSTHOOK: Output: default@ice_del_bounds
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+PREHOOK: query: explain select q from ice_del_bounds where q > 15
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_bounds
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: explain select q from ice_del_bounds where q > 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_bounds
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: ice_del_bounds
+                  filterExpr: (q > 15) (type: boolean)
+                  Statistics: Num rows: 4 Data size: 16 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: (q > 15) (type: boolean)
+                    Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: q (type: int)
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                      File Output Operator
+                        compressed: false
+                        Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                        table:
+                            input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                            output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                            serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+            Execution mode: vectorized
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: delete from ice_del_bounds where q = 40
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_bounds
+PREHOOK: Output: default@ice_del_bounds
+POSTHOOK: query: delete from ice_del_bounds where q = 40
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_bounds
+POSTHOOK: Output: default@ice_del_bounds
+PREHOOK: query: explain select q from ice_del_bounds where q > 15
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_bounds
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: explain select q from ice_del_bounds where q > 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_bounds
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: ice_del_bounds
+                  filterExpr: (q > 15) (type: boolean)
+                  Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: (q > 15) (type: boolean)
+                    Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: q (type: int)
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                      File Output Operator
+                        compressed: false
+                        Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                        table:
+                            input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                            output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                            serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+            Execution mode: vectorized
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: explain select max(q) from ice_del_bounds
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_bounds
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: explain select max(q) from ice_del_bounds
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_bounds
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: ice_del_bounds
+                  Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                  Select Operator
+                    expressions: q (type: int)
+                    outputColumnNames: q
+                    Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                    Group By Operator
+                      aggregations: max(q)
+                      minReductionHashAggr: 0.6666666
+                      mode: hash
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        null sort order: 
+                        sort order: 
+                        Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                        value expressions: _col0 (type: int)
+            Execution mode: vectorized
+        Reducer 2 
+            Execution mode: vectorized
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: max(VALUE._col0)
+                mode: mergepartial
+                outputColumnNames: _col0
+                Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select max(q) from ice_del_bounds
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_bounds
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select max(q) from ice_del_bounds
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_bounds
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+30
+PREHOOK: query: describe formatted ice_del_bounds q
+PREHOOK: type: DESCTABLE
+PREHOOK: Input: default@ice_del_bounds
+POSTHOOK: query: describe formatted ice_del_bounds q
+POSTHOOK: type: DESCTABLE
+POSTHOOK: Input: default@ice_del_bounds
+col_name            	q                   
+data_type           	int                 
+min                 	10                  
+max                 	40                  
+num_nulls           	0                   
+distinct_count      	4                   
+avg_col_len         	                    
+max_col_len         	                    
+num_trues           	                    
+num_falses          	                    
+bit_vector          	HL                  
+comment             	                    
+COLUMN_STATS_ACCURATE	{\"BASIC_STATS\":\"true\"}
+PREHOOK: query: insert into ice_del_bounds values (5, 50)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_del_bounds
+POSTHOOK: query: insert into ice_del_bounds values (5, 50)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_del_bounds
+PREHOOK: query: explain select q from ice_del_bounds where q > 15
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_bounds
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: explain select q from ice_del_bounds where q > 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_bounds
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: ice_del_bounds
+                  filterExpr: (q > 15) (type: boolean)
+                  Statistics: Num rows: 4 Data size: 16 Basic stats: COMPLETE Column stats: NONE
+                  Filter Operator
+                    predicate: (q > 15) (type: boolean)
+                    Statistics: Num rows: 2 Data size: 8 Basic stats: COMPLETE Column stats: NONE
+                    Select Operator
+                      expressions: q (type: int)
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 2 Data size: 8 Basic stats: COMPLETE Column stats: NONE
+                      File Output Operator
+                        compressed: false
+                        Statistics: Num rows: 2 Data size: 8 Basic stats: COMPLETE Column stats: NONE
+                        table:
+                            input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                            output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                            serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+            Execution mode: vectorized
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: drop table ice_del_bounds
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@ice_del_bounds
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_del_bounds
+POSTHOOK: query: drop table ice_del_bounds
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@ice_del_bounds
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_del_bounds
+PREHOOK: query: create external table ice_del_files (id bigint, q int)
+stored by iceberg tblproperties ('format-version'='2', 'write.delete.mode'='merge-on-read')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_del_files
+POSTHOOK: query: create external table ice_del_files (id bigint, q int)
+stored by iceberg tblproperties ('format-version'='2', 'write.delete.mode'='merge-on-read')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_del_files
+PREHOOK: query: insert into ice_del_files values (1, 10), (2, 20), (3, 30)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_del_files
+POSTHOOK: query: insert into ice_del_files values (1, 10), (2, 20), (3, 30)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_del_files
+PREHOOK: query: insert into ice_del_files values (4, 40)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_del_files
+POSTHOOK: query: insert into ice_del_files values (4, 40)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_del_files
+PREHOOK: query: analyze table ice_del_files compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: default@ice_del_files
+PREHOOK: Output: default@ice_del_files
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: analyze table ice_del_files compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: default@ice_del_files
+POSTHOOK: Output: default@ice_del_files
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+PREHOOK: query: explain delete from ice_del_files where q = 40
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_files
+PREHOOK: Output: default@ice_del_files
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: explain delete from ice_del_files where q = 40
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_files
+POSTHOOK: Output: default@ice_del_files
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+STAGE DEPENDENCIES:
+  Stage-3 is a root stage
+
+STAGE PLANS:
+  Stage: Stage-3
+    Execute operation
+      table name: default.ice_del_files
+      spec: AlterTableExecuteSpec{operationType=DELETE_METADATA, operationParams=org.apache.hadoop.hive.ql.parse.AlterTableExecuteSpec$#Masked#
+
+PREHOOK: query: delete from ice_del_files where q = 40
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_files
+PREHOOK: Output: default@ice_del_files
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: delete from ice_del_files where q = 40
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_files
+POSTHOOK: Output: default@ice_del_files
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+PREHOOK: query: explain select q from ice_del_files where q > 15
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_files
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: explain select q from ice_del_files where q > 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_files
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: ice_del_files
+                  filterExpr: (q > 15) (type: boolean)
+                  Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: (q > 15) (type: boolean)
+                    Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: q (type: int)
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                      File Output Operator
+                        compressed: false
+                        Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                        table:
+                            input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                            output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                            serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+            Execution mode: vectorized
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: explain select max(q) from ice_del_files
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_files
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: explain select max(q) from ice_del_files
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_files
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (CUSTOM_SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: ice_del_files
+                  Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                  Select Operator
+                    expressions: q (type: int)
+                    outputColumnNames: q
+                    Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                    Group By Operator
+                      aggregations: max(q)
+                      minReductionHashAggr: 0.6666666
+                      mode: hash
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                      Reduce Output Operator
+                        null sort order: 
+                        sort order: 
+                        Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                        value expressions: _col0 (type: int)
+            Execution mode: vectorized
+        Reducer 2 
+            Execution mode: vectorized
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: max(VALUE._col0)
+                mode: mergepartial
+                outputColumnNames: _col0
+                Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 1 Data size: 4 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select max(q) from ice_del_files
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_files
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select max(q) from ice_del_files
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_files
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+30
+PREHOOK: query: drop table ice_del_files
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@ice_del_files
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_del_files
+POSTHOOK: query: drop table ice_del_files
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@ice_del_files
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_del_files
+PREHOOK: query: create external table ice_del_bounds_v3 (id bigint, q int)
+stored by iceberg tblproperties ('format-version'='3', 'write.delete.mode'='merge-on-read')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_del_bounds_v3
+POSTHOOK: query: create external table ice_del_bounds_v3 (id bigint, q int)
+stored by iceberg tblproperties ('format-version'='3', 'write.delete.mode'='merge-on-read')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_del_bounds_v3
+PREHOOK: query: insert into ice_del_bounds_v3 values (1, 10), (2, 20), (3, 30), (4, 40)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@ice_del_bounds_v3
+POSTHOOK: query: insert into ice_del_bounds_v3 values (1, 10), (2, 20), (3, 30), (4, 40)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@ice_del_bounds_v3
+PREHOOK: query: analyze table ice_del_bounds_v3 compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: default@ice_del_bounds_v3
+PREHOOK: Output: default@ice_del_bounds_v3
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: analyze table ice_del_bounds_v3 compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: default@ice_del_bounds_v3
+POSTHOOK: Output: default@ice_del_bounds_v3
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+PREHOOK: query: delete from ice_del_bounds_v3 where q = 40
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_bounds_v3
+PREHOOK: Output: default@ice_del_bounds_v3
+POSTHOOK: query: delete from ice_del_bounds_v3 where q = 40
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_bounds_v3
+POSTHOOK: Output: default@ice_del_bounds_v3
+PREHOOK: query: explain select q from ice_del_bounds_v3 where q > 15
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_bounds_v3
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: explain select q from ice_del_bounds_v3 where q > 15
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_bounds_v3
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: ice_del_bounds_v3
+                  filterExpr: (q > 15) (type: boolean)
+                  Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: (q > 15) (type: boolean)
+                    Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: q (type: int)
+                      outputColumnNames: _col0
+                      Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                      File Output Operator
+                        compressed: false
+                        Statistics: Num rows: 3 Data size: 12 Basic stats: COMPLETE Column stats: COMPLETE
+                        table:
+                            input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                            output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                            serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+            Execution mode: vectorized
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: select max(q) from ice_del_bounds_v3
+PREHOOK: type: QUERY
+PREHOOK: Input: default@ice_del_bounds_v3
+PREHOOK: Output: hdfs://### HDFS PATH ###
+POSTHOOK: query: select max(q) from ice_del_bounds_v3
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@ice_del_bounds_v3
+POSTHOOK: Output: hdfs://### HDFS PATH ###
+30
+PREHOOK: query: drop table ice_del_bounds_v3
+PREHOOK: type: DROPTABLE
+PREHOOK: Input: default@ice_del_bounds_v3
+PREHOOK: Output: database:default
+PREHOOK: Output: default@ice_del_bounds_v3
+POSTHOOK: query: drop table ice_del_bounds_v3
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Input: default@ice_del_bounds_v3
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@ice_del_bounds_v3

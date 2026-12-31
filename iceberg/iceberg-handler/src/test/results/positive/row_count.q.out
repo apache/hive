@@ -295,7 +295,7 @@ Stage-3
                             Limit [LIM_16] (rows=11 width=420)
                               Number of rows:100000
                               TableScan [TS_0] (rows=11 width=420)
-                                default@llap_orders,llap_orders,Tbl:COMPLETE,Col:NONE,Output:["orderid","quantity","itemid","tradets","p1","p2"]
+                                default@llap_orders,llap_orders,Tbl:COMPLETE,Col:COMPLETE,Output:["orderid","quantity","itemid","tradets","p1","p2"]
               Reducer 4 vectorized
               File Output Operator [FS_29]
                 Select Operator [SEL_28] (rows=1 width=1###)
