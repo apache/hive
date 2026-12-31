@@ -26,6 +26,7 @@ import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.MetaException;
 import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.utils.FileUtils;
+import org.apache.hadoop.hive.metastore.utils.MetaStoreUtils;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.util.StringUtils;
 import org.apache.hive.common.util.Ref;
@@ -104,7 +105,9 @@ public class FSRemover {
     try {
       db = metadataCache.computeIfAbsent(cr.getDbName(),
               () -> CompactorUtil.resolveDatabase(conf, cr.getDbName()));
-      needCmRecycle = ReplChangeManager.isSourceOfReplication(db);
+      // Recycle obsolete deltas on failover-promoted targets before the first reverse dump sets repl.source.for.
+      needCmRecycle = ReplChangeManager.isSourceOfReplication(db)
+          || MetaStoreUtils.isDbBeingPlannedFailedOverAtEndpoint(db, MetaStoreUtils.FailoverEndpoint.TARGET);
     } catch (NoSuchObjectException ex) {
       // can not drop a database which is a source of replication
       needCmRecycle = cr.isSourceOfReplication();
