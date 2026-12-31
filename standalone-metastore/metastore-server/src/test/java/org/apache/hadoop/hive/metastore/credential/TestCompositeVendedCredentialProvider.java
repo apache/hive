@@ -26,10 +26,13 @@ import org.junit.Test;
 import org.junit.experimental.categories.Category;
 import org.mockito.Mockito;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 @Category(MetastoreUnitTest.class)
@@ -96,6 +99,54 @@ public class TestCompositeVendedCredentialProvider {
     Mockito.verify(firstProvider).supports(request);
     Mockito.verify(firstProvider).vend("alice", requests);
     Mockito.verifyNoInteractions(secondProvider);
+  }
+
+  @Test
+  public void testProviderForReturnsFirstSupportingProvider() {
+    var request = new StorageAccessRequest(
+        new Path("s3://bucket-a/warehouse/table-a"), EnumSet.of(StorageOperation.READ));
+
+    var firstProvider = Mockito.mock(VendedCredentialProvider.class);
+    Mockito.when(firstProvider.supports(request)).thenReturn(false);
+    var secondProvider = Mockito.mock(VendedCredentialProvider.class);
+    Mockito.when(secondProvider.supports(request)).thenReturn(true);
+    var thirdProvider = Mockito.mock(VendedCredentialProvider.class);
+
+    var provider = new CompositeVendedCredentialProvider(List.of(firstProvider, secondProvider, thirdProvider));
+
+    Assert.assertEquals(Optional.of(secondProvider), provider.providerFor(request));
+    Mockito.verify(firstProvider).supports(request);
+    Mockito.verify(secondProvider).supports(request);
+    Mockito.verifyNoMoreInteractions(firstProvider, secondProvider);
+    Mockito.verifyNoInteractions(thirdProvider);
+  }
+
+  @Test
+  public void testProviderForUnwrapsCachedProvider() {
+    var request = new StorageAccessRequest(
+        new Path("s3://bucket-a/warehouse/table-a"), EnumSet.of(StorageOperation.READ));
+
+    var delegate = Mockito.mock(VendedCredentialProvider.class);
+    Mockito.when(delegate.supports(request)).thenReturn(true);
+    var cached = new CachedVendedCredentialProvider(delegate, 10, Duration.ofMinutes(1), Clock.systemUTC());
+
+    var provider = new CompositeVendedCredentialProvider(List.of(cached));
+
+    Assert.assertEquals(Optional.of(delegate), provider.providerFor(request));
+  }
+
+  @Test
+  public void testProviderForIsEmptyWhenNoProviderSupportsRequest() {
+    var request = new StorageAccessRequest(
+        new Path("s3://bucket-a/warehouse/table-a"), EnumSet.of(StorageOperation.READ));
+
+    var firstProvider = Mockito.mock(VendedCredentialProvider.class);
+    Mockito.when(firstProvider.supports(request)).thenReturn(false);
+
+    var provider = new CompositeVendedCredentialProvider(List.of(firstProvider));
+
+    Assert.assertEquals(Optional.empty(), provider.providerFor(request));
+    Assert.assertEquals(Optional.empty(), new CompositeVendedCredentialProvider(List.of()).providerFor(request));
   }
 
   @Test

@@ -71,6 +71,13 @@ public class CachedVendedCredentialProvider implements VendedCredentialProvider 
         }).build();
   }
 
+  /**
+   * @return the provider whose credentials this one caches
+   */
+  VendedCredentialProvider delegate() {
+    return delegate;
+  }
+
   @Override
   public boolean supports(StorageAccessRequest request) {
     return delegate.supports(request);
