@@ -640,6 +640,17 @@ public interface HiveStorageHandler extends Configurable {
   }
 
   /**
+   * Whether the distribution of {@link #acidDistributeColumns} only groups the deleted records into fewer delete files.
+   * Then the tasks that scan the table write the records they delete themselves, without the distribution's shuffle.
+   *
+   * @param table the table which is being deleted/updated/merged into
+   * @return true if any task may write any deleted record
+   */
+  default boolean isAcidDistributionOptional(org.apache.hadoop.hive.ql.metadata.Table table) {
+    return false;
+  }
+
+  /**
    * Check if the underlying storage handler implementation supports sort columns.
    * @return true if the storage handler can support it
    */

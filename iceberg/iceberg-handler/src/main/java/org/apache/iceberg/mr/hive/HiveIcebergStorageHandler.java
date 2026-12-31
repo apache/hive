@@ -136,6 +136,7 @@ import org.apache.iceberg.BaseTransaction.TransactionTable;
 import org.apache.iceberg.CatalogUtil;
 import org.apache.iceberg.DataFile;
 import org.apache.iceberg.DataOperations;
+import org.apache.iceberg.DistributionMode;
 import org.apache.iceberg.ExpireSnapshots;
 import org.apache.iceberg.FileFormat;
 import org.apache.iceberg.FileScanTask;
@@ -247,6 +248,12 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
   private static final List<FieldSchema> EMPTY_ORDERING = ImmutableList.of();
 
   private static final List<FieldSchema> DV_DISTRIBUTION = schema(ImmutableList.of(FILE_PATH));
+
+  private static final List<FieldSchema> PARTITION_DISTRIBUTION =
+      schema(ImmutableList.of(PARTITION_SPEC_ID, PARTITION_KEY));
+
+  private static final List<FieldSchema> PARTITION_FILE_DISTRIBUTION =
+      schema(ImmutableList.of(PARTITION_SPEC_ID, PARTITION_KEY, FILE_PATH));
 
   @Override
   public Class<? extends InputFormat> getInputFormatClass() {
@@ -1669,11 +1676,34 @@ public class HiveIcebergStorageHandler extends DefaultStorageHandler implements 
 
   /**
    * V3: distributes the deleted records by data file, so one task writes the DV of a data file.
+   * V2: by partition, so one task writes the deletes of a partition into one file, as Spark's hash distribution does;
+   * write.delete.distribution-mode=none turns it off.
    */
   @Override
   public List<FieldSchema> acidDistributeColumns(org.apache.hadoop.hive.ql.metadata.Table table,
       Operation operation) {
-    return IcebergTableUtil.formatVersion(table.getParameters()) >= 3 ? DV_DISTRIBUTION : ImmutableList.of();
+    if (IcebergTableUtil.formatVersion(table.getParameters()) >= 3) {
+      return DV_DISTRIBUTION;
+    }
+    if (DistributionMode.NONE.modeName().equalsIgnoreCase(deleteDistributionMode(table))) {
+      return ImmutableList.of();
+    }
+    return getTable(table).spec().isUnpartitioned() ? PARTITION_FILE_DISTRIBUTION : PARTITION_DISTRIBUTION;
+  }
+
+  /**
+   * A V2 position delete file may come from any task. The tasks that scan the table write the deletes of their own
+   * data files (few delete files, mostly file-scoped) unless write.delete.distribution-mode=hash asks for the
+   * distribution everywhere.
+   */
+  @Override
+  public boolean isAcidDistributionOptional(org.apache.hadoop.hive.ql.metadata.Table table) {
+    return IcebergTableUtil.formatVersion(table.getParameters()) < 3 &&
+        !DistributionMode.HASH.modeName().equalsIgnoreCase(deleteDistributionMode(table));
+  }
+
+  private static String deleteDistributionMode(org.apache.hadoop.hive.ql.metadata.Table table) {
+    return table.getParameters().get(TableProperties.DELETE_DISTRIBUTION_MODE);
   }
 
   @Override
