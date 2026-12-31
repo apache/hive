@@ -23,6 +23,7 @@ import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.FileUtil;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.RawLocalFileSystem;
+import org.apache.hadoop.fs.permission.FsPermission;
 import org.apache.hadoop.hive.common.FileUtils;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConfForTest;
@@ -414,6 +415,15 @@ public class TestHiveCopyFilesConcurrentInsert {
     @Override
     public URI getUri() {
       return URI.create(NON_ATOMIC_SCHEME + ":///");
+    }
+
+    /**
+     * Object stores have no chmod. The local one can fork a process, which fails if the other
+     * writer deletes the file first.
+     */
+    @Override
+    public void setPermission(Path path, FsPermission permission) {
+      // no-op
     }
 
     @Override
