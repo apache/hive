@@ -45,6 +45,7 @@ import java.sql.Timestamp;
 import java.util.Calendar;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.sql.rowset.serial.SerialClob;
@@ -104,7 +105,7 @@ public abstract class HiveBaseResultSet implements ResultSet {
     if (columnName == null) {
       throw new SQLException("null column name not supported");
     }
-    final String lcColumnName = columnName.toLowerCase();
+    final String lcColumnName = columnName.toLowerCase(Locale.ROOT);
     final Integer result = this.columnNameIndexCache.computeIfAbsent(lcColumnName, cn -> {
       int columnIndex = 0;
       for (final String normalizedColumnName : normalizedColumnNames) {

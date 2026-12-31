@@ -27,14 +27,17 @@ import java.io.Reader;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.sql.Clob;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import org.apache.hadoop.hive.metastore.api.FieldSchema;
 import org.apache.hive.service.cli.TableSchema;
+import org.apache.hive.service.rpc.thrift.TProtocolVersion;
 import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -287,6 +290,29 @@ public class TestHiveBaseResultSet {
 
     Assert.assertNull(resultSet.getClob(1));
     Assert.assertTrue(resultSet.wasNull());
+  }
+
+  @Test
+  public void testFindColumnIgnoresDefaultLocale() throws SQLException {
+    HiveConnection connection = Mockito.mock(HiveConnection.class);
+    when(connection.getProtocol()).thenReturn(TProtocolVersion.HIVE_CLI_SERVICE_PROTOCOL_V8);
+    Locale original = Locale.getDefault();
+    try {
+      for (String tag : List.of("tr-TR", "az-AZ")) {
+        Locale.setDefault(Locale.forLanguageTag(tag));
+        try (ResultSet rs = new HiveQueryResultSet.Builder(connection)
+            .setSchema(List.of("ID", "t.item"), List.of("int", "int")).build()) {
+          Assert.assertEquals(1, rs.findColumn("id"));
+          Assert.assertEquals(2, rs.findColumn("ITEM"));
+          Assert.assertEquals(2, rs.findColumn("T.ITEM"));
+        }
+        try (ResultSet rs = new HiveDatabaseMetaData(connection, null, null).getClientInfoProperties()) {
+          Assert.assertEquals(4, rs.findColumn("description"));
+        }
+      }
+    } finally {
+      Locale.setDefault(original);
+    }
   }
 
   @Test
