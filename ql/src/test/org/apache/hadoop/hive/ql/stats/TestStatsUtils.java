@@ -36,6 +36,7 @@ import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,6 +61,7 @@ import org.apache.hadoop.hive.metastore.api.TimestampColumnStatsData;
 import org.apache.hadoop.hive.ql.exec.ColumnInfo;
 import org.apache.hadoop.hive.ql.metadata.Hive;
 import org.apache.hadoop.hive.ql.metadata.Partition;
+import org.apache.hadoop.hive.ql.metadata.PartitionIterable;
 import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.metadata.VirtualColumn;
 import org.apache.hadoop.hive.ql.parse.PrunedPartitionList;
@@ -73,10 +75,12 @@ import org.apache.hadoop.hive.ql.plan.Statistics;
 import org.apache.hadoop.hive.ql.udf.generic.GenericUDFConcatWS;
 import org.apache.hadoop.hive.serde.serdeConstants;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import com.google.common.collect.Sets;
@@ -489,6 +493,32 @@ class TestStatsUtils {
     when(partition.getParameters()).thenReturn(params);
     when(partition.getTPartition()).thenReturn(tPartition);
     return partition;
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(strings = {"float", "double", "decimal(10,2)"})
+  void testPartitionColumnRangeOfNegativeValues(String typeName) {
+    Range range = getPartitionColumnStats(typeName, "-1.5", "-3.5", "-2.5").getRange();
+
+    assertEquals(-3.5, range.minValue.doubleValue());
+    assertEquals(-1.5, range.maxValue.doubleValue());
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(strings = {"int", "double"})
+  void testPartitionColumnRangeIsUnknownWithoutNumericValues(String typeName) {
+    assertNull(getPartitionColumnStats(typeName, "__HIVE_DEFAULT_PARTITION__").getRange());
+  }
+
+  private static ColStatistics getPartitionColumnStats(String typeName, String... partitionValues) {
+    List<Partition> partitions = Stream.of(partitionValues).map(value -> {
+      Partition partition = mock(Partition.class);
+      when(partition.getSpec()).thenReturn(new LinkedHashMap<>(Map.of("p", value)));
+      return partition;
+    }).toList();
+    ColumnInfo columnInfo = new ColumnInfo("p", TypeInfoUtils.getTypeInfoFromTypeString(typeName), "t", true);
+
+    return StatsUtils.getColStatsForPartCol(columnInfo, new PartitionIterable(partitions), new HiveConf());
   }
 
   @ParameterizedTest(name = "{0}")
@@ -1083,6 +1113,19 @@ class TestStatsUtils {
 
     assertEquals(1, allColumnStats.size());
     assertEquals(allColumnStats.getFirst(), colStatNotNeededButExists);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(strings = {"float", "double", "decimal(10,2)"})
+  void testEstimatedRangeOfFractionalTypesIncludesNegativeValues(String typeName) {
+    ColumnInfo columnInfo = new ColumnInfo("a", TypeInfoUtils.getTypeInfoFromTypeString(typeName), "t", false);
+
+    Range range = StatsUtils.estimateStatsForMissingCols(
+        List.of("a"), Collections.emptyList(), new HiveConf(), 100, List.of(columnInfo)).getFirst().getRange();
+
+    double max = "double".equals(typeName) ? Double.MAX_VALUE : Float.MAX_VALUE;
+    assertEquals(-max, range.minValue.doubleValue());
+    assertEquals(max, range.maxValue.doubleValue());
   }
 
   @Test

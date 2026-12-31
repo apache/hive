@@ -1,0 +1,634 @@
+PREHOOK: query: create table range_neg stored as textfile as
+select cast(key as int) - 1000 as fd, cast(key as int) - 1000 as ff, cast(key as int) - 1000 as fdec, value
+from src
+PREHOOK: type: CREATETABLE_AS_SELECT
+PREHOOK: Input: default@src
+PREHOOK: Output: database:default
+PREHOOK: Output: default@range_neg
+POSTHOOK: query: create table range_neg stored as textfile as
+select cast(key as int) - 1000 as fd, cast(key as int) - 1000 as ff, cast(key as int) - 1000 as fdec, value
+from src
+POSTHOOK: type: CREATETABLE_AS_SELECT
+POSTHOOK: Input: default@src
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@range_neg
+POSTHOOK: Lineage: range_neg.fd EXPRESSION [(src)src.FieldSchema(name:key, type:string, comment:default), ]
+POSTHOOK: Lineage: range_neg.fdec EXPRESSION [(src)src.FieldSchema(name:key, type:string, comment:default), ]
+POSTHOOK: Lineage: range_neg.ff EXPRESSION [(src)src.FieldSchema(name:key, type:string, comment:default), ]
+POSTHOOK: Lineage: range_neg.value SIMPLE [(src)src.FieldSchema(name:value, type:string, comment:default), ]
+PREHOOK: query: alter table range_neg change column fd fd double
+PREHOOK: type: ALTERTABLE_RENAMECOL
+PREHOOK: Input: default@range_neg
+PREHOOK: Output: default@range_neg
+POSTHOOK: query: alter table range_neg change column fd fd double
+POSTHOOK: type: ALTERTABLE_RENAMECOL
+POSTHOOK: Input: default@range_neg
+POSTHOOK: Output: default@range_neg
+PREHOOK: query: alter table range_neg change column ff ff float
+PREHOOK: type: ALTERTABLE_RENAMECOL
+PREHOOK: Input: default@range_neg
+PREHOOK: Output: default@range_neg
+POSTHOOK: query: alter table range_neg change column ff ff float
+POSTHOOK: type: ALTERTABLE_RENAMECOL
+POSTHOOK: Input: default@range_neg
+POSTHOOK: Output: default@range_neg
+PREHOOK: query: alter table range_neg change column fdec fdec decimal(10,2)
+PREHOOK: type: ALTERTABLE_RENAMECOL
+PREHOOK: Input: default@range_neg
+PREHOOK: Output: default@range_neg
+POSTHOOK: query: alter table range_neg change column fdec fdec decimal(10,2)
+POSTHOOK: type: ALTERTABLE_RENAMECOL
+POSTHOOK: Input: default@range_neg
+POSTHOOK: Output: default@range_neg
+PREHOOK: query: explain select value, count(*) from range_neg where fd < 0 group by value
+PREHOOK: type: QUERY
+PREHOOK: Input: default@range_neg
+#### A masked pattern was here ####
+POSTHOOK: query: explain select value, count(*) from range_neg where fd < 0 group by value
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@range_neg
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: range_neg
+                  filterExpr: (fd < 0.0D) (type: boolean)
+                  Statistics: Num rows: 500 Data size: 49308 Basic stats: COMPLETE Column stats: PARTIAL
+                  Filter Operator
+                    predicate: (fd < 0.0D) (type: boolean)
+                    Statistics: Num rows: 250 Data size: 24654 Basic stats: COMPLETE Column stats: PARTIAL
+                    Select Operator
+                      expressions: value (type: string)
+                      outputColumnNames: value
+                      Statistics: Num rows: 250 Data size: 24654 Basic stats: COMPLETE Column stats: PARTIAL
+                      Group By Operator
+                        aggregations: count()
+                        keys: value (type: string)
+                        minReductionHashAggr: 0.99
+                        mode: hash
+                        outputColumnNames: _col0, _col1
+                        Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                        Reduce Output Operator
+                          key expressions: _col0 (type: string)
+                          null sort order: z
+                          sort order: +
+                          Map-reduce partition columns: _col0 (type: string)
+                          Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                          value expressions: _col1 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                keys: KEY._col0 (type: string)
+                mode: mergepartial
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: explain select value, count(*) from range_neg where fd > 0 group by value
+PREHOOK: type: QUERY
+PREHOOK: Input: default@range_neg
+#### A masked pattern was here ####
+POSTHOOK: query: explain select value, count(*) from range_neg where fd > 0 group by value
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@range_neg
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: range_neg
+                  filterExpr: (fd > 0.0D) (type: boolean)
+                  Statistics: Num rows: 500 Data size: 49308 Basic stats: COMPLETE Column stats: PARTIAL
+                  Filter Operator
+                    predicate: (fd > 0.0D) (type: boolean)
+                    Statistics: Num rows: 250 Data size: 24654 Basic stats: COMPLETE Column stats: PARTIAL
+                    Select Operator
+                      expressions: value (type: string)
+                      outputColumnNames: value
+                      Statistics: Num rows: 250 Data size: 24654 Basic stats: COMPLETE Column stats: PARTIAL
+                      Group By Operator
+                        aggregations: count()
+                        keys: value (type: string)
+                        minReductionHashAggr: 0.99
+                        mode: hash
+                        outputColumnNames: _col0, _col1
+                        Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                        Reduce Output Operator
+                          key expressions: _col0 (type: string)
+                          null sort order: z
+                          sort order: +
+                          Map-reduce partition columns: _col0 (type: string)
+                          Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                          value expressions: _col1 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                keys: KEY._col0 (type: string)
+                mode: mergepartial
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: explain select value, count(*) from range_neg where ff < 0 group by value
+PREHOOK: type: QUERY
+PREHOOK: Input: default@range_neg
+#### A masked pattern was here ####
+POSTHOOK: query: explain select value, count(*) from range_neg where ff < 0 group by value
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@range_neg
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: range_neg
+                  filterExpr: (ff < 0.0) (type: boolean)
+                  Statistics: Num rows: 500 Data size: 47404 Basic stats: COMPLETE Column stats: PARTIAL
+                  Filter Operator
+                    predicate: (ff < 0.0) (type: boolean)
+                    Statistics: Num rows: 250 Data size: 23702 Basic stats: COMPLETE Column stats: PARTIAL
+                    Select Operator
+                      expressions: value (type: string)
+                      outputColumnNames: value
+                      Statistics: Num rows: 250 Data size: 23702 Basic stats: COMPLETE Column stats: PARTIAL
+                      Group By Operator
+                        aggregations: count()
+                        keys: value (type: string)
+                        minReductionHashAggr: 0.99
+                        mode: hash
+                        outputColumnNames: _col0, _col1
+                        Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                        Reduce Output Operator
+                          key expressions: _col0 (type: string)
+                          null sort order: z
+                          sort order: +
+                          Map-reduce partition columns: _col0 (type: string)
+                          Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                          value expressions: _col1 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                keys: KEY._col0 (type: string)
+                mode: mergepartial
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: explain select value, count(*) from range_neg where fdec < 0 group by value
+PREHOOK: type: QUERY
+PREHOOK: Input: default@range_neg
+#### A masked pattern was here ####
+POSTHOOK: query: explain select value, count(*) from range_neg where fdec < 0 group by value
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@range_neg
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: range_neg
+                  filterExpr: (fdec < 0) (type: boolean)
+                  Statistics: Num rows: 500 Data size: 98812 Basic stats: COMPLETE Column stats: PARTIAL
+                  Filter Operator
+                    predicate: (fdec < 0) (type: boolean)
+                    Statistics: Num rows: 250 Data size: 49406 Basic stats: COMPLETE Column stats: PARTIAL
+                    Select Operator
+                      expressions: value (type: string)
+                      outputColumnNames: value
+                      Statistics: Num rows: 250 Data size: 49406 Basic stats: COMPLETE Column stats: PARTIAL
+                      Group By Operator
+                        aggregations: count()
+                        keys: value (type: string)
+                        minReductionHashAggr: 0.99
+                        mode: hash
+                        outputColumnNames: _col0, _col1
+                        Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                        Reduce Output Operator
+                          key expressions: _col0 (type: string)
+                          null sort order: z
+                          sort order: +
+                          Map-reduce partition columns: _col0 (type: string)
+                          Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                          value expressions: _col1 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                keys: KEY._col0 (type: string)
+                mode: mergepartial
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 250 Data size: 24750 Basic stats: COMPLETE Column stats: PARTIAL
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: create table range_neg_part (v string) partitioned by (p double) stored as orc
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@range_neg_part
+POSTHOOK: query: create table range_neg_part (v string) partitioned by (p double) stored as orc
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@range_neg_part
+PREHOOK: query: insert into range_neg_part partition (p) select value, -1.5 - (cast(key as int) % 3) from src
+PREHOOK: type: QUERY
+PREHOOK: Input: default@src
+PREHOOK: Output: default@range_neg_part
+POSTHOOK: query: insert into range_neg_part partition (p) select value, -1.5 - (cast(key as int) % 3) from src
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@src
+POSTHOOK: Output: default@range_neg_part
+POSTHOOK: Output: default@range_neg_part@p=-1.5
+POSTHOOK: Output: default@range_neg_part@p=-2.5
+POSTHOOK: Output: default@range_neg_part@p=-3.5
+POSTHOOK: Lineage: range_neg_part PARTITION(p=-1.5).v SIMPLE [(src)src.FieldSchema(name:value, type:string, comment:default), ]
+POSTHOOK: Lineage: range_neg_part PARTITION(p=-2.5).v SIMPLE [(src)src.FieldSchema(name:value, type:string, comment:default), ]
+POSTHOOK: Lineage: range_neg_part PARTITION(p=-3.5).v SIMPLE [(src)src.FieldSchema(name:value, type:string, comment:default), ]
+PREHOOK: query: explain select v, count(*) from range_neg_part where p > -2.0 or v = 'val_1' group by v
+PREHOOK: type: QUERY
+PREHOOK: Input: default@range_neg_part
+PREHOOK: Input: default@range_neg_part@p=-1.5
+PREHOOK: Input: default@range_neg_part@p=-2.5
+PREHOOK: Input: default@range_neg_part@p=-3.5
+#### A masked pattern was here ####
+POSTHOOK: query: explain select v, count(*) from range_neg_part where p > -2.0 or v = 'val_1' group by v
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@range_neg_part
+POSTHOOK: Input: default@range_neg_part@p=-1.5
+POSTHOOK: Input: default@range_neg_part@p=-2.5
+POSTHOOK: Input: default@range_neg_part@p=-3.5
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: range_neg_part
+                  filterExpr: ((p > -2.0D) or (v = 'val_1')) (type: boolean)
+                  Statistics: Num rows: 500 Data size: 49500 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: ((p > -2.0D) or (v = 'val_1')) (type: boolean)
+                    Statistics: Num rows: 127 Data size: 12573 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: v (type: string)
+                      outputColumnNames: v
+                      Statistics: Num rows: 127 Data size: 12573 Basic stats: COMPLETE Column stats: COMPLETE
+                      Group By Operator
+                        aggregations: count()
+                        keys: v (type: string)
+                        minReductionHashAggr: 0.4
+                        mode: hash
+                        outputColumnNames: _col0, _col1
+                        Statistics: Num rows: 127 Data size: 12573 Basic stats: COMPLETE Column stats: COMPLETE
+                        Reduce Output Operator
+                          key expressions: _col0 (type: string)
+                          null sort order: z
+                          sort order: +
+                          Map-reduce partition columns: _col0 (type: string)
+                          Statistics: Num rows: 127 Data size: 12573 Basic stats: COMPLETE Column stats: COMPLETE
+                          value expressions: _col1 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                keys: KEY._col0 (type: string)
+                mode: mergepartial
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 127 Data size: 12573 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 127 Data size: 12573 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: create table range_default_part (v string) partitioned by (pi int, pd double) stored as orc
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@range_default_part
+POSTHOOK: query: create table range_default_part (v string) partitioned by (pi int, pd double) stored as orc
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@range_default_part
+PREHOOK: query: insert into range_default_part partition (pi, pd) select value, cast(null as int), cast(null as double) from src
+PREHOOK: type: QUERY
+PREHOOK: Input: default@src
+PREHOOK: Output: default@range_default_part
+POSTHOOK: query: insert into range_default_part partition (pi, pd) select value, cast(null as int), cast(null as double) from src
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@src
+POSTHOOK: Output: default@range_default_part
+POSTHOOK: Output: default@range_default_part@pi=__HIVE_DEFAULT_PARTITION__/pd=__HIVE_DEFAULT_PARTITION__
+POSTHOOK: Lineage: range_default_part PARTITION(pi=__HIVE_DEFAULT_PARTITION__,pd=__HIVE_DEFAULT_PARTITION__).v SIMPLE [(src)src.FieldSchema(name:value, type:string, comment:default), ]
+PREHOOK: query: explain select v, count(*) from range_default_part where pi > 5 or v = 'val_1' group by v
+PREHOOK: type: QUERY
+PREHOOK: Input: default@range_default_part
+PREHOOK: Input: default@range_default_part@pi=__HIVE_DEFAULT_PARTITION__/pd=__HIVE_DEFAULT_PARTITION__
+#### A masked pattern was here ####
+POSTHOOK: query: explain select v, count(*) from range_default_part where pi > 5 or v = 'val_1' group by v
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@range_default_part
+POSTHOOK: Input: default@range_default_part@pi=__HIVE_DEFAULT_PARTITION__/pd=__HIVE_DEFAULT_PARTITION__
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: range_default_part
+                  filterExpr: ((pi > 5) or (v = 'val_1')) (type: boolean)
+                  Statistics: Num rows: 500 Data size: 47500 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: ((pi > 5) or (v = 'val_1')) (type: boolean)
+                    Statistics: Num rows: 168 Data size: 15960 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: v (type: string)
+                      outputColumnNames: v
+                      Statistics: Num rows: 168 Data size: 15960 Basic stats: COMPLETE Column stats: COMPLETE
+                      Group By Operator
+                        aggregations: count()
+                        keys: v (type: string)
+                        minReductionHashAggr: 0.4
+                        mode: hash
+                        outputColumnNames: _col0, _col1
+                        Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                        Reduce Output Operator
+                          key expressions: _col0 (type: string)
+                          null sort order: z
+                          sort order: +
+                          Map-reduce partition columns: _col0 (type: string)
+                          Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                          value expressions: _col1 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                keys: KEY._col0 (type: string)
+                mode: mergepartial
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: explain select v, count(*) from range_default_part where pd > 5 or v = 'val_1' group by v
+PREHOOK: type: QUERY
+PREHOOK: Input: default@range_default_part
+PREHOOK: Input: default@range_default_part@pi=__HIVE_DEFAULT_PARTITION__/pd=__HIVE_DEFAULT_PARTITION__
+#### A masked pattern was here ####
+POSTHOOK: query: explain select v, count(*) from range_default_part where pd > 5 or v = 'val_1' group by v
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@range_default_part
+POSTHOOK: Input: default@range_default_part@pi=__HIVE_DEFAULT_PARTITION__/pd=__HIVE_DEFAULT_PARTITION__
+#### A masked pattern was here ####
+STAGE DEPENDENCIES:
+  Stage-1 is a root stage
+  Stage-0 depends on stages: Stage-1
+
+STAGE PLANS:
+  Stage: Stage-1
+    Tez
+#### A masked pattern was here ####
+      Edges:
+        Reducer 2 <- Map 1 (SIMPLE_EDGE)
+#### A masked pattern was here ####
+      Vertices:
+        Map 1 
+            Map Operator Tree:
+                TableScan
+                  alias: range_default_part
+                  filterExpr: ((pd > 5.0D) or (v = 'val_1')) (type: boolean)
+                  Statistics: Num rows: 500 Data size: 49500 Basic stats: COMPLETE Column stats: COMPLETE
+                  Filter Operator
+                    predicate: ((pd > 5.0D) or (v = 'val_1')) (type: boolean)
+                    Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                    Select Operator
+                      expressions: v (type: string)
+                      outputColumnNames: v
+                      Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                      Group By Operator
+                        aggregations: count()
+                        keys: v (type: string)
+                        minReductionHashAggr: 0.4
+                        mode: hash
+                        outputColumnNames: _col0, _col1
+                        Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                        Reduce Output Operator
+                          key expressions: _col0 (type: string)
+                          null sort order: z
+                          sort order: +
+                          Map-reduce partition columns: _col0 (type: string)
+                          Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                          value expressions: _col1 (type: bigint)
+            Execution mode: vectorized, llap
+            LLAP IO: all inputs
+        Reducer 2 
+            Execution mode: vectorized, llap
+            Reduce Operator Tree:
+              Group By Operator
+                aggregations: count(VALUE._col0)
+                keys: KEY._col0 (type: string)
+                mode: mergepartial
+                outputColumnNames: _col0, _col1
+                Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                File Output Operator
+                  compressed: false
+                  Statistics: Num rows: 168 Data size: 16632 Basic stats: COMPLETE Column stats: COMPLETE
+                  table:
+                      input format: org.apache.hadoop.mapred.SequenceFileInputFormat
+                      output format: org.apache.hadoop.hive.ql.io.HiveSequenceFileOutputFormat
+                      serde: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+
+  Stage: Stage-0
+    Fetch Operator
+      limit: -1
+      Processor Tree:
+        ListSink
+
+PREHOOK: query: describe formatted range_default_part pi
+PREHOOK: type: DESCTABLE
+PREHOOK: Input: default@range_default_part
+POSTHOOK: query: describe formatted range_default_part pi
+POSTHOOK: type: DESCTABLE
+POSTHOOK: Input: default@range_default_part
+col_name            	pi                  
+data_type           	int                 
+min                 	                    
+max                 	                    
+num_nulls           	0                   
+distinct_count      	1                   
+avg_col_len         	                    
+max_col_len         	                    
+num_trues           	                    
+num_falses          	                    
+bit_vector          	                    
+comment             	                    
+COLUMN_STATS_ACCURATE	{\"COLUMN_STATS\":{\"pi\":\"true\"}}
+PREHOOK: query: describe formatted range_default_part pd
+PREHOOK: type: DESCTABLE
+PREHOOK: Input: default@range_default_part
+POSTHOOK: query: describe formatted range_default_part pd
+POSTHOOK: type: DESCTABLE
+POSTHOOK: Input: default@range_default_part
+col_name            	pd                  
+data_type           	double              
+min                 	                    
+max                 	                    
+num_nulls           	0                   
+distinct_count      	1                   
+avg_col_len         	                    
+max_col_len         	                    
+num_trues           	                    
+num_falses          	                    
+bit_vector          	                    
+comment             	                    
+COLUMN_STATS_ACCURATE	{\"COLUMN_STATS\":{\"pd\":\"true\"}}

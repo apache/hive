@@ -121,7 +121,7 @@ POSTHOOK: Input: default@emps
           {
             "name": "salary",
             "ndv": 1,
-            "minValue": 1.4E-45,
+            "minValue": -3.4028235E38,
             "maxValue": 3.4028235E38
           },
           {
