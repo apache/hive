@@ -80,7 +80,21 @@ public final class IcebergColStatsReader {
   /** The stored statistics describing the whole table, with what the configuration asks for. */
   public static List<ColumnStatisticsObj> read(Table table, long snapshotId, Collection<String> columns,
       Configuration conf) {
-    return read(table, snapshotId, columns, fetchVectors(conf));
+    if (!IcebergColStatsCache.isEnabled(conf)) {
+      return read(table, snapshotId, columns, fetchVectors(conf));
+    }
+    StatisticsFile statsFile = IcebergStoredStats.findColStatsFile(table, snapshotId, false);
+    if (statsFile == null) {
+      LOG.warn("Column stats file not found for snapshot: {}", snapshotId);
+      return Lists.newArrayList();
+    }
+    try {
+      return IcebergColStatsCache.tableEntries(table, statsFile, columns, fetchVectors(conf), conf);
+    } catch (Exception e) {
+      // serving no stats degrades the planner to estimates - never wrong
+      LOG.warn("Unable to read column stats: {}", e.getMessage());
+      return Lists.newArrayList();
+    }
   }
 
   /** The same, told outright whether the vector is wanted. */
@@ -218,18 +232,46 @@ public final class IcebergColStatsReader {
    */
   public static List<ColumnStatisticsObj> readAggr(Table table, StatisticsFile statsFile,
       Set<String> asked, Predicate<String> upToDate, List<String> colNames, Configuration conf) {
-    return readAggr(table, statsFile, asked, upToDate, colNames, fetchVectors(conf));
+    if (!IcebergColStatsCache.isEnabled(conf)) {
+      return readAggr(table, statsFile, asked, upToDate, colNames, fetchVectors(conf));
+    }
+    if (!describesAsManyPartitions(statsFile, asked)) {
+      return null;
+    }
+    try {
+      // the same answer as the read below, out of the footer and the entries already read
+      Set<String> described = IcebergColStatsCache.describedPartitions(table, statsFile, conf);
+      if (described.isEmpty() || !described.equals(asked) || !described.stream().allMatch(upToDate)) {
+        return null;
+      }
+      List<ColumnStatisticsObj> aggregated = IcebergColStatsCache.tableEntries(table, statsFile,
+          Sets.newHashSet(colNames), fetchVectors(conf), conf);
+      return aggregated.size() == colNames.size() ? aggregated : null;
+    } catch (Exception e) {
+      // serving no stats degrades the planner to estimates - never wrong
+      LOG.warn("Unable to read column stats: {}", e.getMessage());
+      return null;
+    }
+  }
+
+  /**
+   * The registered entry states how many partitions the file describes: an ask of another size
+   * cannot be the exact set, and is turned away without opening the file.
+   */
+  private static boolean describesAsManyPartitions(StatisticsFile statsFile, Set<String> asked) {
+    for (var blob : statsFile.blobMetadata()) {
+      String numPartitions = blob.properties().get(IcebergColStatsWriter.NUM_PARTITIONS_PROP);
+      if (numPartitions != null && !numPartitions.equals(String.valueOf(asked.size()))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static List<ColumnStatisticsObj> readAggr(Table table, StatisticsFile statsFile,
       Set<String> asked, Predicate<String> upToDate, List<String> colNames, boolean withVectors) {
-    // the registered entry states how many partitions the file describes: an ask of another
-    // size cannot be the exact set, and is turned away without opening the file
-    for (var blob : statsFile.blobMetadata()) {
-      String numPartitions = blob.properties().get(IcebergColStatsWriter.NUM_PARTITIONS_PROP);
-      if (numPartitions != null && !numPartitions.equals(String.valueOf(asked.size()))) {
-        return null;
-      }
+    if (!describesAsManyPartitions(statsFile, asked)) {
+      return null;
     }
     Set<String> columns = Sets.newHashSet(colNames);
     List<ColumnStatisticsObj> aggregated = Lists.newArrayList();
@@ -276,7 +318,16 @@ public final class IcebergColStatsReader {
    */
   public static Map<String, List<ColumnStatisticsObj>> readPart(Table table, StatisticsFile statsFile,
       Predicate<String> partitionFilter, Set<String> columns, Configuration conf) {
-    return readPart(table, statsFile, partitionFilter, columns, fetchVectors(conf));
+    if (!IcebergColStatsCache.isEnabled(conf)) {
+      return readPart(table, statsFile, partitionFilter, columns, fetchVectors(conf));
+    }
+    try {
+      return IcebergColStatsCache.partEntries(table, statsFile, partitionFilter, columns, fetchVectors(conf), conf);
+    } catch (Exception e) {
+      // serving no stats degrades the planner to estimates - never wrong
+      LOG.warn("Unable to read column stats: {}", e.getMessage());
+      return Maps.newLinkedHashMap();
+    }
   }
 
   /** The same, told outright whether the vector is wanted. */
