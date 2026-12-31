@@ -377,7 +377,7 @@ STAGE PLANS:
                       outputColumns: [3, 4, 5, 6, 7, 8, 9, 10, 0, 2, 1]
                       outputTypes: [int, int, int, int, int, int, int, int, string, int, int]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: []
+                      streamingColumns: [3, 4, 5, 6, 7, 8, 9, 10]
                   Statistics: Num rows: 44 Data size: 4151 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: _col0 (type: string), _col1 (type: int), _col2 (type: int), lag_window_0 (type: int), lag_window_1 (type: int), lag_window_2 (type: int), lag_window_3 (type: int), lead_window_4 (type: int), lead_window_5 (type: int), lead_window_6 (type: int), lead_window_7 (type: int)
@@ -676,7 +676,7 @@ STAGE PLANS:
                     dataColumnCount: 3
                     dataColumns: KEY.reducesinkkey0:string, KEY.reducesinkkey1:double, VALUE._col0:int
                     partitionColumnCount: 0
-                    scratchColumnTypeNames: [double, double, double, double, double, double, double, double, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint]
+                    scratchColumnTypeNames: [double, double, double, double, double, double, double, double, bigint, bigint, double, bigint, bigint, bigint, double, bigint]
             Reduce Operator Tree:
               Select Operator
                 expressions: KEY.reducesinkkey0 (type: string), VALUE._col0 (type: int), KEY.reducesinkkey1 (type: double)
@@ -768,7 +768,7 @@ STAGE PLANS:
                       outputColumns: [3, 4, 5, 6, 7, 8, 9, 10, 0, 2, 1]
                       outputTypes: [double, double, double, double, double, double, double, double, string, int, double]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: []
+                      streamingColumns: [3, 4, 5, 6, 7, 8, 9, 10]
                   Statistics: Num rows: 44 Data size: 4299 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: _col0 (type: string), _col1 (type: int), _col2 (type: double), lag_window_0 (type: double), lag_window_1 (type: double), lag_window_2 (type: double), lag_window_3 (type: double), lead_window_4 (type: double), lead_window_5 (type: double), lead_window_6 (type: double), lead_window_7 (type: double)
@@ -1067,7 +1067,7 @@ STAGE PLANS:
                     dataColumnCount: 3
                     dataColumns: KEY.reducesinkkey0:string, KEY.reducesinkkey1:decimal(10,0), VALUE._col0:int
                     partitionColumnCount: 0
-                    scratchColumnTypeNames: [decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint]
+                    scratchColumnTypeNames: [decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), bigint, bigint, decimal(10,0), bigint, bigint, bigint, decimal(10,0), bigint]
             Reduce Operator Tree:
               Select Operator
                 expressions: KEY.reducesinkkey0 (type: string), VALUE._col0 (type: int), KEY.reducesinkkey1 (type: decimal(10,0))
@@ -1159,7 +1159,7 @@ STAGE PLANS:
                       outputColumns: [3, 4, 5, 6, 7, 8, 9, 10, 0, 2, 1]
                       outputTypes: [decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), decimal(10,0), string, int, decimal(10,0)]
                       partitionExpressions: [col 0:string]
-                      streamingColumns: []
+                      streamingColumns: [3, 4, 5, 6, 7, 8, 9, 10]
                   Statistics: Num rows: 44 Data size: 8147 Basic stats: COMPLETE Column stats: COMPLETE
                   Select Operator
                     expressions: _col0 (type: string), _col1 (type: int), _col2 (type: decimal(10,0)), lag_window_0 (type: decimal(10,0)), lag_window_1 (type: decimal(10,0)), lag_window_2 (type: decimal(10,0)), lag_window_3 (type: decimal(10,0)), lead_window_4 (type: decimal(10,0)), lead_window_5 (type: decimal(10,0)), lead_window_6 (type: decimal(10,0)), lead_window_7 (type: decimal(10,0))
