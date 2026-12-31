@@ -193,7 +193,7 @@ public class FilterSelectivityEstimator extends RexVisitorImpl<Double> {
       selectivity = computeFunctionSelectivity(call);
     }
 
-    return selectivity;
+    return Math.clamp(selectivity, 0.0, 1.0);
   }
 
   /**
@@ -496,13 +496,13 @@ public class FilterSelectivityEstimator extends RexVisitorImpl<Double> {
       double typeRangeSelectivity = rangedSelectivity(kll, typeRange);
       rawSelectivity = typeRangeSelectivity - rawSelectivity;
     }
-    return scaleSelectivityToNullableValues(kll, rawSelectivity, scan);
+    return scaleSelectivityToNullableValues(rawSelectivity, scan, colStats.get(0));
   }
 
   /**
    * Adjust the selectivity estimate to take NULL values into account.
    * <p>
-   * The rawSelectivity does not account for null values. We multiply with the number of non-null values (getN)
+   * The rawSelectivity does not account for null values. We multiply with the number of non-null values
    * and we divide by the total number (non-null + null values) to get the overall selectivity.
    * <p>
    * Example: consider a filter "col < 3", and the following table rows:
@@ -517,15 +517,19 @@ public class FilterSelectivityEstimator extends RexVisitorImpl<Double> {
    * |4    |
    * -------
    * </pre>
-   * kll.getN() would be 3, rawSelectivity 1/3, scan.getTable().getRowCount() 5
+   * nonNulls would be 3, rawSelectivity 1/3, rowCount 5
    * so the final result would be 3 * 1/3 / 5 = 1/5, as expected.
    */
-  private static double scaleSelectivityToNullableValues(KllFloatsSketch kll, double rawSelectivity,
-      HiveTableScan scan) {
+  private double scaleSelectivityToNullableValues(double rawSelectivity, HiveTableScan scan,
+      ColStatistics colStatistics) {
     if (scan.getTable() == null) {
       return rawSelectivity;
     }
-    return kll.getN() * rawSelectivity / scan.getTable().getRowCount();
+    Double rowCount = mq.getRowCount(childRel);
+    rowCount = rowCount == null ? 0 : rowCount;
+    // we can't use getN() of the histogram sketch, because the number of rows might have changed in the meantime
+    double nonNulls = Math.max(0, rowCount - colStatistics.getNumNulls());
+    return nonNulls * rawSelectivity / Math.max(1, rowCount);
   }
 
   private Double computeBetweenPredicateSelectivity(RexCall call) {

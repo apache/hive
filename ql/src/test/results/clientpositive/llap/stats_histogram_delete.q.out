@@ -1,0 +1,96 @@
+PREHOOK: query: drop table if exists tbl_stats_hist_del
+PREHOOK: type: DROPTABLE
+PREHOOK: Output: database:default
+POSTHOOK: query: drop table if exists tbl_stats_hist_del
+POSTHOOK: type: DROPTABLE
+POSTHOOK: Output: database:default
+PREHOOK: query: create table tbl_stats_hist_del (a int)
+stored as ORC tblproperties('transactional'='true')
+PREHOOK: type: CREATETABLE
+PREHOOK: Output: database:default
+PREHOOK: Output: default@tbl_stats_hist_del
+POSTHOOK: query: create table tbl_stats_hist_del (a int)
+stored as ORC tblproperties('transactional'='true')
+POSTHOOK: type: CREATETABLE
+POSTHOOK: Output: database:default
+POSTHOOK: Output: default@tbl_stats_hist_del
+PREHOOK: query: insert into tbl_stats_hist_del values (1), (2), (3), (4)
+PREHOOK: type: QUERY
+PREHOOK: Input: _dummy_database@_dummy_table
+PREHOOK: Output: default@tbl_stats_hist_del
+POSTHOOK: query: insert into tbl_stats_hist_del values (1), (2), (3), (4)
+POSTHOOK: type: QUERY
+POSTHOOK: Input: _dummy_database@_dummy_table
+POSTHOOK: Output: default@tbl_stats_hist_del
+POSTHOOK: Lineage: tbl_stats_hist_del.a SCRIPT []
+PREHOOK: query: analyze table tbl_stats_hist_del compute statistics for columns
+PREHOOK: type: ANALYZE_TABLE
+PREHOOK: Input: default@tbl_stats_hist_del
+PREHOOK: Output: default@tbl_stats_hist_del
+#### A masked pattern was here ####
+POSTHOOK: query: analyze table tbl_stats_hist_del compute statistics for columns
+POSTHOOK: type: ANALYZE_TABLE
+POSTHOOK: Input: default@tbl_stats_hist_del
+POSTHOOK: Output: default@tbl_stats_hist_del
+#### A masked pattern was here ####
+PREHOOK: query: desc formatted tbl_stats_hist_del a
+PREHOOK: type: DESCTABLE
+PREHOOK: Input: default@tbl_stats_hist_del
+POSTHOOK: query: desc formatted tbl_stats_hist_del a
+POSTHOOK: type: DESCTABLE
+POSTHOOK: Input: default@tbl_stats_hist_del
+col_name            	a                   
+data_type           	int                 
+min                 	1                   
+max                 	4                   
+num_nulls           	0                   
+distinct_count      	4                   
+avg_col_len         	                    
+max_col_len         	                    
+num_trues           	                    
+num_falses          	                    
+bit_vector          	HL                  
+histogram           	Q1: 2, Q2: 3, Q3: 4 
+comment             	from deserializer   
+COLUMN_STATS_ACCURATE	{\"BASIC_STATS\":\"true\",\"COLUMN_STATS\":{\"a\":\"true\"}}
+PREHOOK: query: delete from tbl_stats_hist_del where a < 2
+PREHOOK: type: QUERY
+PREHOOK: Input: default@tbl_stats_hist_del
+PREHOOK: Output: default@tbl_stats_hist_del
+POSTHOOK: query: delete from tbl_stats_hist_del where a < 2
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@tbl_stats_hist_del
+POSTHOOK: Output: default@tbl_stats_hist_del
+PREHOOK: query: desc formatted tbl_stats_hist_del a
+PREHOOK: type: DESCTABLE
+PREHOOK: Input: default@tbl_stats_hist_del
+POSTHOOK: query: desc formatted tbl_stats_hist_del a
+POSTHOOK: type: DESCTABLE
+POSTHOOK: Input: default@tbl_stats_hist_del
+col_name            	a                   
+data_type           	int                 
+min                 	1                   
+max                 	4                   
+num_nulls           	0                   
+distinct_count      	4                   
+avg_col_len         	                    
+max_col_len         	                    
+num_trues           	                    
+num_falses          	                    
+bit_vector          	HL                  
+histogram           	Q1: 2, Q2: 3, Q3: 4 
+comment             	from deserializer   
+COLUMN_STATS_ACCURATE	{\"BASIC_STATS\":\"true\"}
+PREHOOK: query: explain cbo joincost select * from tbl_stats_hist_del where a < 10
+PREHOOK: type: QUERY
+PREHOOK: Input: default@tbl_stats_hist_del
+#### A masked pattern was here ####
+POSTHOOK: query: explain cbo joincost select * from tbl_stats_hist_del where a < 10
+POSTHOOK: type: QUERY
+POSTHOOK: Input: default@tbl_stats_hist_del
+#### A masked pattern was here ####
+CBO PLAN:
+HiveProject(tbl_stats_hist_del.a=[$0]): rowcount = ###Masked###, cumulative cost = ###Masked###, id = ###Masked###
+  HiveFilter(condition=[<($0, 10)]): rowcount = ###Masked###, cumulative cost = ###Masked###, id = ###Masked###
+    HiveTableScan(table=[[default, tbl_stats_hist_del]], table:alias=[tbl_stats_hist_del]): rowcount = ###Masked###, cumulative cost = ###Masked###, id = ###Masked###
+
