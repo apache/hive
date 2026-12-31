@@ -1,0 +1,7 @@
+PREHOOK: query: CREATE CATALOG hive_cat PROPERTIES('type'='hive')
+PREHOOK: type: CREATECATALOG
+PREHOOK: Output: catalog:hive_cat
+POSTHOOK: query: CREATE CATALOG hive_cat PROPERTIES('type'='hive')
+POSTHOOK: type: CREATECATALOG
+POSTHOOK: Output: catalog:hive_cat
+FAILED: SemanticException A hive catalog does not support a location

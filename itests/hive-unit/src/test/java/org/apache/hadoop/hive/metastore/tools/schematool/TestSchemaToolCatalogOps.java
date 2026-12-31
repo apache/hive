@@ -25,6 +25,7 @@ import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.HiveMetaException;
 import org.apache.hadoop.hive.metastore.HiveMetaStoreClient;
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
+import org.apache.hadoop.hive.metastore.MetaStoreTestUtils;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.metastore.api.Database;
 import org.apache.hadoop.hive.metastore.api.Function;
@@ -49,7 +50,6 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 import static org.apache.hadoop.hive.metastore.Warehouse.DEFAULT_CATALOG_NAME;
@@ -500,15 +500,7 @@ public class TestSchemaToolCatalogOps {
           .create(client);
       f.apply(catName);
     } finally {
-      List<String> dbNames = client.getAllDatabases(catName);
-      for (String dbName : dbNames) {
-        List<String> tblNames = client.getAllTables(catName, dbName);
-        for (String tblName : tblNames) {
-          client.dropTable(catName, dbName, tblName);
-        }
-        client.dropDatabase(catName, dbName, true, false, false);
-      }
-      client.dropCatalog(catName);
+      MetaStoreTestUtils.dropCatalogCascade(client, catName);
     }
   }
 }

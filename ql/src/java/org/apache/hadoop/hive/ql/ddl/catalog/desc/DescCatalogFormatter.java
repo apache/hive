@@ -44,17 +44,20 @@ abstract class DescCatalogFormatter {
   }
 
   abstract void showCatalogDescription(DataOutputStream out, String catalog, String comment, String location,
-      int createTime) throws HiveException;
+      String catalogType, int createTime) throws HiveException;
 
   // ------ Implementations ------
   static class JsonDescCatalogFormatter extends DescCatalogFormatter {
     @Override
     void showCatalogDescription(DataOutputStream out, String catalog, String comment, String location,
-        int createTime) throws HiveException {
+        String catalogType, int createTime) throws HiveException {
       MapBuilder builder = MapBuilder.create()
           .put("catalog", catalog)
           .put("comment", comment)
           .put("location", location);
+      if (catalogType != null) {
+        builder.put("type", catalogType);
+      }
       if (createTime != 0) {
         builder.put("createTime", CalendarUtils.formatTimestamp((long) createTime * 1000, true));
       }
@@ -65,7 +68,7 @@ abstract class DescCatalogFormatter {
   static class TextDescCatalogFormatter extends DescCatalogFormatter {
     @Override
     void showCatalogDescription(DataOutputStream out, String catalog, String comment, String location,
-        int createTime) throws HiveException {
+        String catalogType, int createTime) throws HiveException {
       try {
         out.write(catalog.getBytes(StandardCharsets.UTF_8));
         out.write(Utilities.tabCode);
@@ -77,6 +80,10 @@ abstract class DescCatalogFormatter {
           out.write(location.getBytes(StandardCharsets.UTF_8));
         }
         out.write(Utilities.tabCode);
+        if (catalogType != null) {
+          out.write(catalogType.getBytes(StandardCharsets.UTF_8));
+          out.write(Utilities.tabCode);
+        }
         if (createTime != 0) {
           String createTimeStr = CalendarUtils.formatTimestamp((long) createTime * 1000, true);
           out.write(createTimeStr.getBytes(StandardCharsets.UTF_8));

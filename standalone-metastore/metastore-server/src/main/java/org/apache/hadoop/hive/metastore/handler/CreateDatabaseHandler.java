@@ -26,6 +26,8 @@ import java.util.Collections;
 import java.util.Map;
 
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
+import org.apache.hadoop.hive.metastore.CatalogUtil.CatalogType;
 import org.apache.hadoop.hive.metastore.HMSHandler;
 import org.apache.hadoop.hive.metastore.IHMSHandler;
 import org.apache.hadoop.hive.metastore.MetaStoreListenerNotifier;
@@ -212,6 +214,17 @@ public class CreateDatabaseHandler
       throw new InvalidObjectException("No such catalog " + catalogName);
     }
 
+    CatalogType catalogType;
+    try {
+      catalogType = CatalogUtil.getCatalogType(cat);
+    } catch (IllegalArgumentException e) {
+      throw new InvalidObjectException("Invalid type for catalog " + catalogName + ": " + e.getMessage());
+    }
+    if (catalogType != CatalogType.NATIVE) {
+      throw new InvalidObjectException("Catalog " + catalogName + " has type " + catalogType.getValue()
+          + " and does not support creating local databases");
+    }
+
     db = new Database(name, request.getDescription(), request.getLocationUri(), request.getParameters());
     db.setPrivileges(request.getPrivileges());
     db.setOwnerName(request.getOwnerName());
@@ -226,13 +239,16 @@ public class CreateDatabaseHandler
 
     String passedInURI = db.getLocationUri();
     String passedInManagedURI = db.getManagedLocationUri();
-    Path defaultDbExtPath = wh.getDefaultDatabasePath(db.getName(), true);
-    Path defaultDbMgdPath = wh.getDefaultDatabasePath(db.getName(), false);
+    Path defaultDbExtPath = wh.getDefaultDatabasePath(cat, db, true);
+    Path defaultDbMgdPath = wh.getDefaultDatabasePath(cat, db, false);
     Path dbExtPath = (passedInURI != null) ?
         wh.getDnsPath(new Path(passedInURI)) : wh.determineDatabasePath(cat, db);
     Path dbMgdPath = (passedInManagedURI != null) ? wh.getDnsPath(new Path(passedInManagedURI)) : null;
 
-    skipAuthorization = ((passedInURI == null && passedInManagedURI == null) ||
+    // Storage-based authorization is not catalog-aware yet. For non-Hive catalogs, retain the
+    // resolved URI so authorization checks the catalog location rather than Hive's warehouse root.
+    boolean isHiveCatalog = Warehouse.DEFAULT_CATALOG_NAME.equalsIgnoreCase(catalogName);
+    skipAuthorization = isHiveCatalog && ((passedInURI == null && passedInManagedURI == null) ||
         (defaultDbExtPath.equals(dbExtPath) &&
             (dbMgdPath == null || defaultDbMgdPath.equals(dbMgdPath))));
 

@@ -20,9 +20,12 @@ package org.apache.hadoop.hive.metastore.handler;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
+import org.apache.hadoop.hive.metastore.CatalogUtil.CatalogType;
 import org.apache.hadoop.hive.metastore.HMSHandler;
 import org.apache.hadoop.hive.metastore.IHMSHandler;
 import org.apache.hadoop.hive.metastore.MetaStoreListenerNotifier;
@@ -48,6 +51,7 @@ public class CreateCatalogHandler
     extends AbstractRequestHandler<CreateCatalogRequest, CreateCatalogHandler.CreateCatalogResult> {
   private RawStore ms;
   private Catalog catalog;
+  private CatalogType catalogType;
 
   CreateCatalogHandler(IHMSHandler handler, CreateCatalogRequest request) {
     super(handler, false, request);
@@ -68,8 +72,25 @@ public class CreateCatalogHandler
       throw new InvalidObjectException(catalog.getName() + " is not a valid catalog name");
     }
 
-    if (catalog.getLocationUri() == null) {
-      throw new InvalidObjectException("You must specify a path for the catalog");
+    Map<String, String> parameters = catalog.getParameters() == null
+        ? new HashMap<>() : new HashMap<>(catalog.getParameters());
+    String rawCatalogType = parameters.get(CatalogUtil.TYPE);
+    try {
+      catalogType = CatalogUtil.getCatalogType(rawCatalogType);
+      parameters.put(CatalogUtil.TYPE, catalogType.getValue());
+      catalog.setParameters(parameters);
+    } catch (IllegalArgumentException e) {
+      throw new InvalidObjectException("Invalid catalog type: " + rawCatalogType);
+    }
+
+    try {
+      CatalogUtil.validateCatalogLocation(catalogType.getValue(), catalog.getLocationUri());
+    } catch (IllegalArgumentException e) {
+      throw new InvalidObjectException(e.getMessage());
+    }
+    if (catalogType != CatalogType.NATIVE) {
+      // CTLGS.LOCATION_URI is NOT NULL, so use an empty string for non-native catalogs.
+      catalog.setLocationUri("");
     }
   }
 
@@ -78,10 +99,11 @@ public class CreateCatalogHandler
     boolean success = false;
     boolean madeDir = false;
     Map<String, String> transactionalListenersResponses = Collections.emptyMap();
-    Path catPath = new Path(catalog.getLocationUri());
+    boolean isNativeCatalog = catalogType == CatalogType.NATIVE;
+    Path catPath = isNativeCatalog ? new Path(catalog.getLocationUri()) : null;
     try {
       ((HMSHandler) handler).firePreEvent(new PreCreateCatalogEvent(handler, catalog));
-      if (!handler.getWh().isDir(catPath)) {
+      if (isNativeCatalog && !handler.getWh().isDir(catPath)) {
         if (!handler.getWh().mkdirs(catPath)) {
           throw new MetaException("Unable to create catalog path " + catPath +
               ", failed to create catalog " + catalog.getName());
@@ -94,13 +116,15 @@ public class CreateCatalogHandler
       ms.openTransaction();
       ms.createCatalog(catalog);
 
-      // Create a default database inside the catalog
-      CreateDatabaseRequest cdr = new CreateDatabaseRequest(DEFAULT_DATABASE_NAME);
-      cdr.setCatalogName(catalog.getName());
-      cdr.setLocationUri(catalog.getLocationUri());
-      cdr.setParameters(Collections.emptyMap());
-      cdr.setDescription("Default database for catalog " + catalog.getName());
-      AbstractRequestHandler.offer(handler, cdr).getResult();
+      if (isNativeCatalog) {
+        // Native catalogs own a local warehouse root and get a default database at that root.
+        CreateDatabaseRequest cdr = new CreateDatabaseRequest(DEFAULT_DATABASE_NAME);
+        cdr.setCatalogName(catalog.getName());
+        cdr.setLocationUri(catalog.getLocationUri());
+        cdr.setParameters(Collections.emptyMap());
+        cdr.setDescription("Default database for catalog " + catalog.getName());
+        AbstractRequestHandler.offer(handler, cdr).getResult();
+      }
 
       if (!handler.getTransactionalListeners().isEmpty()) {
         transactionalListenersResponses =
@@ -113,7 +137,7 @@ public class CreateCatalogHandler
     } finally {
       if (!success) {
         ms.rollbackTransaction();
-        if (madeDir) {
+        if (madeDir && catPath != null) {
           handler.getWh().deleteDir(catPath, false, false);
         }
       }

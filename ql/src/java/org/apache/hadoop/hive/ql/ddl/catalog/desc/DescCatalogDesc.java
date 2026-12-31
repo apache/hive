@@ -34,7 +34,8 @@ public class DescCatalogDesc implements DDLDesc, Serializable {
 
   public static final String DESC_CATALOG_SCHEMA = "cat_name,comment,location#string:string:string";
 
-  public static final String DESC_CATALOG_SCHEMA_EXTENDED = "cat_name,comment,location,create_time#string:string:string:string";
+  public static final String DESC_CATALOG_SCHEMA_EXTENDED =
+      "cat_name,comment,location,type,create_time#string:string:string:string:string";
 
   private final String resFile;
   private final String catName;

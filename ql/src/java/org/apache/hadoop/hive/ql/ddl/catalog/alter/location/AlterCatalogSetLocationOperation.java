@@ -19,8 +19,8 @@
 
 package org.apache.hadoop.hive.ql.ddl.catalog.alter.location;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.hive.metastore.CatalogUtil;
 import org.apache.hadoop.hive.metastore.api.Catalog;
 import org.apache.hadoop.hive.ql.ErrorMsg;
 import org.apache.hadoop.hive.ql.ddl.DDLOperationContext;
@@ -41,6 +41,16 @@ public class AlterCatalogSetLocationOperation extends AbstractAlterCatalogOperat
 
   @Override
   protected void doAlteration(Catalog catalog) throws HiveException {
+    CatalogUtil.CatalogType catalogType;
+    try {
+      catalogType = CatalogUtil.getCatalogType(catalog);
+    } catch (IllegalArgumentException e) {
+      throw new HiveException("Invalid type for catalog " + catalog.getName() + ": " + e.getMessage(), e);
+    }
+    if (catalogType != CatalogUtil.CatalogType.NATIVE) {
+      throw new HiveException("A " + catalogType.getValue() + " catalog does not support a location");
+    }
+
     try {
       String newLocation = Utilities.getQualifiedPath(context.getConf(), new Path(desc.getLocation()));
 
