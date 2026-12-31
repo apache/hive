@@ -690,6 +690,18 @@ public interface HiveStorageHandler extends Configurable {
   }
 
   /**
+   * The estimated size of the existing deletes that the delete writers of a merge-on-read DML rewrite, when the statement
+   * scans the given number of rows of the table: the writers fold them into the deletes they write, work that their
+   * shuffle does not carry.
+   * @param table the HMS table
+   * @param scannedRows the estimated number of rows of the table the statement scans
+   * @return the size in bytes, 0 when the writers rewrite no existing deletes
+   */
+  default long rewrittenDeleteSize(org.apache.hadoop.hive.ql.metadata.Table table, long scannedRows) {
+    return 0;
+  }
+
+  /**
    * Creates a DynamicPartitionCtx instance that will be set up by the storage handler itself. Useful for non-native
    * tables where partitions are not handled by Hive, and sorting is required in a custom way before writing the table.
    * @param conf job conf
