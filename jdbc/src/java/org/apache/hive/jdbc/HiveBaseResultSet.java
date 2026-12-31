@@ -548,7 +548,7 @@ public abstract class HiveBaseResultSet implements ResultSet {
       return null;
     }
     switch (type) {
-    case BINARY_TYPE:
+    case BINARY_TYPE, GEOMETRY_TYPE:
       if (value instanceof String) {
         return ((String) value).getBytes(StandardCharsets.UTF_8);
       }

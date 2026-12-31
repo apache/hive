@@ -30,6 +30,7 @@ TCLIServiceConstants::TCLIServiceConstants() {
   PRIMITIVE_TYPES.insert(static_cast<TTypeId::type>(21));
   PRIMITIVE_TYPES.insert(static_cast<TTypeId::type>(22));
   PRIMITIVE_TYPES.insert(static_cast<TTypeId::type>(23));
+  PRIMITIVE_TYPES.insert(static_cast<TTypeId::type>(25));
 
   COMPLEX_TYPES.insert(static_cast<TTypeId::type>(10));
   COMPLEX_TYPES.insert(static_cast<TTypeId::type>(11));
@@ -50,6 +51,7 @@ TCLIServiceConstants::TCLIServiceConstants() {
   TYPE_NAMES.insert(std::make_pair(static_cast<TTypeId::type>(15), "DECIMAL"));
   TYPE_NAMES.insert(std::make_pair(static_cast<TTypeId::type>(6), "DOUBLE"));
   TYPE_NAMES.insert(std::make_pair(static_cast<TTypeId::type>(5), "FLOAT"));
+  TYPE_NAMES.insert(std::make_pair(static_cast<TTypeId::type>(25), "GEOMETRY"));
   TYPE_NAMES.insert(std::make_pair(static_cast<TTypeId::type>(21), "INTERVAL_DAY_TIME"));
   TYPE_NAMES.insert(std::make_pair(static_cast<TTypeId::type>(20), "INTERVAL_YEAR_MONTH"));
   TYPE_NAMES.insert(std::make_pair(static_cast<TTypeId::type>(3), "INT"));
@@ -71,6 +73,8 @@ TCLIServiceConstants::TCLIServiceConstants() {
   PRECISION = "precision";
 
   SCALE = "scale";
+
+  CRS = "crs";
 
 }
 

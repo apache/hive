@@ -174,7 +174,7 @@ public class DynamicValueVectorExpression extends VectorExpression {
         bytesVal = PrimitiveObjectInspectorUtils.getString(val, poi).getBytes();
         setBytesValue(bytesVal);
         break;
-      case BINARY:
+      case BINARY, GEOMETRY:
         bytesVal = PrimitiveObjectInspectorUtils.getBinary(val, poi).copyBytes();
         setBytesValue(bytesVal);
         break;

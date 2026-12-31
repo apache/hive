@@ -198,7 +198,7 @@ public class VectorizedListColumnReader extends BaseVectorizedColumnReader {
       return dataColumn.readBoolean() ? 1 : 0;
     case DOUBLE:
       return dataColumn.readDouble();
-    case BINARY:
+    case BINARY, GEOMETRY:
       return dataColumn.readBytes();
     case STRING:
     case CHAR:
@@ -234,7 +234,7 @@ public class VectorizedListColumnReader extends BaseVectorizedColumnReader {
       return dictionary.readBoolean(dictionaryValue) ? 1 : 0;
     case DOUBLE:
       return dictionary.readDouble(dictionaryValue);
-    case BINARY:
+    case BINARY, GEOMETRY:
       return dictionary.readBytes(dictionaryValue);
     case STRING:
     case CHAR:
@@ -310,7 +310,7 @@ public class VectorizedListColumnReader extends BaseVectorizedColumnReader {
         }
       }
       break;
-    case BINARY:
+    case BINARY, GEOMETRY:
     case STRING:
     case CHAR:
     case VARCHAR:

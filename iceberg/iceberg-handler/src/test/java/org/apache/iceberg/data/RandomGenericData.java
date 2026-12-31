@@ -226,7 +226,7 @@ public class RandomGenericData {
     public Object primitive(Type.PrimitiveType primitive) {
       Object result = randomValue(primitive, random);
       switch (primitive.typeId()) {
-        case BINARY:
+        case BINARY, GEOMETRY:
           return ByteBuffer.wrap((byte[]) result);
         case UUID:
           return UUID.nameUUIDFromBytes((byte[]) result);

@@ -81,7 +81,14 @@ import org.apache.hadoop.hive.serde2.MetadataTypedColumnsetSerDe;
 import org.apache.hadoop.hive.serde2.SerDeException;
 import org.apache.hadoop.hive.serde2.objectinspector.StructField;
 import org.apache.hadoop.hive.serde2.objectinspector.StructObjectInspector;
+import org.apache.hadoop.hive.serde2.typeinfo.GeospatialTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.ListTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.MapTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.StructTypeInfo;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
+import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
+import org.apache.hadoop.hive.serde2.typeinfo.UnionTypeInfo;
 import org.apache.hadoop.io.Writable;
 import org.apache.hadoop.io.WritableComparable;
 import org.apache.hadoop.mapred.InputFormat;
@@ -94,6 +101,7 @@ import org.slf4j.LoggerFactory;
 import com.google.common.base.Preconditions;
 
 import static org.apache.commons.lang3.StringUtils.isBlank;
+import static org.apache.hadoop.hive.serde.serdeConstants.GEOMETRY_TYPE_NAME;
 import static org.apache.hadoop.hive.serde.serdeConstants.UNKNOWN_TYPE_NAME;
 import static org.apache.hadoop.hive.serde.serdeConstants.VARIANT_TYPE_NAME;
 
@@ -290,7 +298,8 @@ public class Table implements Serializable {
       // legitimately empty when every column is a partition transform source
       throw new HiveException("at least one column must be specified for the table");
     }
-    validateColumns(getCols(), getPartCols(), DDLUtils.isIcebergTable(this), isView());
+    // Views store no data, so their columns may use types that only Iceberg tables can store
+    validateColumns(getCols(), getPartCols(), DDLUtils.isIcebergTable(this) || isView());
 
     if (!isView()) {
       if (null == getDeserializer(false)) {
@@ -1252,13 +1261,22 @@ public class Table implements Serializable {
       colNames.add(colName);
     }
     if (partCols != null) {
-      // there is no overlap between columns and partitioning columns
-      for (FieldSchema partCol: partCols) {
-        String colName = normalize(partCol.getName());
-        if (colNames.contains(colName)) {
-          throw new HiveException("Partition column name " + colName
-              + " conflicts with table columns.");
-        }
+      validatePartitionColumns(partCols, colNames);
+    }
+  }
+
+  private static void validatePartitionColumns(List<FieldSchema> partCols, Set<String> colNames)
+      throws HiveException {
+    // there is no overlap between columns and partitioning columns
+    for (FieldSchema partCol: partCols) {
+      String colName = normalize(partCol.getName());
+      if (colNames.contains(colName)) {
+        throw new HiveException("Partition column name " + colName
+            + " conflicts with table columns.");
+      }
+      if (containsGeospatialType(partCol.getType())) {
+        throw new HiveException(
+            "Partition column name " + colName + " cannot be of type '" + partCol.getType() + "'.");
       }
     }
   }
@@ -1497,6 +1515,28 @@ public class Table implements Serializable {
     return VARIANT_TYPE_NAME.equalsIgnoreCase(columnType) ||
         UNKNOWN_TYPE_NAME.equalsIgnoreCase(columnType) ||
         TypeInfoFactory.nanoTimestampTypeInfo.getQualifiedName().equalsIgnoreCase(columnType) ||
-        TypeInfoFactory.timestampNanoLocalTZTypeInfo.getQualifiedName().equalsIgnoreCase(columnType);
+        TypeInfoFactory.timestampNanoLocalTZTypeInfo.getQualifiedName().equalsIgnoreCase(columnType) ||
+        containsGeospatialType(columnType);
+  }
+
+  private static boolean containsGeospatialType(String columnType) {
+    if (columnType == null || !columnType.toLowerCase().contains(GEOMETRY_TYPE_NAME)) {
+      return false;
+    }
+    return containsGeospatialType(TypeInfoUtils.getTypeInfoFromTypeString(columnType));
+  }
+
+  private static boolean containsGeospatialType(TypeInfo typeInfo) {
+    return switch (typeInfo.getCategory()) {
+      case PRIMITIVE -> typeInfo instanceof GeospatialTypeInfo;
+      case LIST -> containsGeospatialType(((ListTypeInfo) typeInfo).getListElementTypeInfo());
+      case MAP -> containsGeospatialType(((MapTypeInfo) typeInfo).getMapKeyTypeInfo()) ||
+          containsGeospatialType(((MapTypeInfo) typeInfo).getMapValueTypeInfo());
+      case STRUCT -> ((StructTypeInfo) typeInfo).getAllStructFieldTypeInfos().stream()
+          .anyMatch(Table::containsGeospatialType);
+      case UNION -> ((UnionTypeInfo) typeInfo).getAllUnionObjectTypeInfos().stream()
+          .anyMatch(Table::containsGeospatialType);
+      default -> false;
+    };
   }
 }

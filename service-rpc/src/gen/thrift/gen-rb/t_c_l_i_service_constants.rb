@@ -28,6 +28,7 @@ PRIMITIVE_TYPES = Set.new([
   21,
   22,
   23,
+  25,
 ])
 
 COMPLEX_TYPES = Set.new([
@@ -54,6 +55,7 @@ TYPE_NAMES = {
   15 => %q"DECIMAL",
   6 => %q"DOUBLE",
   5 => %q"FLOAT",
+  25 => %q"GEOMETRY",
   21 => %q"INTERVAL_DAY_TIME",
   20 => %q"INTERVAL_YEAR_MONTH",
   3 => %q"INT",
@@ -76,3 +78,5 @@ CHARACTER_MAXIMUM_LENGTH = %q"characterMaximumLength"
 PRECISION = %q"precision"
 
 SCALE = %q"scale"
+
+CRS = %q"crs"

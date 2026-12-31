@@ -138,7 +138,7 @@ public final class LazyFactory {
       return new LazyHiveIntervalYearMonth((LazyHiveIntervalYearMonthObjectInspector) oi);
     case INTERVAL_DAY_TIME:
       return new LazyHiveIntervalDayTime((LazyHiveIntervalDayTimeObjectInspector) oi);
-    case BINARY:
+    case BINARY, GEOMETRY:
       return new LazyBinary((LazyBinaryObjectInspector) oi);
     case DECIMAL:
       return new LazyHiveDecimal((LazyHiveDecimalObjectInspector) oi);
@@ -169,7 +169,7 @@ public final class LazyFactory {
       return new LazyDioFloat((LazyFloatObjectInspector) poi);
     case DOUBLE:
       return new LazyDioDouble((LazyDoubleObjectInspector) poi);
-    case BINARY:
+    case BINARY, GEOMETRY:
       return new LazyDioBinary((LazyBinaryObjectInspector) poi);
     case DECIMAL:
       return new LazyDioHiveDecimal((LazyHiveDecimalObjectInspector) poi);

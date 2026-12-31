@@ -1,0 +1,1 @@
+FAILED: SemanticException Line 0:-1 Wrong arguments 'TOK_NULL': Cannot convert geometry to binary: use ST_AsBinary(<geometry>) to get the well-known binary (WKB) of a geometry

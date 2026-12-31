@@ -82,7 +82,7 @@ abstract class DictionaryValues {
       case BOOLEAN, BYTE, SHORT, INT, LONG, INTERVAL_YEAR_MONTH -> new Longs(dictionary, entryReader);
       case DATE -> new Dates(dictionary, entryReader);
       case FLOAT, DOUBLE -> new Doubles(dictionary, entryReader);
-      case STRING, CHAR, VARCHAR, BINARY -> new Bytes(dictionary, entryReader);
+      case STRING, CHAR, VARCHAR, BINARY, GEOMETRY -> new Bytes(dictionary, entryReader);
       case DECIMAL -> column instanceof Decimal64ColumnVector
           ? new Decimal64s(dictionary, entryReader, (DecimalTypeInfo) hiveType)
           : new Decimals(dictionary, entryReader, PerValueReader.parquetDecimalType(parquetType, hiveType));

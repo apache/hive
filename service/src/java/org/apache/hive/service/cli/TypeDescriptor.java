@@ -107,8 +107,7 @@ public class TypeDescriptor {
       return getPrecision();
     }
     switch (type) {
-    case STRING_TYPE:
-    case BINARY_TYPE:
+    case STRING_TYPE, BINARY_TYPE, GEOMETRY_TYPE:
       return Integer.MAX_VALUE;
     case CHAR_TYPE:
     case VARCHAR_TYPE:

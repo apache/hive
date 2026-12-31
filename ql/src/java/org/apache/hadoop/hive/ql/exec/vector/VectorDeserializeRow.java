@@ -280,7 +280,7 @@ public final class VectorDeserializeRow<T extends DeserializeRead> {
       case DOUBLE:
         deserializer = new VectorDoubleDeserializer();
         break;
-      case BINARY:
+      case BINARY, GEOMETRY:
         deserializer = new VectorBinaryDeserializer();
         break;
       case STRING:

@@ -33,6 +33,7 @@ PRIMITIVE_TYPES = set((
         21,
         22,
         23,
+        25,
 ))
 COMPLEX_TYPES = set((
         10,
@@ -56,6 +57,7 @@ TYPE_NAMES = {
         15: "DECIMAL",
         6: "DOUBLE",
         5: "FLOAT",
+        25: "GEOMETRY",
         21: "INTERVAL_DAY_TIME",
         20: "INTERVAL_YEAR_MONTH",
         3: "INT",
@@ -75,3 +77,4 @@ TYPE_NAMES = {
 CHARACTER_MAXIMUM_LENGTH = "characterMaximumLength"
 PRECISION = "precision"
 SCALE = "scale"
+CRS = "crs"

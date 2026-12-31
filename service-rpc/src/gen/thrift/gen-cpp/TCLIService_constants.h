@@ -22,6 +22,7 @@ class TCLIServiceConstants {
   std::string CHARACTER_MAXIMUM_LENGTH;
   std::string PRECISION;
   std::string SCALE;
+  std::string CRS;
 };
 
 extern const TCLIServiceConstants g_TCLIService_constants;

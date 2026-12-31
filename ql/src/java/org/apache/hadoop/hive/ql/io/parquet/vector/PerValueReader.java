@@ -78,7 +78,7 @@ final class PerValueReader {
       case BOOLEAN -> readBooleans(total, (LongColumnVector) column, offset);
       case DOUBLE -> readDoubles(total, (DoubleColumnVector) column, offset);
       case FLOAT -> readFloats(total, (DoubleColumnVector) column, offset);
-      case BINARY -> readBinaries(total, (BytesColumnVector) column, offset);
+      case BINARY, GEOMETRY -> readBinaries(total, (BytesColumnVector) column, offset);
       case STRING -> readStrings(total, (BytesColumnVector) column, offset);
       case VARCHAR -> readVarchars(total, (BytesColumnVector) column, offset);
       case CHAR -> readChars(total, (BytesColumnVector) column, offset);

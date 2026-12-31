@@ -666,7 +666,7 @@ public abstract class BatchToRowReader<StructType, UnionType>
           return nextChar(vector, row, ((CharTypeInfo)pschema).getLength(), previous);
         case VARCHAR:
           return nextVarchar(vector, row, ((VarcharTypeInfo)pschema).getLength(), previous);
-        case BINARY:
+        case BINARY, GEOMETRY:
           return nextBinary(vector, row, previous);
         case DECIMAL:
           return nextDecimal(vector, row, previous);

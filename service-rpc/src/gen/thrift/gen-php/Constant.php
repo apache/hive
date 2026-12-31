@@ -30,6 +30,7 @@ final class Constant extends \Thrift\Type\TConstant
     protected static $CHARACTER_MAXIMUM_LENGTH;
     protected static $PRECISION;
     protected static $SCALE;
+    protected static $CRS;
 
     protected static function init_PRIMITIVE_TYPES()
     {
@@ -53,6 +54,7 @@ final class Constant extends \Thrift\Type\TConstant
                         21 => true,
                         22 => true,
                         23 => true,
+                        25 => true,
         ];
     }
 
@@ -88,6 +90,7 @@ final class Constant extends \Thrift\Type\TConstant
                         15 => "DECIMAL",
                         6 => "DOUBLE",
                         5 => "FLOAT",
+                        25 => "GEOMETRY",
                         21 => "INTERVAL_DAY_TIME",
                         20 => "INTERVAL_YEAR_MONTH",
                         3 => "INT",
@@ -119,5 +122,10 @@ final class Constant extends \Thrift\Type\TConstant
     protected static function init_SCALE()
     {
         return "scale";
+    }
+
+    protected static function init_CRS()
+    {
+        return "crs";
     }
 }

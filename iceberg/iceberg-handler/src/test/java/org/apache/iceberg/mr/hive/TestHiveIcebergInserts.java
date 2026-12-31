@@ -198,7 +198,7 @@ public class TestHiveIcebergInserts extends HiveIcebergStorageHandlerWithEngineB
       Type type = SUPPORTED_TYPES.get(i);
 
       // TODO: remove this filter when issue #1881 is resolved
-      if (type == Types.UUIDType.get() && fileFormat == FileFormat.PARQUET) {
+      if (type == Types.UUIDType.get() && fileFormat == FileFormat.PARQUET || !isSupportedByFileFormat(type)) {
         continue;
       }
 
@@ -213,7 +213,7 @@ public class TestHiveIcebergInserts extends HiveIcebergStorageHandlerWithEngineB
       List<Record> expected = TestHelper.generateRandomRecords(schema, 5, 0L);
 
       Table table = testTables.createTable(shell, type.typeId().toString().toLowerCase() + "_table_" + i,
-          schema, PartitionSpec.unpartitioned(), fileFormat, expected);
+          schema, PartitionSpec.unpartitioned(), fileFormat, expected, formatVersionFor(type, 1));
 
       HiveIcebergTestUtils.validateData(table, expected, 0);
     }
