@@ -24,6 +24,7 @@ import static org.junit.Assert.*;
 import java.io.ByteArrayInputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -245,6 +246,35 @@ public class TestMetadataCache {
     // be force-discarded, so re-filling the whole arena succeeds only if nothing leaked.
     MemoryBuffer[] wholeArena = new MemoryBuffer[arenaSize / MAX_ALLOC];
     alloc.allocateMultiple(wholeArena, MAX_ALLOC);
+  }
+
+  /**
+   * A stream put that finds an evicted entry under its key after reading the stream removes the entry and retries with
+   * the value it read. That value is locked once: the caller's one release unlocks it.
+   */
+  @Test
+  public void testStreamPutRetryLocksItsValueOnce() throws IOException {
+    MetadataCache cache = newMetadataCache();
+    Object fileKey = new Object();
+    byte[] footer = new byte[MAX_ALLOC / 2];
+    new Random().nextBytes(footer);
+    // While the put reads the footer, another reader caches the same key and releases it, and the entry is evicted
+    // before the cache drops it
+    InputStream footerStream = new ByteArrayInputStream(footer) {
+      @Override
+      public synchronized int read(byte[] b, int off, int len) {
+        if (pos == 0) {
+          LlapBufferOrBuffers other = cache.putFileMetadata(fileKey, ByteBuffer.wrap(footer), null, null);
+          cache.decRefBuffer(other);
+          assertEquals(INVALIDATE_OK, other.getSingleLlapBuffer().invalidate());
+        }
+        return super.read(b, off, len);
+      }
+    };
+
+    LlapBufferOrBuffers result = cache.putFileMetadata(fileKey, footer.length, footerStream, null, null);
+    cache.decRefBuffer(result);
+    assertFalse("The value is still locked after the caller released it", result.getSingleLlapBuffer().isLocked());
   }
 
   private MetadataCache newMetadataCache() {
