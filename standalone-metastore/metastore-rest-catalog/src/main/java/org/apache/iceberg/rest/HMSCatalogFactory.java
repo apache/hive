@@ -198,29 +198,4 @@ public class HMSCatalogFactory {
     }
     return null;
   }
-
-  /**
-   * Wires a custom catalog into the REST servlet (used by tests that simulate strict REST backends).
-   *
-   * @param configuration the configuration
-   * @param catalog the catalog backing the REST adapter
-   * @return the servlet descriptor instance, or null if the servlet is disabled
-   */
-  public static ServletServerBuilder.Descriptor createServletWithCatalog(
-      Configuration configuration, Catalog catalog) {
-    HMSCatalogFactory hms = new HMSCatalogFactory(configuration);
-    HttpServlet servlet = hms.createServletForCatalog(catalog);
-    if (servlet != null) {
-      return new ServletServerBuilder.Descriptor(hms.getPort(), hms.getPath(), servlet);
-    }
-    return null;
-  }
-
-  private HttpServlet createServletForCatalog(Catalog catalog) {
-    if (port >= 0 && path != null && !path.isEmpty()) {
-      IcebergAuthorizer icebergAuthorizer = new IcebergAuthorizer(configuration);
-      return createServlet(catalog, icebergAuthorizer);
-    }
-    return null;
-  }
 }

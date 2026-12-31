@@ -38,6 +38,7 @@ import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.StructObjectInspector;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.io.Writable;
+import org.apache.iceberg.BaseMetastoreTableOperations;
 import org.apache.iceberg.MetadataColumns;
 import org.apache.iceberg.PartitionField;
 import org.apache.iceberg.PartitionSpec;
@@ -110,7 +111,12 @@ public class HiveIcebergSerDe extends AbstractSerDe {
         this.partitionColumns = table.spec().fields().stream().map(PartitionField::name).collect(Collectors.toList());
         LOG.info("Using schema from existing table {}", SchemaParser.toJson(tableSchema));
       } catch (Exception e) {
-        resolveSchemaAfterFailedTableLoad(conf, serDeProperties, e);
+        String metaTable = serDeProperties.getProperty(IcebergAcidUtil.META_TABLE_PROPERTY);
+        if (metaTable != null) {
+          throw new SerDeException(String.format("Failed to load metadata table %s.%s: %s",
+              serDeProperties.getProperty(Catalogs.NAME), metaTable, e.getMessage()), e);
+        }
+        initSchemaForTableCreation(conf, serDeProperties, e);
       }
     }
 
@@ -129,26 +135,22 @@ public class HiveIcebergSerDe extends AbstractSerDe {
     }
   }
 
-  private void resolveSchemaAfterFailedTableLoad(Configuration conf, Properties serDeProperties, Exception failure)
+  private void initSchemaForTableCreation(Configuration conf, Properties serDeProperties, Exception failure)
       throws SerDeException {
     // During table creation we might not have the schema information from the Iceberg table, nor from the HMS
     // table. In this case we have to generate the schema using the serdeProperties which contains the info
     // provided in the CREATE TABLE query.
 
-    if (serDeProperties.getProperty(IcebergAcidUtil.META_TABLE_PROPERTY) != null) {
-      throw new SerDeException("Failed to load Iceberg metadata table", failure);
-    }
-
-    if (serDeProperties.get("metadata_location") != null) {
+    if (serDeProperties.get(BaseMetastoreTableOperations.METADATA_LOCATION_PROP) != null) {
       // If metadata location is provided, extract the schema details from it.
       try (FileIO fileIO = new HadoopFileIO(conf)) {
-        TableMetadata metadata = TableMetadataParser.read(fileIO, serDeProperties.getProperty("metadata_location"));
+        TableMetadata metadata = TableMetadataParser.read(fileIO,
+            serDeProperties.getProperty(BaseMetastoreTableOperations.METADATA_LOCATION_PROP));
         this.tableSchema = metadata.schema();
-        this.partitionColumns =
-            metadata.spec().fields().stream().map(PartitionField::name).collect(Collectors.toList());
+        this.partitionColumns = metadata.spec().fields().stream().map(PartitionField::name).toList();
         // Validate no schema is provided via create command
         if (!getColumnNames().isEmpty() || !getPartitionColumnNames().isEmpty()) {
-          throw new SerDeException("Column names can not be provided along with metadata location.");
+          throw new SerDeException("Column names can not be provided along with metadata location.", failure);
         }
       }
     } else {

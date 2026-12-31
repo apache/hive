@@ -228,17 +228,6 @@ public final class Catalogs {
     }
   }
 
-  /**
-   * Returns true if a catalog is configured for the given name, without instantiating it.
-   * @param conf a Hadoop conf
-   * @param catalogName the catalog name, or null to use the default catalog
-   * @return true if {@link #loadCatalog(Configuration, String)} would return a catalog
-   */
-  public static boolean isCatalogConfigured(Configuration conf, String catalogName) {
-    String resolvedName = catalogName != null ? catalogName : configuredDefaultCatalogName(conf);
-    return !NO_CATALOG_TYPE.equalsIgnoreCase(IcebergCatalogProperties.getCatalogType(conf, resolvedName));
-  }
-
   public static Optional<Catalog> loadCatalog(Configuration conf, String catalogName) {
     String resolvedName = catalogName != null ? catalogName : configuredDefaultCatalogName(conf);
     String catalogType = IcebergCatalogProperties.getCatalogType(conf, resolvedName);
