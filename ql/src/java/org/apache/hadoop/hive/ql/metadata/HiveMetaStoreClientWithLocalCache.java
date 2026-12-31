@@ -22,6 +22,7 @@ package org.apache.hadoop.hive.ql.metadata;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Weigher;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.common.TableName;
@@ -31,6 +32,8 @@ import org.apache.hadoop.hive.common.ValidWriteIdList;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.metastore.IMetaStoreClient;
 import org.apache.hadoop.hive.metastore.api.AggrStats;
+import org.apache.hadoop.hive.metastore.api.AllTableConstraintsRequest;
+import org.apache.hadoop.hive.metastore.api.AllTableConstraintsResponse;
 import org.apache.hadoop.hive.metastore.api.ColumnStatisticsObj;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesRequest;
 import org.apache.hadoop.hive.metastore.api.GetPartitionsByNamesResult;
@@ -39,12 +42,13 @@ import org.apache.hadoop.hive.metastore.api.NoSuchObjectException;
 import org.apache.hadoop.hive.metastore.api.Partition;
 import org.apache.hadoop.hive.metastore.api.PartitionSpec;
 import org.apache.hadoop.hive.metastore.api.PartitionsByExprRequest;
-import org.apache.hadoop.hive.metastore.api.PartitionsStatsRequest;
+import org.apache.hadoop.hive.metastore.api.SQLAllTableConstraints;
 import org.apache.hadoop.hive.metastore.api.Table;
 import org.apache.hadoop.hive.metastore.client.MetaStoreClientWrapper;
 import org.apache.hadoop.hive.metastore.client.utils.HiveMetaStoreClientUtils;
 import org.apache.hadoop.hive.ql.io.AcidUtils;
 import org.apache.hadoop.hive.ql.metadata.client.MetaStoreClientCacheUtils;
+import org.apache.hadoop.hive.ql.metadata.client.MetaStoreClientCacheUtils.AggrColStatsByColumn;
 import org.apache.hadoop.hive.ql.metadata.client.MetaStoreClientCacheUtils.CacheKey;
 import org.apache.hadoop.hive.ql.metadata.client.MetaStoreClientCacheUtils.CacheWrapper;
 import org.apache.hadoop.hive.ql.metadata.client.MetaStoreClientCacheUtils.KeyType;
@@ -53,6 +57,8 @@ import org.apache.hadoop.hive.ql.metadata.client.MetaStoreClientCacheUtils.Parti
 import org.apache.hadoop.hive.ql.metadata.client.MetaStoreClientCacheUtils.PartitionsWrapper;
 import org.apache.hadoop.hive.ql.metadata.client.MetaStoreClientCacheUtils.Supplier;
 import org.apache.hadoop.hive.ql.metadata.client.MetaStoreClientCacheUtils.TableWatermark;
+import org.apache.hadoop.hive.ql.metadata.events.TableVersionRegistry;
+import org.apache.hadoop.hive.ql.metadata.events.TableVersionRegistry.QuerySettings;
 import org.apache.hadoop.hive.ql.metadata.client.HMSQueryCache;
 import org.apache.hadoop.hive.ql.session.SessionState;
 import org.apache.hadoop.hive.ql.util.IncrementalObjectSizeEstimator;
@@ -77,6 +83,10 @@ import static org.apache.hadoop.hive.metastore.utils.MetaStoreUtils.parseDbName;
  * Its design is simple, relying on snapshot information being queried to cache and invalidate the metadata.
  * It helps to reduce the time spent in compilation by using HS2 memory more effectively, and it allows to
  * improve HMS throughput for multi-tenant workloads by reducing the number of calls it needs to serve.
+ * <p>
+ * Tables with no snapshot (non-transactional ones), and the Table objects and constraints of all tables, are
+ * cached by their {@link TableVersionRegistry} version instead, which the metastore notification events change,
+ * when the query opted in.
  */
 public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
 
@@ -180,14 +190,77 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
               req.getDbName(), req.getTblName(), req.isGetColumnStats());
         }
 
-        if (LOG.isDebugEnabled() && recordStats) {
-          LOG.debug(cacheObjName + ": " + mscLocalCache.stats().toString());
-        }
+        logCacheStats();
 
         return r;
       }
+      QuerySettings settings = getQuerySettings();
+      if (settings != null) {
+        return getTableByVersion(req, settings);
+      }
     }
     return delegate.getTable(req);
+  }
+
+  private Table getTableByVersion(GetTableRequest req, QuerySettings settings) throws TException {
+    String catName = StringUtils.isEmpty(req.getCatName()) ? getDefaultCatalog(conf) : req.getCatName();
+    // the version before the metastore call, so that the entry is never older than it
+    long version = TableVersionRegistry.get().getVersion(catName, req.getDbName(), req.getTblName());
+    GetTableRequest keyRequest = new GetTableRequest(req);
+    keyRequest.unsetId();
+    keyRequest.setCatName(catName);
+    if (!keyRequest.isGetColumnStats()) {
+      // the same table whether these were set or not
+      keyRequest.unsetGetColumnStats();
+      keyRequest.unsetEngine();
+    }
+    CacheKey cacheKey = new CacheKey(KeyType.TABLE_BY_VERSION, keyRequest, version);
+    Table r = (Table) mscLocalCache.getIfPresent(cacheKey);
+    if (r == null || !settings.canCache(r) || (req.getId() != -1 && req.getId() != r.getId())) {
+      r = delegate.getTable(req);
+      if (!settings.canCache(r)) {
+        return r;
+      }
+      mscLocalCache.put(cacheKey, r);
+    } else {
+      LOG.debug("HS2 level HMS cache: method=getTableByVersion, dbName={}, tblName={}, version={}",
+          req.getDbName(), req.getTblName(), version);
+    }
+
+    logCacheStats();
+
+    // a copy: it is shared by queries, and the ql Table built from it changes the object it gets
+    return new Table(r);
+  }
+
+  @Override
+  public SQLAllTableConstraints getAllTableConstraints(AllTableConstraintsRequest req) throws TException {
+    QuerySettings settings = isCacheEnabledAndInitialized() ? getQuerySettings() : null;
+    if (settings != null) {
+      Table table;
+      try {
+        table = getTableForWatermark(req.getCatName(), req.getDbName(), req.getTblName());
+      } catch (NoSuchObjectException e) {
+        return delegate.getAllTableConstraints(req);
+      }
+      if (settings.canCache(table)) {
+        long version = TableVersionRegistry.get().getVersion(table.getCatName(), table.getDbName(),
+            table.getTableName());
+        CacheKey cacheKey = new CacheKey(KeyType.ALL_TABLE_CONSTRAINTS_BY_VERSION,
+            new AllTableConstraintsRequest(req), version);
+        AllTableConstraintsResponse r = (AllTableConstraintsResponse) mscLocalCache.getIfPresent(cacheKey);
+        if (r == null) {
+          r = new AllTableConstraintsResponse(delegate.getAllTableConstraints(req));
+          mscLocalCache.put(cacheKey, r);
+        } else {
+          LOG.debug("HS2 level HMS cache: method=getAllTableConstraints, dbName={}, tblName={}, version={}",
+              req.getDbName(), req.getTblName(), version);
+        }
+        // a copy: Hive.getTableConstraints keeps only the RELY constraints in the object it gets
+        return new SQLAllTableConstraints(r.getAllTableConstraints());
+      }
+    }
+    return delegate.getAllTableConstraints(req);
   }
 
   @Override
@@ -219,9 +292,9 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
   private PartitionsWrapper getPartitionsByExprInternal(PartitionsByExprRequest req,
       Supplier<PartitionsWrapper, TException> supplier) throws TException {
     if (isCacheEnabledAndInitialized()) {
-      // table should be transactional to get responses from the cache
-      TableWatermark watermark = new TableWatermark(req.getValidWriteIdList(),
-          getTableForWatermark(req.getCatName(), req.getDbName(), req.getTblName()).getId());
+      // by write ids for a transactional table, else by version if the query may use those
+      TableWatermark watermark =
+          watermark(req.getValidWriteIdList(), req.getCatName(), req.getDbName(), req.getTblName());
       if (watermark.isValid()) {
         CacheKey cacheKey = new CacheKey(KeyType.PARTITIONS_BY_EXPR, watermark, req);
         PartitionsWrapper r = (PartitionsWrapper) mscLocalCache.getIfPresent(cacheKey);
@@ -233,9 +306,7 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
               req.getTblName());
         }
 
-        if (LOG.isDebugEnabled() && recordStats) {
-          LOG.debug(cacheObjName + ": " + mscLocalCache.stats().toString());
-        }
+        logCacheStats();
 
         return r;
       }
@@ -248,8 +319,8 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
   public List<String> listPartitionNames(String catName, String dbName, String tableName, int maxParts)
       throws TException {
     if (isCacheEnabledAndInitialized()) {
-      TableWatermark watermark = new TableWatermark(getValidWriteIdList(catName, dbName, tableName),
-          getTableForWatermark(catName, dbName, tableName).getId());
+      TableWatermark watermark =
+          watermark(getValidWriteIdList(catName, dbName, tableName), catName, dbName, tableName);
       if (watermark.isValid()) {
         CacheKey cacheKey = new CacheKey(KeyType.LIST_PARTITIONS_ALL, watermark, catName, dbName, tableName, maxParts);
         PartitionNamesWrapper r = (PartitionNamesWrapper) mscLocalCache.getIfPresent(cacheKey);
@@ -260,9 +331,7 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
           LOG.debug("HS2 level HMS cache: method=listPartitionNamesInternal, dbName={}, tblName={}", dbName, tableName);
         }
 
-        if (LOG.isDebugEnabled() && recordStats) {
-          LOG.debug(cacheObjName + ": " + mscLocalCache.stats().toString());
-        }
+        logCacheStats();
 
         return r.partitionNames;
       }
@@ -288,9 +357,9 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
   private PartitionSpecsWrapper getPartitionsSpecByExprInternal(PartitionsByExprRequest req,
       Supplier<PartitionSpecsWrapper, TException> supplier) throws TException {
     if (isCacheEnabledAndInitialized()) {
-      // table should be transactional to get responses from the cache
-      TableWatermark watermark = new TableWatermark(req.getValidWriteIdList(),
-          getTableForWatermark(req.getCatName(), req.getDbName(), req.getTblName()).getId());
+      // by write ids for a transactional table, else by version if the query may use those
+      TableWatermark watermark =
+          watermark(req.getValidWriteIdList(), req.getCatName(), req.getDbName(), req.getTblName());
       if (watermark.isValid()) {
         CacheKey cacheKey = new CacheKey(KeyType.PARTITIONS_SPEC_BY_EXPR, watermark, req);
         PartitionSpecsWrapper r = (PartitionSpecsWrapper) mscLocalCache.getIfPresent(cacheKey);
@@ -302,9 +371,7 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
               req.getDbName(), req.getTblName());
         }
 
-        if (LOG.isDebugEnabled() && recordStats) {
-          LOG.debug(cacheObjName + ": " + mscLocalCache.stats().toString());
-        }
+        logCacheStats();
 
         return r;
       }
@@ -317,8 +384,8 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
   public List<ColumnStatisticsObj> getTableColumnStatistics(String catName, String dbName, String tableName,
       List<String> colNames, String engine, String validWriteIdList) throws TException {
     if (isCacheEnabledAndInitialized()) {
-      TableWatermark watermark = new TableWatermark(getValidWriteIdList(catName, dbName, tableName),
-          getTableForWatermark(catName, dbName, tableName).getId());
+      TableWatermark watermark =
+          watermark(getValidWriteIdList(catName, dbName, tableName), catName, dbName, tableName);
       if (watermark.isValid()) {
         CacheWrapper cache = new CacheWrapper(mscLocalCache);
         // 1) Retrieve from the cache those ids present, gather the rest
@@ -341,9 +408,7 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
         List<ColumnStatisticsObj> result =
             MetaStoreClientCacheUtils.computeTableColumnStatisticsFinal(colNames, colStats, newColStats);
 
-        if (LOG.isDebugEnabled() && recordStats) {
-          LOG.debug(cacheObjName + ": " + mscLocalCache.stats().toString());
-        }
+        logCacheStats();
 
         return result;
       }
@@ -362,33 +427,27 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
   @Override
   public AggrStats getAggrColStatsFor(String catName, String dbName, String tblName, List<String> colNames,
       List<String> partNames, String engine, String writeIdList) throws TException {
-    if (isCacheEnabledAndInitialized()) {
-      PartitionsStatsRequest req = new PartitionsStatsRequest(dbName, tblName, colNames, partNames);
-      req.setEngine(engine);
-      req.setCatName(catName);
-      req.setValidWriteIdList(writeIdList);
-      TableWatermark watermark =
-          new TableWatermark(writeIdList, getTableForWatermark(catName, dbName, tblName).getId());
-      if (watermark.isValid()) {
-        CacheKey cacheKey = new CacheKey(KeyType.AGGR_COL_STATS, watermark, req);
-        AggrStats r = (AggrStats) mscLocalCache.getIfPresent(cacheKey);
-        if (r == null) {
-          r = delegate.getAggrColStatsFor(catName, dbName, tblName, colNames, partNames, engine, writeIdList);
-          mscLocalCache.put(cacheKey, r);
-        } else {
-          LOG.debug("HS2 level HMS cache: method=getAggrStatsForInternal, dbName={}, tblName={}, partNames={}", dbName,
-              tblName, partNames);
-        }
-
-        if (LOG.isDebugEnabled() && recordStats) {
-          LOG.debug(cacheObjName + ": " + mscLocalCache.stats().toString());
-        }
-
-        return r;
-      }
+    TableWatermark watermark = aggrColStatsWatermark(catName, dbName, tblName, writeIdList);
+    if (watermark == null) {
+      return delegate.getAggrColStatsFor(catName, dbName, tblName, colNames, partNames, engine, writeIdList);
     }
-
-    return delegate.getAggrColStatsFor(catName, dbName, tblName, colNames, partNames, engine, writeIdList);
+    CacheKey cacheKey = MetaStoreClientCacheUtils.aggrColStatsCacheKey(catName, dbName, tblName, partNames, engine,
+        writeIdList, watermark);
+    // 1) Retrieve from the cache the columns present, gather the rest
+    Pair<AggrColStatsByColumn, List<String>> p =
+        MetaStoreClientCacheUtils.getAggrColStatsCache(new CacheWrapper(mscLocalCache), cacheKey, colNames);
+    AggrColStatsByColumn cached = p.getLeft();
+    List<String> missing = p.getRight();
+    // 2) If they were not all present, gather the remaining and populate the cache
+    AggrColStatsByColumn fetched = null;
+    if (!missing.isEmpty()) {
+      AggrStats newAggrStats =
+          delegate.getAggrColStatsFor(catName, dbName, tblName, missing, partNames, engine, writeIdList);
+      fetched = MetaStoreClientCacheUtils.loadAggrColStatsCache(mscLocalCache, cacheKey, missing, newAggrStats);
+    }
+    logCacheStats();
+    // 3) Combine in the order of colNames and return
+    return MetaStoreClientCacheUtils.computeAggrColStatsFinal(colNames, cached, fetched);
   }
 
   @Override
@@ -396,8 +455,7 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
     if (isCacheEnabledAndInitialized()) {
       String[] parsedDbName = parseDbName(req.getDb_name(), conf);
       TableWatermark watermark =
-          new TableWatermark(req.getValidWriteIdList(),
-              getTableForWatermark(parsedDbName[0], parsedDbName[1], req.getTbl_name()).getId());
+          watermark(req.getValidWriteIdList(), parsedDbName[0], parsedDbName[1], req.getTbl_name());
       if (watermark.isValid()) {
         CacheWrapper cache = new CacheWrapper(mscLocalCache);
         // 1) Retrieve from the cache those ids present, gather the rest
@@ -419,15 +477,59 @@ public class HiveMetaStoreClientWithLocalCache extends MetaStoreClientWrapper {
         GetPartitionsByNamesResult result =
             MetaStoreClientCacheUtils.computePartitionsByNamesFinal(req, partitions, newPartitions);
 
-        if (LOG.isDebugEnabled() && recordStats) {
-          LOG.debug(cacheObjName + ": " + mscLocalCache.stats().toString());
-        }
+        logCacheStats();
 
         return result;
       }
     }
 
     return delegate.getPartitionsByNames(req);
+  }
+
+  /**
+   * @param writeIdList the write ids the statistics are asked for, or null for those of the query
+   * @return the watermark of the table if its aggregate statistics may be cached in HS2, else null
+   */
+  private TableWatermark aggrColStatsWatermark(String catName, String dbName, String tblName, String writeIdList)
+      throws TException {
+    if (!isCacheEnabledAndInitialized()) {
+      return null;
+    }
+    TableWatermark watermark = watermark(
+        writeIdList != null ? writeIdList : getValidWriteIdList(catName, dbName, tblName), catName, dbName, tblName);
+    return watermark.isValid() ? watermark : null;
+  }
+
+  private void logCacheStats() {
+    if (LOG.isDebugEnabled() && recordStats) {
+      LOG.debug("{}: {}", cacheObjName, mscLocalCache.stats());
+    }
+  }
+
+  /**
+   * The watermark of a table: by its write ids if it has them, else by its version if the query may use those.
+   */
+  private TableWatermark watermark(String validWriteIdList, String catName, String dbName, String tblName)
+      throws TException {
+    QuerySettings settings = validWriteIdList == null ? getQuerySettings() : null;
+    // fetched even if the watermark cannot be valid: for a missing table it throws NoSuchObjectException
+    Table table = getTableForWatermark(catName, dbName, tblName);
+    Long version = null;
+    if (settings != null && !AcidUtils.isTransactionalTable(table) && settings.canCache(table)) {
+      version = TableVersionRegistry.get().getVersion(table.getCatName(), table.getDbName(), table.getTableName());
+    }
+    return new TableWatermark(validWriteIdList, table.getId(), version);
+  }
+
+  /**
+   * @return what the query decided about the cache by versions at its start, or null if it may not use it
+   */
+  private static QuerySettings getQuerySettings() {
+    if (!TableVersionRegistry.get().isEnabled() || SessionState.get() == null) {
+      return null;
+    }
+    HMSQueryCache queryCache = SessionState.get().getQueryCache(MetaStoreClientCacheUtils.getQueryId());
+    return queryCache != null ? (QuerySettings) queryCache.get(TableVersionRegistry.QUERY_SETTINGS_KEY) : null;
   }
 
   /**
