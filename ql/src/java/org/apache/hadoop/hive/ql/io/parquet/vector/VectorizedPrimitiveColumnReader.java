@@ -190,9 +190,9 @@ public class VectorizedPrimitiveColumnReader implements VectorizedColumnReader {
   /** Sizes the arrays of a batch and sets up the vector; the first batch tells the class of the vector. */
   private void beginBatch(int total, ColumnVector column) throws IOException {
     if (dictionaryValues == null) {
-      dictionaryValues = DictionaryValues.create(dictionary, parquetType, hiveType, conversionOptions, column);
-      plainUpdater = ParquetVectorUpdaterFactory.create(parquetType, hiveType,
-          conversionOptions.skipProlepticConversion(), column);
+      plainUpdater = ParquetVectorUpdaterFactory.create(parquetType, hiveType, conversionOptions, column);
+      dictionaryValues =
+          DictionaryValues.create(dictionary, parquetType, hiveType, conversionOptions, column, plainUpdater);
     }
     if (dictionaryIds.length < total) {
       dictionaryIds = new int[total];

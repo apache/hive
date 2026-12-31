@@ -1665,6 +1665,11 @@ public final class ParquetDataColumnReaderFactory {
     }
   }
 
+  /** The zone INT96 timestamps, stored in UTC, are converted into. */
+  static ZoneId int96TargetZone(boolean skipTimestampConversion, ZoneId writerTimezone) {
+    return skipTimestampConversion ? ZoneOffset.UTC : firstNonNull(writerTimezone, TimeZone.getDefault().toZoneId());
+  }
+
   private static ParquetDataColumnReader getDataColumnReaderByTypeHelper(boolean isDictionary,
                                                                          PrimitiveType parquetType,
                                                                          TypeInfo hiveType,
@@ -1730,8 +1735,7 @@ public final class ParquetDataColumnReaderFactory {
       return isDictionary ? new TypesFromFloatPageReader(dictionary, length, hivePrecision,
           hiveScale) : new TypesFromFloatPageReader(valuesReader, length, hivePrecision, hiveScale);
     case INT96:
-      ZoneId targetZone =
-          skipTimestampConversion ? ZoneOffset.UTC : firstNonNull(writerTimezone, TimeZone.getDefault().toZoneId());
+      ZoneId targetZone = int96TargetZone(skipTimestampConversion, writerTimezone);
       return isDictionary ?
           new TypesFromInt96PageReader(dictionary, length, targetZone, legacyConversionEnabled) :
           new TypesFromInt96PageReader(valuesReader, length, targetZone, legacyConversionEnabled);
