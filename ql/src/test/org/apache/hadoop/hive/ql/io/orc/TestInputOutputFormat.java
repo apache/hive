@@ -654,7 +654,7 @@ public class TestInputOutputFormat {
         .build();
   }
 
-  private static LocatedFileStatus locatedListingStatus(Path path) throws IOException {
+  private static LocatedFileStatus locatedListingStatus(Path path) {
     FileStatus status = new FileStatus(100, false, 1, 1024, 0, path);
     return new LocatedFileStatus(status, new BlockLocation[0]);
   }
