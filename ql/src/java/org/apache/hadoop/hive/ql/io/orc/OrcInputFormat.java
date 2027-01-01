@@ -1336,7 +1336,7 @@ public class OrcInputFormat implements InputFormat<NullWritable, OrcStruct>,
           context.conf.getBoolean("mapred.input.dir.recursive", false));
 
       List<FileInfo> originals = HdfsUtils
-          .listFileStatusWithId(fs.get(), dir, Ref.from(fs instanceof DistributedFileSystem), isRecursive, null)
+          .listFileStatusWithId(fs.get(), dir, useFileIds, isRecursive, null)
           .stream().map(f -> new FileInfo(f, ORIGINAL_BASE)).collect(Collectors.toList());
       return new OriginalDirectory(originals, fs.get(), dir);
     }

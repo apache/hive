@@ -21,6 +21,8 @@ package org.apache.hadoop.hive.ql.io.orc;
 import static org.apache.hadoop.hive.ql.io.sarg.ConvertAstToSearchArg.sargToKryo;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.DataInput;
@@ -51,6 +53,10 @@ import java.util.TreeSet;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.*;
 import org.apache.hadoop.fs.permission.FsPermission;
+import org.apache.hadoop.hdfs.DFSClient;
+import org.apache.hadoop.hdfs.DistributedFileSystem;
+import org.apache.hadoop.hdfs.protocol.DirectoryListing;
+import org.apache.hadoop.hdfs.protocol.HdfsFileStatus;
 import org.apache.hadoop.hdfs.protocol.HdfsLocatedFileStatus;
 import org.apache.hadoop.hdfs.protocol.LocatedBlocks;
 import org.apache.hadoop.hive.common.ValidReadTxnList;
@@ -125,6 +131,7 @@ import org.apache.hadoop.mapred.Reporter;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.util.Progressable;
 import org.apache.hive.common.util.HiveTestUtils;
+import org.apache.hive.common.util.Ref;
 import org.apache.orc.FileFormatException;
 import org.apache.orc.OrcConf;
 import org.apache.orc.OrcProto;
@@ -591,6 +598,65 @@ public class TestInputOutputFormat {
     splitStrategies = createSplitStrategies(context, gen);
     assertEquals(1, splitStrategies.size());
     assertEquals(true, splitStrategies.get(0) instanceof OrcInputFormat.ETLSplitStrategy);
+  }
+
+  @Test
+  public void testOriginalFileListingIncludesHdfsFileId() throws IOException {
+    assertOriginalFileListing(true);
+  }
+
+  @Test
+  public void testOriginalFileListingOmitsHdfsFileIdWhenDisabled() throws IOException {
+    assertOriginalFileListing(false);
+  }
+
+  private void assertOriginalFileListing(boolean includeFileIds) throws IOException {
+    URI fsUri = URI.create("hdfs://namenode");
+    Path dir = new Path("hdfs://namenode/warehouse/t");
+    String fileName = "000000_0";
+    String hiddenName = "_tmp.000001_0";
+    Path file = new Path(dir, fileName);
+    long fileId = 16386L;
+
+    HdfsFileStatus[] hdfsFiles = {hdfsListingStatus(fileName, fileId), hdfsListingStatus(hiddenName, fileId + 1)};
+    DFSClient client = mock(DFSClient.class);
+    when(client.listPaths(dir.toUri().getPath(), HdfsFileStatus.EMPTY_NAME, true))
+        .thenReturn(new DirectoryListing(hdfsFiles, 0));
+    DistributedFileSystem dfs = mock(DistributedFileSystem.class);
+    when(dfs.getClient()).thenReturn(client);
+    when(dfs.getUri()).thenReturn(fsUri);
+    RemoteIterator<LocatedFileStatus> fallback = mock(RemoteIterator.class);
+    when(fallback.hasNext()).thenReturn(true, true, false);
+    when(fallback.next()).thenReturn(locatedListingStatus(file), locatedListingStatus(new Path(dir, hiddenName)));
+    when(dfs.listFiles(dir, false)).thenReturn(fallback);
+
+    // generateSplitsInfo uses an unset Ref when file IDs are enabled and false otherwise.
+    Ref<Boolean> useFileIds = Ref.from(includeFileIds ? null : false);
+    OrcInputFormat.FileGenerator generator =
+        new OrcInputFormat.FileGenerator(new OrcInputFormat.Context(conf), () -> dfs, dir, useFileIds, null);
+    List<AcidUtils.FileInfo> files = generator.call().getFiles();
+
+    assertEquals(1, files.size());
+    assertTrue(files.get(0).isOriginal());
+    assertEquals(file, files.get(0).getHdfsFileStatusWithId().getFileStatus().getPath());
+    assertEquals(includeFileIds ? Long.valueOf(fileId) : null, files.get(0).getHdfsFileStatusWithId().getFileId());
+    if (includeFileIds) {
+      verify(dfs, never()).listFiles(dir, false);
+    } else {
+      verify(dfs, never()).getClient();
+    }
+  }
+
+  private static HdfsFileStatus hdfsListingStatus(String name, long fileId) {
+    return new HdfsFileStatus.Builder().length(100).replication(1).blocksize(1024)
+        .path(name.getBytes(StandardCharsets.UTF_8)).fileId(fileId)
+        .locations(new LocatedBlocks(100, false, Collections.emptyList(), null, true, null, null))
+        .build();
+  }
+
+  private static LocatedFileStatus locatedListingStatus(Path path) {
+    FileStatus status = new FileStatus(100, false, 1, 1024, 0, path);
+    return new LocatedFileStatus(status, new BlockLocation[0]);
   }
 
   @Test
