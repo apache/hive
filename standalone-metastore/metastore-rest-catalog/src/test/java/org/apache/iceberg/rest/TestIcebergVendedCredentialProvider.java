@@ -53,6 +53,10 @@ class TestIcebergVendedCredentialProvider {
   private static final String TABLE = "tbl";
   private static final TableIdentifier TABLE_IDENTIFIER = TableIdentifier.of(DATABASE, TABLE);
 
+  private static VendingContext contextFor(UserGroupInformation caller) {
+    return Mockito.argThat(context -> caller.equals(context.userGroupInformation()));
+  }
+
   @Test
   void testVend() {
     var authorizer = Mockito.mock(IcebergAuthorizer.class);
@@ -74,9 +78,8 @@ class TestIcebergVendedCredentialProvider {
     var credential = List.of(new VendedStorageCredential(path, Map.of("key", "k1"), Instant.MAX));
 
     var caller = UserGroupInformation.createUserForTesting("writable@EXAMPLE.COM", new String[]{"writers"});
-    var context = VendingContext.builder(caller).build();
     var delegate = Mockito.mock(VendedCredentialProvider.class);
-    Mockito.when(delegate.vend(context, requests)).thenReturn(credential);
+    Mockito.when(delegate.vend(contextFor(caller), Mockito.eq(requests))).thenReturn(credential);
 
     var provider = new IcebergVendedCredentialProvider(authorizer, delegate);
     var metadata = TableMetadata.newTableMetadata(
@@ -92,7 +95,7 @@ class TestIcebergVendedCredentialProvider {
 
     Mockito.verify(authorizer).resolveAllowedStorageOperations(CATALOG, TABLE_IDENTIFIER, columns);
     Mockito.verifyNoMoreInteractions(authorizer);
-    Mockito.verify(delegate).vend(context, requests);
+    Mockito.verify(delegate).vend(contextFor(caller), Mockito.eq(requests));
     Mockito.verifyNoMoreInteractions(delegate);
   }
 

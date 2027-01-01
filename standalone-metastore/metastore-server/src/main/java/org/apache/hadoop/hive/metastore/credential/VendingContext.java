@@ -30,6 +30,9 @@ import java.util.Objects;
  * <p>Adding a component to a public record changes the signature of its canonical constructor.
  * This class uses a private constructor and a {@link Builder} so that optional fields can be added
  * without breaking source or binary compatibility for existing callers.
+ *
+ * <p>Contexts are not meant to be compared with each other or used as cache keys. Providers should extract the
+ * attributes they need, as described in {@link VendedCredentialProvider#cacheKey(VendingContext, java.util.List)}.
  */
 @InterfaceStability.Unstable
 public final class VendingContext {
@@ -57,31 +60,6 @@ public final class VendingContext {
    */
   public UserGroupInformation userGroupInformation() {
     return userGroupInformation;
-  }
-
-  /**
-   * Compares caller identities using {@link UserGroupInformation#equals(Object)}.
-   *
-   * @param o the object to compare with this context
-   * @return {@code true} if the other object is a vending context with the same Hadoop subject
-   */
-  @Override
-  public boolean equals(Object o) {
-    if (o == null || getClass() != o.getClass()) {
-      return false;
-    }
-    VendingContext that = (VendingContext) o;
-    return Objects.equals(userGroupInformation, that.userGroupInformation);
-  }
-
-  /**
-   * Returns the hash code of the caller's Hadoop identity.
-   *
-   * @return the hash code for this context
-   */
-  @Override
-  public int hashCode() {
-    return Objects.hashCode(userGroupInformation);
   }
 
   /**
