@@ -34,6 +34,7 @@ import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Category(MetastoreUnitTest.class)
 public class TestCachedVendedCredentialProvider {
@@ -59,7 +60,7 @@ public class TestCachedVendedCredentialProvider {
   }
 
   @Test
-  public void testVendReusesCredentialsForSameUserName() {
+  public void testVendReusesCredentialsForSameKey() {
     var now = Instant.parse("2026-04-26T12:00:00Z");
     var path = new Path("s3://bucket-a/warehouse/table");
     var request = new StorageAccessRequest(path, EnumSet.of(StorageOperation.READ));
@@ -67,8 +68,10 @@ public class TestCachedVendedCredentialProvider {
     var response = List.of(new VendedStorageCredential(path, Map.of("token", "first"),
         now.plus(Duration.ofMinutes(20))));
     var context = contextFor("alice");
-    var nextContext = contextFor("alice");
+    var nextContext = contextFor("bob");
     var delegate = Mockito.mock(VendedCredentialProvider.class);
+    Mockito.when(delegate.cacheKey(context, requests)).thenReturn(Optional.of("key"));
+    Mockito.when(delegate.cacheKey(nextContext, requests)).thenReturn(Optional.of("key"));
     Mockito.when(delegate.vend(context, requests)).thenReturn(response);
     var provider = new CachedVendedCredentialProvider(
         delegate,
@@ -79,24 +82,43 @@ public class TestCachedVendedCredentialProvider {
     Assert.assertSame(response, provider.vend(context, requests));
     Assert.assertSame(response, provider.vend(nextContext, requests));
     Mockito.verify(delegate).vend(context, requests);
-    Mockito.verifyNoMoreInteractions(delegate);
+    Mockito.verify(delegate, Mockito.never()).vend(nextContext, requests);
   }
 
   @Test
-  public void testVendWithDifferentPrincipals() {
+  public void testVendWithDifferentKeys() {
     var path = new Path("s3://bucket-a/warehouse/table");
     var requests = List.of(new StorageAccessRequest(path, EnumSet.of(StorageOperation.READ)));
-    var alice = contextFor("alice@EXAMPLE.COM");
-    var otherAlice = contextFor("alice@OTHER.COM");
+    var context = contextFor("alice");
+    var nextContext = contextFor("alice");
     var expiry = Instant.now().plus(Duration.ofMinutes(20));
     var first = List.of(new VendedStorageCredential(path, Map.of("token", "first"), expiry));
     var second = List.of(new VendedStorageCredential(path, Map.of("token", "second"), expiry));
     var delegate = Mockito.mock(VendedCredentialProvider.class);
-    Mockito.when(delegate.vend(alice, requests)).thenReturn(first);
-    Mockito.when(delegate.vend(otherAlice, requests)).thenReturn(second);
+    Mockito.when(delegate.cacheKey(context, requests)).thenReturn(Optional.of("first-key"));
+    Mockito.when(delegate.cacheKey(nextContext, requests)).thenReturn(Optional.of("second-key"));
+    Mockito.when(delegate.vend(context, requests)).thenReturn(first);
+    Mockito.when(delegate.vend(nextContext, requests)).thenReturn(second);
     var provider = new CachedVendedCredentialProvider(delegate, 100, Duration.ofMinutes(30), Clock.systemUTC());
 
-    Assert.assertSame(first, provider.vend(alice, requests));
-    Assert.assertSame(second, provider.vend(otherAlice, requests));
+    Assert.assertSame(first, provider.vend(context, requests));
+    Assert.assertSame(second, provider.vend(nextContext, requests));
+  }
+
+  @Test
+  public void testVendDoesNotCacheByDefault() {
+    var path = new Path("s3://bucket-a/warehouse/table");
+    var requests = List.of(new StorageAccessRequest(path, EnumSet.of(StorageOperation.READ)));
+    var context = contextFor("alice");
+    var expiry = Instant.now().plus(Duration.ofMinutes(20));
+    var first = List.of(new VendedStorageCredential(path, Map.of("token", "first"), expiry));
+    var second = List.of(new VendedStorageCredential(path, Map.of("token", "second"), expiry));
+    var delegate = Mockito.mock(VendedCredentialProvider.class);
+    Mockito.when(delegate.cacheKey(context, requests)).thenCallRealMethod();
+    Mockito.when(delegate.vend(context, requests)).thenReturn(first, second);
+    var provider = new CachedVendedCredentialProvider(delegate, 100, Duration.ofMinutes(30), Clock.systemUTC());
+
+    Assert.assertSame(first, provider.vend(context, requests));
+    Assert.assertSame(second, provider.vend(context, requests));
   }
 }

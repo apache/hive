@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -57,6 +58,9 @@ public class S3VendedCredentialProvider implements VendedCredentialProvider {
   private static final String EXTERNAL_ID_KEY = "aws.external-id";
   private static final String CREDENTIAL_EXPIRATION_KEY = "aws.expiration";
   private static final String SESSION_PREFIX = "hms_";
+
+  @VisibleForTesting
+  record CacheKey(String userName, List<StorageAccessRequest> accessRequests) {}
 
   private final Arn roleArn;
   private final String externalId;
@@ -140,6 +144,11 @@ public class S3VendedCredentialProvider implements VendedCredentialProvider {
 
     return accessRequests.stream()
         .map(request -> new VendedStorageCredential(request.location(), credentials, expiredAt)).toList();
+  }
+
+  @Override
+  public Optional<Object> cacheKey(VendingContext context, List<StorageAccessRequest> accessRequests) {
+    return Optional.of(new CacheKey(context.userGroupInformation().getUserName(), List.copyOf(accessRequests)));
   }
 
   @Override

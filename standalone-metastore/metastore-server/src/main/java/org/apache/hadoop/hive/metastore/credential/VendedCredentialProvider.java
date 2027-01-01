@@ -22,6 +22,7 @@ package org.apache.hadoop.hive.metastore.credential;
 import org.apache.hadoop.classification.InterfaceStability;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * A credential-vending service.
@@ -44,4 +45,23 @@ public interface VendedCredentialProvider {
    * @return a list of vended credentials
    */
   List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests);
+
+  /**
+   * Returns the key under which the result of {@link #vend(VendingContext, List)} can be cached.
+   *
+   * <p>The key must be immutable, implement {@code equals} and {@code hashCode}, and cover every attribute of the
+   * context and the access requests that affects the vended credentials. Otherwise, credentials vended for one caller
+   * can be served to another. Keys are never shared between configured providers, so the key does not need to include
+   * the provider's own configuration.
+   *
+   * <p>By default, this method returns an empty value and the credentials are never cached, even if a cache is
+   * configured for this provider.
+   *
+   * @param context the caller context
+   * @param accessRequests the vending requests
+   * @return the cache key, or empty if the credentials must not be cached
+   */
+  default Optional<Object> cacheKey(VendingContext context, List<StorageAccessRequest> accessRequests) {
+    return Optional.empty();
+  }
 }

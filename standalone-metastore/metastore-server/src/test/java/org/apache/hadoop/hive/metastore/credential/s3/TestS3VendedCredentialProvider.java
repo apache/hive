@@ -43,6 +43,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Category(MetastoreUnitTest.class)
 public class TestS3VendedCredentialProvider {
@@ -108,6 +109,23 @@ public class TestS3VendedCredentialProvider {
     var context = contextFor("test-user");
     var requests = Collections.singletonList(unmatched);
     Assert.assertThrows(IllegalArgumentException.class, () -> provider.vend(context, requests));
+  }
+
+  @Test
+  public void testCacheKey() {
+    var provider = new S3VendedCredentialProvider(
+        Arn.fromString("arn:aws:iam::123456789012:role/test-role"),
+        null,
+        Collections.emptyList(),
+        3600,
+        Mockito.mock(StsClient.class));
+    var requests = List.of(new StorageAccessRequest(
+        new Path("s3://bucket-a/warehouse/table"),
+        EnumSet.of(StorageOperation.READ)));
+
+    Assert.assertEquals(
+        Optional.of(new S3VendedCredentialProvider.CacheKey("alice@EXAMPLE.COM", requests)),
+        provider.cacheKey(contextFor("alice@EXAMPLE.COM"), requests));
   }
 
   @Test
