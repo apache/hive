@@ -148,7 +148,7 @@ public class S3VendedCredentialProvider implements VendedCredentialProvider {
 
   @Override
   public Optional<Object> cacheKey(VendingContext context, List<StorageAccessRequest> accessRequests) {
-    return Optional.of(new CacheKey(context.userGroupInformation().getUserName(), List.copyOf(accessRequests)));
+    return Optional.of(new CacheKey(context.userGroupInformation().getShortUserName(), List.copyOf(accessRequests)));
   }
 
   @Override

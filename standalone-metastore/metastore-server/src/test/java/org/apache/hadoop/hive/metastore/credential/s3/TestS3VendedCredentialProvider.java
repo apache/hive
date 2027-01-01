@@ -124,7 +124,7 @@ public class TestS3VendedCredentialProvider {
         EnumSet.of(StorageOperation.READ)));
 
     Assert.assertEquals(
-        Optional.of(new S3VendedCredentialProvider.CacheKey("alice@EXAMPLE.COM", requests)),
+        Optional.of(new S3VendedCredentialProvider.CacheKey("alice", requests)),
         provider.cacheKey(contextFor("alice@EXAMPLE.COM"), requests));
   }
 

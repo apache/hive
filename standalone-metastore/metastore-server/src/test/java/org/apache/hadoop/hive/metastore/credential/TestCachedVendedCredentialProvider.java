@@ -81,8 +81,10 @@ public class TestCachedVendedCredentialProvider {
 
     Assert.assertSame(response, provider.vend(context, requests));
     Assert.assertSame(response, provider.vend(nextContext, requests));
+    Mockito.verify(delegate).cacheKey(context, requests);
+    Mockito.verify(delegate).cacheKey(nextContext, requests);
     Mockito.verify(delegate).vend(context, requests);
-    Mockito.verify(delegate, Mockito.never()).vend(nextContext, requests);
+    Mockito.verifyNoMoreInteractions(delegate);
   }
 
   @Test
