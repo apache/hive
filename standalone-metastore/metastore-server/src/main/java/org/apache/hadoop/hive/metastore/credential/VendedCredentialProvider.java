@@ -30,7 +30,10 @@ import java.util.Optional;
 @InterfaceStability.Unstable
 public interface VendedCredentialProvider {
   /**
-   * Checks whether this provider supports the given access request.
+   * Checks whether this provider is responsible for the given access request.
+   *
+   * <p>If this method returns false, the next configured provider is tried. If no provider supports the request, no
+   * credentials are vended for it, which is not an error.
    *
    * @param request the access request
    * @return true if this provider supports the given access request
@@ -38,11 +41,15 @@ public interface VendedCredentialProvider {
   boolean supports(StorageAccessRequest request);
 
   /**
-   * Vends credentials for the given access.
+   * Vends credentials for the given access. This provider must support all the given requests.
+   *
+   * <p>Implementations must throw an exception if they fail to vend credentials. They must not return an empty list in
+   * that case because callers cannot distinguish it from an unsupported request, and the empty result can be cached.
    *
    * @param context the caller context
    * @param accessRequests the vending requests
-   * @return a list of vended credentials
+   * @return a list of vended credentials that covers all the given requests
+   * @throws RuntimeException if this provider fails to vend credentials
    */
   List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests);
 
