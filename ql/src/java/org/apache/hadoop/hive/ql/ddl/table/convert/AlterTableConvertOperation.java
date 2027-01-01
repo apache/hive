@@ -27,6 +27,7 @@ import org.apache.hadoop.hive.ql.metadata.Partition;
 import org.apache.hadoop.hive.ql.metadata.Table;
 import org.apache.hadoop.hive.ql.parse.SemanticException;
 
+import java.util.Locale;
 import java.util.Map;
 
 import static org.apache.hadoop.hive.metastore.TransactionalValidationListener.DEFAULT_TRANSACTIONAL_PROPERTY;
@@ -64,7 +65,7 @@ public class AlterTableConvertOperation extends AbstractAlterTableOperation<Alte
   protected void doAlteration(Table table, Partition partition) throws HiveException {
     // Add the covert type
     String convertType = desc.getConvertSpec().getTargetType();
-    ConversionFormats format = ConversionFormats.valueOf(convertType.toUpperCase());
+    ConversionFormats format = ConversionFormats.valueOf(convertType.toUpperCase(Locale.ROOT));
 
     // Check the properties don't already exist, in that case we need not do any conversion
     validatePropertiesAlreadyExist(format, table.getParameters());
