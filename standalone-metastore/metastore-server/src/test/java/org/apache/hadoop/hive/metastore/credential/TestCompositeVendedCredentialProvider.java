@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.metastore.credential;
 
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
+import org.apache.hadoop.security.UserGroupInformation;
 import org.junit.Assert;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -34,6 +35,8 @@ import java.util.stream.Stream;
 
 @Category(MetastoreUnitTest.class)
 public class TestCompositeVendedCredentialProvider {
+  private final VendingContext context = VendingContext.builder(UserGroupInformation.createRemoteUser("alice")).build();
+
   @Test
   public void testVendRoutesRequestsToSupportingProviders() {
     var firstPath = new Path("s3://bucket-a/warehouse/table-a");
@@ -53,25 +56,25 @@ public class TestCompositeVendedCredentialProvider {
         new VendedStorageCredential(firstPath, Map.of("provider", "first"), expiration),
         new VendedStorageCredential(thirdPath, Map.of("provider", "first"), expiration)
     );
-    Mockito.when(firstProvider.vend("alice", List.of(firstRequest, thirdRequest))).thenReturn(firstCredentials);
+    Mockito.when(firstProvider.vend(context, List.of(firstRequest, thirdRequest))).thenReturn(firstCredentials);
 
     var secondProvider = Mockito.mock(VendedCredentialProvider.class);
     Mockito.when(secondProvider.supports(secondRequest)).thenReturn(true);
     var secondCredentials = List.of(new VendedStorageCredential(secondPath, Map.of("provider", "first"), expiration));
-    Mockito.when(secondProvider.vend("alice", List.of(secondRequest))).thenReturn(secondCredentials);
+    Mockito.when(secondProvider.vend(context, List.of(secondRequest))).thenReturn(secondCredentials);
 
     var provider = new CompositeVendedCredentialProvider(List.of(firstProvider, secondProvider));
 
-    var credentials = provider.vend("alice", requests);
+    var credentials = provider.vend(context, requests);
     var expected = Stream.concat(firstCredentials.stream(), secondCredentials.stream()).toList();
     Assert.assertEquals(expected, credentials);
 
     Mockito.verify(firstProvider).supports(firstRequest);
     Mockito.verify(firstProvider).supports(secondRequest);
     Mockito.verify(firstProvider).supports(thirdRequest);
-    Mockito.verify(firstProvider).vend("alice", List.of(firstRequest, thirdRequest));
+    Mockito.verify(firstProvider).vend(context, List.of(firstRequest, thirdRequest));
     Mockito.verify(secondProvider).supports(secondRequest);
-    Mockito.verify(secondProvider).vend("alice", List.of(secondRequest));
+    Mockito.verify(secondProvider).vend(context, List.of(secondRequest));
     Mockito.verifyNoMoreInteractions(firstProvider, secondProvider);
   }
 
@@ -84,17 +87,17 @@ public class TestCompositeVendedCredentialProvider {
     var firstProvider = Mockito.mock(VendedCredentialProvider.class);
     Mockito.when(firstProvider.supports(request)).thenReturn(true);
     var expected = List.of(new VendedStorageCredential(path, Map.of("provider", "first"), Instant.MAX));
-    Mockito.when(firstProvider.vend("alice", requests)).thenReturn(expected);
+    Mockito.when(firstProvider.vend(context, requests)).thenReturn(expected);
 
     var secondProvider = Mockito.mock(VendedCredentialProvider.class);
 
     var provider = new CompositeVendedCredentialProvider(List.of(firstProvider, secondProvider));
 
-    var credentials = provider.vend("alice", requests);
+    var credentials = provider.vend(context, requests);
     Assert.assertEquals(expected, credentials);
 
     Mockito.verify(firstProvider).supports(request);
-    Mockito.verify(firstProvider).vend("alice", requests);
+    Mockito.verify(firstProvider).vend(context, requests);
     Mockito.verifyNoInteractions(secondProvider);
   }
 
@@ -113,7 +116,7 @@ public class TestCompositeVendedCredentialProvider {
 
     var provider = new CompositeVendedCredentialProvider(List.of(firstProvider, secondProvider));
 
-    var credentials = provider.vend("alice", requests);
+    var credentials = provider.vend(context, requests);
 
     Assert.assertTrue(credentials.isEmpty());
     Mockito.verify(firstProvider).supports(request);

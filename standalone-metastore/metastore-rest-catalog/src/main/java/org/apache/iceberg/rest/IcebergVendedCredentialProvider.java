@@ -24,6 +24,7 @@ import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.metastore.credential.CompositeVendedCredentialProvider;
 import org.apache.hadoop.hive.metastore.credential.StorageAccessRequest;
 import org.apache.hadoop.hive.metastore.credential.VendedCredentialProvider;
+import org.apache.hadoop.hive.metastore.credential.VendingContext;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.iceberg.TableMetadata;
 import org.apache.iceberg.catalog.TableIdentifier;
@@ -60,9 +61,9 @@ class IcebergVendedCredentialProvider {
    * @return the vended credentials
    */
   public List<Credential> vend(String catalogName, TableIdentifier identifier, TableMetadata metadata) {
-    final String username;
+    final UserGroupInformation caller;
     try {
-      username = UserGroupInformation.getCurrentUser().getShortUserName();
+      caller = UserGroupInformation.getCurrentUser();
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
@@ -85,7 +86,8 @@ class IcebergVendedCredentialProvider {
     // the custom paths.
     // Related CVE: https://polaris.apache.org/community/security-advisories/cve-2026-42812/
     final var request = new StorageAccessRequest(new Path(metadata.location()), allowedOperations);
-    return vendedCredentialProvider.vend(username, Collections.singletonList(request)).stream()
+    final var context = VendingContext.builder(caller).build();
+    return vendedCredentialProvider.vend(context, Collections.singletonList(request)).stream()
         .map(credential -> ImmutableCredential.builder()
             .prefix(credential.prefix().toString()).config(credential.credentials()).build())
         .map(x -> (Credential) x)

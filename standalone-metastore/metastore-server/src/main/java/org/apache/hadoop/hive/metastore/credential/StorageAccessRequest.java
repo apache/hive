@@ -28,7 +28,7 @@ import java.util.Set;
  * An object containing requested access to the given path.
  *
  * @param location a file or directory path. It must be an absolute path
- * @param operations allowed operations
+ * @param operations allowed operations. The given set is copied so that this request is immutable
  */
 public record StorageAccessRequest(Path location, Set<StorageOperation> operations) {
   public StorageAccessRequest {
@@ -38,5 +38,6 @@ public record StorageAccessRequest(Path location, Set<StorageOperation> operatio
     if (Objects.requireNonNull(operations).isEmpty()) {
       throw new IllegalArgumentException("Allowed operations cannot be empty");
     }
+    operations = Set.copyOf(operations);
   }
 }

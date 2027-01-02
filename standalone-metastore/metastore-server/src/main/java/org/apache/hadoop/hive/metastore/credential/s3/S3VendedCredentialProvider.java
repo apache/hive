@@ -25,6 +25,7 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.hive.metastore.credential.StorageAccessRequest;
 import org.apache.hadoop.hive.metastore.credential.VendedCredentialProvider;
 import org.apache.hadoop.hive.metastore.credential.VendedStorageCredential;
+import org.apache.hadoop.hive.metastore.credential.VendingContext;
 import software.amazon.awssdk.arns.Arn;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.policybuilder.iam.IamConditionOperator;
@@ -44,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -56,6 +58,9 @@ public class S3VendedCredentialProvider implements VendedCredentialProvider {
   private static final String EXTERNAL_ID_KEY = "aws.external-id";
   private static final String CREDENTIAL_EXPIRATION_KEY = "aws.expiration";
   private static final String SESSION_PREFIX = "hms_";
+
+  @VisibleForTesting
+  record CacheKey(String userName, List<StorageAccessRequest> accessRequests) {}
 
   private final Arn roleArn;
   private final String externalId;
@@ -114,8 +119,9 @@ public class S3VendedCredentialProvider implements VendedCredentialProvider {
   }
 
   @Override
-  public List<VendedStorageCredential> vend(String username, List<StorageAccessRequest> accessRequests) {
+  public List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests) {
     // This provider issues a single assume-role request and get a merged credential to reduce the number of requests
+    final var username = context.userGroupInformation().getShortUserName();
     final var assumeRoleRequest = AssumeRoleRequest.builder().externalId(externalId).roleArn(roleArn.toString())
         .roleSessionName(createRoleSessionName(username)).durationSeconds(expirationInSeconds)
         .policy(buildPolicy(accessRequests).toJson()).build();
@@ -138,6 +144,11 @@ public class S3VendedCredentialProvider implements VendedCredentialProvider {
 
     return accessRequests.stream()
         .map(request -> new VendedStorageCredential(request.location(), credentials, expiredAt)).toList();
+  }
+
+  @Override
+  public Optional<Object> cacheKey(VendingContext context, List<StorageAccessRequest> accessRequests) {
+    return Optional.of(new CacheKey(context.userGroupInformation().getShortUserName(), List.copyOf(accessRequests)));
   }
 
   @Override

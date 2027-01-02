@@ -29,19 +29,18 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * A VendedCredentialProvider that caches the results of the delegated provider.
+ * Caches credentials by the key that the delegated provider returns from
+ * {@link VendedCredentialProvider#cacheKey(VendingContext, List)}. Credentials without a key are not cached.
  */
 public class CachedVendedCredentialProvider implements VendedCredentialProvider {
-  private record CacheKey(String username, List<StorageAccessRequest> accessRequests) {}
-
   private final VendedCredentialProvider delegate;
-  private final Cache<CacheKey, List<VendedStorageCredential>> cache;
+  private final Cache<Object, List<VendedStorageCredential>> cache;
 
   public CachedVendedCredentialProvider(VendedCredentialProvider delegate, long maxSize, Duration maxCacheDuration,
       Clock clock) {
     this.delegate = delegate;
     this.cache = Caffeine.newBuilder().maximumSize(maxSize).expireAfter(
-        new Expiry<CacheKey, List<VendedStorageCredential>>() {
+        new Expiry<Object, List<VendedStorageCredential>>() {
           private long calculateExpiration(List<VendedStorageCredential> credentials) {
             var now = clock.instant();
             // Choose the minimal one / 2 in case there is clock-skew
@@ -52,20 +51,20 @@ public class CachedVendedCredentialProvider implements VendedCredentialProvider 
           }
 
           @Override
-          public long expireAfterCreate(CachedVendedCredentialProvider.@NonNull CacheKey key,
-              @NonNull List<VendedStorageCredential> value, long currentTime) {
+          public long expireAfterCreate(@NonNull Object key, @NonNull List<VendedStorageCredential> value,
+              long currentTime) {
             return calculateExpiration(value);
           }
 
           @Override
-          public long expireAfterUpdate(CachedVendedCredentialProvider.@NonNull CacheKey key,
-              @NonNull List<VendedStorageCredential> value, long currentTime, long currentDuration) {
+          public long expireAfterUpdate(@NonNull Object key, @NonNull List<VendedStorageCredential> value,
+              long currentTime, long currentDuration) {
             return calculateExpiration(value);
           }
 
           @Override
-          public long expireAfterRead(CachedVendedCredentialProvider.@NonNull CacheKey key,
-              @NonNull List<VendedStorageCredential> value, long currentTime, long currentDuration) {
+          public long expireAfterRead(@NonNull Object key, @NonNull List<VendedStorageCredential> value,
+              long currentTime, long currentDuration) {
             return currentDuration;
           }
         }).build();
@@ -77,7 +76,9 @@ public class CachedVendedCredentialProvider implements VendedCredentialProvider 
   }
 
   @Override
-  public List<VendedStorageCredential> vend(String username, List<StorageAccessRequest> accessRequests) {
-    return cache.get(new CacheKey(username, accessRequests), k -> delegate.vend(username, accessRequests));
+  public List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests) {
+    return delegate.cacheKey(context, accessRequests)
+        .map(key -> cache.get(key, k -> delegate.vend(context, accessRequests)))
+        .orElseGet(() -> delegate.vend(context, accessRequests));
   }
 }

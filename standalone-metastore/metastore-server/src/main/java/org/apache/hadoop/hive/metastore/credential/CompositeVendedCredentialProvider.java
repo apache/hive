@@ -42,7 +42,7 @@ public class CompositeVendedCredentialProvider implements VendedCredentialProvid
     }
 
     @Override
-    public List<VendedStorageCredential> vend(String username, List<StorageAccessRequest> accessRequests) {
+    public List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests) {
       return List.of();
     }
   }
@@ -118,11 +118,11 @@ public class CompositeVendedCredentialProvider implements VendedCredentialProvid
   }
 
   @Override
-  public List<VendedStorageCredential> vend(String username, List<StorageAccessRequest> accessRequests) {
+  public List<VendedStorageCredential> vend(VendingContext context, List<StorageAccessRequest> accessRequests) {
     final var requestsByProvider = accessRequests.stream()
         .collect(Collectors.groupingBy(this::providerFor, LinkedHashMap::new, Collectors.toList()));
     return requestsByProvider.entrySet().stream()
-        .flatMap(entry -> entry.getKey().vend(username, entry.getValue()).stream())
+        .flatMap(entry -> entry.getKey().vend(context, entry.getValue()).stream())
         .toList();
   }
 }

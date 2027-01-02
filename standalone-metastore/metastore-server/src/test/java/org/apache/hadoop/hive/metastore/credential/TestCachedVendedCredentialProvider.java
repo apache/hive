@@ -21,6 +21,7 @@ package org.apache.hadoop.hive.metastore.credential;
 
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
+import org.apache.hadoop.security.UserGroupInformation;
 import org.junit.Assert;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -33,9 +34,14 @@ import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Category(MetastoreUnitTest.class)
 public class TestCachedVendedCredentialProvider {
+  private static VendingContext contextFor(String principal) {
+    return VendingContext.builder(UserGroupInformation.createUserForTesting(principal, new String[0])).build();
+  }
+
   @Test
   public void testSupportsDelegatesToWrappedProvider() {
     var request = new StorageAccessRequest(
@@ -54,58 +60,67 @@ public class TestCachedVendedCredentialProvider {
   }
 
   @Test
-  public void testVend() {
+  public void testVendReusesCredentialsForSameKey() {
     var now = Instant.parse("2026-04-26T12:00:00Z");
     var path = new Path("s3://bucket-a/warehouse/table");
     var request = new StorageAccessRequest(path, EnumSet.of(StorageOperation.READ));
     var requests = List.of(request);
     var response = List.of(new VendedStorageCredential(path, Map.of("token", "first"),
         now.plus(Duration.ofMinutes(20))));
+    var context = contextFor("alice");
+    var nextContext = contextFor("bob");
     var delegate = Mockito.mock(VendedCredentialProvider.class);
-    Mockito.when(delegate.vend("alice", requests))
-        .thenReturn(response)
-        .thenThrow(new AssertionError("The second request should be served from cache"));
+    Mockito.when(delegate.cacheKey(context, requests)).thenReturn(Optional.of("key"));
+    Mockito.when(delegate.cacheKey(nextContext, requests)).thenReturn(Optional.of("key"));
+    Mockito.when(delegate.vend(context, requests)).thenReturn(response);
     var provider = new CachedVendedCredentialProvider(
         delegate,
         100,
         Duration.ofMinutes(30),
         Clock.fixed(now, ZoneOffset.UTC));
 
-    var first = provider.vend("alice", requests);
-    var second = provider.vend("alice", requests);
-    Assert.assertSame(first, second);
-
-    Mockito.verify(delegate, Mockito.times(1)).vend("alice", requests);
+    Assert.assertSame(response, provider.vend(context, requests));
+    Assert.assertSame(response, provider.vend(nextContext, requests));
+    Mockito.verify(delegate).cacheKey(context, requests);
+    Mockito.verify(delegate).cacheKey(nextContext, requests);
+    Mockito.verify(delegate).vend(context, requests);
     Mockito.verifyNoMoreInteractions(delegate);
   }
 
   @Test
-  public void testVendWithDifferentPrincipals() {
-    var now = Instant.parse("2026-04-26T12:00:00Z");
+  public void testVendWithDifferentKeys() {
     var path = new Path("s3://bucket-a/warehouse/table");
-    var request = new StorageAccessRequest(path, EnumSet.of(StorageOperation.READ));
-    var requests = List.of(request);
-    var response = List.of(new VendedStorageCredential(path, Map.of("token", "first"),
-        now.plus(Duration.ofMinutes(20))));
+    var requests = List.of(new StorageAccessRequest(path, EnumSet.of(StorageOperation.READ)));
+    var context = contextFor("alice");
+    var nextContext = contextFor("alice");
+    var expiry = Instant.now().plus(Duration.ofMinutes(20));
+    var first = List.of(new VendedStorageCredential(path, Map.of("token", "first"), expiry));
+    var second = List.of(new VendedStorageCredential(path, Map.of("token", "second"), expiry));
     var delegate = Mockito.mock(VendedCredentialProvider.class);
-    Mockito.when(delegate.vend("alice", requests))
-        .thenReturn(response)
-        .thenThrow(new AssertionError("The second request should be served from cache"));
-    Mockito.when(delegate.vend("bob", requests))
-        .thenReturn(response)
-        .thenThrow(new AssertionError("The second request should be served from cache"));
-    var provider = new CachedVendedCredentialProvider(
-        delegate,
-        100,
-        Duration.ofMinutes(30),
-        Clock.fixed(now, ZoneOffset.UTC));
+    Mockito.when(delegate.cacheKey(context, requests)).thenReturn(Optional.of("first-key"));
+    Mockito.when(delegate.cacheKey(nextContext, requests)).thenReturn(Optional.of("second-key"));
+    Mockito.when(delegate.vend(context, requests)).thenReturn(first);
+    Mockito.when(delegate.vend(nextContext, requests)).thenReturn(second);
+    var provider = new CachedVendedCredentialProvider(delegate, 100, Duration.ofMinutes(30), Clock.systemUTC());
 
-    var alice = provider.vend("alice", requests);
-    var bob = provider.vend("bob", requests);
-    Assert.assertSame(alice, bob);
+    Assert.assertSame(first, provider.vend(context, requests));
+    Assert.assertSame(second, provider.vend(nextContext, requests));
+  }
 
-    Mockito.verify(delegate, Mockito.times(1)).vend("alice", requests);
-    Mockito.verify(delegate, Mockito.times(1)).vend("bob", requests);
-    Mockito.verifyNoMoreInteractions(delegate);
+  @Test
+  public void testVendDoesNotCacheByDefault() {
+    var path = new Path("s3://bucket-a/warehouse/table");
+    var requests = List.of(new StorageAccessRequest(path, EnumSet.of(StorageOperation.READ)));
+    var context = contextFor("alice");
+    var expiry = Instant.now().plus(Duration.ofMinutes(20));
+    var first = List.of(new VendedStorageCredential(path, Map.of("token", "first"), expiry));
+    var second = List.of(new VendedStorageCredential(path, Map.of("token", "second"), expiry));
+    var delegate = Mockito.mock(VendedCredentialProvider.class);
+    Mockito.when(delegate.cacheKey(context, requests)).thenCallRealMethod();
+    Mockito.when(delegate.vend(context, requests)).thenReturn(first, second);
+    var provider = new CachedVendedCredentialProvider(delegate, 100, Duration.ofMinutes(30), Clock.systemUTC());
+
+    Assert.assertSame(first, provider.vend(context, requests));
+    Assert.assertSame(second, provider.vend(context, requests));
   }
 }
