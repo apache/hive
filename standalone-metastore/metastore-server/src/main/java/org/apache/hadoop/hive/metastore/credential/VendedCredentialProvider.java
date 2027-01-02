@@ -64,6 +64,10 @@ public interface VendedCredentialProvider {
    * <p>By default, this method returns an empty value and the credentials are never cached, even if a cache is
    * configured for this provider.
    *
+   * <p>A provider that wraps another provider should override this method and derive its key from the delegate's key,
+   * adding any attribute of its own that affects the result. Otherwise, its credentials are never cached because the
+   * cache wraps the configured provider, not its delegate.
+   *
    * @param context the caller context
    * @param accessRequests the vending requests
    * @return the cache key, or empty if the credentials must not be cached
